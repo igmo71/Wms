@@ -7,14 +7,24 @@ namespace Wms.Application.Receiving;
 
 public sealed record ReceivingSourceLine(
     int LineNumber, Guid? SkuRefKey, string? RawQuantity,
-    decimal? Quantity, string? Error);
+    decimal? Quantity, string? Error)
+{
+    public Guid? PackageRefKey { get; init; }
+    public bool HasSourceLineNumber { get; init; }
+}
 
 public sealed record ParsedReceivingSource(
     Guid RefKey, Guid? WarehouseId, bool? Posted, bool? DeletionMark,
     string? Number, string? Date, string? Sender, string? SenderType,
     string? WarehouseOperation, string? BusinessOperation,
     string? BasisDocument, string? BasisDocumentType,
-    IReadOnlyList<ReceivingSourceLine> Lines);
+    IReadOnlyList<ReceivingSourceLine> Lines)
+{
+    public string? RawStatus { get; init; }
+    public string? RawQueue { get; init; }
+    public string? Comment { get; init; }
+    public string? DocumentJson { get; init; }
+}
 
 public interface IReceivingSourceParser
 {
@@ -62,12 +72,19 @@ public sealed class SynchronizeReceivingSource(
         if (!parsed.IsSuccess)
             return await FailAsync(refKey, parsed.Error!, audit, ct);
 
+        return await SaveReadAsync(parsed.Value!, response.RawResponseJson, ct, audit);
+    }
+
+    internal async Task<OperationResult<ReceivingSourceVersion>> SaveReadAsync(
+        ParsedReceivingSource source, string rawResponseJson, CancellationToken ct,
+        ReceivingSourceCheckAudit? audit = null)
+    {
         var fingerprint = Convert.ToHexString(SHA256.HashData(
-            Encoding.UTF8.GetBytes(response.RawResponseJson)));
-        var saved = await store.SaveSuccessfulAsync(parsed.Value!, response.RawResponseJson, fingerprint,
+            Encoding.UTF8.GetBytes(rawResponseJson)));
+        var saved = await store.SaveSuccessfulAsync(source, rawResponseJson, fingerprint,
             clock.GetUtcNow(), audit, ct);
         return !saved.IsSuccess && saved.Error!.Message == ReceivingSourceSenderPolicy.ChangedMessage
-            ? await FailAsync(refKey, saved.Error!, audit, ct) : saved;
+            ? await FailAsync(source.RefKey, saved.Error!, audit, ct) : saved;
     }
 
     private async Task<OperationResult<ReceivingSourceVersion>> FailAsync(

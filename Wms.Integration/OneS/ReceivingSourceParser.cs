@@ -17,8 +17,11 @@ public sealed class ReceivingSourceParser : IReceivingSourceParser
             using var json = JsonDocument.Parse(rawResponseJson);
             if (json.RootElement.ValueKind != JsonValueKind.Object
                 || !json.RootElement.TryGetProperty("value", out var values)
-                || values.ValueKind != JsonValueKind.Array
-                || values.GetArrayLength() != 1)
+                || values.ValueKind != JsonValueKind.Array)
+                return OperationError.Failure("1С вернула некорректный список приходных документов.");
+            if (values.GetArrayLength() == 0)
+                return OperationError.NotFound("Приходный ордер не найден в 1С.");
+            if (values.GetArrayLength() != 1)
                 return OperationError.Failure("1С вернула некорректный список приходных документов.");
 
             var document = values[0];
@@ -35,7 +38,7 @@ public sealed class ReceivingSourceParser : IReceivingSourceParser
             foreach (var item in items.EnumerateArray())
             {
                 ordinal++;
-                var lineNumber = ordinal;
+                int? sourceLineNumber = null;
                 Guid? skuRefKey = null;
                 string? rawQuantity = null;
                 decimal? quantity = null;
@@ -44,9 +47,9 @@ public sealed class ReceivingSourceParser : IReceivingSourceParser
 
                 if (item.ValueKind == JsonValueKind.Object)
                 {
-                    if (item.TryGetProperty("LineNumber", out var sourceLineNumber)
-                        && TryPositiveInt(sourceLineNumber, out var parsedLineNumber))
-                        lineNumber = parsedLineNumber;
+                    if (item.TryGetProperty("LineNumber", out var rawLineNumber)
+                        && TryPositiveInt(rawLineNumber, out var parsedLineNumber))
+                        sourceLineNumber = parsedLineNumber;
 
                     if (item.TryGetProperty("Номенклатура_Key", out var sourceSku)
                         && TryGuid(sourceSku, out var parsedSku) && parsedSku != Guid.Empty)
@@ -93,8 +96,14 @@ public sealed class ReceivingSourceParser : IReceivingSourceParser
                     error = error is null ? quantityError : $"{error} {quantityError}";
                 }
 
-                lines.Add(new ReceivingSourceLine(lineNumber, skuRefKey,
-                    rawQuantity, quantity, error));
+                lines.Add(new ReceivingSourceLine(sourceLineNumber ?? ordinal, skuRefKey,
+                    rawQuantity, quantity, error)
+                {
+                    HasSourceLineNumber = sourceLineNumber.HasValue,
+                    PackageRefKey = item.ValueKind != JsonValueKind.Object ? null
+                        : !item.TryGetProperty("Упаковка_Key", out var package) ? Guid.Empty
+                        : TryGuid(package, out var packageKey) ? packageKey : null
+                });
             }
 
             Guid? warehouseId = null;
@@ -115,7 +124,13 @@ public sealed class ReceivingSourceParser : IReceivingSourceParser
                 ReadScalar(document, "СкладскаяОперация"),
                 ReadScalar(document, "ХозяйственнаяОперация"),
                 ReadScalar(document, "Распоряжение"), ReadScalar(document, "Распоряжение_Type"),
-                lines);
+                lines)
+            {
+                RawStatus = ReadScalar(document, "Статус"),
+                RawQueue = ReadScalar(document, "Доброга_ТипОчереди"),
+                Comment = ReadScalar(document, "Комментарий"),
+                DocumentJson = document.GetRawText()
+            };
         }
         catch (JsonException)
         {

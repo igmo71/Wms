@@ -19,6 +19,7 @@ public sealed class WarehouseAuditEvent
     public Guid? ReceivingSourceDocumentId { get; private set; }
     public Guid? WarehouseOpeningImportId { get; private set; }
     public Guid? StorageLocationId { get; private set; }
+    public Guid? WarehouseQueueTransitionId { get; private set; }
     public string? BeforeValuesJson { get; private set; }
     public string? AfterValuesJson { get; private set; }
     public string MovementIdsJson { get; private set; } = "[]";
@@ -45,7 +46,8 @@ public sealed class WarehouseAuditEvent
         Guid? requestId = null,
         Guid? warehouseOpeningImportId = null,
         Guid? pickingAssemblyId = null,
-        Guid? storageLocationId = null)
+        Guid? storageLocationId = null,
+        Guid? warehouseQueueTransitionId = null)
     {
         if (string.IsNullOrWhiteSpace(eventType) || eventType.Length > 100
             || occurredAtUtc == default)
@@ -57,7 +59,7 @@ public sealed class WarehouseAuditEvent
 
         Guid?[] affectedIds = [receivingOrderId, licensePlateNumberId,
             stockKeepingUnitId, receivingSourceDocumentId, warehouseOpeningImportId,
-            pickingAssemblyId, storageLocationId];
+            pickingAssemblyId, storageLocationId, warehouseQueueTransitionId];
         if (affectedIds.All(x => x is null) || affectedIds.Any(x => x == Guid.Empty))
             return OperationError.Invalid("Событие должно ссылаться на затронутый объект.");
 
@@ -91,6 +93,7 @@ public sealed class WarehouseAuditEvent
             ReceivingSourceDocumentId = receivingSourceDocumentId,
             WarehouseOpeningImportId = warehouseOpeningImportId,
             StorageLocationId = storageLocationId,
+            WarehouseQueueTransitionId = warehouseQueueTransitionId,
             BeforeValuesJson = beforeValuesJson,
             AfterValuesJson = afterValuesJson,
             MovementIdsJson = JsonSerializer.Serialize(movements),

@@ -131,12 +131,20 @@ public partial class Details
             : $"reports/employee-performance?{string.Join('&', parameters)}";
     }
 
-    private static string GetDocumentHref(EmployeePerformanceDocumentItem item) =>
-        $"picking-assemblies/{item.DocumentId}";
+    private static string GetDocumentHref(EmployeePerformanceDocumentItem item) => item.DocumentType switch
+    {
+        EmployeePerformanceDocumentType.StoreReceiving => $"warehouse-queues/receiving/{item.DocumentId:D}",
+        EmployeePerformanceDocumentType.StoreShipping => $"warehouse-queues/shipping/{item.DocumentId:D}",
+        _ => $"picking-assemblies/{item.DocumentId:D}"
+    };
 
-    private static string GetDocumentTypeName(EmployeePerformanceDocumentType documentType) =>
-        "Отбор";
+    private static string GetDocumentTypeName(EmployeePerformanceDocumentType documentType) => documentType switch
+    {
+        EmployeePerformanceDocumentType.StoreReceiving => "Магазинная приёмка",
+        EmployeePerformanceDocumentType.StoreShipping => "Магазинная отгрузка",
+        _ => "Отбор"
+    };
 
-    private static string FormatTimestamp(DateTimeOffset value) =>
-        value.ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+    private static string FormatTimestamp(DateTimeOffset? value) =>
+        value?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
 }

@@ -81,6 +81,24 @@ mapping. They call application use cases and do not repeat business rules or use
 domain entities as mutable form models. Mobile endpoints decode 1C document
 barcodes before passing document ids to application queries.
 
+WebApp loads warehouse queue modes from `WarehouseQueues:Warehouses`, a map
+from warehouse GUID to `Store` or `Monitor`. `WarehouseQueueWorkspace` resolves
+warehouse access and the applicable modes server-side from the signed-in account.
+Warehouse queue reads use the existing snapshot parsers. Receiving headers are
+part of the current snapshot JSON, so the receiving list applies its warehouse
+and status filters in application memory. Detail reads select the document by
+`Ref_Key` before parsing and batch-read SKU and unit data from the catalog.
+The interactive board and working card own cancellable five-second timers
+for reading the WMS projection. The working card keeps its draft in component
+state. The selected order kind, tab and filters travel in the page URLs.
+The warehouse queue scanner listener is installed by the board or detail page
+after interactive render and released on disposal. It uses a capture-phase
+browser handler and the shared 1C document barcode codec.
+The print endpoint uses the same scoped order lookup as the card and returns
+A4 HTML with the shared document code encoded as Code 128. Automatic printing
+loads that page in a same-origin frame on first confirmation. Manual printing
+opens it as a standalone page.
+
 ### Application
 
 An application service presents one recognizable use case. It loads state,
@@ -143,8 +161,9 @@ uses the assembly operational revision and the same command receipt/audit path;
 readers observe the new owner on their next refresh.
 Mobile picking request and response contracts and endpoint handlers are
 registered under Mobile V1 with the dedicated Operator-only policy.
-The new Integration barcode decoder converts the decimal 1C document label to
-its Ref_Key at that HTTP boundary.
+Mobile receiving and picking use the shared 1C document barcode codec in
+`Wms.Integration` to convert decimal labels to Ref_Key at the HTTP boundary.
+The codec also encodes Ref_Key as decimal text for printing.
 Mobile has a picking queue, source-document, SKU, route and fact-entry pages
 registered with dependency injection. The shared picking process
 retains one ClientRequestId and its exact command input through an uncertain
@@ -257,6 +276,39 @@ project move. Legacy application services still use that context directly.
 `Integration.OneS` owns OData DTOs, metadata names, protocol statuses,
 notification parsing, and HTTP mechanics. Its implementations use 1C names;
 application ports use WMS terminology.
+`OneSDocumentWriter` sends PATCH and `/Post` for receiving and shipping orders.
+The writer records the HTTP status when received and exposes the updated
+document, status and flags from readable PATCH bodies. The shipping adapter
+uses the same document parser for GET and PATCH responses for assembly start,
+shipment and cancellation. Application commands own transition and recovery
+decisions. Assembly source links record the milestones for start and cancellation,
+and shipment targets record the milestones for closure. Both keep the POST request, successful
+response and local confirmation separate in short command transactions.
+Warehouse queue transitions can persist an intent, its source snapshot and
+target, PATCH and POST milestones, and the verified result. A filtered index
+allows one unfinished transition per document, and a second uniqueness rule
+keeps one transition per action. The transition store shares the shipping
+exchange session lock by Ref_Key. Final confirmation uses `CommandExecutor`
+to commit the transition, the original badge holder's audit event and the
+session's command receipt together.
+`WarehouseQueueOrderExchange` advances the saved transition under that lock.
+`WarehouseQueueOrderSource` uses the existing readers and shared writer.
+It checks the reviewed source and the saved target independently. For
+completion, `WarehouseQueueTargetBuilder` builds the PATCH from validated
+source line facts, reusing shipping row and basis allocation logic.
+Queue order detail exposes a fingerprint of the stored document snapshot.
+`StartWarehouseQueueOrder` compares that fingerprint before creating a new
+attempt and loads the reviewed snapshot from server storage. The exchange checks
+for an existing address receiving or picking link under the document lock.
+`WarehouseQueueQueryStore` compares the working rows with the plan at store
+start. `CompleteWarehouseQueueOrder` checks the same changes and reconciliation
+version that the card shows. `ValidateWarehouseQueueCompletion` checks explicit 1C line numbers and
+captures the reason name. The saved completion target contains the exact
+PATCH and the validated local line facts. Only the PATCH goes to 1C. The
+confirmation audit links to the saved target through the transition.
+The employee report filters confirmed store transitions in the database and
+reads the accepted rows from those targets. It combines them with the existing
+address-picking report data before applying the shared ordering and paging.
 The legacy 1C SKU barcode adapter passes a complete source read to the
 Application barcode synchronization use case. Infrastructure coordinates
 barcode mutations across hosts with a database session lock and reconciles one

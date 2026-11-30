@@ -6,7 +6,7 @@ namespace Wms.Integration.OneS;
 public sealed class ReceivingSourceReader(HttpClient httpClient) : IReceivingSourceReader
 {
     private const string DocumentPath = "Document_ПриходныйОрдерНаТовары";
-    private const string SelectedFields =
+    internal const string SelectedFields =
         "Ref_Key,DeletionMark,Posted,Number,Date,Склад_Key,Статус,СкладскаяОперация,Отправитель,Отправитель_Type,Комментарий," +
         "Доброга_ТипОчереди,Распоряжение,Распоряжение_Type,ХозяйственнаяОперация,Товары";
 

@@ -108,16 +108,12 @@ public class ShippingOrder
         ShippingOrderImportSnapshot snapshot,
         DateTimeOffset createdAtUtc)
     {
-        OperationResult validationResult = ValidateInitialSourcePlan(snapshot, createdAtUtc);
+        var validationResult = snapshot.Status == ShippingOrderStatus.Prepared
+            ? ValidateInitialSourcePlan(snapshot, createdAtUtc)
+            : ValidateImport(snapshot, createdAtUtc);
         if (!validationResult.IsSuccess)
         {
             return validationResult.Error!;
-        }
-
-        if (snapshot.Status != ShippingOrderStatus.Prepared)
-        {
-            return OperationError.Invalid(
-                "Расходный ордер можно создать только в подготовленном статусе.");
         }
 
         var order = new ShippingOrder

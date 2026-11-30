@@ -1,0 +1,93 @@
+using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
+using Wms.Application.CommandExecution;
+using Wms.Application.WarehouseQueues;
+using Wms.Common;
+using Wms.Domain;
+
+namespace Wms.Data;
+
+public sealed class WarehouseQueueTransitionStore(IDbContextFactory<ApplicationDbContext> contextFactory)
+    : IWarehouseQueueTransitionStore
+{
+    public async Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct)
+    {
+        if (refKey == Guid.Empty)
+            return OperationError.Invalid("Укажите ордер 1С для обмена.");
+
+        return await OneSDocumentExchangeLock.AcquireAsync(contextFactory, refKey,
+            "Обмен по этому ордеру уже выполняется. Повторите позже.", ct);
+    }
+
+    public async Task<WarehouseQueueTransition?> ReadAsync(WarehouseQueueOrderKind kind, Guid refKey,
+        WarehouseQueueTransitionAction action, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await db.WarehouseQueueTransitions.AsNoTracking().SingleOrDefaultAsync(
+            transition => transition.Kind == kind && transition.RefKey == refKey && transition.Action == action, ct);
+    }
+
+    public async Task<bool> HasActiveAddressLinkAsync(WarehouseQueueOrderKind kind, Guid refKey, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return kind == WarehouseQueueOrderKind.Receiving
+            ? await db.ReceivingOrderSourceLinks.AnyAsync(link => link.DetachedAtUtc == null
+                && link.ReceivingSourceDocument!.RefKey == refKey, ct)
+            : await db.PickingAssemblySourceLinks.AnyAsync(link => link.DetachedAtUtc == null
+                && link.ShippingOrderId == refKey, ct);
+    }
+
+    public async Task<OperationResult<WarehouseQueueTransition>> SaveIntentAsync(
+        WarehouseQueueTransition transition, CancellationToken ct)
+    {
+        if (transition.Stage != WarehouseQueueTransitionStage.IntentSaved || transition.OperationalRevision != 0)
+            return OperationError.Invalid("Для новой попытки нужен исходный план перехода.");
+
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        db.WarehouseQueueTransitions.Add(transition);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return transition;
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            return OperationError.Conflict("Запрос или попытка перехода ордера уже сохранены.");
+        }
+    }
+
+    public async Task<OperationResult<WarehouseQueueTransition>> SaveProgressAsync(Guid transitionId, long expectedRevision,
+        Func<WarehouseQueueTransition, OperationResult> update, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        var transition = await db.WarehouseQueueTransitions.SingleOrDefaultAsync(item => item.Id == transitionId, ct);
+        if (transition is null)
+            return OperationError.NotFound("Попытка перехода складского ордера не найдена.");
+        if (transition.OperationalRevision != expectedRevision || transition.Stage == WarehouseQueueTransitionStage.Confirmed)
+            return OperationError.Conflict("Состояние перехода изменилось. Обновите ордер.");
+
+        var result = update(transition);
+        if (!result.IsSuccess)
+            return result.Error!;
+        if (transition.Stage == WarehouseQueueTransitionStage.Confirmed)
+            return OperationError.Invalid("Сохраняйте подтверждённый переход вместе с аудитом и квитанцией.");
+
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            return transition;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return OperationError.Conflict("Состояние перехода изменилось. Обновите ордер.");
+        }
+    }
+
+    public Task<WarehouseQueueTransition?> LoadForConfirmationAsync(
+        ICommandExecutionContext context, Guid transitionId, CancellationToken ct)
+    {
+        var session = context as CommandExecutionStore.Session
+            ?? throw new InvalidOperationException("Подтверждение перехода требует складскую сессию команды.");
+        return session.Db.WarehouseQueueTransitions.SingleOrDefaultAsync(transition => transition.Id == transitionId, ct);
+    }
+}

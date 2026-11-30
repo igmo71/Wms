@@ -5,7 +5,7 @@ namespace Wms.Integration.OneS;
 
 public sealed class ShippingSourceReader(HttpClient httpClient) : IShippingSourceReader
 {
-    private const string SelectedFields =
+    internal const string SelectedFields =
         "Ref_Key,DeletionMark,Posted,Number,Date,Склад_Key,Статус,СкладскаяОперация,Получатель,Получатель_Type,Комментарий," +
         "Доброга_ТипОчереди,Доброга_НаправлениеДоставки_Key,Доброга_ПланируемаяДатаОтгрузки,ВсегоМест,ТоварыПоРаспоряжениям,ОтгружаемыеТовары";
 

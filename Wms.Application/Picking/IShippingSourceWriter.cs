@@ -1,3 +1,4 @@
+using System.Net;
 using Wms.Common;
 using Wms.Domain;
 
@@ -5,14 +6,19 @@ namespace Wms.Application.Picking;
 
 public interface IShippingSourceWriter
 {
-    Task<OperationResult> SetReadyForPickingAsync(Guid sourceId, CancellationToken ct);
-    Task<OperationResult> SetPreparedAsync(Guid sourceId, CancellationToken ct);
+    Task<OperationResult<ShippingSourceSnapshot>> SetReadyForPickingAsync(Guid sourceId, CancellationToken ct);
+    Task<OperationResult<ShippingSourceSnapshot>> SetPreparedAsync(Guid sourceId, CancellationToken ct);
     OperationResult<bool> TargetMatches(ShippingExchangeTarget target,
         string planSourceSnapshotJson, ShippingSourceSnapshot current);
     OperationResult ValidateTarget(ShippingExchangeTarget target,
         string planSourceSnapshotJson);
-    Task<OperationResult> ApplyTargetAsync(ShippingExchangeTarget target,
+    Task<OperationResult<ShippingSourceSnapshot>> ApplyTargetAsync(ShippingExchangeTarget target,
         string planSourceSnapshotJson, ShippingSourceSnapshot current,
         CancellationToken ct);
-    Task<OperationResult> PostAsync(Guid sourceId, CancellationToken ct);
+    Task<ShippingPostResponse> PostAsync(Guid sourceId, CancellationToken ct);
+}
+
+public sealed record ShippingPostResponse(HttpStatusCode? StatusCode, OperationError? Error)
+{
+    public bool IsSuccess => StatusCode is { } status && (int)status is >= 200 and < 300;
 }

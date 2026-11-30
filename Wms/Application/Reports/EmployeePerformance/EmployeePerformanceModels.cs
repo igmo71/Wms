@@ -60,15 +60,15 @@ public sealed class EmployeePerformanceDocumentItem
     public EmployeePerformanceDocumentType DocumentType { get; init; }
     public Guid DocumentId { get; init; }
     public string? Number { get; init; }
-    public DateTime DocumentDate { get; init; }
+    public DateTime? DocumentDate { get; init; }
     public Guid WarehouseId { get; init; }
     public required string WarehouseName { get; init; }
     public int PositiveLineCount { get; init; }
     public double KnownFactWeightKg { get; init; }
     public bool IsFactWeightComplete { get; init; }
-    public DateTimeOffset StartedAtUtc { get; init; }
+    public DateTimeOffset? StartedAtUtc { get; init; }
     public DateTimeOffset CompletedAtUtc { get; init; }
-    public double DurationMinutes { get; init; }
+    public double? DurationMinutes { get; init; }
 }
 
 public sealed class EmployeePerformanceDetailsResult

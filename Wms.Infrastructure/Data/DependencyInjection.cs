@@ -12,6 +12,7 @@ using Wms.Application.Replenishment;
 using Wms.Application.Reports;
 using Wms.Application.SkuBarcodes;
 using Wms.Application.StockKeepingUnits;
+using Wms.Application.WarehouseQueues;
 
 namespace Wms.Data;
 
@@ -34,6 +35,12 @@ public static class DependencyInjection
         services.AddScoped<IWarehousePermissionStore, WarehousePermissionStore>();
         services.AddScoped<IWarehouseAdministratorPermissionStore, WarehousePermissionStore>();
         services.AddScoped<WarehousePermission>();
+        services.AddScoped<IWarehouseQueueWorkspaceStore, WarehouseQueueWorkspaceStore>();
+        services.AddScoped<IWarehouseQueueQueryStore, WarehouseQueueQueryStore>();
+        services.AddScoped<IWarehouseQueueTransitionStore, WarehouseQueueTransitionStore>();
+        services.AddScoped<ConfirmWarehouseQueueTransition>();
+        services.AddScoped<IWarehouseQueueReasonStore, WarehouseQueueReasonStore>();
+        services.AddScoped<WarehouseQueueReasonCatalog>();
         services.AddScoped<ICommandExecutionStore, CommandExecutionStore>();
         services.AddScoped<CommandExecutor>();
         services.AddScoped<OpeningImportStore>();

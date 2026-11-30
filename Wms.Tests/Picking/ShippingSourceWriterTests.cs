@@ -12,25 +12,34 @@ public sealed class ShippingSourceWriterTests
     private static readonly Guid OrderId = Guid.NewGuid();
     private static readonly Guid SkuId = Guid.NewGuid();
 
-    [Fact]
-    public async Task Status_patch_sends_literal_cyrillic_field_name()
+    [Theory]
+    [InlineData(false, "КОтбору")]
+    [InlineData(true, "Подготовлен")]
+    public async Task Status_patch_sends_literal_cyrillic_field_name(bool returning, string status)
     {
-        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        var document = JsonNode.Parse(Source())!.AsObject();
+        document["DeletionMark"] = false;
+        document["Статус"] = status;
+        var handler = new RecordingHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
         {
-            Content = new StringContent("{\"Статус\":\"КОтбору\"}")
+            Content = new StringContent(document.ToJsonString())
         });
         using var client = Client(handler);
 
-        Success(await new ShippingSourceWriter(client)
-            .SetReadyForPickingAsync(OrderId, CancellationToken.None));
+        var writer = new ShippingSourceWriter(new OneSDocumentWriter(client));
+        var patched = Value(await (returning
+            ? writer.SetPreparedAsync(OrderId, CancellationToken.None)
+            : writer.SetReadyForPickingAsync(OrderId, CancellationToken.None)));
+        Assert.Equal<bool?>(true, patched.Posted);
+        Assert.Equal(status, patched.RawStatus);
 
         var call = Assert.Single(handler.Calls);
         Assert.Equal(HttpMethod.Patch, call.Method);
-        Assert.Equal("{\"Статус\":\"КОтбору\"}", call.Body);
+        Assert.Equal($$"""{"Статус":"{{status}}"}""", call.Body);
     }
 
     [Fact]
-    public async Task Matching_target_with_older_line_numbers_skips_patch_and_still_posts()
+    public async Task Matching_target_with_older_line_numbers_skips_patch()
     {
         var original = Source();
         var target = Target(original);
@@ -40,55 +49,52 @@ public sealed class ShippingSourceWriterTests
         foreach (var (name, value) in patch)
             currentJson[name] = value?.DeepClone();
         currentJson["ТоварыПоРаспоряжениям"]![0]!["LineNumber"] = 3;
-        currentJson["Posted"] = false;
         var current = Value(new ShippingStoredSnapshotParser()
             .Parse(OrderId, currentJson.ToJsonString()));
-        var handler = new RecordingHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        var handler = new RecordingHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("{}")
         });
         using var client = Client(handler);
-        var writer = new ShippingSourceWriter(client);
+        var writer = new ShippingSourceWriter(new OneSDocumentWriter(client));
 
-        Success(await writer.ApplyTargetAsync(target, original, current,
-            CancellationToken.None));
-        Success(await writer.PostAsync(OrderId, CancellationToken.None));
-
-        Assert.Single(handler.Calls);
-        Assert.Equal(HttpMethod.Post, handler.Calls[0].Method);
-        Assert.EndsWith($"Document_РасходныйОрдерНаТовары(guid'{OrderId:D}')/Post?$format=json",
-            handler.Calls[0].Uri, StringComparison.Ordinal);
+        Assert.Same(current, Value(await writer.ApplyTargetAsync(target, original, current,
+            CancellationToken.None)));
+        Assert.Empty(handler.Calls);
     }
 
     [Fact]
-    public async Task Patch_writes_target_once_and_failed_post_can_be_retried()
+    public async Task Shipment_patch_writes_both_item_tables_and_target_status()
     {
         var original = Source();
         var target = Target(original);
         var current = Value(new ShippingStoredSnapshotParser()
             .Parse(OrderId, original));
-        var handler = new RecordingHandler(call =>
-            new HttpResponseMessage(call == 2
-                ? HttpStatusCode.InternalServerError : HttpStatusCode.OK)
-            {
-                Content = new StringContent(call == 2 ? "posting failed" : "{}")
-            });
+        var response = JsonNode.Parse(original)!.AsObject();
+        var built = Value(new ShippingTargetBuilder().Build(target, original));
+        foreach (var (name, value) in JsonNode.Parse(built.PatchJson)!.AsObject())
+            response[name] = value?.DeepClone();
+        var handler = new RecordingHandler(() => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(response.ToJsonString())
+        });
         using var client = Client(handler);
-        var writer = new ShippingSourceWriter(client);
+        var writer = new ShippingSourceWriter(new OneSDocumentWriter(client));
 
-        Success(await writer.ApplyTargetAsync(target, original, current,
+        var saved = Value(await writer.ApplyTargetAsync(target, original, current,
             CancellationToken.None));
-        var firstPost = await writer.PostAsync(OrderId, CancellationToken.None);
-        Assert.False(firstPost.IsSuccess);
-        Success(await writer.PostAsync(OrderId, CancellationToken.None));
-
-        Assert.Equal(new[] { HttpMethod.Patch, HttpMethod.Post, HttpMethod.Post },
-            handler.Calls.Select(x => x.Method));
-        using var patch = JsonDocument.Parse(handler.Calls[0].Body);
+        Assert.Equal<bool?>(true, saved.Posted);
+        Assert.True(Value(writer.TargetMatches(target, original, saved)));
+        var call = Assert.Single(handler.Calls);
+        Assert.Equal(HttpMethod.Patch, call.Method);
+        Assert.EndsWith($"Document_РасходныйОрдерНаТовары(guid'{OrderId:D}')?$format=json",
+            call.Uri, StringComparison.Ordinal);
+        using var patch = JsonDocument.Parse(call.Body);
         Assert.Equal("Отгружен", patch.RootElement.GetProperty("Статус").GetString());
         Assert.Single(patch.RootElement.GetProperty("ОтгружаемыеТовары")
             .EnumerateArray());
-        Assert.DoesNotContain("PostingModeOperational", handler.Calls[0].Body);
+        Assert.Single(patch.RootElement.GetProperty("ТоварыПоРаспоряжениям").EnumerateArray());
+        Assert.DoesNotContain("PostingModeOperational", call.Body);
     }
 
     private static HttpClient Client(HttpMessageHandler handler) => new(handler)
@@ -135,7 +141,7 @@ public sealed class ShippingSourceWriterTests
         }
     }.ToJsonString();
 
-    private sealed class RecordingHandler(Func<int, HttpResponseMessage> respond)
+    private sealed class RecordingHandler(Func<HttpResponseMessage> respond)
         : HttpMessageHandler
     {
         public List<(HttpMethod Method, string Uri, string Body)> Calls { get; } = [];
@@ -145,8 +151,8 @@ public sealed class ShippingSourceWriterTests
         {
             var body = request.Content is null ? string.Empty
                 : await request.Content.ReadAsStringAsync(cancellationToken);
-            Calls.Add((request.Method, request.RequestUri!.ToString(), body));
-            return respond(Calls.Count);
+            Calls.Add((request.Method, Uri.UnescapeDataString(request.RequestUri!.PathAndQuery), body));
+            return respond();
         }
     }
 }

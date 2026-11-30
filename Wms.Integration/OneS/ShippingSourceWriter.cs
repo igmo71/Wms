@@ -1,14 +1,10 @@
-using System.Text;
-using System.Text.Json;
-using Microsoft.Extensions.Logging;
 using Wms.Application.Picking;
 using Wms.Common;
 using Wms.Domain;
 
 namespace Wms.Integration.OneS;
 
-public sealed class ShippingSourceWriter(HttpClient httpClient,
-    ILogger<ShippingSourceWriter>? logger = null) : IShippingSourceWriter
+public sealed class ShippingSourceWriter(OneSDocumentWriter documents) : IShippingSourceWriter
 {
     public OperationResult ValidateTarget(ShippingExchangeTarget target,
         string planSourceSnapshotJson)
@@ -31,30 +27,13 @@ public sealed class ShippingSourceWriter(HttpClient httpClient,
             : built.Error!;
     }
 
-    public async Task<OperationResult> SetReadyForPickingAsync(Guid sourceId, CancellationToken ct)
-    {
-        var uri = DocumentUri(sourceId) + "?$format=json";
-        using var request = new HttpRequestMessage(HttpMethod.Patch, uri)
-        {
-            Content = new StringContent("{\"Статус\":\"КОтбору\"}",
-                Encoding.UTF8, "application/json")
-        };
-        return await SendAsync(request, sourceId, expectedStatus: "КОтбору", ct);
-    }
+    public Task<OperationResult<ShippingSourceSnapshot>> SetReadyForPickingAsync(Guid sourceId, CancellationToken ct) =>
+        WritePatchAsync(sourceId, """{"Статус":"КОтбору"}""", ct);
 
-    public async Task<OperationResult> SetPreparedAsync(Guid sourceId,
-        CancellationToken ct)
-    {
-        var uri = DocumentUri(sourceId) + "?$format=json";
-        using var request = new HttpRequestMessage(HttpMethod.Patch, uri)
-        {
-            Content = new StringContent("{\"Статус\":\"Подготовлен\"}",
-                Encoding.UTF8, "application/json")
-        };
-        return await SendAsync(request, sourceId, expectedStatus: "Подготовлен", ct);
-    }
+    public Task<OperationResult<ShippingSourceSnapshot>> SetPreparedAsync(Guid sourceId, CancellationToken ct) =>
+        WritePatchAsync(sourceId, """{"Статус":"Подготовлен"}""", ct);
 
-    public async Task<OperationResult> ApplyTargetAsync(ShippingExchangeTarget target,
+    public async Task<OperationResult<ShippingSourceSnapshot>> ApplyTargetAsync(ShippingExchangeTarget target,
         string planSourceSnapshotJson, ShippingSourceSnapshot current,
         CancellationToken ct)
     {
@@ -65,75 +44,27 @@ public sealed class ShippingSourceWriter(HttpClient httpClient,
         var built = builder.Build(target, planSourceSnapshotJson);
         if (!built.IsSuccess) return built.Error!;
         if (builder.MatchesCurrent(built.Value!, current))
-            return OperationResult.Success();
+            return current;
 
-        using var request = new HttpRequestMessage(HttpMethod.Patch,
-            DocumentUri(target.ShippingOrderId) + "?$format=json")
-        {
-            Content = new StringContent(built.Value!.PatchJson,
-                Encoding.UTF8, "application/json")
-        };
-        return await SendAsync(request, target.ShippingOrderId, expectedStatus: null, ct);
+        return await WritePatchAsync(target.ShippingOrderId, built.Value!.PatchJson, ct);
     }
 
-    public async Task<OperationResult> PostAsync(Guid sourceId, CancellationToken ct)
+    private async Task<OperationResult<ShippingSourceSnapshot>> WritePatchAsync(Guid refKey,
+        string patchJson, CancellationToken ct)
     {
-        using var request = new HttpRequestMessage(HttpMethod.Post,
-            DocumentUri(sourceId) + "/Post?$format=json");
-        return await SendAsync(request, sourceId, expectedStatus: null, ct);
+        var patched = await documents.PatchAsync(OneSDocumentKind.ShippingOrder, refKey, patchJson, ct);
+        if (!patched.Response.IsSuccess)
+            return patched.Response.Error!;
+        if (patched.Posted == false)
+            return OperationError.Conflict("1С вернула непроведенный ордер. Обмен остановлен.");
+        if (patched.DocumentJson is null)
+            return OperationError.Failure("1С не вернула расходный документ в ответе на PATCH.");
+        return ShippingSourceParser.ParsePatchDocument(refKey, patched.DocumentJson);
     }
 
-    private async Task<OperationResult> SendAsync(HttpRequestMessage request,
-        Guid sourceId, string? expectedStatus, CancellationToken ct)
+    public async Task<ShippingPostResponse> PostAsync(Guid sourceId, CancellationToken ct)
     {
-        try
-        {
-            using var response = await httpClient.SendAsync(request, ct);
-            var body = await response.Content.ReadAsStringAsync(ct);
-            if (!response.IsSuccessStatusCode)
-            {
-                var error = ErrorText(body);
-                var statusCode = (int)response.StatusCode;
-                logger?.LogWarning("1С отклонила {Method} для РО {ShippingOrderId}: HTTP {StatusCode}. {OneCError}",
-                    request.Method.Method, sourceId, statusCode, error);
-                return OperationError.Failure(
-                    $"1С отклонила {request.Method}: HTTP {statusCode}. {error}");
-            }
-            if (expectedStatus is null)
-                return OperationResult.Success();
-
-            using var json = JsonDocument.Parse(body);
-            if (json.RootElement.ValueKind != JsonValueKind.Object
-                || !json.RootElement.TryGetProperty("Статус", out var status)
-                || status.ValueKind != JsonValueKind.String)
-                return OperationError.Failure("Ответ 1С на PATCH не содержит статус расходного документа.");
-            var actualStatus = status.GetString();
-            if (actualStatus != expectedStatus)
-                return OperationError.Conflict(
-                    $"1С ответила на PATCH статусом «{actualStatus}», ожидался «{expectedStatus}». Проверьте правила изменения статуса в 1С.");
-            return OperationResult.Success();
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (HttpRequestException exception)
-        {
-            return OperationError.Failure($"Обмен с 1С не выполнен: {exception.Message}");
-        }
-        catch (TaskCanceledException)
-        {
-            return OperationError.Failure("Превышено время ожидания ответа 1С.");
-        }
-        catch (JsonException)
-        {
-            return OperationError.Failure("1С вернула нечитаемый ответ на PATCH.");
-        }
+        var response = await documents.PostAsync(OneSDocumentKind.ShippingOrder, sourceId, ct);
+        return new ShippingPostResponse(response.StatusCode, response.Error);
     }
-
-    private static string DocumentUri(Guid sourceId) =>
-        $"Document_РасходныйОрдерНаТовары(guid'{sourceId:D}')";
-
-    private static string ErrorText(string body) =>
-        body.Length <= 1000 ? body : body[..1000];
 }

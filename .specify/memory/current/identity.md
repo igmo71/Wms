@@ -50,8 +50,7 @@ Signing in again loads all current role claims. Instant session revocation is no
 provided.
 
 An `ApplicationUser` may have an optional default warehouse. Administrators
-assign only a non-deleted warehouse; this is a Mobile convenience preference,
-not a warehouse access restriction. Mobile reads it from `/me` on sign-in or
+assign only a non-deleted warehouse. Mobile reads it from `/me` on sign-in or
 session restoration and selects it across receiving, shipping, inventory count
 and transfer workflows. A manual warehouse change carries to later workflows
 only while that app process runs; logout, a new sign-in, or app restart resets
@@ -60,9 +59,26 @@ selects a sole available warehouse. If the assigned warehouse is unavailable,
 Mobile requires an explicit choice. LPN putaway continues to use the LPN's
 warehouse.
 
+Web warehouse queues require `Operator`. An assigned default warehouse scopes
+access to that warehouse and requires an active warehouse with a configured
+queue mode. An account without an assignment can use the read-only overview
+of active warehouses. Its warehouse filter narrows the board within that scope.
+Store start and completion require a default warehouse in `Store` mode. The
+server resolves that assignment for each command and checks the badge owner's
+current `Operator` membership, account access and active default warehouse.
+The session, order and badge warehouse must match.
+Access to the warehouse queue discrepancy reason catalog and its maintenance
+commands requires `Manager`. The working store card offers active reasons by
+order kind to the operator.
+
 `ApplicationUser.DisplayName` is used for audit and reports, falling back to
 `UserName`. Operational records retain the Identity user id, so renamed users
 change historical display and deleted users display the stored id.
+
+«Печать бейджа» in a saved user card opens the browser print dialog. The
+print endpoint checks current `Administrator` membership. The badge shows the
+saved display name and a QR code with the account GUID in the standard
+hyphenated format.
 
 Startup initializes roles idempotently, assigns `Operator` to existing users
 without a role, and creates a missing bootstrap administrator from

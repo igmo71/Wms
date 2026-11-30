@@ -1,5 +1,10 @@
+using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Wms.Application.WarehouseQueues;
+using Wms.Common;
 using Wms.Data;
+using Wms.Domain;
 using Wms.Domain.Enums;
 
 namespace Wms.Application.Reports.EmployeePerformance;
@@ -34,6 +39,44 @@ public sealed class EmployeePerformanceReportService(
                 KnownFactWeightKg = group.Sum(x => x.KnownFactWeightKg),
                 IsFactWeightComplete = !group.Any(x => !x.IsFactWeightComplete)
             });
+
+        var storeDocuments = await ReadStoreDocumentsAsync(dbContext, reportQuery, null, null, ct);
+        if (storeDocuments.Count > 0)
+        {
+            var combinedSummary = (await summaryQuery.ToListAsync(ct))
+                .Concat(storeDocuments.Select(item => new EmployeePerformanceSummaryItem
+                {
+                    WarehouseId = item.WarehouseId, WarehouseName = item.WarehouseName,
+                    UserId = item.UserId, UserName = item.UserName,
+                    DocumentCount = 1,
+                    PositiveLineCount = item.PositiveLineCount,
+                    KnownFactWeightKg = item.KnownFactWeightKg,
+                    IsFactWeightComplete = item.IsFactWeightComplete
+                }))
+                .GroupBy(item => new { item.WarehouseId, item.WarehouseName, item.UserId, item.UserName })
+                .Select(group => new EmployeePerformanceSummaryItem
+                {
+                    WarehouseId = group.Key.WarehouseId, WarehouseName = group.Key.WarehouseName,
+                    UserId = group.Key.UserId, UserName = group.Key.UserName,
+                    DocumentCount = group.Sum(item => item.DocumentCount),
+                    PositiveLineCount = group.Sum(item => item.PositiveLineCount),
+                    KnownFactWeightKg = group.Sum(item => item.KnownFactWeightKg),
+                    IsFactWeightComplete = group.All(item => item.IsFactWeightComplete)
+                }).ToArray();
+            return new EmployeePerformanceSummaryResult
+            {
+                Items = ApplySummarySorting(combinedSummary.AsQueryable(), reportQuery.SortBy, reportQuery.SortDescending)
+                    .Skip(reportQuery.Skip).Take(reportQuery.Take).ToList(),
+                TotalItems = combinedSummary.Length,
+                Totals = new EmployeePerformanceTotals
+                {
+                    DocumentCount = combinedSummary.Sum(item => item.DocumentCount),
+                    PositiveLineCount = combinedSummary.Sum(item => item.PositiveLineCount),
+                    KnownFactWeightKg = combinedSummary.Sum(item => item.KnownFactWeightKg),
+                    IsFactWeightComplete = combinedSummary.All(item => item.IsFactWeightComplete)
+                }
+            };
+        }
 
         var totalItems = await summaryQuery.CountAsync(ct);
         var documentCount = await documents.CountAsync(ct);
@@ -89,7 +132,17 @@ public sealed class EmployeePerformanceReportService(
             documents = documents.Where(x => x.Number != null
                 && x.Number.Contains(reportQuery.SearchString));
 
-        var totalItems = await documents.CountAsync(ct);
+        var storeDocuments = await ReadStoreDocumentsAsync(dbContext, commonQuery, reportQuery.DocumentType,
+            reportQuery.SearchString, ct);
+        int totalItems;
+        if (storeDocuments.Count > 0)
+        {
+            var addressDocuments = await documents.ToListAsync(ct);
+            totalItems = addressDocuments.Count + storeDocuments.Count;
+            documents = addressDocuments.Concat(storeDocuments).AsQueryable();
+        }
+        else
+            totalItems = await documents.CountAsync(ct);
 
         var projected = documents.Select(x => new EmployeePerformanceDocumentItem
         {
@@ -104,20 +157,19 @@ public sealed class EmployeePerformanceReportService(
             IsFactWeightComplete = x.IsFactWeightComplete,
             StartedAtUtc = x.StartedAtUtc,
             CompletedAtUtc = x.CompletedAtUtc,
-            DurationMinutes = EF.Functions.DateDiffSecond(x.StartedAtUtc, x.CompletedAtUtc) / 60.0
+            DurationMinutes = x.DurationMinutes
         });
 
-        var items = await ApplyDetailsSorting(
+        var page = ApplyDetailsSorting(
                 projected,
                 reportQuery.SortBy,
                 reportQuery.SortDescending)
             .Skip(reportQuery.Skip)
-            .Take(reportQuery.Take)
-            .ToListAsync(ct);
+            .Take(reportQuery.Take);
 
         return new EmployeePerformanceDetailsResult
         {
-            Items = items,
+            Items = storeDocuments.Count > 0 ? page.ToList() : await page.ToListAsync(ct),
             TotalItems = totalItems
         };
     }
@@ -128,18 +180,29 @@ public sealed class EmployeePerformanceReportService(
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
-        var documents = ApplyCommonFilters(BuildDocuments(dbContext), new EmployeePerformanceSummaryQuery
+        var filters = new EmployeePerformanceSummaryQuery
         {
             WarehouseId = searchQuery.WarehouseId,
             DateFrom = searchQuery.DateFrom,
             DateTo = searchQuery.DateTo
-        });
+        };
+        var pickingUsers = ApplyCommonFilters(BuildDocuments(dbContext), filters).Select(item => new { item.UserId, item.UserName });
+        var storeUsers =
+            from completion in StoreCompletions(dbContext, filters)
+            from user in dbContext.Users.Where(item => item.Id == completion.OperatorUserId).DefaultIfEmpty()
+            select new
+            {
+                UserId = completion.OperatorUserId,
+                UserName = user != null && !string.IsNullOrWhiteSpace(user.DisplayName) ? user.DisplayName
+                    : user != null && user.UserName != null ? user.UserName : "Удаленный пользователь (" + completion.OperatorUserId + ")"
+            };
+        var users = pickingUsers.Concat(storeUsers);
 
         if (!string.IsNullOrWhiteSpace(searchQuery.SearchString))
-            documents = documents.Where(x => x.UserName.Contains(searchQuery.SearchString)
+            users = users.Where(x => x.UserName.Contains(searchQuery.SearchString)
                 || x.UserId.Contains(searchQuery.SearchString));
 
-        return await documents
+        return await users
             .GroupBy(x => new { x.UserId, x.UserName })
             .Select(group => new EmployeePerformanceUserOption
             {
@@ -224,10 +287,117 @@ public sealed class EmployeePerformanceReportService(
                 KnownFactWeightKg = fact.KnownFactWeightKg,
                 IsFactWeightComplete = fact.IsFactWeightComplete,
                 StartedAtUtc = fact.StartedAtUtc,
-                CompletedAtUtc = fact.CompletedAtUtc
+                CompletedAtUtc = fact.CompletedAtUtc,
+                DurationMinutes = EF.Functions.DateDiffSecond(fact.StartedAtUtc, fact.CompletedAtUtc) / 60.0
             };
 
         return picking;
+    }
+
+    private static IQueryable<WarehouseQueueTransition> StoreCompletions(
+        ApplicationDbContext db, EmployeePerformanceSummaryQuery filters)
+    {
+        var query = db.WarehouseQueueTransitions.AsNoTracking().Where(transition =>
+            transition.Action == WarehouseQueueTransitionAction.Complete && transition.ConfirmedAtUtc != null);
+        if (filters.WarehouseId is Guid warehouseId)
+            query = query.Where(item => item.WarehouseId == warehouseId);
+        if (!string.IsNullOrWhiteSpace(filters.UserId))
+            query = query.Where(item => item.OperatorUserId == filters.UserId);
+        if (ToUtc(filters.DateFrom) is DateTimeOffset from)
+            query = query.Where(item => item.ConfirmedAtUtc >= from);
+        if (ToUtc(filters.DateTo?.Date.AddDays(1)) is DateTimeOffset to)
+            query = query.Where(item => item.ConfirmedAtUtc < to);
+        return query;
+    }
+
+    private static async Task<List<EmployeePerformanceDocumentProjection>> ReadStoreDocumentsAsync(
+        ApplicationDbContext db, EmployeePerformanceSummaryQuery filters,
+        EmployeePerformanceDocumentType? type, string? number, CancellationToken ct)
+    {
+        if (type is not (null or EmployeePerformanceDocumentType.StoreReceiving or EmployeePerformanceDocumentType.StoreShipping))
+            return [];
+        var completions = StoreCompletions(db, filters);
+        if (type is not null)
+        {
+            var kind = type == EmployeePerformanceDocumentType.StoreReceiving
+                ? WarehouseQueueOrderKind.Receiving : WarehouseQueueOrderKind.Shipping;
+            completions = completions.Where(item => item.Kind == kind);
+        }
+
+        var rows = await (
+            from completion in completions
+            join warehouse in db.Warehouses.AsNoTracking() on completion.WarehouseId equals warehouse.Id
+            from user in db.Users.AsNoTracking().Where(item => item.Id == completion.OperatorUserId).DefaultIfEmpty()
+            select new
+            {
+                completion.Kind, completion.RefKey, completion.WarehouseId, completion.OperatorUserId,
+                completion.TargetJson, completion.ConfirmedSourceJson, completion.ConfirmedAtUtc,
+                WarehouseName = warehouse.Name,
+                UserName = user != null && !string.IsNullOrWhiteSpace(user.DisplayName) ? user.DisplayName
+                    : user != null && user.UserName != null ? user.UserName : null,
+                StartedAtUtc = db.WarehouseQueueTransitions
+                    .Where(start => start.Kind == completion.Kind && start.RefKey == completion.RefKey
+                        && start.WarehouseId == completion.WarehouseId && start.Action == WarehouseQueueTransitionAction.Start
+                        && start.ConfirmedAtUtc <= completion.ConfirmedAtUtc)
+                    .Select(start => start.ConfirmedAtUtc).FirstOrDefault()
+            }).ToListAsync(ct);
+        var selected = rows.Select(row => (Row: row, Header: ReadStoreOrderHeader(row.ConfirmedSourceJson!)))
+            .Where(item => string.IsNullOrWhiteSpace(number)
+                || item.Header.Number?.Contains(number, StringComparison.OrdinalIgnoreCase) == true)
+            .Select(item =>
+            {
+                var target = WarehouseQueueCompletionTarget.Read(item.Row.TargetJson);
+                if (!target.IsSuccess)
+                    throw new InvalidOperationException(target.Error!.Message);
+                return (item.Row, item.Header, Lines: target.Value!.Plan.Lines.Where(line => line.FactQuantity > 0).ToArray());
+            }).ToArray();
+        if (selected.Length == 0)
+            return [];
+
+        var skuIds = selected.SelectMany(item => item.Lines)
+            .Where(line => line.PackageRefKey == Guid.Empty).Select(line => line.SkuRefKey).Distinct().ToArray();
+        var skus = skuIds.Length == 0 ? new Dictionary<Guid, StockKeepingUnit>()
+            : await db.StockKeepingUnits.AsNoTracking().Where(sku => skuIds.Contains(sku.Id))
+                .ToDictionaryAsync(sku => sku.Id, ct);
+        var documents = new List<EmployeePerformanceDocumentProjection>(selected.Length);
+        foreach (var (row, header, lines) in selected)
+        {
+            var weights = lines.Select(line => line.PackageRefKey == Guid.Empty
+                ? WeightCalculation.CalculateKg(line.FactQuantity, skus.GetValueOrDefault(line.SkuRefKey))
+                : null).ToArray();
+            var completed = row.ConfirmedAtUtc!.Value;
+            documents.Add(new EmployeePerformanceDocumentProjection
+            {
+                DocumentType = row.Kind == WarehouseQueueOrderKind.Receiving
+                    ? EmployeePerformanceDocumentType.StoreReceiving : EmployeePerformanceDocumentType.StoreShipping,
+                DocumentId = row.RefKey,
+                Number = header.Number,
+                DocumentDate = header.Date,
+                WarehouseId = row.WarehouseId,
+                WarehouseName = row.WarehouseName,
+                UserId = row.OperatorUserId,
+                UserName = row.UserName ?? GetDeletedUserName(row.OperatorUserId),
+                PositiveLineCount = lines.Length,
+                KnownFactWeightKg = weights.Sum(weight => weight ?? 0),
+                IsFactWeightComplete = weights.All(weight => weight.HasValue),
+                StartedAtUtc = row.StartedAtUtc,
+                CompletedAtUtc = completed,
+                DurationMinutes = (completed - row.StartedAtUtc)?.TotalMinutes
+            });
+        }
+        return documents;
+    }
+
+    private static (string? Number, DateTime? Date) ReadStoreOrderHeader(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+        var number = root.TryGetProperty("Number", out var numberValue) && numberValue.ValueKind == JsonValueKind.String
+            ? numberValue.GetString() : null;
+        var date = root.TryGetProperty("Date", out var dateValue) && dateValue.ValueKind == JsonValueKind.String
+            && DateTime.TryParse(dateValue.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed)
+                ? parsed : (DateTime?)null;
+        return (number, date);
     }
 
     private static IQueryable<EmployeePerformanceDocumentProjection> ApplyCommonFilters(
@@ -333,7 +503,7 @@ public sealed class EmployeePerformanceReportService(
         public EmployeePerformanceDocumentType DocumentType { get; init; }
         public Guid DocumentId { get; init; }
         public string? Number { get; init; }
-        public DateTime DocumentDate { get; init; }
+        public DateTime? DocumentDate { get; init; }
         public Guid WarehouseId { get; init; }
         public required string WarehouseName { get; init; }
         public required string UserId { get; init; }
@@ -341,7 +511,8 @@ public sealed class EmployeePerformanceReportService(
         public int PositiveLineCount { get; init; }
         public double KnownFactWeightKg { get; init; }
         public bool IsFactWeightComplete { get; init; }
-        public DateTimeOffset StartedAtUtc { get; init; }
+        public DateTimeOffset? StartedAtUtc { get; init; }
         public DateTimeOffset CompletedAtUtc { get; init; }
+        public double? DurationMinutes { get; init; }
     }
 }
