@@ -40,7 +40,7 @@ public sealed class GetPickingSource(
         if (assembly.Status != PickingAssemblyStatus.InProgress
             || assembly.ResponsibleUserId != userId.Trim())
             return OperationError.Conflict("Для Отбора примите начатую сборку на себя.");
-        var availability = await stock.ReadSkuAsync(assembly.WarehouseId, skuId, ct);
+        var availability = await stock.ReadPickingSkuAsync(assembly.WarehouseId, skuId, ct);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         var result = PickingSourceRules.Check(state, skuId, normalized.Value!, scannedSkuId,
             selectedExpirationDate, dateGroupSelected, availability, today);

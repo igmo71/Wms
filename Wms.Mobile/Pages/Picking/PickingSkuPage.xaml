@@ -84,6 +84,8 @@
                                                FontSize="12" TextColor="#202124" HorizontalTextAlignment="End" />
                                         <Label Text="{Binding StockSummary.ShortageText}" IsVisible="{Binding StockSummary.HasShortage}"
                                                FontSize="12" TextColor="#A12622" HorizontalTextAlignment="End" />
+                                        <Label Text="{Binding ReceivingStockText}" IsVisible="{Binding HasReceivingStock}"
+                                               FontSize="12" TextColor="#505050" HorizontalTextAlignment="End" />
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
                                             <HorizontalStackLayout Spacing="4" VerticalOptions="Start">
                                                 <Button Style="{StaticResource SkuCardAction}"

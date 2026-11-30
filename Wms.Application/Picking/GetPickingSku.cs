@@ -36,7 +36,7 @@ public sealed class GetPickingSku(
         var confirmed = state.Entries.Where(x => x.StockKeepingUnitId == skuId)
             .Sum(x => x.Quantity);
         var remaining = Math.Max(0, planned - confirmed);
-        var availability = await stock.ReadSkuAsync(assembly.WarehouseId, skuId, ct);
+        var availability = await stock.ReadPickingSkuAsync(assembly.WarehouseId, skuId, ct);
         var locations = await queries.GetRouteLocationsAsync(assembly.WarehouseId,
             availability.Where(x => x.AccountingQuantity > 0)
                 .Select(x => x.Group.StorageLocationId).Distinct().ToArray(), ct);

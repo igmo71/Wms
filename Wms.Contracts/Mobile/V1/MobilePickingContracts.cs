@@ -103,7 +103,10 @@ public sealed record MobilePickingResourceIdResponse(Guid Id);
 public sealed record MobilePickingWorkSkuResponse(
     Guid SkuId, string? Code, string? Name, string? Unit,
     bool TracksExpirationDate, decimal PlannedQuantity,
-    decimal ConfirmedQuantity);
+    decimal ConfirmedQuantity)
+{
+    public decimal ReceivingAccountingQuantity { get; init; }
+}
 
 public sealed record MobilePickingWorkEntryResponse(
     Guid Id, Guid StorageLocationId, string LocationCode,

@@ -91,35 +91,41 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
+    [InlineData(null)]
+    [InlineData(ZoneType.Storage)]
+    [InlineData(ZoneType.Receiving)]
     public async Task Pick_can_combine_own_route_and_free_stock_without_using_protected_stock_or_skipping_fefo(
-        bool earlierStockAvailable)
+        ZoneType? earlierStockZone)
     {
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Supplemental pick warehouse" };
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var cell = Location(warehouse.Id, zone, 1);
-        var earlierCell = Location(warehouse.Id, zone, 2);
+        var receivingZone = Zone(warehouse.Id, "RC", ZoneType.Receiving);
+        var earlierCell = Location(warehouse.Id, earlierStockZone == ZoneType.Receiving ? receivingZone : zone, 2);
         var (assembly, source) = ActiveAssembly(warehouse.Id, sku.Id, 6);
         var (other, otherSource) = ActiveAssembly(warehouse.Id, sku.Id, 1);
         var date = DateOnly.FromDateTime(DateTime.Today.AddDays(30));
         await using (var seed = database.CreateDbContext())
         {
-            seed.AddRange(warehouse, sku, zone, cell, earlierCell, assembly, source, other, otherSource,
+            seed.AddRange(warehouse, sku, zone, receivingZone, cell, earlierCell, assembly, source, other, otherSource,
                 Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, cell.Id, sku.Id, 6,
                     DateTimeOffset.UtcNow, date)),
                 Value(PickingRouteReservation.Create(assembly.Id, warehouse.Id, cell.Id, sku.Id, date, 2)),
                 Value(PickingRouteReservation.Create(other.Id, warehouse.Id, cell.Id, sku.Id, date, 1)));
-            if (earlierStockAvailable)
+            if (earlierStockZone is not null)
                 seed.Add(Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, earlierCell.Id, sku.Id, 1,
                     DateTimeOffset.UtcNow, date.AddDays(-1))));
             await seed.SaveChangesAsync();
         }
 
         var (scan, pick, _) = Commands();
+        if (earlierStockZone == ZoneType.Receiving)
+            Error(await scan.ExecuteAsync(assembly.Id, sku.Id, earlierCell.Code, Worker),
+                OperationErrorType.Conflict);
         var scanned = Value(await scan.ExecuteAsync(assembly.Id, sku.Id, cell.Code, Worker));
         Assert.Equal(2m, scanned.SuggestedQuantity);
+        var earlierStockAvailable = earlierStockZone == ZoneType.Storage;
         var expected = earlierStockAvailable ? 2m : 5m;
         Assert.Equal(expected, scanned.MaximumQuantity);
 

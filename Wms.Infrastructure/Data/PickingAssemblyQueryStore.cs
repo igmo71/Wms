@@ -222,6 +222,13 @@ public sealed class PickingAssemblyQueryStore(
             .Include(x => x.BaseUnitOfMeasure)
             .Where(x => skuIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
+        var receivingStock = await db.InventoryBalances.AsNoTracking()
+            .Where(x => x.WarehouseId == assembly.WarehouseId
+                && skuIds.Contains(x.StockKeepingUnitId)
+                && x.StorageLocation!.Zone!.Type == ZoneType.Receiving)
+            .GroupBy(x => x.StockKeepingUnitId)
+            .Select(group => new { SkuId = group.Key, Quantity = group.Sum(x => x.Quantity) })
+            .ToDictionaryAsync(x => x.SkuId, x => x.Quantity, ct);
         var skus = skuIds.Select(skuId =>
             {
                 knownSkus.TryGetValue(skuId, out var sku);
@@ -230,7 +237,10 @@ public sealed class PickingAssemblyQueryStore(
                     string.IsNullOrWhiteSpace(unit?.Description)
                         ? unit?.Name : unit?.Description,
                     sku?.TracksExpirationDate ?? false,
-                    planned.GetValueOrDefault(skuId), picked.GetValueOrDefault(skuId));
+                    planned.GetValueOrDefault(skuId), picked.GetValueOrDefault(skuId))
+                {
+                    ReceivingAccountingQuantity = receivingStock.GetValueOrDefault(skuId)
+                };
             }).OrderBy(x => x.Name).ThenBy(x => x.Code).ThenBy(x => x.SkuId)
             .ToArray();
         return new PickingWorkView(assembly.Id, assembly.WarehouseId,

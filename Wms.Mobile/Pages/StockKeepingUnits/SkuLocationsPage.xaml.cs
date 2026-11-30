@@ -9,6 +9,7 @@ public partial class SkuLocationsPage : ContentPage
     private Guid _warehouseId;
     private Guid _skuId;
     private bool _busy;
+    private bool _fromPicking;
 
     public SkuLocationsPage(MobileStockAvailabilityClient client)
     {
@@ -20,10 +21,11 @@ public partial class SkuLocationsPage : ContentPage
     public IReadOnlyList<SkuLocationRow> Locations { get; private set; } = [];
 
     public void Show(Guid warehouseId, Guid skuId, string? skuName,
-        string? unit = null)
+        string? unit = null, bool fromPicking = false)
     {
         _warehouseId = warehouseId;
         _skuId = skuId;
+        _fromPicking = fromPicking;
         SkuNameLabel.Text = skuName ?? skuId.ToString();
         UnitLabel.Text = string.IsNullOrWhiteSpace(unit)
             ? "Ед. изм. неизвестна" : $"Ед. изм.: {unit}";
@@ -55,13 +57,20 @@ public partial class SkuLocationsPage : ContentPage
             if (response.WarehouseId != _warehouseId || response.SkuId != _skuId
                 || response.Locations is null)
                 throw new HttpRequestException("Сервер вернул остатки другого SKU или склада.");
-            Locations = response.Locations.Select(x => new SkuLocationRow(
-                string.IsNullOrWhiteSpace(x.LocationName) ? x.LocationCode : x.LocationName,
-                x.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Срок не указан",
-                $"Доступно {x.AvailableQuantity.ToString("0.###", CultureInfo.CurrentCulture)}",
-                x.AccountingQuantity == x.AvailableQuantity ? string.Empty
-                    : $"Учёт {x.AccountingQuantity.ToString("0.###", CultureInfo.CurrentCulture)}",
-                x.AccountingQuantity != x.AvailableQuantity)).ToArray();
+            Locations = response.Locations.Select(x =>
+            {
+                var address = string.IsNullOrWhiteSpace(x.LocationName) ? x.LocationCode : x.LocationName;
+                var expiration = x.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Срок не указан";
+                var accounting = x.AccountingQuantity.ToString("0.###", CultureInfo.CurrentCulture);
+                if (_fromPicking && x.IsReceiving)
+                    return new SkuLocationRow(address, $"Приёмка · {expiration}",
+                        $"Учёт {accounting}", string.Empty, false);
+
+                var available = x.AvailableQuantity.ToString("0.###", CultureInfo.CurrentCulture);
+                var differs = x.AccountingQuantity != x.AvailableQuantity;
+                return new SkuLocationRow(address, expiration,
+                    $"Доступно {available}", differs ? $"Учёт {accounting}" : string.Empty, differs);
+            }).ToArray();
             OnPropertyChanged(nameof(Locations));
             EmptyLabel.IsVisible = Locations.Count == 0;
         }
