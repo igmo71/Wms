@@ -300,7 +300,8 @@ internal static class MobilePickingEndpoints
             work.ResponsibleUserId,
             work.Skus.Select(x => new MobilePickingWorkSkuResponse(x.SkuId,
                 x.Code, x.Name, x.Unit, x.TracksExpirationDate,
-                x.PlannedQuantity, x.ConfirmedQuantity)).ToArray(),
+                x.PlannedQuantity, x.ConfirmedQuantity)
+            { ReceivingAccountingQuantity = x.ReceivingAccountingQuantity }).ToArray(),
             work.Entries.Select(x => new MobilePickingWorkEntryResponse(x.Id,
                 x.StorageLocationId, x.LocationCode, x.SkuId,
                 x.ExpirationDate, x.Quantity, x.ConfirmedBy,

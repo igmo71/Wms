@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Wms.Application.Inventory;
 using Wms.Contracts.Mobile.V1;
+using Wms.Domain.Enums;
 
 namespace Wms.WebApi.Mobile;
 
@@ -35,6 +36,9 @@ internal static class MobileStockAvailabilityEndpoints
                 .Select(x => new MobileSkuLocationResponse(x.LocationCode,
                     x.Group.ExpirationDate, x.AvailableQuantity,
                     x.AccountingQuantity)
-                { LocationName = x.LocationName }).ToArray()));
+                {
+                    LocationName = x.LocationName,
+                    IsReceiving = x.LocationZoneType == ZoneType.Receiving
+                }).ToArray()));
     }
 }

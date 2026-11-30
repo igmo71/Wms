@@ -126,7 +126,7 @@ public partial class PickingEntryPage : ContentPage
             return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
         page.Show(_assembly.WarehouseId, _skuId, SkuLabel.Text,
-            _work?.Skus.FirstOrDefault(x => x.SkuId == _skuId)?.Unit);
+            _work?.Skus.FirstOrDefault(x => x.SkuId == _skuId)?.Unit, fromPicking: true);
         await Navigation.PushAsync(page);
     }
 
@@ -138,6 +138,9 @@ public partial class PickingEntryPage : ContentPage
         var unit = sku?.Unit ?? "—";
         PlanLabel.Text = sku is null ? $"— {unit}" : $"{sku.PlannedQuantity:0.###} {unit}";
         FactLabel.Text = sku is null ? "—" : $"{sku.ConfirmedQuantity:0.###}";
+        var receivingQuantity = sku?.ReceivingAccountingQuantity ?? 0;
+        ReceivingStockLabel.Text = $"К размещению {receivingQuantity:0.###}";
+        ReceivingStockLabel.IsVisible = receivingQuantity > 0;
         SkuCard.BackgroundColor = sku is null ? Colors.White
             : sku.ConfirmedQuantity == sku.PlannedQuantity ? Color.FromArgb("#E4F5E7")
             : sku.ConfirmedQuantity > 0 ? Color.FromArgb("#FFF1CF") : Colors.White;

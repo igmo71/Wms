@@ -52,7 +52,7 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
                     return OperationError.Conflict("Для прямого палетного Отбора нужна активная ячейка Хранения.");
                 if (state.CellSkus.Count != 1 || state.CellSkus[0].Id != request.StockKeepingUnitId)
                     return OperationError.Conflict("Прямой палетный Отбор допускает ровно один SKU в ячейке.");
-                var available = await stock.ReadSkuAsync(session, assembly.WarehouseId,
+                var available = await stock.ReadPickingSkuAsync(session, assembly.WarehouseId,
                     request.StockKeepingUnitId, token);
                 var cell = available.Where(x => x.Group.StorageLocationId == location.Id
                     && x.AccountingQuantity > 0).ToArray();

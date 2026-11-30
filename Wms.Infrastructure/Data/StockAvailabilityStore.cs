@@ -1,3 +1,4 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
@@ -105,6 +106,19 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
         Guid warehouseId, Guid stockKeepingUnitId, CancellationToken ct) =>
         ReadSkusAsync(warehouseId, [stockKeepingUnitId], ct);
 
+    public async Task<IReadOnlyList<StockAvailability>> ReadPickingSkuAsync(
+        Guid warehouseId, Guid stockKeepingUnitId, CancellationToken ct) =>
+        InPickingLocations(await ReadSkuAsync(warehouseId, stockKeepingUnitId, ct));
+
+    public async Task<IReadOnlyList<StockAvailability>> ReadPickingSkuAsync(
+        ICommandExecutionContext context, Guid warehouseId,
+        Guid stockKeepingUnitId, CancellationToken ct) =>
+        InPickingLocations(await ReadSkuAsync(context, warehouseId, stockKeepingUnitId, ct));
+
+    private static IReadOnlyList<StockAvailability> InPickingLocations(
+        IReadOnlyList<StockAvailability> stock) =>
+        stock.Where(x => x.IsActivePickingLocation).ToArray();
+
     public async Task<IReadOnlyList<StockAvailability>> ReadSkusAsync(
         Guid warehouseId, IReadOnlyCollection<Guid> stockKeepingUnitIds, CancellationToken ct)
     {
@@ -153,7 +167,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
         {
             foreach (var location in await db.StorageLocations.AsNoTracking()
                 .Where(x => batch.Contains(x.Id))
-                .Select(x => new LocationRow(x.Id, x.Code, x.Name)).ToArrayAsync(ct))
+                .Select(LocationProjection).ToArrayAsync(ct))
                 locations.Add(location.Id, location);
             holds.AddRange(await db.StorageLocationLocks.AsNoTracking()
                 .Where(x => batch.Contains(x.StorageLocationId))
@@ -364,11 +378,12 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             .Concat(reservations.Select(x => x.StorageLocationId))
             .Concat(routeReservations.Select(x => x.StorageLocationId))
             .Concat(shortages.Select(x => x.StorageLocationId)).Distinct().ToArray();
-        var locations = new Dictionary<Guid, StorageLocation>();
+        var locations = new Dictionary<Guid, LocationRow>();
         foreach (var batch in locationIds.Chunk(500))
         {
-            foreach (var location in await db.StorageLocations.Where(x => batch.Contains(x.Id))
-                .ToListAsync(ct))
+            foreach (var location in await db.StorageLocations.AsNoTracking()
+                .Where(x => batch.Contains(x.Id))
+                .Select(LocationProjection).ToArrayAsync(ct))
                 locations.Add(location.Id, location);
             await db.StorageLocationLocks.Where(x => batch.Contains(x.StorageLocationId)).LoadAsync(ct);
         }
@@ -380,7 +395,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
     private static IReadOnlyList<StockAvailability> BuildAvailability(
         IEnumerable<InventoryBalance> balances, IEnumerable<PickingReservation> reservations,
         IEnumerable<PickingRouteReservation> routeReservations,
-        IEnumerable<StockShortage> shortages, IReadOnlyDictionary<Guid, StorageLocation> locations,
+        IEnumerable<StockShortage> shortages, IReadOnlyDictionary<Guid, LocationRow> locations,
         IEnumerable<StorageLocationLock> holds) =>
         BuildAvailability(
             balances.Select(x => new BalanceRow(new StockGroupKey(x.WarehouseId,
@@ -393,8 +408,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
                 new StockRouteReservationView(x.PickingAssemblyId, x.Quantity))),
             shortages.Select(x => new ShortageRow(new StockGroupKey(x.WarehouseId,
                 x.StorageLocationId, x.StockKeepingUnitId, x.ExpirationDate), x.BlockedQuantity)),
-            locations.ToDictionary(x => x.Key,
-                x => new LocationRow(x.Value.Id, x.Value.Code, x.Value.Name)),
+            locations,
             holds.Select(x => new HoldRow(x.StorageLocationId,
                 new StockHoldView(x.OwnerType, x.OwnerId, x.Reason, x.LockedBy))));
 
@@ -418,10 +432,13 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             var held = holdsByLocation.GetValueOrDefault(key.StorageLocationId);
             var reserved = reservationsByGroup[key].Select(x => x.Reservation).ToArray();
             var blocked = shortagesByGroup[key].Sum(x => x.BlockedQuantity);
-            return new StockAvailability(key, locations[key.StorageLocationId].Code,
+            var location = locations[key.StorageLocationId];
+            return new StockAvailability(key, location.Code,
                 accountingQuantity, reserved, blocked, held)
             {
-                LocationName = locations[key.StorageLocationId].Name,
+                LocationName = location.Name,
+                LocationZoneType = location.ZoneType,
+                IsActivePickingLocation = location.IsActivePickingLocation,
                 RouteReservations = routeReservationsByGroup[key].Select(x => x.Reservation).ToArray()
             };
         }).OrderBy(x => x.LocationCode, StringComparer.Ordinal)
@@ -432,6 +449,14 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
     private readonly record struct ReservationRow(StockGroupKey Group, StockReservationView Reservation);
     private readonly record struct RouteReservationRow(StockGroupKey Group, StockRouteReservationView Reservation);
     private readonly record struct ShortageRow(StockGroupKey Group, decimal BlockedQuantity);
-    private readonly record struct LocationRow(Guid Id, string Code, string? Name);
+    private static readonly Expression<Func<StorageLocation, LocationRow>> LocationProjection =
+        x => new LocationRow(x.Id, x.Code, x.Name,
+            x.Zone == null ? null : x.Zone.Type,
+            !x.IsFolder && !x.DeletionMark && !x.Warehouse!.DeletionMark
+                && x.Zone != null && !x.Zone.DeletionMark && x.Zone.WarehouseId == x.WarehouseId
+                && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve));
+
+    private readonly record struct LocationRow(Guid Id, string Code, string? Name,
+        ZoneType? ZoneType, bool IsActivePickingLocation);
     private readonly record struct HoldRow(Guid StorageLocationId, StockHoldView Hold);
 }
