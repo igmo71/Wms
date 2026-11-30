@@ -265,6 +265,12 @@ and a return icon for the current owner of an active assembly. Facts from differ
 cells or expiration groups stay separate without repeating the SKU name in a
 second list. Tapping the name/quantity block opens picking; action buttons and fact
 rows do not open it. The card uses 36-by-36 action buttons with 24-by-24 symbols.
+
+The SKU list and picking fact card show «К размещению» when the signed accounting
+total for the SKU in the assembly warehouse's Receiving zone is positive. This
+quantity is informational and separate from the reserve, free stock and shortage.
+The info view opened from either screen labels Receiving rows as accounting stock.
+
 A replenishment icon on SKU and on the first route card for that SKU uses
 blue for an available order action, yellow for ordered,
 orange for in progress, and green only when currently pickable quantity covers

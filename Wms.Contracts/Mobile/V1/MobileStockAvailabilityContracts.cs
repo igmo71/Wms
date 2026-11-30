@@ -5,6 +5,7 @@ public sealed record MobileSkuLocationResponse(string LocationCode,
     decimal AccountingQuantity)
 {
     public string? LocationName { get; init; }
+    public bool IsReceiving { get; init; }
 }
 
 public sealed record MobileStockAvailabilityResponse(Guid WarehouseId,

@@ -45,6 +45,9 @@
                                 HorizontalOptions="Start" BackgroundColor="#E5E7EB" Clicked="OnInfoClicked"
                                 ToolTipProperties.Text="Остатки SKU по ячейкам"
                                 SemanticProperties.Description="Остатки SKU по ячейкам" />
+                        <Label x:Name="ReceivingStockLabel" Grid.Row="1" Grid.Column="1"
+                               IsVisible="False" FontSize="12" TextColor="#505050"
+                               HorizontalTextAlignment="End" VerticalOptions="Center" />
                     </Grid>
                 </Border>
                 <Border x:Name="RecommendationCard" Padding="9" Stroke="#D4D4D4">

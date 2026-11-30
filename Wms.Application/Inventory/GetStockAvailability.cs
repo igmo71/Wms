@@ -26,6 +26,8 @@ public sealed record StockAvailability(
     StockHoldView? Hold)
 {
     public string? LocationName { get; init; }
+    public ZoneType? LocationZoneType { get; init; }
+    public bool IsActivePickingLocation { get; init; }
     public IReadOnlyList<StockRouteReservationView> RouteReservations { get; init; } = [];
     public decimal ConfirmedReservedQuantity => Reservations.Sum(x => x.Quantity);
     public decimal ReservedQuantity => ConfirmedReservedQuantity
@@ -85,6 +87,11 @@ public interface IStockAvailabilityStore
     Task<IReadOnlyList<StockAvailability>> ReadSkuAsync(
         Guid warehouseId, Guid stockKeepingUnitId, CancellationToken ct);
     Task<IReadOnlyList<StockAvailability>> ReadSkuAsync(
+        ICommandExecutionContext context, Guid warehouseId,
+        Guid stockKeepingUnitId, CancellationToken ct);
+    Task<IReadOnlyList<StockAvailability>> ReadPickingSkuAsync(
+        Guid warehouseId, Guid stockKeepingUnitId, CancellationToken ct);
+    Task<IReadOnlyList<StockAvailability>> ReadPickingSkuAsync(
         ICommandExecutionContext context, Guid warehouseId,
         Guid stockKeepingUnitId, CancellationToken ct);
 }

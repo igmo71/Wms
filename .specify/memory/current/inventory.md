@@ -114,7 +114,9 @@ same order to the assembly's reservations, earliest known expiration first,
 then unknown dates. It excludes expired groups, can recommend an eligible
 whole one-SKU Reserve cell before Storage top-up, and reports unmet demand
 separately. Picking can inspect a selected or scanned
-Storage or Reserve cell. An unknown date prompts a visual expiry check for a
+Storage or Reserve cell. Only active Storage and Reserve cells participate in
+the expiration order for picking, including scan validation and whole-pallet
+checks. An unknown date prompts a visual expiry check for a
 SKU that tracks expiration. The confirmed fact retains the unknown date.
 Confirming a pick records editable fact and its confirmed reservation without
 moving stock. The same command consumes the route reservation at the scanned

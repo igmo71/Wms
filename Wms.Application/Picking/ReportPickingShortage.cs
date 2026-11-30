@@ -64,7 +64,7 @@ public sealed class ReportPickingShortage(CommandExecutor executor,
                 var changed = assembly.RecordPhysicalWork(request.UserId,
                     request.ExpectedRevision);
                 if (!changed.IsSuccess) return changed.Error!;
-                var availability = await stock.ReadSkuAsync(session, assembly.WarehouseId,
+                var availability = await stock.ReadPickingSkuAsync(session, assembly.WarehouseId,
                     request.StockKeepingUnitId, token);
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
                 var checkedSource = PickingSourceRules.Check(state,

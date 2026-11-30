@@ -94,7 +94,10 @@ public sealed record PickingAssemblyOverview(
 
 public sealed record PickingWorkSkuView(Guid SkuId, string? Code,
     string? Name, string? Unit, bool TracksExpirationDate,
-    decimal PlannedQuantity, decimal ConfirmedQuantity);
+    decimal PlannedQuantity, decimal ConfirmedQuantity)
+{
+    public decimal ReceivingAccountingQuantity { get; init; }
+}
 
 public sealed record PickingWorkEntryView(Guid Id, Guid StorageLocationId,
     string LocationCode, Guid SkuId, DateOnly? ExpirationDate,

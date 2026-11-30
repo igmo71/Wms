@@ -139,6 +139,7 @@ public partial class PickingSkuPage : ContentPage
                     assembly.Status == MobilePickingAssemblyStatus.InProgress && IsOwner))
                     .ToArray() ?? [],
                 Stock = stock,
+                ReceivingAccountingQuantity = x.ReceivingAccountingQuantity,
                 StockSummary = new(pickable is decimal covered ? Math.Max(0, remaining - covered) : 0,
                     stock?.FreeStorageQuantity),
                 Replenishment = PickingReplenishmentAction.ForSku(_replenishmentList, x.SkuId, remaining)
@@ -173,7 +174,7 @@ public partial class PickingSkuPage : ContentPage
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
         if (row is null) return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_assembly.WarehouseId, skuId, row.Name, row.Unit);
+        page.Show(_assembly.WarehouseId, skuId, row.Name, row.Unit, fromPicking: true);
         await Navigation.PushAsync(page);
     }
 
@@ -393,6 +394,7 @@ public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
 {
     public IReadOnlyList<PickingEntryListRow> Entries { get; init; } = [];
     public MobilePickingSkuStockResponse? Stock { get; init; }
+    public decimal ReceivingAccountingQuantity { get; init; }
     public PickingStockSummary StockSummary { get; init; }
     public PickingReplenishmentAction Replenishment { get; init; } = PickingReplenishmentAction.Hidden;
     public string PlanText => $"План {PlannedQuantity:0.###} {Unit ?? "—"}";
@@ -403,6 +405,8 @@ public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
     public string StorageText => Stock is { } stock ? $"{stock.Storage.Quantity:0.###}" : "—";
     public string ReserveText => Stock is { } stock ? $"{stock.Reserve.Quantity:0.###}" : string.Empty;
     public string FactText => $"Факт {ConfirmedQuantity:0.###}";
+    public bool HasReceivingStock => ReceivingAccountingQuantity > 0;
+    public string ReceivingStockText => $"К размещению {ReceivingAccountingQuantity:0.###}";
     public Color BackgroundColor => ConfirmedQuantity == PlannedQuantity
         ? Color.FromArgb("#E4F5E7")
         : ConfirmedQuantity > 0 ? Color.FromArgb("#FFF1CF") : Colors.White;
