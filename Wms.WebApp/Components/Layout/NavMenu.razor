@@ -21,6 +21,9 @@
                     <MudNavLink Href="picking-assemblies" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AssignmentTurnedIn">Расходные ордера WMS</MudNavLink>
                 </MudNavGroup>
             </AuthorizeView>
+            <AuthorizeView Roles="@ApplicationRoles.Operator" Context="warehouseQueuesContext">
+                <MudNavLink Href="warehouse-queues" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.ViewWeek">Складские очереди</MudNavLink>
+            </AuthorizeView>
             <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager" Context="inventoryContext">
                 <MudNavLink Href="inventory-counts" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Инвентаризация</MudNavLink>
                 <MudNavLink Href="stock-corrections" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Корректировка</MudNavLink>
@@ -52,6 +55,9 @@
                     <MudNavLink Href="sku-barcodes" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.QrCode">Штрихкоды</MudNavLink>
                     <MudNavLink Href="units-of-measure" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Straighten">Единицы измерения</MudNavLink>
                     <MudNavLink Href="delivery-directions" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountTree">Направления доставки</MudNavLink>
+                    <AuthorizeView Roles="@ApplicationRoles.Manager" Context="warehouseQueueReasonsContext">
+                        <MudNavLink Href="warehouse-queue-reasons" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Причины расхождений СО</MudNavLink>
+                    </AuthorizeView>
                 </MudNavGroup>
             </AuthorizeView>
             @* <MudNavLink Href="auth" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Lock">Auth Required</MudNavLink> *@

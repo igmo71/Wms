@@ -99,6 +99,76 @@ Filters and paging use the loaded result. See the
 [comparison rules](inventory.md#stock-reconciliation) and
 [access rules](identity.md#identity-and-access).
 
+## Web warehouse queues
+
+«Складские очереди» opens the receiving and shipping boards within the
+account's [warehouse access](identity.md#identity-and-access). The overview
+shows a warehouse filter with «Все склады» selected by default and labels
+each card with its warehouse. Store receiving has «К поступлению», «В работе»
+and «Принят». Store shipping has «Подготовлен», «К отбору» and «Отгружен».
+The monitor displays the initial status of the selected order kind. Both boards
+show four columns in a fixed order on every tab. Receiving uses «Под клиента»,
+«Срочно в продажу», «Просрочено» and «Очередность не указана». Shipping uses
+«Живая очередь», «Собрать к дате», «Собственная доставка» and «Очередность не указана».
+The fourth column also includes unrecognized 1C queue types. Each column has
+an icon, a count and independent vertical scrolling. Empty columns keep their
+width. Narrow screens scroll the board horizontally. Search matches order number.
+The open board reloads its saved projection about every five seconds, preserving the
+selected kind, tab, search and warehouse filter.
+Board cards show the line count, weight and any 1C comment. Weight uses the
+stored plan in active source statuses and the stored fact in the final status.
+
+Selecting a card opens a separate page with the saved order header and product
+rows, including the SKU article number, quantities, unit and weight. The header
+pairs the number and date with a status chip and displays the total weight
+after the queue type.
+«К очередям» returns to the same selection and
+search. See [source reads](integration.md#warehouse-queue-source-reads).
+
+«Печать» opens a separate A4 sheet and starts the browser print dialog. The
+sheet contains the order header, a Code 128 document barcode and item rows.
+The A4 header places date, warehouse and counterparty on the left, and status,
+queue type and weight on the right. The comment spans the full sheet width.
+It prints plan quantities, or fact for a completed order whose original plan
+is unavailable. The card remains printable after the order leaves the monitor.
+
+The board and order page accept a keyboard scanner. The scanner profile uses
+`F8` as the prefix and `Enter` as the suffix. The browser consumes the framed
+keys before they reach the focused field or its handlers. An unprefixed burst
+ending with `Enter` is recognized outside editable controls. Badge scans accept
+English and Russian keyboard layouts. A complete badge
+GUID also works when a button or link has focus and consumes the final `Enter`.
+Unprefixed document scans leave the focused button or link's Enter action available.
+A scanned order opens in its own kind and current status. The return link keeps
+the originating board, status tab and filters.
+
+On an eligible store card, a badge scan starts the order. The card shows an
+unconfirmed posting and its error after an interrupted exchange. A new badge
+scan can continue when the server allows recovery. On first confirmation the
+browser opens the print dialog and the card returns to the originating board.
+Manual printing remains available from the working card.
+
+The working store card refreshes the order from 1C on open and on «Обновить».
+It polls the saved WMS projection every five seconds. Fact defaults to plan.
+An operator enters actual quantities and selects a reason for each discrepancy.
+The card retains input by 1C line number, SKU and package during refresh.
+Edits for removed or replaced lines remain visible for reconciliation. When
+the plan changes, the operator checks the changes against the printed plan
+and confirms the displayed version before scanning a badge. Leaving the
+card discards the unsent draft.
+
+A completion interrupted after submission displays the saved line facts
+and reasons. Its card stays on the working tab until confirmation. A badge
+continues the saved exchange when recovery is allowed. On confirmation the
+card returns to the originating board. The completed card shows the accepted
+plan, fact and historical reason for each original line, plus the badge
+holders and times for the confirmed start and completion.
+
+«Справочники → Причины расхождений СО» manages a single catalog for receiving
+and shipping. An entry has a name and an applicability of receiving, shipping,
+or both. Marking an entry deleted retains it in the catalog and hides it from
+the default list. The «Показать помеченные удалёнными» switch shows those entries.
+
 ## Web picking assemblies
 
 The Web «Отгрузка» group contains «Документы 1С» and «Расходные ордера WMS»

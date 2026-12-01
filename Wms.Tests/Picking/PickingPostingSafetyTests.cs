@@ -82,7 +82,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             checker, new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             new ReplenishmentStore(database),
-            new ShippingSourceWriter(new HttpClient()),
+            new ShippingSourceWriter(new OneSDocumentWriter(new HttpClient())),
             permission, TimeProvider.System);
         var request = new ClosePickingAssemblyRequest(Guid.NewGuid(), assembly.Id,
             assembly.OperationalRevision, UserId);
@@ -186,7 +186,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             new ReplenishmentStore(database),
-            new ShippingSourceWriter(new HttpClient()),
+            new ShippingSourceWriter(new OneSDocumentWriter(new HttpClient())),
             permission, TimeProvider.System);
         var takeOver = new TakeOverPickingAssembly(executor, store, permission,
             TimeProvider.System);
@@ -281,7 +281,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             checker, new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             new ReplenishmentStore(database),
-            new ShippingSourceWriter(new HttpClient()),
+            new ShippingSourceWriter(new OneSDocumentWriter(new HttpClient())),
             permission, TimeProvider.System);
         var request = new ClosePickingAssemblyRequest(Guid.NewGuid(), assembly.Id,
             assembly.OperationalRevision, UserId);

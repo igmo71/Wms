@@ -168,6 +168,9 @@ public sealed class PickingAssembly
         if (FirstStartAttemptAtUtc is not DateTimeOffset startAtUtc
             || atUtc < startAtUtc || error is { Length: > 2000 })
             return OperationError.Invalid("Результат запуска источника недопустим.");
+        if (error is null && (link.StartRequiresReview || link.StartPostRequestedAtUtc is not null
+                && (link.StartPostAcceptedAtUtc is null || link.StartPostAcceptedAtUtc > atUtc)))
+            return OperationError.Conflict("Успешный ответ на проведение ордера не подтверждён.");
         link.RecordStartAttempt(atUtc, error);
         StartLeaseUntilUtc = atUtc.AddMinutes(10);
         OperationalRevision++;
@@ -180,9 +183,25 @@ public sealed class PickingAssembly
         if (Status != PickingAssemblyStatus.Preparing || StartLeaseId != leaseId)
             return OperationError.Conflict("Сборка не ожидает этого запуска источника.");
         var link = ActiveLink(shippingOrderId);
-        if (link is null || link.StartConfirmedAtUtc is not null || atUtc == default)
+        if (link is null || link.StartConfirmedAtUtc is not null || link.StartRequiresReview || atUtc == default)
             return OperationError.Conflict("Источник отсутствует или уже подтверждён.");
         link.RecordStartPatchIntent(atUtc);
+        StartLeaseUntilUtc = atUtc.AddMinutes(10);
+        OperationalRevision++;
+        return OperationResult.Success();
+    }
+
+    public OperationResult RecordStartMilestone(Guid leaseId, Guid shippingOrderId,
+        PickingSourceStartMilestone milestone, DateTimeOffset atUtc)
+    {
+        if (Status != PickingAssemblyStatus.Preparing || StartLeaseId != leaseId)
+            return OperationError.Conflict("Сборка не ожидает этого запуска источника.");
+        var link = ActiveLink(shippingOrderId);
+        if (link is null || link.StartConfirmedAtUtc is not null || link.StartRequiresReview)
+            return OperationError.Conflict("Источник недоступен для записи этапа запуска.");
+        var recorded = link.RecordStartMilestone(milestone, atUtc);
+        if (!recorded.IsSuccess)
+            return recorded;
         StartLeaseUntilUtc = atUtc.AddMinutes(10);
         OperationalRevision++;
         return OperationResult.Success();
@@ -371,7 +390,7 @@ public sealed class PickingAssembly
     {
         var checkedLink = ReturnLink(shippingOrderId, expectedRevision, atUtc);
         if (!checkedLink.IsSuccess) return checkedLink.Error!;
-        if (checkedLink.Value!.StartPatchRequestedAtUtc is null)
+        if (checkedLink.Value!.StartPatchRequestedAtUtc is null || checkedLink.Value.ReturnRequiresReview)
             return OperationError.Conflict("WMS не переключала этот РО 1С.");
         checkedLink.Value.RecordReturnPatchIntent(atUtc);
         OperationalRevision++;
@@ -383,9 +402,40 @@ public sealed class PickingAssembly
     {
         var checkedLink = ReturnLink(shippingOrderId, expectedRevision, atUtc);
         if (!checkedLink.IsSuccess) return checkedLink.Error!;
-        if (checkedLink.Value!.ReturnPatchRequestedAtUtc is null)
+        if (checkedLink.Value!.ReturnPatchRequestedAtUtc is null || checkedLink.Value.ReturnRequiresReview
+            || checkedLink.Value.ReturnPatchConfirmedAtUtc is not null)
             return OperationError.Conflict("Возврат статуса РО 1С ещё не запрошен.");
         checkedLink.Value.ConfirmReturnPatch(atUtc);
+        OperationalRevision++;
+        return OperationResult.Success();
+    }
+
+    public OperationResult RecordReturnPostRequest(Guid shippingOrderId,
+        long expectedRevision, DateTimeOffset atUtc)
+    {
+        var checkedLink = ReturnLink(shippingOrderId, expectedRevision, atUtc);
+        if (!checkedLink.IsSuccess) return checkedLink.Error!;
+        var link = checkedLink.Value!;
+        if (link.ReturnRequiresReview || link.ReturnPatchConfirmedAtUtc is null
+            || link.ReturnPostRequestedAtUtc is not null)
+            return OperationError.Conflict("Проведение уже запрошено или возврат статуса не подтверждён.");
+        link.RecordReturnPostRequest(atUtc);
+        OperationalRevision++;
+        return OperationResult.Success();
+    }
+
+    public OperationResult RecordReturnPostResponse(Guid shippingOrderId,
+        long expectedRevision, DateTimeOffset atUtc, string? rejection)
+    {
+        var checkedLink = ReturnLink(shippingOrderId, expectedRevision, atUtc);
+        if (!checkedLink.IsSuccess) return checkedLink.Error!;
+        var link = checkedLink.Value!;
+        if (link.ReturnRequiresReview || link.ReturnPostRequestedAtUtc is null
+            || link.ReturnPostAcceptedAtUtc is not null)
+            return OperationError.Conflict("Для записи ответа 1С требуется открытая попытка POST.");
+        if (rejection is not null && (string.IsNullOrWhiteSpace(rejection) || rejection.Length > 2000))
+            return OperationError.Invalid("Укажите причину отказа 1С длиной до 2000 символов.");
+        link.RecordReturnPostResponse(atUtc, rejection is null, rejection);
         OperationalRevision++;
         return OperationResult.Success();
     }
@@ -410,11 +460,12 @@ public sealed class PickingAssembly
         if (!checkedLink.IsSuccess) return checkedLink.Error!;
         if (!ValidUser(userId))
             return OperationError.Invalid("Исполнитель освобождения РО 1С не определён.");
-        if (checkedLink.Value!.StartConfirmedAtUtc is not null
-            && checkedLink.Value.ReturnPatchConfirmedAtUtc is null)
-            return OperationError.Conflict("Возврат статуса РО 1С ещё не подтверждён.");
-        checkedLink.Value.ConfirmReturnPost(releasedAtUtc);
-        checkedLink.Value.ReleaseAfterCancellation(userId, releasedAtUtc);
+        var link = checkedLink.Value!;
+        if (link.ReturnRequiresReview || (link.StartConfirmedAtUtc is not null
+                || link.ReturnPatchRequestedAtUtc is not null) && link.ReturnPostAcceptedAtUtc is null)
+            return OperationError.Conflict("Проведение возвращённого РО 1С ещё не подтверждено.");
+        link.ConfirmReturnPost(releasedAtUtc);
+        link.ReleaseAfterCancellation(userId, releasedAtUtc);
         OperationalRevision++;
         return OperationResult.Success();
     }

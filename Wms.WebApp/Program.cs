@@ -1,15 +1,20 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using MudBlazor.Services;
 using Serilog;
 using Wms.Application;
+using Wms.Application.Authorization;
 using Wms.Application.OpeningImports;
 using Wms.Application.Reports;
 using Wms.Application.Users;
+using Wms.Application.WarehouseQueues;
 using Wms.Data;
 using Wms.Integration;
+using Wms.Integration.OneS;
 using Wms.WebApp.Components;
 using Wms.WebApp.Components.Account;
+using Wms.WebApp.Components.Pages.WarehouseQueuePages;
 
 namespace Wms.WebApp;
 
@@ -59,6 +64,18 @@ public class Program
 
         // The shared EF context lives in Wms.Infrastructure; new use cases use this registration.
         builder.Services.AddApplicationDbContext(builder.Configuration);
+        var queueWarehouseModes = builder.Configuration.GetSection("WarehouseQueues:Warehouses")
+            .Get<Dictionary<string, WarehouseQueueMode>>() ?? [];
+        builder.Services.AddSingleton<IReadOnlyDictionary<Guid, WarehouseQueueMode>>(
+            queueWarehouseModes.ToDictionary(entry => Guid.Parse(entry.Key), entry => entry.Value));
+        builder.Services.AddScoped<WarehouseQueueWorkspace>();
+        builder.Services.AddScoped<GetWarehouseQueueOrders>();
+        builder.Services.AddScoped<FindWarehouseQueueOrderByRefKey>();
+        builder.Services.AddScoped<StartWarehouseQueueOrder>();
+        builder.Services.AddScoped<CompleteWarehouseQueueOrder>();
+        builder.Services.AddScoped<ValidateWarehouseQueueCompletion>();
+        builder.Services.AddScoped<WarehouseQueueOrderExchange>();
+        builder.Services.AddScoped<IWarehouseQueueOrderSource, WarehouseQueueOrderSource>();
         // Existing service registrations remain in the legacy Wms assembly until their replacement.
         builder.Services.AddIntegrationServices(builder.Configuration);
         builder.Services.AddReceivingSourceReader(builder.Configuration);
@@ -116,6 +133,39 @@ public class Program
                     ? Results.NotFound(result.Error.Message)
                     : Results.BadRequest(result.Error.Message);
             return Results.Content(Printing.StorageLocationPrintDocument.Render(result.Value!),
+                "text/html; charset=utf-8");
+        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Administrator));
+        app.MapGet("/warehouse-queues/print/{kind}/{refKey:guid}", async Task<IResult> (string kind, Guid refKey,
+            GetWarehouseQueueOrders orders, HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            if (WarehouseQueueView.ParseKind(kind) is not { } orderKind)
+                return Results.BadRequest("Неизвестный вид складского ордера.");
+
+            var result = await orders.FindAsync(context.User.FindFirstValue(ClaimTypes.NameIdentifier), orderKind, refKey, ct);
+            if (!result.IsSuccess)
+                return result.Error!.Type == Wms.Common.OperationErrorType.NotFound
+                    ? Results.NotFound(result.Error.Message)
+                    : Results.BadRequest(result.Error.Message);
+
+            return Results.Content(Printing.WarehouseQueueOrderPrintDocument.Render(result.Value!),
+                "text/html; charset=utf-8");
+        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator));
+        app.MapGet("/users/{userId:guid}/badge/print", async Task<IResult> (string userId, UserManager<ApplicationUser> users,
+            IWarehouseAdministratorPermissionStore permissions, HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var administratorId = context.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(administratorId) || !await permissions.HasAdministratorRoleAsync(administratorId, ct))
+                return Results.Forbid();
+
+            if (!Guid.TryParse(userId, out var badgeId) || badgeId == Guid.Empty)
+                return Results.NotFound("Пользователь не найден.");
+            var employee = await users.FindByIdAsync(userId);
+            if (employee is null)
+                return Results.NotFound("Пользователь не найден.");
+
+            return Results.Content(Printing.EmployeeBadgePrintDocument.Render(employee.GetDisplayName(), badgeId),
                 "text/html; charset=utf-8");
         }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Administrator));
         app.MapRazorComponents<App>()

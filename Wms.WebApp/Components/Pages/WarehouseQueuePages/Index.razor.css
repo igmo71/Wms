@@ -1,0 +1,141 @@
+.queue-board {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+    height: calc(100dvh - 5rem);
+    min-height: 28rem;
+}
+
+.queue-board-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+}
+
+.queue-board-toolbar,
+.queue-board-links,
+.queue-board-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.queue-board-toolbar {
+    justify-content: space-between;
+}
+
+.queue-board-search {
+    flex: 0 1 22rem;
+}
+
+.queue-board-filters {
+    justify-content: flex-end;
+    flex: 1 1 22rem;
+}
+
+.queue-board-warehouse {
+    flex: 0 1 16rem;
+}
+
+.queue-board-groups {
+    display: grid;
+    flex: 1 1 0;
+    min-height: 12rem;
+    grid-template-columns: repeat(4, minmax(14rem, 1fr));
+    grid-template-rows: minmax(0, 1fr);
+    gap: 1rem;
+    overflow-x: auto;
+}
+
+.queue-board-group {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    min-width: 0;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    background: var(--mud-palette-background-grey);
+    border-radius: var(--mud-default-borderradius, 4px);
+}
+
+.queue-board-group-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 0.25rem;
+}
+
+.queue-board-group-title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 1rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--mud-palette-primary);
+}
+
+.queue-board-group-orders {
+    display: grid;
+    align-content: start;
+    gap: 0.5rem;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+}
+
+.queue-order-card-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.25rem 0.75rem;
+}
+
+.queue-order-card-meta,
+.queue-card-field {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.queue-card-field ::deep svg {
+    flex-shrink: 0;
+}
+
+.queue-order-card-lines {
+    white-space: nowrap;
+}
+
+.queue-order-card-weight {
+    margin-inline-start: auto;
+    text-align: end;
+}
+
+.queue-board-muted {
+    color: var(--mud-palette-text-secondary);
+    font-size: 0.85rem;
+}
+
+.queue-order-card {
+    display: grid;
+    gap: 0.35rem;
+    padding: 0.75rem;
+    overflow-wrap: anywhere;
+    color: var(--mud-palette-text-primary);
+    background: var(--mud-palette-surface);
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: var(--mud-default-borderradius, 4px);
+}
+
+.queue-order-card:hover {
+    border-color: var(--mud-palette-primary);
+}
+
+.queue-order-card:focus-visible {
+    outline: 2px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}

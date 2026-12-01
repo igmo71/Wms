@@ -23,6 +23,12 @@ public sealed class SynchronizeShippingSource(
 {
     public async Task<OperationResult<Guid>> ExecuteAsync(Guid refKey, CancellationToken ct = default)
     {
+        var read = await ReadAndSaveAsync(refKey, ct);
+        return read.IsSuccess ? read.Value!.RefKey : read.Error!;
+    }
+
+    internal async Task<OperationResult<ShippingSourceSnapshot>> ReadAndSaveAsync(Guid refKey, CancellationToken ct)
+    {
         if (refKey == Guid.Empty)
             return OperationError.Invalid("Ref_Key расходного документа 1С обязателен.");
 
@@ -36,19 +42,25 @@ public sealed class SynchronizeShippingSource(
 
         var current = read.Value!;
         if (current.RefKey != refKey)
-            return await FailAsync(refKey, null,
-                "1С вернула другой расходный документ.", ct);
+            return (await FailAsync(refKey, null,
+                "1С вернула другой расходный документ.", ct)).Error!;
 
+        var saved = await SaveReadAsync(current, ct);
+        return saved.IsSuccess ? current : saved.Error!;
+    }
+
+    internal async Task<OperationResult<Guid>> SaveReadAsync(ShippingSourceSnapshot current, CancellationToken ct)
+    {
         var projection = Project(current);
         if (!projection.IsSuccess)
-            return await FailAsync(refKey, current.RawDocumentJson,
+            return await FailAsync(current.RefKey, current.RawDocumentJson,
                 projection.Error!.Message, ct);
 
         var (source, plan) = projection.Value!;
         var saved = await store.SaveAsync(source, current.RawDocumentJson,
             plan, clock.GetUtcNow(), ct);
         if (!saved.IsSuccess)
-            return await FailAsync(refKey, current.RawDocumentJson,
+            return await FailAsync(current.RefKey, current.RawDocumentJson,
                 saved.Error!.Message, ct);
         return saved;
     }

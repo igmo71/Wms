@@ -89,6 +89,7 @@ public class StockKeepingUnitService(IDbContextFactory<ApplicationDbContext> dbC
     private static void CopyImportedFields(StockKeepingUnit target, StockKeepingUnit source)
     {
         target.Code = source.Code;
+        target.ArticleNumber = source.ArticleNumber;
         target.Name = source.Name;
         target.DeletionMark = source.DeletionMark;
         target.BaseUnitOfMeasureId = source.BaseUnitOfMeasureId;

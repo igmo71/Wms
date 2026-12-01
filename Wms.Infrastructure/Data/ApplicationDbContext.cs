@@ -54,6 +54,8 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ReplenishmentTransfer> ReplenishmentTransfers => Set<ReplenishmentTransfer>();
     public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();
     public DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
+    public DbSet<WarehouseQueueTransition> WarehouseQueueTransitions => Set<WarehouseQueueTransition>();
+    public DbSet<WarehouseQueueDiscrepancyReason> WarehouseQueueDiscrepancyReasons => Set<WarehouseQueueDiscrepancyReason>();
     public DbSet<Warehouse> Warehouses => Set<Warehouse>();
     public DbSet<Zone> Zones => Set<Zone>();
 

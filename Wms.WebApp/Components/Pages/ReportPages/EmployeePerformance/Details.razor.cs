@@ -26,20 +26,17 @@ public partial class Details
     private EmployeePerformanceDocumentType? _documentType;
     private bool _parametersInitialized;
 
-    protected override async Task OnParametersSetAsync()
+    protected override async Task OnInitializedAsync()
     {
-        if (_parametersInitialized)
-            return;
-
-        _parametersInitialized = true;
+        var today = DateTime.Today;
+        var monthStart = new DateTime(today.Year, today.Month, 1);
+        _dateFrom = DateFrom ?? monthStart;
+        _dateTo = DateTo ?? monthStart.AddMonths(1).AddDays(-1);
         _userName = await ReportService.GetUserNameAsync(UserId);
         _warehouse = WarehouseId is Guid warehouseId
             ? await WarehouseService.GetAsync(warehouseId)
             : null;
-        _dateFrom = DateFrom ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
-        _dateTo = DateTo ?? new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1)
-            .AddMonths(1)
-            .AddDays(-1);
+        _parametersInitialized = true;
     }
 
     private async Task<GridData<EmployeePerformanceDocumentItem>> LoadServerDataAsync(
@@ -83,32 +80,47 @@ public partial class Details
         return result.Items;
     }
 
-    private Task OnSearchChangedAsync(string value)
+    private Task OnSearchChangedAsync(string? value)
     {
+        if (_searchString == value)
+            return Task.CompletedTask;
+
         _searchString = value;
         return _dataGrid.ReloadServerData();
     }
 
     private Task OnWarehouseChangedAsync(Warehouse? value)
     {
+        if (_warehouse?.Id == value?.Id)
+            return Task.CompletedTask;
+
         _warehouse = value;
         return _dataGrid.ReloadServerData();
     }
 
     private Task OnDateFromChangedAsync(DateTime? value)
     {
+        if (_dateFrom == value)
+            return Task.CompletedTask;
+
         _dateFrom = value;
         return _dataGrid.ReloadServerData();
     }
 
     private Task OnDateToChangedAsync(DateTime? value)
     {
+        if (_dateTo == value)
+            return Task.CompletedTask;
+
         _dateTo = value;
         return _dataGrid.ReloadServerData();
     }
 
     private Task OnDocumentTypeChangedAsync(EmployeePerformanceDocumentType? value)
     {
+        if (_documentType == value)
+            return Task.CompletedTask;
+
         _documentType = value;
         return _dataGrid.ReloadServerData();
     }
@@ -131,12 +143,20 @@ public partial class Details
             : $"reports/employee-performance?{string.Join('&', parameters)}";
     }
 
-    private static string GetDocumentHref(EmployeePerformanceDocumentItem item) =>
-        $"picking-assemblies/{item.DocumentId}";
+    private static string GetDocumentHref(EmployeePerformanceDocumentItem item) => item.DocumentType switch
+    {
+        EmployeePerformanceDocumentType.StoreReceiving => $"warehouse-queues/receiving/{item.DocumentId:D}",
+        EmployeePerformanceDocumentType.StoreShipping => $"warehouse-queues/shipping/{item.DocumentId:D}",
+        _ => $"picking-assemblies/{item.DocumentId:D}"
+    };
 
-    private static string GetDocumentTypeName(EmployeePerformanceDocumentType documentType) =>
-        "Отбор";
+    private static string GetDocumentTypeName(EmployeePerformanceDocumentType documentType) => documentType switch
+    {
+        EmployeePerformanceDocumentType.StoreReceiving => "Магазинная приёмка",
+        EmployeePerformanceDocumentType.StoreShipping => "Магазинная отгрузка",
+        _ => "Отбор"
+    };
 
-    private static string FormatTimestamp(DateTimeOffset value) =>
-        value.ToLocalTime().ToString("dd.MM.yyyy HH:mm");
+    private static string FormatTimestamp(DateTimeOffset? value) =>
+        value?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
 }

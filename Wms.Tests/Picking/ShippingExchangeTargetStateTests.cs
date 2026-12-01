@@ -10,7 +10,7 @@ public sealed class ShippingExchangeTargetStateTests
         new(2026, 11, 11, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Post_is_confirmed_only_after_patch_and_a_failed_post_remains_retryable()
+    public void Final_confirmation_requires_a_successful_post_response()
     {
         var target = Target();
         Error(target.ConfirmPost(0, At), Wms.Common.OperationErrorType.Conflict);
@@ -19,16 +19,22 @@ public sealed class ShippingExchangeTargetStateTests
         Assert.Equal("PATCH временно недоступен", target.LastError);
 
         Success(target.ConfirmPatch(1, At.AddMinutes(1)));
-        Success(target.RecordFailure(2, At.AddMinutes(2), "Ответ POST потерян"));
+        Success(target.RecordPostRequest(2, At.AddMinutes(2)));
         Assert.Equal(ShippingExchangeStage.PatchConfirmed, target.Stage);
         Assert.NotNull(target.PatchConfirmedAtUtc);
         Assert.Null(target.PostConfirmedAtUtc);
+        Error(target.ConfirmPost(3, At.AddMinutes(3)), Wms.Common.OperationErrorType.Conflict);
+        Error(target.RecordPostRequest(3, At.AddMinutes(3)), Wms.Common.OperationErrorType.Conflict);
 
-        Success(target.ConfirmPost(3, At.AddMinutes(3)));
+        Success(target.RejectPost(3, At.AddMinutes(3), "1С отклонила POST"));
+        Success(target.RecordPostRequest(4, At.AddMinutes(4)));
+        Success(target.AcceptPost(5, At.AddMinutes(5)));
+        Assert.False(target.IsConfirmed);
+        Success(target.ConfirmPost(6, At.AddMinutes(6)));
         Assert.True(target.IsConfirmed);
         Assert.Null(target.LastError);
-        Assert.Equal(At.AddMinutes(3), target.PostConfirmedAtUtc);
-        Error(target.RecordFailure(4, At.AddMinutes(4), "Повтор"),
+        Assert.Equal(At.AddMinutes(6), target.PostConfirmedAtUtc);
+        Error(target.RecordFailure(7, At.AddMinutes(7), "Повтор"),
             Wms.Common.OperationErrorType.Conflict);
     }
 

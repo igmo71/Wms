@@ -1,0 +1,78 @@
+@page "/warehouse-queue-reasons"
+@attribute [Authorize(Roles = ApplicationRoles.Manager)]
+@using Wms.Domain
+
+<PageTitle>Причины расхождений СО</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
+        <h1 class="mud-typography mud-typography-h5">Причины расхождений СО</h1>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Add"
+                   Disabled="_busy" OnClick="OpenNew">Добавить причину</MudButton>
+    </MudStack>
+
+    @if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+    }
+
+    @if (_editorOpen)
+    {
+        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+            <MudText Typo="Typo.h6">@(_editingId.HasValue ? "Редактирование причины" : "Новая причина")</MudText>
+            <MudGrid Spacing="2" Class="mt-1">
+                <MudItem xs="12" md="8">
+                    <MudTextField T="string" @bind-Value="_name" Label="Название" Required="true" Immediate="true"
+                                  Variant="Variant.Outlined" MaxLength="WarehouseQueueDiscrepancyReason.MaximumNameLength" Disabled="_busy" />
+                </MudItem>
+                <MudItem xs="12" md="4">
+                    <MudSelect T="WarehouseQueueReasonApplicability" @bind-Value="_applicability" Label="Применяется в"
+                               ToStringFunc="ApplicabilityLabel" Variant="Variant.Outlined" Disabled="_busy">
+                        @foreach (var option in Applicabilities)
+                        {
+                            <MudSelectItem T="WarehouseQueueReasonApplicability" Value="@option">@ApplicabilityLabel(option)</MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+            </MudGrid>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Class="mt-3">
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Save"
+                           Disabled="@(_busy || string.IsNullOrWhiteSpace(_name))" OnClick="SaveAsync">Сохранить</MudButton>
+                <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.Close"
+                           Disabled="_busy" OnClick="CloseEditor">Отмена</MudButton>
+            </MudStack>
+        </MudPaper>
+    }
+
+    <MudSwitch T="bool" Value="@_includeDeleted" ValueChanged="SetIncludeDeletedAsync" Disabled="_busy"
+               Color="Color.Primary" Label="Показать помеченные удалёнными" />
+
+    <MudTable T="WarehouseQueueDiscrepancyReason" Items="@_reasons" Dense="true" Striped="true" Loading="_busy"
+              Breakpoint="Breakpoint.Sm" Elevation="0">
+        <HeaderContent>
+            <MudTh>Название</MudTh>
+            <MudTh>Применяется в</MudTh>
+            <MudTh>Статус</MudTh>
+            <MudTh>Действия</MudTh>
+        </HeaderContent>
+        <RowTemplate Context="reason">
+            <MudTd DataLabel="Название">@reason.Name</MudTd>
+            <MudTd DataLabel="Применяется в">@ApplicabilityLabel(reason.Applicability)</MudTd>
+            <MudTd DataLabel="Статус">@(reason.DeletionMark ? "Помечена удалённой" : "Активна")</MudTd>
+            <MudTd DataLabel="Действия">
+                @if (!reason.DeletionMark)
+                {
+                    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit"
+                                   Disabled="_busy" OnClick="@(() => Edit(reason))">Редактировать</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" Size="Size.Small" StartIcon="@Icons.Material.Filled.Delete"
+                                   Disabled="_busy" OnClick="@(() => MarkDeletedAsync(reason))">Удалить</MudButton>
+                    </MudStack>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText>Причины расхождений отсутствуют.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+</MudStack>

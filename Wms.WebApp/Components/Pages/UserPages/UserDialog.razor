@@ -70,6 +70,12 @@
         </MudStack>
     </DialogContent>
     <DialogActions>
+        @if (User is { } employee && Guid.TryParse(employee.Id, out var badgeId) && badgeId != Guid.Empty)
+        {
+            <MudButton Href="@($"/users/{Uri.EscapeDataString(employee.Id)}/badge/print")" Target="_blank" Rel="noopener"
+                       StartIcon="@Icons.Material.Filled.Print" Variant="Variant.Text">Печать бейджа</MudButton>
+            <MudSpacer />
+        }
         <MudButton OnClick="Cancel">Отмена</MudButton>
         <MudButton Color="Color.Primary"
                    Variant="Variant.Filled"

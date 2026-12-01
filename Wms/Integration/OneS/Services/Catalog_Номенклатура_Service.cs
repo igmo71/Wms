@@ -159,6 +159,7 @@ public class Catalog_Номенклатура_Service(
             Id = fetchedItem.Ref_Key,
             BaseUnitOfMeasureId = fetchedItem.ЕдиницаИзмерения_Key == Guid.Empty ? null : fetchedItem.ЕдиницаИзмерения_Key,
             Code = fetchedItem.Code,
+            ArticleNumber = string.IsNullOrWhiteSpace(fetchedItem.Артикул) ? null : fetchedItem.Артикул,
             DeletionMark = fetchedItem.DeletionMark,
             Name = fetchedItem.Description,
             WeightKg = weight.Value,

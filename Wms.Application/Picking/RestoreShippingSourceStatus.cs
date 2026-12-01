@@ -15,6 +15,8 @@ public sealed class RestoreShippingSourceStatus(
     IShippingSourceWriter writer, CommandExecutor executor,
     WarehousePermission permission, TimeProvider clock)
 {
+    private const string UnknownPost = "Результат POST неизвестен. Руководителю нужно проверить проведение ордера в 1С.";
+
     public async Task<OperationResult<IReadOnlyList<RestoreShippingStatusError>>> ExecuteAsync(
         Guid pickingAssemblyId, string userId,
         CancellationToken ct = default)
@@ -74,24 +76,26 @@ public sealed class RestoreShippingSourceStatus(
             return await FailAsync(assembly, shippingOrderId, userId,
                 fresh.Error!.Message, ct);
         var current = fresh.Value!;
-        var same = parser.UnchangedApartFromStatusAndPosting(shippingOrderId,
-            link.PlanSourceSnapshotJson, current);
-        if (!same.IsSuccess || same.Value != true)
+        var error = ValidateSource(link, current);
+        if (error is not null)
+            return await FailAsync(assembly, shippingOrderId, userId, error, ct);
+        if (link.ReturnRequiresReview || link.ReturnPostRequestedAtUtc is not null
+                && link.ReturnPostAcceptedAtUtc is null)
+            return await FailAsync(assembly, shippingOrderId, userId, UnknownPost, ct);
+        if (link.ReturnPostAcceptedAtUtc is not null)
+            return await ConfirmAndReleaseAsync(assembly, current, userId, ct);
+
+        if (current.Status is not (ShippingOrderStatus.Prepared or ShippingOrderStatus.ReadyForPicking))
             return await FailAsync(assembly, shippingOrderId, userId,
-                same.Error?.Message ??
-                "РО 1С изменился после переключения WMS. Возврат заблокирован.", ct);
-        if (current.DeletionMark != false || current.Posted is null)
-            return await FailAsync(assembly, shippingOrderId, userId,
-                "Пометка удаления или проведение РО 1С не позволяют возврат.", ct);
+                "РО 1С изменил статус вне WMS. Возврат заблокирован.", ct);
 
         if (link.ReturnPatchRequestedAtUtc is null)
         {
             if (current.Status == ShippingOrderStatus.Prepared
-                && current.Posted == true && link.StartConfirmedAtUtc is null)
+                && link.StartConfirmedAtUtc is null)
                 return await ReleaseAsync(assembly, current,
                     userId, ct);
-            if (current.Status != ShippingOrderStatus.ReadyForPicking
-                || current.Posted != true)
+            if (current.Status != ShippingOrderStatus.ReadyForPicking)
                 return await FailAsync(assembly, shippingOrderId, userId,
                     "РО 1С уже менялся вне WMS. Автоматический возврат запрещён.", ct);
             var intent = await ChangeAsync(assembly, shippingOrderId,
@@ -103,28 +107,21 @@ public sealed class RestoreShippingSourceStatus(
 
         if (current.Status == ShippingOrderStatus.ReadyForPicking)
         {
-            if (link.ReturnPatchConfirmedAtUtc is not null || current.Posted != true)
+            if (link.ReturnPatchConfirmedAtUtc is not null)
                 return await FailAsync(assembly, shippingOrderId, userId,
                     "Статус РО 1С изменился после возврата. Требуется разбор.", ct);
             var patched = await writer.SetPreparedAsync(shippingOrderId, ct);
             if (!patched.IsSuccess)
                 return await FailAsync(assembly, shippingOrderId, userId,
                     patched.Error!.Message, ct);
-            fresh = await reader.ReadAsync(shippingOrderId, ct);
-            if (!fresh.IsSuccess)
+            current = patched.Value!;
+            error = ValidateSource(link, current);
+            if (error is not null)
+                return await FailAsync(assembly, shippingOrderId, userId, error, ct);
+            if (current.Status != ShippingOrderStatus.Prepared)
                 return await FailAsync(assembly, shippingOrderId, userId,
-                    fresh.Error!.Message, ct);
-            current = fresh.Value!;
+                    "1С не подтвердила статус Подготовлен в ответе на PATCH.", ct);
         }
-        if (current.Status != ShippingOrderStatus.Prepared
-            || current.DeletionMark != false || current.Posted is null)
-            return await FailAsync(assembly, shippingOrderId, userId,
-                "1С не подтвердила возврат статуса РО 1С.", ct);
-        same = parser.UnchangedApartFromStatusAndPosting(shippingOrderId,
-            link.PlanSourceSnapshotJson, current);
-        if (!same.IsSuccess || same.Value != true)
-            return await FailAsync(assembly, shippingOrderId, userId,
-                same.Error?.Message ?? "РО 1С изменился во время возврата.", ct);
         if (link.ReturnPatchConfirmedAtUtc is null)
         {
             var confirmed = await ChangeAsync(assembly, shippingOrderId,
@@ -132,40 +129,60 @@ public sealed class RestoreShippingSourceStatus(
             if (!confirmed.IsSuccess) return confirmed.Error!;
             assembly = confirmed.Value!;
         }
-        if (current.Posted != true)
-        {
-            var posted = await writer.PostAsync(shippingOrderId, ct);
-            if (!posted.IsSuccess)
-                return await FailAsync(assembly, shippingOrderId, userId,
-                    posted.Error!.Message, ct);
-            fresh = await reader.ReadAsync(shippingOrderId, ct);
-            if (!fresh.IsSuccess)
-                return await FailAsync(assembly, shippingOrderId, userId,
-                    fresh.Error!.Message, ct);
-            current = fresh.Value!;
-            same = parser.UnchangedApartFromStatusAndPosting(shippingOrderId,
-                link.PlanSourceSnapshotJson, current);
-            if (!same.IsSuccess || same.Value != true)
-                return await FailAsync(assembly, shippingOrderId, userId,
-                    same.Error?.Message ?? "РО 1С изменился после POST.", ct);
-        }
-        if (current.Status != ShippingOrderStatus.Prepared
-            || current.Posted != true || current.DeletionMark != false)
-            return await FailAsync(assembly, shippingOrderId, userId,
+        var postRequest = await ChangeAsync(assembly, shippingOrderId,
+            userId, ReturnChange.PostRequest, null, ct);
+        if (!postRequest.IsSuccess) return postRequest.Error!;
+        assembly = postRequest.Value!;
+        var posted = await writer.PostAsync(shippingOrderId, ct);
+        if (posted.StatusCode is null)
+            return await FailAsync(assembly, shippingOrderId, userId, UnknownPost, ct);
+        var rejection = posted.IsSuccess ? null : ShortError(posted.Error!.Message);
+        var postResponse = await ChangeAsync(assembly, shippingOrderId,
+            userId, ReturnChange.PostResponse, rejection, ct);
+        if (!postResponse.IsSuccess) return postResponse.Error!;
+        if (rejection is not null)
+            return OperationError.Conflict(rejection);
+        return await ConfirmAndReleaseAsync(postResponse.Value!, current, userId, ct);
+    }
+
+    private string? ValidateSource(PickingAssemblySourceLink link, ShippingSourceSnapshot current)
+    {
+        if (current.RefKey != link.ShippingOrderId)
+            return "1С вернула другой расходный ордер. Возврат заблокирован.";
+        if (current.Posted == false)
+            return "1С вернула непроведенный ордер. Обмен остановлен.";
+        if (current.DeletionMark != false || current.Posted is null)
+            return "Пометка удаления или проведение РО 1С не позволяют возврат.";
+        var same = parser.UnchangedApartFromStatusAndPosting(link.ShippingOrderId,
+            link.PlanSourceSnapshotJson, current);
+        return same.IsSuccess && same.Value == true ? null
+            : same.Error?.Message ?? "РО 1С изменился после переключения WMS. Возврат заблокирован.";
+    }
+
+    private Task<OperationResult> ConfirmAndReleaseAsync(PickingAssembly assembly,
+        ShippingSourceSnapshot current, string userId, CancellationToken ct)
+    {
+        if (current.Status != ShippingOrderStatus.Prepared)
+            return FailAsync(assembly, current.RefKey, userId,
                 "1С не подтвердила проведённый РО 1С в статусе Подготовлен.", ct);
-        return await ReleaseAsync(assembly, current, userId, ct);
+        return ReleaseAsync(assembly, current, userId, ct);
     }
 
     private async Task<OperationResult> FailAsync(
         PickingAssembly assembly, Guid sourceId, string userId,
         string error, CancellationToken ct)
     {
-        var message = string.IsNullOrWhiteSpace(error)
-            ? "Неизвестная ошибка возврата РО 1С." : error.Trim();
-        if (message.Length > 2000) message = message[..2000];
+        var message = ShortError(error);
         var changed = await ChangeAsync(assembly, sourceId, userId,
             ReturnChange.Error, message, ct);
         return changed.IsSuccess ? OperationError.Conflict(message) : changed.Error!;
+    }
+
+    private static string ShortError(string error)
+    {
+        var message = string.IsNullOrWhiteSpace(error)
+            ? "Неизвестная ошибка возврата РО 1С." : error.Trim();
+        return message.Length > 2000 ? message[..2000] : message;
     }
 
     private async Task<OperationResult> ReleaseAsync(PickingAssembly assembly,
@@ -205,6 +222,10 @@ public sealed class RestoreShippingSourceStatus(
                         state.OperationalRevision, now),
                     ReturnChange.Patch => loaded.ConfirmReturnPatch(sourceId,
                         state.OperationalRevision, now),
+                    ReturnChange.PostRequest => loaded.RecordReturnPostRequest(sourceId,
+                        state.OperationalRevision, now),
+                    ReturnChange.PostResponse => loaded.RecordReturnPostResponse(sourceId,
+                        state.OperationalRevision, now, error),
                     ReturnChange.Error => loaded.RecordReturnFailure(sourceId,
                         state.OperationalRevision, now, error!),
                     _ => loaded.ReleaseCancelledSource(sourceId, userId,
@@ -248,5 +269,5 @@ public sealed class RestoreShippingSourceStatus(
             : refreshed;
     }
 
-    private enum ReturnChange { Intent, Patch, Error, Release }
+    private enum ReturnChange { Intent, Patch, PostRequest, PostResponse, Error, Release }
 }

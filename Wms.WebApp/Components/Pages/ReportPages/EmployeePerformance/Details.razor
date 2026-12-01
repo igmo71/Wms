@@ -6,21 +6,26 @@
 
 <PageTitle>Производительность: @_userName</PageTitle>
 
+@if (!_parametersInitialized)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    return;
+}
+
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
     <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="@GetSummaryHref()" />
     <MudText Typo="Typo.h5">Производительность: @_userName</MudText>
 </MudStack>
-<MudAlert Severity="Severity.Info" Class="mb-4">Статистика приёмки временно недоступна до завершения LPN-процесса в I05.</MudAlert>
 
 <MudPaper Class="pa-3 mb-4" Elevation="1">
     <MudGrid Spacing="2">
         <MudItem xs="12" sm="6" md="3">
             <MudTextField T="string"
-                          @bind-Value="_searchString"
+                          Value="@_searchString"
+                          ValueChanged="OnSearchChangedAsync"
                           Label="Поиск по номеру"
                           Immediate="true"
                           DebounceInterval="300"
-                          OnDebounceIntervalElapsed="OnSearchChangedAsync"
                           Adornment="Adornment.Start"
                           AdornmentIcon="@Icons.Material.Filled.Search"
                           Clearable="true" />
@@ -52,10 +57,12 @@
                        Value="_documentType"
                        ValueChanged="OnDocumentTypeChangedAsync"
                        Clearable="true">
-                <MudSelectItem T="EmployeePerformanceDocumentType?"
-                               Value="@((EmployeePerformanceDocumentType?)EmployeePerformanceDocumentType.Picking)">
-                    @GetDocumentTypeName(EmployeePerformanceDocumentType.Picking)
-                </MudSelectItem>
+                @foreach (var type in Enum.GetValues<EmployeePerformanceDocumentType>())
+                {
+                    <MudSelectItem T="EmployeePerformanceDocumentType?" Value="@((EmployeePerformanceDocumentType?)type)">
+                        @GetDocumentTypeName(type)
+                    </MudSelectItem>
+                }
             </MudSelect>
         </MudItem>
     </MudGrid>
@@ -81,7 +88,7 @@
         </PropertyColumn>
         <PropertyColumn Property="x => x.DocumentDate" Title="Дата документа" Format="dd.MM.yyyy" Sortable="true" />
         <PropertyColumn Property="x => x.WarehouseName" Title="Склад" Sortable="true" />
-        <PropertyColumn Property="x => x.PositiveLineCount" Title="Строк" Sortable="true" />
+        <PropertyColumn Property="x => x.PositiveLineCount" Title="Строк с фактом" Sortable="true" />
         <PropertyColumn Property="x => x.KnownFactWeightKg" Title="Фактический вес" Sortable="true">
             <CellTemplate>
                 @WeightDisplay.FormatTotal(context.Item.KnownFactWeightKg, context.Item.IsFactWeightComplete)
@@ -93,7 +100,9 @@
         <PropertyColumn Property="x => x.CompletedAtUtc" Title="Завершение" Sortable="true">
             <CellTemplate>@FormatTimestamp(context.Item.CompletedAtUtc)</CellTemplate>
         </PropertyColumn>
-        <PropertyColumn Property="x => x.DurationMinutes" Title="Минут" Sortable="true" Format="N1" />
+        <PropertyColumn Property="x => x.DurationMinutes" Title="Минут" Sortable="true">
+            <CellTemplate>@(context.Item.DurationMinutes?.ToString("N1") ?? "—")</CellTemplate>
+        </PropertyColumn>
     </Columns>
     <PagerContent>
         <MudDataGridPager T="EmployeePerformanceDocumentItem" PageSizeOptions="new[] { 10, 25, 50 }" />

@@ -1,0 +1,230 @@
+@page "/warehouse-queues/{Kind}/{RefKey:guid}"
+@using Wms.Application.WarehouseQueues
+@using Wms.Domain
+@attribute [Authorize(Roles = ApplicationRoles.Operator)]
+
+<PageTitle>@Title</PageTitle>
+
+<MudStack Spacing="3">
+    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+        <MudButton Href="@BackUrl" StartIcon="@Icons.Material.Filled.ArrowBack" Variant="Variant.Text">
+            К очередям
+        </MudButton>
+        @if (_details is { } printable && !_loading)
+        {
+            <MudButton Href="@WarehouseQueueView.PrintUrl(printable.Order)" Target="_blank" Rel="noopener"
+                       StartIcon="@Icons.Material.Filled.Print" Color="Color.Primary" Variant="Variant.Filled">
+                Печать
+            </MudButton>
+            <MudButton OnClick="RefreshAsync" Disabled="_submitting" StartIcon="@Icons.Material.Filled.Refresh"
+                       Variant="Variant.Outlined">Обновить</MudButton>
+        }
+    </MudStack>
+
+    <WarehouseQueueScanner @key="(Kind, RefKey)" OrderScanned="OpenScannedOrderAsync" BadgeScanned="SubmitBadgeAsync" />
+
+    @if (_loading)
+    {
+        <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
+    }
+    else if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+    }
+    else if (_details is { } details)
+    {
+        var editFact = CanEditFact(details);
+        var completionPending = details.CompletionStage is not (null or WarehouseQueueTransitionStage.Confirmed);
+        var showReasons = editFact || completionPending || details.CompletionAudit is not null;
+        var heading = details.Order.Date is DateTime date ? $"{Title} от {date:dd.MM.yyyy HH:mm}" : Title;
+        @if (details.StartStage is not (null or WarehouseQueueTransitionStage.Confirmed) || completionPending)
+        {
+            <MudAlert Severity="Severity.Warning">Проведение не подтверждено.</MudAlert>
+        }
+        @if ((_actionError ?? details.CompletionError ?? details.StartError ?? details.PlanReviewError) is { } actionError)
+        {
+            <MudAlert Severity="Severity.Warning">@actionError</MudAlert>
+        }
+        @if (_refreshError is not null)
+        {
+            <MudAlert Severity="Severity.Warning">@_refreshError</MudAlert>
+        }
+        @if (details.CanStart && details.StartStage is not null && !_submitting)
+        {
+            <MudText Typo="Typo.body2">Отсканируйте бейдж, чтобы продолжить обмен.</MudText>
+        }
+        @if (details.CanComplete && !_submitting)
+        {
+            <MudText Typo="Typo.body2">@(completionPending
+                ? "Отсканируйте бейдж, чтобы продолжить обмен с сохранённым фактом."
+                : "Укажите факт и причины расхождений. Для завершения отсканируйте бейдж.")</MudText>
+        }
+        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+            <MudStack Spacing="3">
+                <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+                    <h1 class="mud-typography mud-typography-h5">@heading</h1>
+                    <MudChip T="string" Size="Size.Small" Color="@WarehouseQueueView.StatusColor(details.Order.Status)" Variant="Variant.Outlined">
+                        @WarehouseQueueView.StatusLabel(details.Order.Status)
+                    </MudChip>
+                </MudStack>
+                <MudGrid Spacing="2">
+                    <MudItem xs="6" md="3">
+                        <MudText Typo="Typo.caption">Склад</MudText>
+                        <MudText>@(details.Order.WarehouseName ?? details.Order.WarehouseId.ToString())</MudText>
+                    </MudItem>
+                    <MudItem xs="6" md="3">
+                        <MudText Typo="Typo.caption">@(_kind == WarehouseQueueOrderKind.Receiving ? "Отправитель" : "Получатель")</MudText>
+                        <MudText>@(details.Order.CounterpartyName ?? "—")</MudText>
+                    </MudItem>
+                    <MudItem xs="6" md="3">
+                        <MudText Typo="Typo.caption">Тип очереди</MudText>
+                        <MudText>@WarehouseQueueView.QueueLabel(details.Order.QueueType)</MudText>
+                    </MudItem>
+                    <MudItem xs="6" md="3">
+                        <MudText Typo="Typo.caption">Вес</MudText>
+                        <MudText>@TotalWeight(details)</MudText>
+                    </MudItem>
+                    @if (details.Order.DueAt is DateTime due)
+                    {
+                        <MudItem xs="6" md="3">
+                            <MudText Typo="Typo.caption">Выполнить до</MudText>
+                            <MudText>@due.ToString("dd.MM.yyyy HH:mm")</MudText>
+                        </MudItem>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(details.DeliveryDirection))
+                    {
+                        <MudItem xs="6" md="3">
+                            <MudText Typo="Typo.caption">Направление доставки</MudText>
+                            <MudText>@details.DeliveryDirection</MudText>
+                        </MudItem>
+                    }
+                    @if (!string.IsNullOrWhiteSpace(details.Comment))
+                    {
+                        <MudItem xs="12" md="6">
+                            <MudText Typo="Typo.caption">Комментарий</MudText>
+                            <MudText>@details.Comment</MudText>
+                        </MudItem>
+                    }
+                </MudGrid>
+            </MudStack>
+        </MudPaper>
+
+        @if (editFact && NeedsReconciliation(details))
+        {
+            <MudAlert Severity="Severity.Warning">
+                <MudText>План 1С изменился. Сверьте его с фактически набранным или принятым товаром.</MudText>
+                @foreach (var change in details.PlanChanges)
+                {
+                    <MudText Typo="Typo.body2">@PlanChangeText(change)</MudText>
+                }
+                @foreach (var draft in DisplacedDrafts(details))
+                {
+                    <MudText Typo="Typo.body2">
+                        Введено для прежней строки @draft.Key.Number, @draft.Value.Product.
+                        Факт @(draft.Value.QuantityText ?? "—"), причина @(draft.Value.ReasonName ?? "—").
+                    </MudText>
+                }
+                <MudCheckBox T="bool" Value="@(_reconciledVersion == details.SourceVersion)" ValueChanged="Reconcile"
+                             Disabled="_submitting" Label="Подтверждаю сверку актуального плана" />
+            </MudAlert>
+        }
+
+        <MudText Typo="Typo.h6">Товары</MudText>
+        <MudTable T="WarehouseQueueOrderLine" Items="details.Lines" Dense="true" Striped="true" Elevation="0"
+                  Breakpoint="Breakpoint.Sm" RowsPerPage="@Math.Max(1, details.Lines.Count)">
+            <HeaderContent>
+                <MudTh>№</MudTh>
+                <MudTh>Артикул</MudTh>
+                <MudTh>Товар</MudTh>
+                <MudTh>План</MudTh>
+                <MudTh>Факт</MudTh>
+                @if (showReasons)
+                {
+                    <MudTh>Причина расхождения</MudTh>
+                }
+                <MudTh>Ед. изм.</MudTh>
+                <MudTh>Вес</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="№">@context.LineNumber</MudTd>
+                <MudTd DataLabel="Артикул">@(context.ArticleNumber ?? "—")</MudTd>
+                <MudTd DataLabel="Товар">
+                    @ProductName(context)
+                    @if (context.Error is not null)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Error">@context.Error</MudText>
+                    }
+                </MudTd>
+                <MudTd DataLabel="План">@FormatQuantity(context.PlanQuantity)</MudTd>
+                <MudTd DataLabel="Факт">
+                    @if (editFact)
+                    {
+                        <MudTextField T="string" Value="@QuantityText(context)"
+                                      ValueChanged="@((string text) => EditQuantity(context, text))"
+                                      Immediate="true" Disabled="_submitting" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                      aria-label="@($"Факт для строки {context.LineNumber}")" InputMode="@(InputMode.@decimal)" />
+                    }
+                    else
+                    {
+                        @FormatQuantity(context.FactQuantity)
+                    }
+                </MudTd>
+                @if (showReasons)
+                {
+                    <MudTd DataLabel="Причина расхождения">
+                        @if (editFact && ParseQuantity(QuantityText(context)) is { } quantity && quantity != context.PlanQuantity)
+                        {
+                            var draft = _draft.GetValueOrDefault(LineKey(context));
+                            <MudSelect T="Guid?" Value="@(draft?.ReasonId)"
+                                       ValueChanged="@((Guid? reason) => EditReason(context, reason))"
+                                       Placeholder="Выбрать причину" Disabled="_submitting"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense"
+                                       aria-label="@($"Причина для строки {context.LineNumber}")">
+                                @if (draft?.ReasonId is Guid selectedReason && details.ReasonOptions.All(reason => reason.Id != selectedReason))
+                                {
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)selectedReason)" Disabled="true">
+                                        @(draft.ReasonName ?? "Причина недоступна")
+                                    </MudSelectItem>
+                                }
+                                @foreach (var reason in details.ReasonOptions)
+                                {
+                                    <MudSelectItem T="Guid?" Value="@((Guid?)reason.Id)">@reason.Name</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                        else
+                        {
+                            @(context.ReasonName ?? "—")
+                        }
+                    </MudTd>
+                }
+                <MudTd DataLabel="Ед. изм.">@(context.Unit ?? "—")</MudTd>
+                <MudTd DataLabel="Вес">@WeightDisplay.Format(context.WeightKg)</MudTd>
+            </RowTemplate>
+            <NoRecordsContent>
+                <MudText>В ордере нет товарных строк.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+        @if (details.StartAudit is not null || details.CompletionAudit is not null || details.SourceReturns.Count > 0)
+        {
+            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                <MudStack Spacing="1">
+                    <MudText Typo="Typo.subtitle1">Аудит</MudText>
+                    @if (details.StartAudit is { } started)
+                    {
+                        <MudText>Взял в работу @started.OperatorName · @started.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+                    }
+                    @if (details.CompletionAudit is { } finished)
+                    {
+                        <MudText>Завершил @finished.OperatorName · @finished.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+                    }
+                    @foreach (var returned in details.SourceReturns)
+                    {
+                        var fromStatus = WarehouseQueueStatus.ForTab(details.Order.Kind, WarehouseQueueTab.Completed);
+                        <MudText>Возврат по данным 1С · @WarehouseQueueView.StatusLabel(fromStatus) → @WarehouseQueueView.StatusLabel(returned.Status) · @returned.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+                    }
+                </MudStack>
+            </MudPaper>
+        }
+    }
+</MudStack>

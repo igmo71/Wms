@@ -22,48 +22,62 @@ public static class ShippingSourceParser
             using var json = JsonDocument.Parse(rawResponseJson);
             if (json.RootElement.ValueKind != JsonValueKind.Object
                 || !json.RootElement.TryGetProperty("value", out var values)
-                || values.ValueKind != JsonValueKind.Array || values.GetArrayLength() != 1)
+                || values.ValueKind != JsonValueKind.Array)
+                return OperationError.Failure("1С вернула некорректный список расходных документов.");
+            if (values.GetArrayLength() == 0)
+                return OperationError.NotFound("Расходный ордер не найден в 1С.");
+            if (values.GetArrayLength() != 1)
                 return OperationError.Failure("1С вернула некорректный список расходных документов.");
 
-            var document = values[0];
-            if (document.ValueKind != JsonValueKind.Object
-                || ReadGuid(document, "Ref_Key") != refKey
-                || !TryArray(document, "ОтгружаемыеТовары", out var items)
-                || !TryArray(document, "ТоварыПоРаспоряжениям", out var basisItems))
-                return OperationError.Failure("1С вернула некорректный расходный документ.");
-
-            var parsedItems = ParseItems(items);
-            if (!parsedItems.IsSuccess)
-                return parsedItems.Error!;
-            var parsedBasis = ParseBasisItems(basisItems);
-            if (!parsedBasis.IsSuccess)
-                return parsedBasis.Error!;
-
-            var rawStatus = ReadScalar(document, "Статус");
-            var rawOperation = ReadScalar(document, "СкладскаяОперация");
-            var rawReceiverType = ReadScalar(document, "Получатель_Type");
-            var rawQueue = ReadScalar(document, "Доброга_ТипОчереди");
-            var receiverType = ParseEnum<PartyType>(rawReceiverType);
-            var directionId = ReadGuid(document, "Доброга_НаправлениеДоставки_Key");
-            return new ShippingSourceSnapshot(
-                refKey, document.GetRawText(),
-                ReadBool(document, "Posted"), ReadBool(document, "DeletionMark"),
-                ReadScalar(document, "Number"), ReadDate(document, "Date"),
-                ReadGuid(document, "Склад_Key"), ReadScalar(document, "Комментарий"),
-                rawStatus, ParseEnum<ShippingOrderStatus>(rawStatus),
-                rawOperation, ParseEnum<WarehouseOperation>(rawOperation),
-                ReadGuid(document, "Получатель"), rawReceiverType,
-                receiverType == default ? null : receiverType,
-                rawQueue, ParseEnum<ShippingOrderQueue>(rawQueue),
-                ReadDate(document, "Доброга_ПланируемаяДатаОтгрузки") is DateTime planned
-                    && planned.Date != DateTime.MinValue.Date ? planned : null,
-                directionId == Guid.Empty ? null : directionId,
-                parsedItems.Value!, parsedBasis.Value!);
+            return ParseDocument(refKey, values[0]);
         }
         catch (JsonException)
         {
             return OperationError.Failure("1С вернула нечитаемый JSON расходного документа.");
         }
+    }
+
+    private static OperationResult<ShippingSourceSnapshot> ParseDocument(Guid refKey, JsonElement document)
+    {
+        if (document.ValueKind != JsonValueKind.Object
+            || ReadGuid(document, "Ref_Key") != refKey
+            || !TryArray(document, "ОтгружаемыеТовары", out var items)
+            || !TryArray(document, "ТоварыПоРаспоряжениям", out var basisItems))
+            return OperationError.Failure("1С вернула некорректный расходный документ.");
+
+        var parsedItems = ParseItems(items);
+        if (!parsedItems.IsSuccess)
+            return parsedItems.Error!;
+        var parsedBasis = ParseBasisItems(basisItems);
+        if (!parsedBasis.IsSuccess)
+            return parsedBasis.Error!;
+
+        var rawStatus = ReadScalar(document, "Статус");
+        var rawOperation = ReadScalar(document, "СкладскаяОперация");
+        var rawReceiverType = ReadScalar(document, "Получатель_Type");
+        var rawQueue = ReadScalar(document, "Доброга_ТипОчереди");
+        var receiverType = ParseEnum<PartyType>(rawReceiverType);
+        var directionId = ReadGuid(document, "Доброга_НаправлениеДоставки_Key");
+        return new ShippingSourceSnapshot(
+            refKey, document.GetRawText(),
+            ReadBool(document, "Posted"), ReadBool(document, "DeletionMark"),
+            ReadScalar(document, "Number"), ReadDate(document, "Date"),
+            ReadGuid(document, "Склад_Key"), ReadScalar(document, "Комментарий"),
+            rawStatus, ParseEnum<ShippingOrderStatus>(rawStatus),
+            rawOperation, ParseEnum<WarehouseOperation>(rawOperation),
+            ReadGuid(document, "Получатель"), rawReceiverType,
+            receiverType == default ? null : receiverType,
+            rawQueue, ParseEnum<ShippingOrderQueue>(rawQueue),
+            ReadDate(document, "Доброга_ПланируемаяДатаОтгрузки") is DateTime planned
+                && planned.Date != DateTime.MinValue.Date ? planned : null,
+            directionId == Guid.Empty ? null : directionId,
+            parsedItems.Value!, parsedBasis.Value!);
+    }
+
+    internal static OperationResult<ShippingSourceSnapshot> ParsePatchDocument(Guid refKey, string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        return ParseDocument(refKey, document.RootElement);
     }
 
     private static OperationResult<IReadOnlyList<ShippingSourceItem>> ParseItems(JsonElement items)
@@ -86,7 +100,11 @@ public static class ShippingSourceParser
                 rawAction, ParseEnum<ShippingOrderAction>(rawAction),
                 ReadBool(item, "ЭтоУпаковочныйЛист"),
                 serviceNumber is null ? null : serviceNumber != 0,
-                item.GetRawText()));
+                item.GetRawText())
+            {
+                PackageRefKey = item.TryGetProperty("Упаковка_Key", out _)
+                    ? ReadGuid(item, "Упаковка_Key") : Guid.Empty
+            });
         }
         return OperationResult<IReadOnlyList<ShippingSourceItem>>.Success(result);
     }

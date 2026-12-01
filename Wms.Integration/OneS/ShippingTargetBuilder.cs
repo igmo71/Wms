@@ -12,7 +12,7 @@ public sealed record ShippingTargetPatch(Guid ShippingOrderId, string PatchJson)
 
 public sealed class ShippingTargetBuilder
 {
-    private static readonly string[] ShippingFields =
+    internal static readonly string[] ShippingFields =
     [
         "Ref_Key", "LineNumber", "Номенклатура_Key", "Количество",
         "КоличествоУпаковок", "Действие", "Характеристика_Key",
@@ -21,7 +21,7 @@ public sealed class ShippingTargetBuilder
         "УпаковочныйЛистРодитель_Key",
         "ЭтоСлужебнаяСтрокаПустогоУпаковочногоЛиста"
     ];
-    private static readonly string[] BasisFields =
+    internal static readonly string[] BasisFields =
     [
         "Ref_Key", "LineNumber", "Номенклатура_Key", "Количество",
         "Распоряжение", "Распоряжение_Type", "Характеристика_Key",
@@ -83,28 +83,42 @@ public sealed class ShippingTargetBuilder
             return false;
         using var json = JsonDocument.Parse(patch.PatchJson);
         var document = json.RootElement;
-        return RowsMatch(document.GetProperty("ОтгружаемыеТовары"),
-                current.Items.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), ShippingFields)
-            && RowsMatch(document.GetProperty("ТоварыПоРаспоряжениям"),
-                current.BasisItems.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), BasisFields);
+        return RowsMatch(document.GetProperty("ОтгружаемыеТовары").EnumerateArray().Select(row => row.GetRawText()),
+                current.Items.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), ShippingFields, patch.ShippingOrderId)
+            && RowsMatch(document.GetProperty("ТоварыПоРаспоряжениям").EnumerateArray().Select(row => row.GetRawText()),
+                current.BasisItems.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), BasisFields, patch.ShippingOrderId);
     }
 
-    private static bool RowsMatch(JsonElement expected,
-        IEnumerable<string> currentRows, string[] fields)
+    internal static bool RowsMatch(IEnumerable<string> expectedRows,
+        IEnumerable<string> currentRows, IEnumerable<string> fields, Guid refKey,
+        Action<string>? reportDifference = null)
     {
-        var left = expected.EnumerateArray()
-            .Select(x => Normalize(CopyFields(x.GetRawText(), fields))).ToArray();
+        var left = expectedRows
+            .Select(x => Normalize(CopyFields(x, fields), refKey)).ToArray();
         var right = currentRows
-            .Select(x => Normalize(CopyFields(x, fields))).ToArray();
-        return left.Length == right.Length
-            && left.Zip(right).All(pair =>
-                JsonNode.DeepEquals(pair.First, pair.Second));
+            .Select(x => Normalize(CopyFields(x, fields), refKey)).ToArray();
+        if (left.Length != right.Length)
+        {
+            reportDifference?.Invoke($"число строк {right.Length} вместо {left.Length}");
+            return false;
+        }
+        for (var index = 0; index < left.Length; index++)
+        {
+            if (JsonNode.DeepEquals(left[index], right[index]))
+                continue;
+            reportDifference?.Invoke($"позиция {index + 1}, поле {OneSReviewedDocument.FirstChangedField(left[index], right[index])}");
+            return false;
+        }
+        return true;
     }
 
-    private static JsonObject Normalize(JsonObject line)
+    private static JsonObject Normalize(JsonObject line, Guid refKey)
     {
         // Once rows are ordered, their original numbers can have gaps from older retries.
         line.Remove("LineNumber");
+        if (line["Ref_Key"] is JsonValue parent && parent.TryGetValue<string>(out var parentValue)
+            && Guid.TryParse(parentValue, out var owner) && owner == refKey)
+            line.Remove("Ref_Key");
         foreach (var field in new[] { "Количество", "КоличествоУпаковок" })
             if (line[field] is JsonNode value
                 && decimal.TryParse(value.ToString(), NumberStyles.Float,
@@ -170,7 +184,7 @@ public sealed class ShippingTargetBuilder
         return NumberForPatch(result);
     }
 
-    private static OperationResult<JsonArray> BuildBasisItems(
+    internal static OperationResult<JsonArray> BuildBasisItems(
         ShippingSourceSnapshot original, ShippingSourceSnapshot reviewed,
         IReadOnlyDictionary<Guid, decimal> allocated)
     {
@@ -245,7 +259,7 @@ public sealed class ShippingTargetBuilder
         return result;
     }
 
-    private static JsonObject ShippingLine(string rawJson, decimal quantity, string action)
+    internal static JsonObject ShippingLine(string rawJson, decimal quantity, string action)
     {
         var line = CopyFields(rawJson, ShippingFields);
         line["Количество"] = quantity;
@@ -255,9 +269,12 @@ public sealed class ShippingTargetBuilder
     }
 
     private static JsonArray NumberForPatch(List<(int LineNumber, JsonObject Row)> rows)
+        => NumberForPatch(rows.OrderBy(x => x.LineNumber).Select(x => x.Row));
+
+    internal static JsonArray NumberForPatch(IEnumerable<JsonObject> rows)
     {
         var result = new JsonArray();
-        foreach (var (_, row) in rows.OrderBy(x => x.LineNumber))
+        foreach (var row in rows)
         {
             row["LineNumber"] = (result.Count + 1).ToString(CultureInfo.InvariantCulture);
             result.Add(row);
@@ -265,7 +282,7 @@ public sealed class ShippingTargetBuilder
         return result;
     }
 
-    private static JsonObject CopyFields(string rawJson, IEnumerable<string> fields)
+    internal static JsonObject CopyFields(string rawJson, IEnumerable<string> fields)
     {
         var source = JsonNode.Parse(rawJson)!.AsObject();
         var line = new JsonObject();

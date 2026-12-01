@@ -24,6 +24,8 @@ Manual catalog imports are available from the WebApp catalog lists and the
 [identity.md](identity.md); notification endpoints and background imports
 remain the automatic integration path. SKU imports preserve the WMS-owned
 expiration-tracking flag described in [receiving.md](receiving.md).
+Single-item and batch SKU imports store the 1C `Артикул` attribute separately
+from `Code`. A blank article number clears the stored value.
 
 The SKU barcode register has a separate import rule. Both single-SKU
 notifications and full imports read the complete requested 1C set before
@@ -90,18 +92,24 @@ unsupported quantity records an error without turning it into a zero plan.
 For a linked draft assembly, a valid same-warehouse source updates its plan;
 after the first start attempt, source changes update only the 1C projection.
 Starting a picking assembly freezes its source set and WMS plan before any 1C
-write. The application then checks each source, PATCHes its status to `КОтбору`,
-confirms the status in the PATCH response, and calls `/Post` outside the warehouse
-transaction. A fresh GET after `/Post` confirms the final status and posting.
-Status PATCH JSON preserves the exact 1C field name `Статус`; web JSON
-camel-casing would change that name and leave the source status unchanged.
-A failed document leaves the assembly in preparation; confirmed documents are
-skipped on retry. Before PATCH,
-WMS records an intent for that source. A retry after an uncertain response reads
-1C again and can continue with POST when the status is already `КОтбору`;
-without WMS intent, that status requires investigation. A per-assembly lease
-prevents overlapping 1C start attempts. After all sources confirm, WMS
-[allocates stock](inventory.md#picking) from persisted confirmations.
+write. Under the document exchange lock, WMS checks posting and the frozen
+content in a fresh GET, records PATCH intent, and writes `Статус = КОтбору`.
+The PATCH response must confirm the target status, unchanged content and
+`Posted = true`. WMS projects that response onto the same business fields
+selected by GET, including both item tables. It compares status and posting
+separately and ignores OData metadata. After successful posting under the
+[shared exchange rules](#warehouse-order-posting), WMS saves the checked snapshot
+to its local source projection. The HTTP calls run outside the warehouse
+transaction.
+
+A failed document leaves the assembly in preparation. A retry skips confirmed
+documents. With recorded PATCH intent and no outstanding POST, a fresh GET can
+confirm the PATCH and allow POST. A saved successful POST response allows
+verification to continue by GET. An unknown POST result is shown for Manager
+review and blocks automatic resubmission. An unposted document stops the
+exchange. A per-assembly lease prevents overlapping start attempts. After all
+sources confirm, WMS [allocates stock](inventory.md#picking) from persisted
+confirmations.
 
 For a started assembly, a Manager may change the WMS plan of one linked 1C
 document. The command checks the assembly revision and requires the source JSON
@@ -145,26 +153,21 @@ Both tabular sections are sent in source-line order with consecutive
 `LineNumber` values starting at one, encoded as JSON strings. Added split
 rows follow the original rows. Read-back matching compares row data in
 line-number order and accepts older numbering with gaps.
-Each document target tracks its own PATCH and POST confirmations, last attempt
-time, error and decision revision. A failed PATCH or POST keeps its current
-stage for retry. The writer also logs rejected HTTP responses with the document
-Ref_Key, method, status code and bounded error text. Successful PATCH alone
-does not confirm the exchange. A new
-source discrepancy requires review. An approved fresh source increments that
-document's decision revision and resets PATCH progress while preserving the
-closed WMS target and stock fact. Only confirmed POST completes the target.
-The database rejects inconsistent stage and confirmation timestamps. The
-1C writer sends the item tables and `Отгружен` status in one PATCH, skipping
-PATCH when the freshly read rows and status already match the target. The
-reader exposes `Posted`; the writer calls `/Post` separately, so a failed POST
-can be retried without rebuilding warehouse fact. The per-document executor
-serializes attempts by Ref_Key, reads 1C before writing and after PATCH/POST,
-and saves each confirmation or error in a short command transaction. A fresh
-document must match the reviewed source or the reached target; any other
-change requires Manager review. Deletion mark blocks writes until the same
-document is restored and reviewed. A target already present and posted in 1C
-can be confirmed without another write. «Закрыть и отгрузить» commits the
-warehouse shipment once, then attempts each unconfirmed 1C document
+For a closed assembly, the per-document executor serializes attempts by
+Ref_Key. It checks `Posted`, deletion mark and the approved source in a fresh
+GET, then records the PATCH request before sending the item tables and
+`Отгружен` status. The PATCH response must confirm the status, both tables and
+`Posted = true` before WMS calls `/Post`. On retry, fresh GET can confirm a
+target already reached by a recorded PATCH request. A source change outside
+that request requires Manager review. An explicitly unposted document stops
+the exchange. Deletion mark requires restoring and reviewing the document.
+
+Shipment uses the [shared exchange rules](#warehouse-order-posting). The
+database checks the order of saved attempts and confirmations. An approved fresh source
+increments that document's decision revision and resets exchange progress
+while preserving the closed WMS target and stock fact.
+
+«Закрыть и отгрузить» commits the warehouse shipment once, then attempts each unconfirmed 1C document
 independently in the same action. Its response receipt distinguishes
 replay of a lost answer from a new retry ID after a known failure. The same
 Mobile and Web close action retries only unconfirmed documents after warehouse
@@ -183,16 +186,108 @@ released immediately. Sources with a confirmed start or an uncertain PATCH
 intent remain linked to the assembly in `CancellationPending`, preventing a
 new assembly from taking them. Once the warehouse command commits, WMS attempts
 to restore each pending source to `Prepared` through 1C. A retry processes only
-sources still linked to the assembly. The return compares source requisites other than
-WMS-owned status and posting with the frozen pre-start document. It records
-return PATCH intent before HTTP, then confirms PATCH and POST separately. An
-unchanged document still in `Prepared` after an unconfirmed start intent can
-be released without a write. Changed or deleted documents remain linked with
-an error for manual resolution; the active-link index prevents reuse. Once
-1C confirms the posted document in `Prepared`, WMS refreshes its imported
-source and releases its link in the same transaction. Cancellation finishes
+sources still linked to the assembly. Return checks the frozen document content
+and requires `Posted = true` in the fresh GET and in the PATCH response. It
+records PATCH intent before HTTP and confirms the target status and content
+from the response. An unchanged document still in `Prepared` after an
+unconfirmed start intent can be released based on GET. An actual return uses the
+[shared exchange rules](#warehouse-order-posting). An unknown POST result, an
+unposted document or an unexpected source change leaves the document linked and
+shows the error to the Manager. On confirmation WMS saves the checked
+`Prepared` snapshot and releases its link in the same transaction. Cancellation finishes
 after all sources and started replenishments are done. The cancellation
 request and its reason are audited.
 
 Notification delivery uses an in-memory channel and can be lost on restart.
 WMS-to-1C multi-step transitions are not atomic across systems.
+
+## Warehouse order posting
+
+Address picking and store queue transitions use the same OData writer and
+confirmation rule. An initial GET checks the current source. WMS usually
+verifies the target status, expected content and `Posted = true` from PATCH.
+WMS saves the POST request before calling `/Post` and records the successful
+HTTP response before confirming locally from the checked snapshot. The normal
+path uses that snapshot for local confirmation without another GET.
+
+After an interruption WMS reads the current order again. A saved successful POST
+response allows local confirmation once GET matches the target. A rejected POST
+can be retried after a fresh source check. A POST with an unknown result requires
+Manager review, even when the source already has the expected status and
+`Posted = true`. In store queues the card flags the need for manual review
+and blocks further scans for that transition. The writer logs rejected
+responses with the Ref_Key, method, status code and bounded error text.
+Order readers and the writer log outbound methods, Ref_Key and HTTP results.
+
+Store start sends the working status as the only PATCH field. The store
+exchange rechecks with a fresh GET if PATCH returns the target status and
+`Posted = true` but the returned content differs. POST requires that GET to
+confirm the target status, posting flag and expected content. A subsequent
+badge scan can recheck an earlier blocked attempt if PATCH was requested but
+unconfirmed and POST never started. A matching GET in the target status
+confirms the saved PATCH. For start, a matching GET in the initial status
+allows the start PATCH to be sent again.
+
+The store completion adapter applies validated fact by source line number.
+Receiving writes the complete `Товары` table with the fact in both quantity
+fields. Shipping marks positive fact as `Отгрузить` and keeps the remainder as
+`НеОтгружать`. When all quantities match the plan, the PATCH writes the
+status and shipment rows. A changed quantity also replaces
+`ТоварыПоРаспоряжениям` with the positive fact allocated to the original basis
+rows. Before POST the exchange checks the resulting rows and actions against
+the saved PATCH target. A table row's optional OData `Ref_Key` is equivalent
+to its absence when it matches the parent order. The completion comparison
+logs the first differing field name or table position.
+Completion checks the current card version. When the working plan differs from
+the plan at store start, the operator must confirm reconciliation for that
+version. The first accepted attempt retains every original line's plan, fact
+and discrepancy reason name. Recovery uses that decision and the original
+badge holder. The audit event links to the same transition for the line details.
+
+## Warehouse queue source reads
+
+Successful source imports record an audit event when an order with confirmed
+store history returns from its final status to an initial or working status.
+The comparison uses the latest confirmed queue status if it is newer than the
+stored source. The event records both statuses and the check time in the same
+transaction as the source snapshot. An unchanged status keeps the existing
+event.
+
+The warehouse queue queries read the last successful receiving snapshot and the
+stored current shipping snapshot. A confirmed store transition supplies its
+checked 1C snapshot to these queries until a newer successful source import.
+This makes the board and print view reflect the transition immediately.
+Lists and detail lookups select posted, non-deleted orders within the user's
+warehouse scope. The monitor lists initial statuses. Store lists also have
+working and completed selections. In the
+overview, a warehouse without a configured mode uses the monitor rules.
+The working and completed selections include only Store warehouses. An
+unfinished completion remains on the working selection while its source is
+posted, including when PATCH has already set the final 1C status. The
+completed selection returns up to 50 orders of the selected kind, ordered by
+WMS confirmation time or by document date when an order was completed in 1C.
+Number and warehouse filters apply before that limit. Direct
+detail lookup by kind and `Ref_Key` allows any source status within the scope.
+
+Barcode lookup first checks both stored document kinds. If neither is available,
+it reads both 1C resources by `Ref_Key`. An empty result is distinct from a
+failed read. A unique posted, non-deleted document within the user's warehouse scope
+is saved through the existing source import. A shipping source can be first
+imported after `Подготовлен`. Attaching it to an address picking assembly still
+uses the separate picking eligibility rules.
+
+Detail rows retain the document's line numbers. When a receiving row lacks a
+usable 1C line number, its position can identify it on screen. Completion
+validation requires an explicit number to match that row when writing fact.
+Receiving reads `Количество` and checks it against `КоличествоУпаковок`
+when the latter is present. Shipping requires both values to be present and
+equal. In a completed shipping document, `НеОтгружать` contributes zero fact when the source
+quantities are valid. The original plan is unknown for completed documents
+read from the current source snapshot alone. A completion confirmed in WMS
+shows the saved original lines, plan, fact and historical reason names.
+An empty package reference uses the SKU's base unit and weight. The unit label
+uses the imported description and falls back to the full unit name. With a
+nonempty package reference, the unit
+and weight remain unknown until package metadata is available. Zero fact
+contributes zero weight. An order's known weight is partial if any row weight
+is unknown.

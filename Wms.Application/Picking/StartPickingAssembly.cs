@@ -17,13 +17,16 @@ public sealed record StartPickingAssemblyResult(
 
 public sealed class StartPickingAssembly(
     CommandExecutor executor, ICommandExecutionStore commandStore,
-    IPickingAssemblyStore store, SynchronizeShippingSource synchronize,
+    IPickingAssemblyStore store, IShippingExchangeStore exchangeStore,
+    SynchronizeShippingSource synchronize, IShippingStoredSnapshotParser parser,
     IShippingSourceWriter writer, WarehousePermission permission,
     AllocatePickingStart allocate, TimeProvider clock)
 {
     private const string ClaimType = "picking.assembly.start.claim";
     private const string SourceType = "picking.assembly.start.source";
     private const string PatchIntentType = "picking.assembly.start.patch-intent";
+    private const string Unposted = "1С вернула непроведенный ордер. Обмен остановлен.";
+    private const string UnknownPost = "Результат POST неизвестен. Руководителю нужно проверить проведение ордера в 1С.";
     private const string ReleaseType = "picking.assembly.start.release";
     private const string ResponseType = "picking.assembly.start";
 
@@ -116,7 +119,7 @@ public sealed class StartPickingAssembly(
             foreach (var link in assembly.ActiveSources.Where(x => x.StartConfirmedAtUtc is null))
             {
                 var error = await StartSourceAsync(request, leaseId, assembly,
-                    link.ShippingOrderId, ct);
+                    link, ct);
                 await RecordSourceAsync(request, leaseId, link.ShippingOrderId, error, ct);
             }
         }
@@ -151,53 +154,93 @@ public sealed class StartPickingAssembly(
     }
 
     private async Task<string?> StartSourceAsync(StartPickingAssemblyRequest request,
-        Guid leaseId, PickingAssembly assembly, Guid sourceId, CancellationToken ct)
+        Guid leaseId, PickingAssembly assembly, PickingAssemblySourceLink link, CancellationToken ct)
     {
-        var refreshed = await synchronize.ExecuteAsync(sourceId, ct);
-        if (!refreshed.IsSuccess)
-            return refreshed.Error!.Message;
-        var source = await store.ReadSourceAsync(sourceId, ct);
-        var validation = ValidateSource(assembly, sourceId, source);
-        if (!validation.IsSuccess)
-            return validation.Error!.Message;
+        var sourceId = link.ShippingOrderId;
+        var acquired = await exchangeStore.AcquireAsync(sourceId, ct);
+        if (!acquired.IsSuccess)
+            return acquired.Error!.Message;
+        await using var exchangeLease = acquired.Value!;
 
-        if (source!.Status == ShippingOrderStatus.Prepared)
+        var fresh = await synchronize.ReadAndSaveAsync(sourceId, ct);
+        if (!fresh.IsSuccess)
+            return fresh.Error!.Message;
+        var source = fresh.Value!;
+        var error = ValidateExchangeSource(assembly, link, source);
+        if (error is not null)
+            return error;
+        if (link.StartRequiresReview || link.StartPostRequestedAtUtc is not null
+                && link.StartPostAcceptedAtUtc is null)
+            return UnknownPost;
+        if (link.StartPostAcceptedAtUtc is not null)
+            return source.Status == ShippingOrderStatus.ReadyForPicking
+                ? null : "РО 1С изменил статус после проведения. Требуется разбор руководителем.";
+
+        if (source.Status == ShippingOrderStatus.Prepared)
         {
-            await RecordPatchIntentAsync(request, leaseId, sourceId, ct);
+            if (link.StartPatchConfirmedAtUtc is not null)
+                return "РО 1С изменил статус после PATCH. Требуется разбор руководителем.";
+            await RecordExchangeProgressAsync(request, leaseId, sourceId, null, ct);
             var patched = await writer.SetReadyForPickingAsync(sourceId, ct);
             if (!patched.IsSuccess)
                 return patched.Error!.Message;
+            source = patched.Value!;
+            error = ValidateExchangeSource(assembly, link, source);
+            if (error is not null)
+                return error;
+            if (source.Status != ShippingOrderStatus.ReadyForPicking)
+                return "1С не подтвердила статус КОтбору в ответе на PATCH.";
         }
-        else if (assembly.ActiveSources.Single(x => x.ShippingOrderId == sourceId)
-            .StartPatchRequestedAtUtc is null)
+        else if (link.StartPatchRequestedAtUtc is null)
         {
             return "Статус РО 1С переключён вне WMS; требуется разбор перед началом Отбора.";
         }
-        if (source.Status == ShippingOrderStatus.Prepared || !source.Posted)
-        {
-            var posted = await writer.PostAsync(sourceId, ct);
-            if (!posted.IsSuccess)
-                return posted.Error!.Message;
-        }
 
-        refreshed = await synchronize.ExecuteAsync(sourceId, ct);
-        if (!refreshed.IsSuccess)
-            return refreshed.Error!.Message;
-        source = await store.ReadSourceAsync(sourceId, ct);
-        validation = ValidateSource(assembly, sourceId, source);
-        if (!validation.IsSuccess)
-            return validation.Error!.Message;
-        return source!.Status == ShippingOrderStatus.ReadyForPicking && source.Posted
-            ? null
-            : "1С не подтвердила проведение документа в статусе КОтбору.";
+        if (link.StartPatchConfirmedAtUtc is null)
+            await RecordExchangeProgressAsync(request, leaseId, sourceId,
+                PickingSourceStartMilestone.PatchConfirmed, ct);
+        await RecordExchangeProgressAsync(request, leaseId, sourceId,
+            PickingSourceStartMilestone.PostRequested, ct);
+        var posted = await writer.PostAsync(sourceId, ct);
+        if (!posted.IsSuccess)
+        {
+            if (posted.StatusCode is null)
+                return UnknownPost;
+            await RecordExchangeProgressAsync(request, leaseId, sourceId,
+                PickingSourceStartMilestone.PostRejected, ct);
+            return posted.Error!.Message;
+        }
+        await RecordExchangeProgressAsync(request, leaseId, sourceId,
+            PickingSourceStartMilestone.PostAccepted, ct);
+
+        var saved = await synchronize.SaveReadAsync(source, ct);
+        return saved.Error?.Message;
     }
 
-    private async Task RecordPatchIntentAsync(StartPickingAssemblyRequest request,
-        Guid leaseId, Guid sourceId, CancellationToken ct)
+    private string? ValidateExchangeSource(PickingAssembly assembly,
+        PickingAssemblySourceLink link, ShippingSourceSnapshot source)
+    {
+        if (source.Posted == false)
+            return Unposted;
+        if (source.Posted is null || source.DeletionMark is null)
+            return "1С не вернула признак проведения или удаления расходного ордера.";
+        if (source.DeletionMark == true || source.WarehouseId != assembly.WarehouseId)
+            return "Склад документа 1С изменён или документ помечен на удаление.";
+        if (source.Status is not (ShippingOrderStatus.Prepared or ShippingOrderStatus.ReadyForPicking))
+            return "Документ 1С не находится в статусе Подготовлен или КОтбору.";
+        var same = parser.UnchangedApartFromStatusAndPosting(link.ShippingOrderId,
+            link.PlanSourceSnapshotJson, source);
+        return same.IsSuccess && same.Value == true ? null
+            : same.Error?.Message ?? "Реквизиты или строки документа 1С изменились после фиксации плана сборки.";
+    }
+
+    private async Task RecordExchangeProgressAsync(StartPickingAssemblyRequest request,
+        Guid leaseId, Guid sourceId, PickingSourceStartMilestone? milestone, CancellationToken ct)
     {
         var intentId = Guid.NewGuid();
-        var result = await executor.ExecuteAsync(PatchIntentType, intentId,
-            CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{sourceId:N}:{leaseId:N}"),
+        var commandType = milestone is null ? PatchIntentType : "picking.assembly.start.exchange";
+        var result = await executor.ExecuteAsync(commandType, intentId,
+            CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{sourceId:N}:{leaseId:N}:{milestone}"),
             request.UserId, async (session, operationCt) =>
             {
                 var assembly = await store.LoadAssemblyAsync(session,
@@ -205,12 +248,15 @@ public sealed class StartPickingAssembly(
                 if (assembly is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");
                 var now = clock.GetUtcNow();
-                var marked = assembly.RecordStartPatchIntent(leaseId, sourceId, now);
+                var marked = milestone is { } step
+                    ? assembly.RecordStartMilestone(leaseId, sourceId, step, now)
+                    : assembly.RecordStartPatchIntent(leaseId, sourceId, now);
                 if (!marked.IsSuccess)
                     return marked.Error!;
-                return Effect("picking.assembly.start-patch-requested", assembly.Id,
-                    request.UserId, PatchIntentType, intentId, now,
-                    new { ShippingOrderId = sourceId });
+                return Effect(milestone is null ? "picking.assembly.start-patch-requested"
+                        : "picking.assembly.source-start-exchange", assembly.Id,
+                    request.UserId, commandType, intentId, now,
+                    new { ShippingOrderId = sourceId, Milestone = milestone?.ToString() });
             }, ct);
         if (!result.IsSuccess)
             throw new InvalidOperationException(result.Error!.Message);
@@ -225,8 +271,8 @@ public sealed class StartPickingAssembly(
             return OperationError.Conflict("Склад документа 1С изменён или документ помечен на удаление.");
         if (source.Status is not (ShippingOrderStatus.Prepared or ShippingOrderStatus.ReadyForPicking))
             return OperationError.Conflict("Документ 1С не находится в статусе Подготовлен или КОтбору.");
-        if (source.Status == ShippingOrderStatus.Prepared && !source.Posted)
-            return OperationError.Conflict("Документ 1С снят с проведения.");
+        if (!source.Posted)
+            return OperationError.Conflict(Unposted);
 
         var planned = assembly.PlanLines.Where(x => x.ShippingOrderId == sourceId)
             .ToDictionary(x => x.StockKeepingUnitId, x => x.Quantity);

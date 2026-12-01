@@ -1141,8 +1141,17 @@ namespace Wms.Data.Migrations
                     b.Property<DateTimeOffset?>("ReturnPatchRequestedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("ReturnPostAcceptedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("ReturnPostConfirmedAtUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("ReturnPostRequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("ReturnRequiresReview")
+                        .HasColumnType("bit");
 
                     b.Property<Guid>("ShippingOrderId")
                         .HasColumnType("uniqueidentifier");
@@ -1150,8 +1159,20 @@ namespace Wms.Data.Migrations
                     b.Property<DateTimeOffset?>("StartConfirmedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("StartPatchConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("StartPatchRequestedAtUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("StartPostAcceptedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("StartPostRequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("StartRequiresReview")
+                        .HasColumnType("bit");
 
                     b.HasKey("Id");
 
@@ -1162,7 +1183,12 @@ namespace Wms.Data.Migrations
                         .HasDatabaseName("UX_PickingAssemblySourceLinks_ActiveSource")
                         .HasFilter("[DetachedAtUtc] IS NULL");
 
-                    b.ToTable("PickingAssemblySourceLinks");
+                    b.ToTable("PickingAssemblySourceLinks", t =>
+                        {
+                            t.HasCheckConstraint("CK_PickingAssemblySourceLinks_ReturnExchangeChronology", "([ReturnPostRequestedAtUtc] IS NULL OR ([ReturnPatchConfirmedAtUtc] IS NOT NULL\r\n    AND [ReturnPostRequestedAtUtc] >= [ReturnPatchConfirmedAtUtc]))\r\nAND ([ReturnPostAcceptedAtUtc] IS NULL OR ([ReturnPostRequestedAtUtc] IS NOT NULL\r\n    AND [ReturnPostAcceptedAtUtc] >= [ReturnPostRequestedAtUtc]))\r\nAND ([ReturnPostConfirmedAtUtc] IS NULL OR [ReturnPostAcceptedAtUtc] IS NULL\r\n    OR [ReturnPostConfirmedAtUtc] >= [ReturnPostAcceptedAtUtc])");
+
+                            t.HasCheckConstraint("CK_PickingAssemblySourceLinks_StartExchangeChronology", "([StartPatchConfirmedAtUtc] IS NULL OR ([StartPatchRequestedAtUtc] IS NOT NULL\r\n    AND [StartPatchConfirmedAtUtc] >= [StartPatchRequestedAtUtc]))\r\nAND ([StartPostRequestedAtUtc] IS NULL OR ([StartPatchConfirmedAtUtc] IS NOT NULL\r\n    AND [StartPostRequestedAtUtc] >= [StartPatchConfirmedAtUtc]))\r\nAND ([StartPostAcceptedAtUtc] IS NULL OR ([StartPostRequestedAtUtc] IS NOT NULL\r\n    AND [StartPostAcceptedAtUtc] >= [StartPostRequestedAtUtc]))\r\nAND ([StartConfirmedAtUtc] IS NULL OR [StartPostAcceptedAtUtc] IS NULL\r\n    OR [StartConfirmedAtUtc] >= [StartPostAcceptedAtUtc])");
+                        });
                 });
 
             modelBuilder.Entity("Wms.Domain.PickingClosure", b =>
@@ -1867,7 +1893,16 @@ namespace Wms.Data.Migrations
                     b.Property<DateTimeOffset?>("PatchConfirmedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("PatchRequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PostAcceptedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("PostConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PostRequestedAtUtc")
                         .HasColumnType("datetimeoffset");
 
                     b.Property<string>("ReviewedSourceJson")
@@ -1892,6 +1927,8 @@ namespace Wms.Data.Migrations
 
                     b.ToTable("ShippingExchangeTargets", t =>
                         {
+                            t.HasCheckConstraint("CK_ShippingExchangeTargets_RequestChronology", "([PatchRequestedAtUtc] IS NULL OR ([LastAttemptAtUtc] IS NOT NULL\r\n    AND [PatchRequestedAtUtc] <= [LastAttemptAtUtc]\r\n    AND ([PatchConfirmedAtUtc] IS NULL OR [PatchRequestedAtUtc] <= [PatchConfirmedAtUtc])))\r\nAND ([PostRequestedAtUtc] IS NULL OR ([PatchConfirmedAtUtc] IS NOT NULL\r\n    AND [LastAttemptAtUtc] IS NOT NULL\r\n    AND [PostRequestedAtUtc] BETWEEN [PatchConfirmedAtUtc] AND [LastAttemptAtUtc]))\r\nAND ([PostAcceptedAtUtc] IS NULL OR ([PostRequestedAtUtc] IS NOT NULL\r\n    AND [PostAcceptedAtUtc] BETWEEN [PostRequestedAtUtc] AND [LastAttemptAtUtc]\r\n    AND ([PostConfirmedAtUtc] IS NULL OR [PostAcceptedAtUtc] <= [PostConfirmedAtUtc])))");
+
                             t.HasCheckConstraint("CK_ShippingExchangeTargets_Stage", "[DecisionRevision] >= 0 AND [OperationalRevision] >= 0 AND (([Stage] = 0 AND [PatchConfirmedAtUtc] IS NULL AND [PostConfirmedAtUtc] IS NULL) OR ([Stage] = 1 AND [PatchConfirmedAtUtc] IS NOT NULL AND [PostConfirmedAtUtc] IS NULL AND [LastAttemptAtUtc] IS NOT NULL) OR ([Stage] = 2 AND [PatchConfirmedAtUtc] IS NOT NULL AND [PostConfirmedAtUtc] IS NOT NULL AND [PostConfirmedAtUtc] >= [PatchConfirmedAtUtc] AND [LastError] IS NULL) OR ([Stage] = 3 AND [PostConfirmedAtUtc] IS NULL AND [LastAttemptAtUtc] IS NOT NULL AND [LastError] IS NOT NULL))");
                         });
                 });
@@ -2111,6 +2148,9 @@ namespace Wms.Data.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ArticleNumber")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<Guid?>("BaseUnitOfMeasureId")
                         .HasColumnType("uniqueidentifier");
@@ -2441,6 +2481,9 @@ namespace Wms.Data.Migrations
                     b.Property<Guid?>("WarehouseOpeningImportId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("WarehouseQueueTransitionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("LicensePlateNumberId", "OccurredAtUtc");
@@ -2456,6 +2499,8 @@ namespace Wms.Data.Migrations
                     b.HasIndex("StorageLocationId", "OccurredAtUtc");
 
                     b.HasIndex("WarehouseOpeningImportId", "OccurredAtUtc");
+
+                    b.HasIndex("WarehouseQueueTransitionId", "OccurredAtUtc");
 
                     b.HasIndex("CommandUserId", "CommandType", "RequestId");
 
@@ -2522,6 +2567,145 @@ namespace Wms.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("WarehouseOpeningImports");
+                });
+
+            modelBuilder.Entity("Wms.Domain.WarehouseQueueDiscrepancyReason", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Applicability")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("DeletionMark")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<long>("OperationalRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("WarehouseQueueDiscrepancyReasons", t =>
+                        {
+                            t.HasCheckConstraint("CK_WarehouseQueueDiscrepancyReasons_Applicability", "[Applicability] IN (1, 2, 3)");
+                        });
+                });
+
+            modelBuilder.Entity("Wms.Domain.WarehouseQueueTransition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Action")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ConfirmedSourceJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("CycleNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<long>("OperationalRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("OperatorUserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<DateTimeOffset?>("PatchConfirmedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PatchRequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PostAcceptedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("PostRequestedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("PostStatusCode")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RefKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nchar(64)")
+                        .IsFixedLength();
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReviewedSourceJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("SessionUserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<int>("Stage")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TargetJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId");
+
+                    b.HasIndex("Kind", "RefKey")
+                        .IsUnique()
+                        .HasFilter("[ConfirmedAtUtc] IS NULL");
+
+                    b.HasIndex("SessionUserId", "Action", "RequestId")
+                        .IsUnique();
+
+                    b.HasIndex("Kind", "RefKey", "CycleNumber", "Action")
+                        .IsUnique();
+
+                    b.ToTable("WarehouseQueueTransitions", t =>
+                        {
+                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Milestones", "[Kind] IN (0, 1) AND [Action] IN (1, 2) AND [OperationalRevision] >= 0 AND [CycleNumber] >= 1\nAND [UpdatedAtUtc] >= [CreatedAtUtc]\nAND ([PatchRequestedAtUtc] IS NULL OR [PatchRequestedAtUtc] BETWEEN [CreatedAtUtc] AND [UpdatedAtUtc])\nAND ([PatchConfirmedAtUtc] IS NULL OR ([PatchRequestedAtUtc] IS NOT NULL\n    AND [PatchConfirmedAtUtc] BETWEEN [PatchRequestedAtUtc] AND [UpdatedAtUtc]))\nAND ([PostRequestedAtUtc] IS NULL OR ([PatchConfirmedAtUtc] IS NOT NULL\n    AND [PostRequestedAtUtc] BETWEEN [PatchConfirmedAtUtc] AND [UpdatedAtUtc]))\nAND (([PostAcceptedAtUtc] IS NULL AND [PostStatusCode] IS NULL)\n    OR ([PostAcceptedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NOT NULL\n    AND [PostAcceptedAtUtc] BETWEEN [PostRequestedAtUtc] AND [UpdatedAtUtc]\n    AND [PostStatusCode] IS NOT NULL AND [PostStatusCode] BETWEEN 200 AND 299))\nAND (([ConfirmedAtUtc] IS NULL AND [ConfirmedSourceJson] IS NULL)\n    OR ([ConfirmedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NOT NULL\n    AND [ConfirmedAtUtc] BETWEEN [PostAcceptedAtUtc] AND [UpdatedAtUtc]\n    AND [ConfirmedSourceJson] IS NOT NULL))");
+
+                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Stage", "([Stage] = 1 AND [PatchRequestedAtUtc] IS NULL)\nOR ([Stage] = 2 AND [PatchRequestedAtUtc] IS NOT NULL AND [PatchConfirmedAtUtc] IS NULL)\nOR ([Stage] = 3 AND [PatchConfirmedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NULL)\nOR ([Stage] = 4 AND [PostRequestedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NULL)\nOR ([Stage] = 5 AND [PostAcceptedAtUtc] IS NOT NULL AND [ConfirmedAtUtc] IS NULL)\nOR ([Stage] = 6 AND [ConfirmedAtUtc] IS NOT NULL AND [LastError] IS NULL)\nOR ([Stage] = 7 AND [ConfirmedAtUtc] IS NULL AND [LastError] IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Wms.Domain.Zone", b =>
@@ -3583,6 +3767,11 @@ namespace Wms.Data.Migrations
                         .HasForeignKey("WarehouseOpeningImportId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("Wms.Domain.WarehouseQueueTransition", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseQueueTransitionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Wms.Data.CommandReceipt", null)
                         .WithMany("AuditEvents")
                         .HasForeignKey("CommandUserId", "CommandType", "RequestId")
@@ -3598,6 +3787,15 @@ namespace Wms.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Warehouse");
+                });
+
+            modelBuilder.Entity("Wms.Domain.WarehouseQueueTransition", b =>
+                {
+                    b.HasOne("Wms.Domain.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Wms.Domain.Zone", b =>

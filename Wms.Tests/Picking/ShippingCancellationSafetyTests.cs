@@ -11,28 +11,32 @@ public sealed class ShippingCancellationSafetyTests
         new(2026, 11, 12, 9, 0, 0, TimeSpan.Zero);
 
     [Fact]
-    public void Changed_1c_requisites_block_automatic_status_return()
+    public void Full_patch_response_matches_get_projection_and_detects_changes_to_requisites()
     {
         var sourceId = Guid.NewGuid();
         var original = Document(sourceId, "Подготовлен", true, "Получатель A", 3);
         var parser = new ShippingStoredSnapshotParser();
-        var afterOwnStatusChange = Value(parser.Parse(sourceId,
-            Document(sourceId, "КОтбору", false, "Получатель A", 3)));
+        var patchResponse = JsonNode.Parse(Document(sourceId, "КОтбору", true, "Получатель A", 3))!.AsObject();
+        patchResponse["DataVersion"] = "AAAAAAAaPvI=";
+        patchResponse["Ответственный_Key"] = Guid.NewGuid().ToString("D");
+        patchResponse["ОтгружаемыеТовары"]![0]!["@odata.etag"] = "response-metadata";
+        var afterOwnStatusChange = Value(parser.Parse(sourceId, patchResponse.ToJsonString()));
         Assert.True(Value(parser.UnchangedApartFromStatusAndPosting(
             sourceId, original, afterOwnStatusChange)));
 
-        var changedRecipient = Value(parser.Parse(sourceId,
-            Document(sourceId, "КОтбору", true, "Получатель B", 3)));
+        patchResponse["Получатель"] = "Получатель B";
+        var changedRecipient = Value(parser.Parse(sourceId, patchResponse.ToJsonString()));
         Assert.False(Value(parser.UnchangedApartFromStatusAndPosting(
             sourceId, original, changedRecipient)));
-        var changedLine = Value(parser.Parse(sourceId,
-            Document(sourceId, "КОтбору", true, "Получатель A", 4)));
+        patchResponse["Получатель"] = "Получатель A";
+        patchResponse["ОтгружаемыеТовары"]![0]!["Количество"] = 4;
+        var changedLine = Value(parser.Parse(sourceId, patchResponse.ToJsonString()));
         Assert.False(Value(parser.UnchangedApartFromStatusAndPosting(
             sourceId, original, changedLine)));
     }
 
     [Fact]
-    public void Confirmed_start_keeps_source_link_until_return_patch_is_confirmed()
+    public void Confirmed_start_keeps_source_link_until_return_post_is_accepted()
     {
         var sourceId = Guid.NewGuid();
         var assembly = Value(Wms.Domain.PickingAssembly.CreateNew(Guid.NewGuid(),
@@ -58,8 +62,15 @@ public sealed class ShippingCancellationSafetyTests
             assembly.OperationalRevision, At.AddMinutes(6)));
         Success(assembly.ConfirmReturnPatch(sourceId,
             assembly.OperationalRevision, At.AddMinutes(7)));
-        Success(assembly.ReleaseCancelledSource(sourceId, "manager",
+        Success(assembly.RecordReturnPostRequest(sourceId,
             assembly.OperationalRevision, At.AddMinutes(8)));
+        Error(assembly.ReleaseCancelledSource(sourceId, "manager",
+            assembly.OperationalRevision, At.AddMinutes(8)),
+            Wms.Common.OperationErrorType.Conflict);
+        Success(assembly.RecordReturnPostResponse(sourceId,
+            assembly.OperationalRevision, At.AddMinutes(9), null));
+        Success(assembly.ReleaseCancelledSource(sourceId, "manager",
+            assembly.OperationalRevision, At.AddMinutes(10)));
         var link = Assert.Single(assembly.SourceLinks);
         Assert.NotNull(link.ReturnPostConfirmedAtUtc);
         Assert.Empty(assembly.ActiveSources);

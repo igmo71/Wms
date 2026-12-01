@@ -1,0 +1,169 @@
+@page "/warehouse-queues"
+@using Wms.Application.WarehouseQueues
+@using Wms.Domain
+@attribute [Authorize(Roles = ApplicationRoles.Operator)]
+
+<PageTitle>Складские очереди</PageTitle>
+
+<div class="queue-board">
+    <header class="queue-board-title">
+        <h1 class="mud-typography mud-typography-h5">Складские очереди</h1>
+        @if (_board?.Workspace.DefaultWarehouse is { } warehouse)
+        {
+            <MudText Typo="Typo.body1" Color="Color.Secondary">
+                @(warehouse.Name ?? warehouse.Id.ToString())
+                @if (warehouse.Mode == WarehouseQueueMode.Monitor)
+                {
+                    <span> · Монитор новых ордеров</span>
+                }
+            </MudText>
+        }
+    </header>
+
+    <WarehouseQueueScanner OrderScanned="OpenScannedOrder" />
+
+    @if (_board is { } board)
+    {
+        <div class="queue-board-toolbar">
+            <nav aria-label="Вид ордеров" class="queue-board-links">
+                <MudButton Href="@KindUrl(WarehouseQueueOrderKind.Receiving)" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.MoveToInbox"
+                           Variant="@(_kind == WarehouseQueueOrderKind.Receiving ? Variant.Filled : Variant.Outlined)"
+                           aria-current="@(_kind == WarehouseQueueOrderKind.Receiving ? "page" : null)">
+                    Приёмка
+                </MudButton>
+                <MudButton Href="@KindUrl(WarehouseQueueOrderKind.Shipping)" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.LocalShipping"
+                           Variant="@(_kind == WarehouseQueueOrderKind.Shipping ? Variant.Filled : Variant.Outlined)"
+                           aria-current="@(_kind == WarehouseQueueOrderKind.Shipping ? "page" : null)">
+                    Отгрузка
+                </MudButton>
+            </nav>
+            <div class="queue-board-filters">
+                @if (board.Workspace.DefaultWarehouse is null)
+                {
+                    <div class="queue-board-warehouse">
+                        <MudSelect T="Guid?" Value="@board.WarehouseFilter" ValueChanged="SelectWarehouse"
+                                   Label="Склад" Placeholder="Все склады" Margin="Margin.Dense" Variant="Variant.Outlined" Clearable="true">
+                            <MudSelectItem T="Guid?" Value="@((Guid?)null)">Все склады</MudSelectItem>
+                            @foreach (var warehouse in board.Workspace.Warehouses)
+                            {
+                                <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">@(warehouse.Name ?? warehouse.Id.ToString())</MudSelectItem>
+                            }
+                        </MudSelect>
+                    </div>
+                }
+                <div class="queue-board-search">
+                    <MudTextField T="string" Value="@_search" ValueChanged="SearchByNumber" Label="Поиск по номеру ордера"
+                                  Margin="Margin.Dense" Variant="Variant.Outlined" Immediate="true" DebounceInterval="300"
+                                  Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" />
+                </div>
+            </div>
+        </div>
+
+        @if (board.HasStoreTabs)
+        {
+            <nav aria-label="Статусы ордеров" class="queue-board-links">
+                @foreach (var tab in Tabs)
+                {
+                    <MudButton Href="@WarehouseQueueView.BoardUrl(_kind, tab, Number, board.WarehouseFilter)" Color="Color.Primary"
+                               Variant="@(board.Tab == tab ? Variant.Filled : Variant.Text)"
+                               aria-current="@(board.Tab == tab ? "page" : null)">
+                        @WarehouseQueueView.TabLabel(_kind, tab)
+                    </MudButton>
+                }
+            </nav>
+        }
+    }
+
+    @if (_loading)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_error is not null)
+    {
+        <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+    }
+    else if (_board is { } loaded)
+    {
+        var columns = WarehouseQueueView.QueueColumns(_kind);
+        var ordersByQueue = loaded.Orders.ToLookup(order =>
+            columns.Any(column => column.Type == order.QueueType) ? order.QueueType : null);
+        if (loaded.Orders.Count == 0)
+        {
+            <MudText Color="Color.Secondary">Ордера не найдены.</MudText>
+        }
+        <div class="queue-board-groups">
+            @foreach (var column in columns)
+            {
+                var orders = ordersByQueue[column.Type];
+                var count = orders.Count();
+                var headingId = $"queue-heading-{column.Type}";
+                <section @key="column" class="queue-board-group" aria-labelledby="@headingId">
+                    <header class="queue-board-group-header">
+                        <h2 id="@headingId" class="queue-board-group-title">
+                            <MudIcon Icon="@column.Icon" Size="Size.Small" />
+                            <span>@column.Label</span>
+                        </h2>
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
+                                 Class="ma-0" aria-label="@($"Карточек {count}")">@count</MudChip>
+                    </header>
+                    <div class="queue-board-group-orders">
+                        @foreach (var order in orders)
+                        {
+                            <a @key="order.RefKey" class="queue-order-card"
+                               href="@WarehouseQueueView.OrderUrl(order.Kind, order.RefKey, _kind, loaded.Tab, Number, loaded.WarehouseFilter)">
+                                <div class="queue-order-card-heading">
+                                    <strong>@(order.Number ?? order.RefKey.ToString())</strong>
+                                    @if (order.Date is DateTime date)
+                                    {
+                                        <time class="queue-board-muted" datetime="@(date.ToString("s"))">@date.ToString("dd.MM.yyyy HH:mm")</time>
+                                    }
+                                </div>
+                                @if (loaded.Workspace.DefaultWarehouse is null)
+                                {
+                                    <span class="queue-card-field queue-board-muted" title="Склад">
+                                        <MudIcon Icon="@Icons.Material.Filled.Warehouse" Size="Size.Small" />
+                                        <span>@(order.WarehouseName ?? order.WarehouseId.ToString())</span>
+                                    </span>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(order.CounterpartyName))
+                                {
+                                    <span class="queue-card-field" title="@(_kind == WarehouseQueueOrderKind.Receiving ? "Отправитель" : "Получатель")">
+                                        <MudIcon Icon="@Icons.Material.Filled.Person" Size="Size.Small" />
+                                        <span>@order.CounterpartyName</span>
+                                    </span>
+                                }
+                                @if (order.CompletionPending)
+                                {
+                                    <span>Проведение не подтверждено</span>
+                                }
+                                @if (loaded.Tab != WarehouseQueueTab.Completed && order.DueAt is DateTime due)
+                                {
+                                    <span class="queue-board-muted">До @due.ToString("dd.MM.yyyy HH:mm")</span>
+                                }
+                                <div class="queue-order-card-meta queue-board-muted">
+                                    <span class="queue-card-field queue-order-card-lines">
+                                        <MudIcon Icon="@Icons.Material.Filled.FormatListNumbered" Size="Size.Small" />
+                                        <span>Строк @order.LineCount</span>
+                                    </span>
+                                    <span class="queue-card-field queue-order-card-weight" title="Вес">
+                                        <MudIcon Icon="@Icons.Material.Filled.Scale" Size="Size.Small" />
+                                        <span>@(order.KnownWeightKg is double kg ? WeightDisplay.FormatTotal(kg, order.IsWeightComplete) : "—")</span>
+                                    </span>
+                                </div>
+                                @if (!string.IsNullOrWhiteSpace(order.Comment))
+                                {
+                                    <span class="queue-card-field queue-board-muted" title="Комментарий">
+                                        <MudIcon Icon="@Icons.Material.Filled.Comment" Size="Size.Small" />
+                                        <span>@order.Comment</span>
+                                    </span>
+                                }
+                            </a>
+                        }
+                    </div>
+                </section>
+            }
+        </div>
+    }
+</div>

@@ -7,6 +7,7 @@ public class StockKeepingUnit
     public Guid Id { get; set; }
     public string? Name { get; set; }
     public string? Code { get; set; }
+    public string? ArticleNumber { get; set; }
     public bool DeletionMark { get; set; }
     public bool TracksExpirationDate { get; private set; }
 

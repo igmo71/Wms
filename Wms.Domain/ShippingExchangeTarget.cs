@@ -19,7 +19,10 @@ public sealed class ShippingExchangeTarget
     public string TargetDocumentJson { get; private set; } = null!;
     public ShippingOrderStatus TargetStatus { get; private set; }
     public ShippingExchangeStage Stage { get; private set; }
+    public DateTimeOffset? PatchRequestedAtUtc { get; private set; }
     public DateTimeOffset? PatchConfirmedAtUtc { get; private set; }
+    public DateTimeOffset? PostRequestedAtUtc { get; private set; }
+    public DateTimeOffset? PostAcceptedAtUtc { get; private set; }
     public DateTimeOffset? PostConfirmedAtUtc { get; private set; }
     public DateTimeOffset? LastAttemptAtUtc { get; private set; }
     public string? LastError { get; private set; }
@@ -46,6 +49,19 @@ public sealed class ShippingExchangeTarget
         };
     }
 
+    public OperationResult RecordPatchRequest(long expectedRevision, DateTimeOffset atUtc)
+    {
+        var check = CheckTransition(expectedRevision, atUtc);
+        if (!check.IsSuccess) return check;
+        if (Stage != ShippingExchangeStage.PendingPatch || PatchRequestedAtUtc is not null)
+            return OperationError.Conflict("Попытка PATCH уже записана.");
+
+        PatchRequestedAtUtc = atUtc;
+        LastAttemptAtUtc = atUtc;
+        OperationalRevision++;
+        return OperationResult.Success();
+    }
+
     public OperationResult ConfirmPatch(long expectedRevision, DateTimeOffset atUtc)
     {
         var check = CheckTransition(expectedRevision, atUtc);
@@ -61,13 +77,52 @@ public sealed class ShippingExchangeTarget
         return OperationResult.Success();
     }
 
+    public OperationResult RecordPostRequest(long expectedRevision, DateTimeOffset atUtc)
+    {
+        var check = CheckTransition(expectedRevision, atUtc);
+        if (!check.IsSuccess) return check;
+        if (Stage != ShippingExchangeStage.PatchConfirmed || PostRequestedAtUtc is not null)
+            return OperationError.Conflict("Проведение уже запрошено или цель PATCH не подтверждена.");
+
+        PostRequestedAtUtc = atUtc;
+        LastAttemptAtUtc = atUtc;
+        OperationalRevision++;
+        return OperationResult.Success();
+    }
+
+    public OperationResult AcceptPost(long expectedRevision, DateTimeOffset atUtc)
+    {
+        var check = CheckTransition(expectedRevision, atUtc);
+        if (!check.IsSuccess) return check;
+        if (Stage != ShippingExchangeStage.PatchConfirmed || PostRequestedAtUtc is null
+            || PostAcceptedAtUtc is not null)
+            return OperationError.Conflict("Для записи ответа 1С требуется открытая попытка POST.");
+
+        PostAcceptedAtUtc = atUtc;
+        LastAttemptAtUtc = atUtc;
+        LastError = null;
+        OperationalRevision++;
+        return OperationResult.Success();
+    }
+
+    public OperationResult RejectPost(long expectedRevision, DateTimeOffset atUtc, string error)
+    {
+        if (Stage != ShippingExchangeStage.PatchConfirmed || PostRequestedAtUtc is null
+            || PostAcceptedAtUtc is not null)
+            return OperationError.Conflict("Для записи отказа 1С требуется открытая попытка POST.");
+        var result = RecordFailure(expectedRevision, atUtc, error);
+        if (result.IsSuccess)
+            PostRequestedAtUtc = null;
+        return result;
+    }
+
     public OperationResult ConfirmPost(long expectedRevision, DateTimeOffset atUtc)
     {
         var check = CheckTransition(expectedRevision, atUtc);
         if (!check.IsSuccess) return check;
         if (Stage != ShippingExchangeStage.PatchConfirmed
-            || PatchConfirmedAtUtc is null || atUtc < PatchConfirmedAtUtc)
-            return OperationError.Conflict("Сначала подтвердите целевые строки и статус РО 1С.");
+            || PostAcceptedAtUtc is null || atUtc < PostAcceptedAtUtc)
+            return OperationError.Conflict("Сначала запишите успешный ответ 1С на POST.");
 
         Stage = ShippingExchangeStage.PostConfirmed;
         PostConfirmedAtUtc = atUtc;
@@ -123,7 +178,10 @@ public sealed class ShippingExchangeTarget
         ReviewedSourceJson = reviewedSourceJson;
         DecisionRevision++;
         Stage = ShippingExchangeStage.PendingPatch;
+        PatchRequestedAtUtc = null;
         PatchConfirmedAtUtc = null;
+        PostRequestedAtUtc = null;
+        PostAcceptedAtUtc = null;
         PostConfirmedAtUtc = null;
         LastAttemptAtUtc = atUtc;
         LastError = null;

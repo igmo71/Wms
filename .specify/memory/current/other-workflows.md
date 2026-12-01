@@ -52,6 +52,21 @@ return to scanning or search without losing the source location or transit
 cart. Selection cannot be changed while posting or awaiting a repeat-safe
 retry. A SKU with no available source stock does not advance to quantity entry.
 
+## Store warehouse queues
+
+Store receiving and shipping work directly with the corresponding 1C order.
+The start and completion operations record their status transitions and audit
+in WMS. Local stock, WMS receiving orders and picking assemblies are outside
+this workflow. An address monitor serves as a read-only board with printing.
+The exchange serializes document writes and checks for an active address link
+before a store write. See [warehouse order posting](integration.md#warehouse-order-posting).
+
+A posted 1C order returned to an initial or working status can start another
+store cycle. The initial status allows start and print. The working status
+allows completion with the current plan. A saved unfinished exchange takes
+priority. The badge command identifies its cycle, and retries retain the
+original transition and audit.
+
 ## Employee performance
 
 The receiving-order LPN audit shows each worker's receiving contribution.
@@ -59,3 +74,13 @@ The picking report groups positive fact entries from closed assemblies by
 assembly and confirming worker. The time span runs between that worker's
 first and last confirmations. Weight totals use current SKU data and mark
 incomplete results.
+
+The same employee report lists store receiving and store shipping as separate
+document types. It counts each confirmed completion once for the original
+badge holder. The report counts positive fact lines from the saved completion
+and uses known base-unit weights. A positive line without a known weight
+makes the total incomplete. The period filters on confirmation of completion.
+The processing interval runs from confirmed store start to confirmed
+completion in the same cycle. A cycle that starts in 1C has an unknown interval.
+Each report row links to the current card for that 1C order. Older rows retain
+the fact of their own cycle. The card applies the queue's warehouse access rules.

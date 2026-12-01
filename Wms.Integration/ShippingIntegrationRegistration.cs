@@ -13,8 +13,9 @@ public static class ShippingIntegrationRegistration
         services.AddSingleton<IShippingStoredSnapshotParser, ShippingStoredSnapshotParser>();
         services.AddHttpClient<IShippingSourceReader, ShippingSourceReader>(
             client => OneCClientConfiguration.Configure(client, configuration));
-        services.AddHttpClient<IShippingSourceWriter, ShippingSourceWriter>(
+        services.AddHttpClient<OneSDocumentWriter>(
             client => OneCClientConfiguration.Configure(client, configuration));
+        services.AddTransient<IShippingSourceWriter, ShippingSourceWriter>();
         return services;
     }
 }

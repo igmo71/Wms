@@ -48,6 +48,7 @@ public sealed record ShippingSourceItem(
     string RawLineJson)
 {
     public bool IsRegular => IsPackagingList == false && IsServiceLine == false;
+    public Guid? PackageRefKey { get; init; }
 }
 
 public sealed record ShippingSourceBasisItem(

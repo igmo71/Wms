@@ -1,6 +1,7 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Picking;
+using Wms.Application.WarehouseQueues;
 using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
@@ -30,6 +31,21 @@ public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> 
         var order = await db.ShippingOrders
             .Include(x => x.Items).Include(x => x.BaseItems)
             .SingleOrDefaultAsync(x => x.Id == source.Id, ct);
+        const WarehouseQueueOrderKind queueKind = WarehouseQueueOrderKind.Shipping;
+        var queueTab = source.Status switch
+        {
+            ShippingOrderStatus.Prepared => WarehouseQueueTab.Initial,
+            ShippingOrderStatus.ReadyForPicking => WarehouseQueueTab.Working,
+            _ => (WarehouseQueueTab?)null
+        };
+        if (queueTab is { } processingTab)
+        {
+            var returned = await WarehouseQueueSourceAudit.RecordReturnAsync(db, queueKind, source.Id, source.WarehouseId,
+                source.Number, WarehouseQueueStatus.ForTab(queueKind, processingTab), order?.Status == ShippingOrderStatus.Shipped,
+                order?.LastSourceCheckAtUtc, checkedAtUtc, ct);
+            if (!returned.IsSuccess)
+                return returned.Error!;
+        }
         if (order is null)
         {
             var created = ShippingOrder.Create(source, checkedAtUtc);

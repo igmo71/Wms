@@ -1,12 +1,13 @@
+using Microsoft.Extensions.Logging;
 using Wms.Application.Receiving;
 using Wms.Common;
 
 namespace Wms.Integration.OneS;
 
-public sealed class ReceivingSourceReader(HttpClient httpClient) : IReceivingSourceReader
+public sealed class ReceivingSourceReader(HttpClient httpClient, ILogger<ReceivingSourceReader>? logger = null) : IReceivingSourceReader
 {
     private const string DocumentPath = "Document_ПриходныйОрдерНаТовары";
-    private const string SelectedFields =
+    internal const string SelectedFields =
         "Ref_Key,DeletionMark,Posted,Number,Date,Склад_Key,Статус,СкладскаяОперация,Отправитель,Отправитель_Type,Комментарий," +
         "Доброга_ТипОчереди,Распоряжение,Распоряжение_Type,ХозяйственнаяОперация,Товары";
 
@@ -19,6 +20,8 @@ public sealed class ReceivingSourceReader(HttpClient httpClient) : IReceivingSou
         try
         {
             using var response = await httpClient.GetAsync(uri, ct);
+            logger?.LogInformation("Исходящий запрос 1С GET {DocumentKind} {RefKey}: HTTP {StatusCode}.",
+                OneSDocumentKind.ReceivingOrder, refKey, (int)response.StatusCode);
             if (!response.IsSuccessStatusCode)
                 return OperationError.Failure($"Не удалось прочитать приходный документ 1С: HTTP {(int)response.StatusCode}.");
 
@@ -34,10 +37,12 @@ public sealed class ReceivingSourceReader(HttpClient httpClient) : IReceivingSou
         }
         catch (HttpRequestException exception)
         {
+            logger?.LogWarning(exception, "Исходящий запрос 1С GET приходного ордера {RefKey} не завершён.", refKey);
             return OperationError.Failure($"Не удалось прочитать приходный документ 1С: {exception.Message}");
         }
         catch (TaskCanceledException)
         {
+            logger?.LogWarning("Истекло время ожидания 1С GET приходного ордера {RefKey}.", refKey);
             return OperationError.Failure("Превышено время ожидания приходного документа 1С.");
         }
     }

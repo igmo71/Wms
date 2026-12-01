@@ -3,6 +3,8 @@ using Wms.Common;
 
 namespace Wms.Domain;
 
+public enum PickingSourceStartMilestone { PatchConfirmed, PostRequested, PostAccepted, PostRejected }
+
 public sealed class PickingAssemblySourceLink
 {
     private PickingAssemblySourceLink() { }
@@ -19,10 +21,17 @@ public sealed class PickingAssemblySourceLink
     public string? DetachedBy { get; private set; }
     public DateTimeOffset? StartConfirmedAtUtc { get; private set; }
     public DateTimeOffset? StartPatchRequestedAtUtc { get; private set; }
+    public DateTimeOffset? StartPatchConfirmedAtUtc { get; private set; }
+    public DateTimeOffset? StartPostRequestedAtUtc { get; private set; }
+    public DateTimeOffset? StartPostAcceptedAtUtc { get; private set; }
+    public bool StartRequiresReview { get; private set; }
     public DateTimeOffset? LastStartAttemptAtUtc { get; private set; }
     public string? LastStartError { get; private set; }
     public DateTimeOffset? ReturnPatchRequestedAtUtc { get; private set; }
     public DateTimeOffset? ReturnPatchConfirmedAtUtc { get; private set; }
+    public DateTimeOffset? ReturnPostRequestedAtUtc { get; private set; }
+    public DateTimeOffset? ReturnPostAcceptedAtUtc { get; private set; }
+    public bool ReturnRequiresReview { get; private set; }
     public DateTimeOffset? ReturnPostConfirmedAtUtc { get; private set; }
     public DateTimeOffset? LastReturnAttemptAtUtc { get; private set; }
     public string? LastReturnError { get; private set; }
@@ -80,11 +89,39 @@ public sealed class PickingAssemblySourceLink
         LastStartError = error;
         if (error is null)
             StartConfirmedAtUtc = atUtc;
+        else if (StartPostRequestedAtUtc is not null && StartPostAcceptedAtUtc is null)
+            StartRequiresReview = true;
     }
 
     internal void RecordStartPatchIntent(DateTimeOffset atUtc)
     {
         StartPatchRequestedAtUtc ??= atUtc;
+    }
+
+    internal OperationResult RecordStartMilestone(PickingSourceStartMilestone milestone, DateTimeOffset atUtc)
+    {
+        switch (milestone)
+        {
+            case PickingSourceStartMilestone.PatchConfirmed when StartPatchRequestedAtUtc <= atUtc
+                && StartPatchConfirmedAtUtc is null:
+                StartPatchConfirmedAtUtc = atUtc;
+                break;
+            case PickingSourceStartMilestone.PostRequested when StartPatchConfirmedAtUtc <= atUtc
+                && StartPostRequestedAtUtc is null:
+                StartPostRequestedAtUtc = atUtc;
+                break;
+            case PickingSourceStartMilestone.PostAccepted when StartPostRequestedAtUtc <= atUtc
+                && StartPostAcceptedAtUtc is null:
+                StartPostAcceptedAtUtc = atUtc;
+                break;
+            case PickingSourceStartMilestone.PostRejected when StartPostRequestedAtUtc <= atUtc
+                && StartPostAcceptedAtUtc is null:
+                StartPostRequestedAtUtc = null;
+                break;
+            default:
+                return OperationError.Conflict("Нарушен порядок подтверждений запуска ордера 1С.");
+        }
+        return OperationResult.Success();
     }
 
     internal void RecordReturnPatchIntent(DateTimeOffset atUtc)
@@ -103,6 +140,25 @@ public sealed class PickingAssemblySourceLink
 
     internal void RecordReturnError(DateTimeOffset atUtc, string error)
     {
+        LastReturnAttemptAtUtc = atUtc;
+        LastReturnError = error;
+        if (ReturnPostRequestedAtUtc is not null && ReturnPostAcceptedAtUtc is null)
+            ReturnRequiresReview = true;
+    }
+
+    internal void RecordReturnPostRequest(DateTimeOffset atUtc)
+    {
+        ReturnPostRequestedAtUtc = atUtc;
+        LastReturnAttemptAtUtc = atUtc;
+        LastReturnError = null;
+    }
+
+    internal void RecordReturnPostResponse(DateTimeOffset atUtc, bool accepted, string? error)
+    {
+        if (accepted)
+            ReturnPostAcceptedAtUtc = atUtc;
+        else
+            ReturnPostRequestedAtUtc = null;
         LastReturnAttemptAtUtc = atUtc;
         LastReturnError = error;
     }

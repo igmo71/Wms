@@ -1,3 +1,4 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
@@ -46,7 +47,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
     }
 
     [Fact]
-    public async Task Lost_post_response_confirms_reached_target_without_second_patch_or_post()
+    public async Task Lost_post_response_requires_review_even_when_the_target_is_already_posted()
     {
         var scenario = await CreateAsync(1);
         var sourceId = scenario.SourceIds[0];
@@ -54,21 +55,93 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
 
         var first = Value(await scenario.Command.ExecuteAsync(scenario.Request));
         Assert.False(first.AllConfirmed);
-        Assert.Equal(ShippingExchangeStage.PatchConfirmed, first.Documents[0].Stage);
-        Assert.True(Value(await scenario.Command.ExecuteAsync(
-            scenario.Request with { RequestId = Guid.NewGuid() })).AllConfirmed);
+        Assert.Equal(ShippingExchangeStage.NeedsReview, first.Documents[0].Stage);
+        Assert.Contains("Результат POST неизвестен", first.Documents[0].Error);
+        var retry = Value(await scenario.Command.ExecuteAsync(
+            scenario.Request with { RequestId = Guid.NewGuid() }));
+        Assert.False(retry.AllConfirmed);
+        Assert.Equal(ShippingExchangeStage.NeedsReview, retry.Documents[0].Stage);
         Assert.Equal(1, scenario.Transport.Patches[sourceId]);
         Assert.Equal(1, scenario.Transport.Posts[sourceId]);
         await AssertStockAndAllocationAsync(scenario, 1);
     }
 
     [Fact]
-    public async Task Cancellation_after_lost_post_reply_releases_only_confirmed_sources_and_resumes_safely()
+    public async Task Successful_post_confirms_shipping_without_another_get_or_post()
+    {
+        var scenario = await CreateAsync(1);
+        var sourceId = scenario.SourceIds[0];
+        var first = Value(await scenario.Command.ExecuteAsync(scenario.Request));
+        Assert.True(first.AllConfirmed);
+        await using (var db = database.CreateDbContext())
+        {
+            var target = await db.ShippingExchangeTargets.SingleAsync(x =>
+                x.PickingAssemblyId == scenario.AssemblyId && x.ShippingOrderId == sourceId);
+            Assert.NotNull(target.PostAcceptedAtUtc);
+            Assert.NotNull(target.PostConfirmedAtUtc);
+        }
+
+        var retry = scenario.Request with { RequestId = Guid.NewGuid() };
+        Assert.True(Value(await scenario.Command.ExecuteAsync(retry)).AllConfirmed);
+        Assert.Equal(1, scenario.Transport.Patches[sourceId]);
+        Assert.Equal(1, scenario.Transport.Posts[sourceId]);
+        Assert.DoesNotContain(sourceId, scenario.Transport.ReadsAfterPost);
+        await AssertStockAndAllocationAsync(scenario, 1);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Unposted_order_blocks_writes_from_get_and_post_from_patch(bool unpostedInPatch)
+    {
+        var scenario = await CreateAsync(1);
+        var sourceId = scenario.SourceIds[0];
+        Value(await scenario.Close.ExecuteAsync(scenario.Request));
+
+        if (unpostedInPatch)
+            scenario.Transport.UnpostOnPatch.Add(sourceId);
+        else
+            scenario.Transport.Unpost(sourceId);
+
+        var first = Value(await scenario.Command.ExecuteAsync(scenario.Request));
+        Assert.False(first.AllConfirmed);
+        Assert.Contains("непроведенный ордер", first.Documents[0].Error);
+        if (unpostedInPatch)
+        {
+            var retry = Value(await scenario.Command.ExecuteAsync(
+                scenario.Request with { RequestId = Guid.NewGuid() }));
+            Assert.False(retry.AllConfirmed);
+            Assert.Contains("непроведенный ордер", retry.Documents[0].Error);
+        }
+        Assert.Equal(unpostedInPatch ? 1 : 0, scenario.Transport.Patches.GetValueOrDefault(sourceId));
+        Assert.Empty(scenario.Transport.Posts);
+        await AssertStockAndAllocationAsync(scenario, 1);
+    }
+
+    public enum ReturnInterruption { UnpostedGet, UnpostedPatch, LostPostResponse }
+
+    [Theory]
+    [InlineData(ReturnInterruption.UnpostedGet, "непроведенный ордер", 0, 0)]
+    [InlineData(ReturnInterruption.UnpostedPatch, "непроведенный ордер", 1, 0)]
+    [InlineData(ReturnInterruption.LostPostResponse, "Результат POST неизвестен", 1, 1)]
+    public async Task Cancellation_releases_only_confirmed_sources_and_retries_without_repeating_writes(
+        ReturnInterruption interruption, string expectedError, int expectedPatches, int expectedPosts)
     {
         var scenario = await CreateAsync(2, hasPickedStock: false);
         var interrupted = scenario.SourceIds[0];
         var completed = scenario.SourceIds[1];
-        scenario.Transport.LoseNextPostResponse.Add(interrupted);
+        switch (interruption)
+        {
+            case ReturnInterruption.UnpostedGet:
+                scenario.Transport.Unpost(interrupted);
+                break;
+            case ReturnInterruption.UnpostedPatch:
+                scenario.Transport.UnpostOnPatch.Add(interrupted);
+                break;
+            case ReturnInterruption.LostPostResponse:
+                scenario.Transport.LoseNextPostResponse.Add(interrupted);
+                break;
+        }
 
         var assemblies = new PickingAssemblyStore(database);
         var cancel = new CancelPickingAssembly(scenario.Executor, assemblies,
@@ -81,10 +154,16 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
 
         Value(await cancel.ExecuteAsync(request));
         var errors = Value(await restore.ExecuteAsync(scenario.AssemblyId, Manager));
-        Assert.Equal(interrupted, Assert.Single(errors).ShippingOrderId);
+        var error = Assert.Single(errors);
+        Assert.Equal(interrupted, error.ShippingOrderId);
+        Assert.Contains(expectedError, error.Error);
         var pending = (await assemblies.ReadAssemblyAsync(scenario.AssemblyId, default))!;
         Assert.Equal(PickingAssemblyStatus.CancellationPending, pending.Status);
-        Assert.NotNull(Assert.Single(pending.ActiveSources).LastReturnError);
+        var link = Assert.Single(pending.ActiveSources);
+        Assert.NotNull(link.LastReturnError);
+        Assert.Equal(expectedPosts > 0, link.ReturnPostRequestedAtUtc is not null);
+        Assert.Null(link.ReturnPostAcceptedAtUtc);
+        Assert.Equal(interruption == ReturnInterruption.LostPostResponse, link.ReturnRequiresReview);
         Assert.Equal(scenario.AssemblyId, await assemblies.FindLinkedAssemblyIdAsync(interrupted, default));
         Assert.Null(await assemblies.FindLinkedAssemblyIdAsync(completed, default));
         Assert.Equal(ShippingOrderStatus.ReadyForPicking,
@@ -93,20 +172,14 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             (await assemblies.ReadSourceAsync(completed, default))!.Status);
 
         Value(await cancel.ExecuteAsync(request));
-        Assert.Empty(Value(await restore.ExecuteAsync(scenario.AssemblyId, Manager)));
-        Assert.Empty(Value(await restore.ExecuteAsync(scenario.AssemblyId, Manager)));
-        var cancelled = (await assemblies.ReadAssemblyAsync(scenario.AssemblyId, default))!;
-        Assert.Equal(PickingAssemblyStatus.Cancelled, cancelled.Status);
-        Assert.Empty(cancelled.ActiveSources);
-        Assert.Null(await assemblies.FindLinkedAssemblyIdAsync(interrupted, default));
-        var source = (await assemblies.ReadSourceAsync(interrupted, default))!;
-        Assert.Equal(ShippingOrderStatus.Prepared, source.Status);
-        Assert.True(source.Posted);
-        Assert.All(scenario.SourceIds, sourceId =>
-        {
-            Assert.Equal(1, scenario.Transport.Patches[sourceId]);
-            Assert.Equal(1, scenario.Transport.Posts[sourceId]);
-        });
+        var retried = Value(await restore.ExecuteAsync(scenario.AssemblyId, Manager));
+        Assert.Contains(expectedError, Assert.Single(retried).Error);
+        Assert.Equal(scenario.AssemblyId, await assemblies.FindLinkedAssemblyIdAsync(interrupted, default));
+        Assert.Equal(expectedPatches, scenario.Transport.Patches.GetValueOrDefault(interrupted));
+        Assert.Equal(expectedPosts, scenario.Transport.Posts.GetValueOrDefault(interrupted));
+        Assert.Equal(1, scenario.Transport.Patches[completed]);
+        Assert.Equal(1, scenario.Transport.Posts[completed]);
+        Assert.DoesNotContain(completed, scenario.Transport.ReadsAfterPost);
         await using var db = database.CreateDbContext();
         Assert.False(await db.InventoryMovements.AnyAsync(x => x.RecorderId == scenario.AssemblyId));
     }
@@ -273,7 +346,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             assemblyStore, exchangeStore, receipts, executor, permission,
             TimeProvider.System);
         return new Scenario(assembly.Id, sources.Select(x => x.RefKey).Order().ToArray(),
-            transport, combined, exchangeStore, receipts, executor, permission,
+            transport, close, combined, exchangeStore, receipts, executor, permission,
             new ClosePickingAssemblyRequest(Guid.NewGuid(), assembly.Id,
                 assembly.OperationalRevision, Operator));
     }
@@ -297,7 +370,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             ShippingOrderAction.PickUp)], []);
 
     private sealed record Scenario(Guid AssemblyId, Guid[] SourceIds,
-        MutableTransport Transport, CloseAndShipPickingAssembly Command,
+        MutableTransport Transport, ClosePickingAssembly Close, CloseAndShipPickingAssembly Command,
         ShippingExchangeStore ExchangeStore, CommandExecutionStore Receipts,
         CommandExecutor Executor, WarehousePermission Permission,
         ClosePickingAssemblyRequest Request);
@@ -333,6 +406,8 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         public Dictionary<Guid, int> Posts { get; } = [];
         public HashSet<Guid> FailNextPost { get; } = [];
         public HashSet<Guid> LoseNextPostResponse { get; } = [];
+        public HashSet<Guid> ReadsAfterPost { get; } = [];
+        public HashSet<Guid> UnpostOnPatch { get; } = [];
         public Task PatchEntered => _patchEntered?.Task ?? Task.CompletedTask;
 
         public void PausePatch()
@@ -349,23 +424,32 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         public void ChangeDeletionMark(Guid sourceId, bool marked) =>
             _sources[sourceId] = _sources[sourceId] with { DeletionMark = marked };
 
+        public void Unpost(Guid sourceId) =>
+            _sources[sourceId] = _sources[sourceId] with { Posted = false };
+
         public Task<OperationResult<ShippingSourceSnapshot>> ReadAsync(
-            Guid refKey, CancellationToken ct) =>
-            Task.FromResult<OperationResult<ShippingSourceSnapshot>>(_sources[refKey]);
+            Guid refKey, CancellationToken ct)
+        {
+            if (Posts.ContainsKey(refKey))
+                ReadsAfterPost.Add(refKey);
+            return Task.FromResult<OperationResult<ShippingSourceSnapshot>>(_sources[refKey]);
+        }
 
-        public Task<OperationResult> SetReadyForPickingAsync(Guid sourceId,
-            CancellationToken ct) => Task.FromResult(OperationResult.Success());
+        public Task<OperationResult<ShippingSourceSnapshot>> SetReadyForPickingAsync(Guid sourceId,
+            CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<OperationResult> SetPreparedAsync(Guid sourceId,
+        public Task<OperationResult<ShippingSourceSnapshot>> SetPreparedAsync(Guid sourceId,
             CancellationToken ct)
         {
             Patches[sourceId] = Patches.GetValueOrDefault(sourceId) + 1;
-            _sources[sourceId] = _sources[sourceId] with
+            var current = _sources[sourceId];
+            var saved = current with
             {
                 Status = ShippingOrderStatus.Prepared,
-                Posted = false
+                Posted = UnpostOnPatch.Remove(sourceId) ? false : current.Posted
             };
-            return Task.FromResult(OperationResult.Success());
+            _sources[sourceId] = saved;
+            return Task.FromResult<OperationResult<ShippingSourceSnapshot>>(saved);
         }
 
         public OperationResult<bool> TargetMatches(ShippingExchangeTarget target,
@@ -375,7 +459,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         public OperationResult ValidateTarget(ShippingExchangeTarget target,
             string planSourceSnapshotJson) => OperationResult.Success();
 
-        public async Task<OperationResult> ApplyTargetAsync(
+        public async Task<OperationResult<ShippingSourceSnapshot>> ApplyTargetAsync(
             ShippingExchangeTarget target, string planSourceSnapshotJson,
             ShippingSourceSnapshot current, CancellationToken ct)
         {
@@ -384,26 +468,27 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             _patchEntered?.TrySetResult();
             if (_releasePatch is not null)
                 await _releasePatch.Task.WaitAsync(ct);
-            _sources[target.ShippingOrderId] = current with
+            var saved = current with
             {
                 RawDocumentJson = target.TargetDocumentJson,
                 Status = ShippingOrderStatus.Shipped,
-                Posted = false
+                Posted = UnpostOnPatch.Remove(target.ShippingOrderId) ? false : current.Posted
             };
-            return OperationResult.Success();
+            _sources[target.ShippingOrderId] = saved;
+            return saved;
         }
 
-        public Task<OperationResult> PostAsync(Guid sourceId, CancellationToken ct)
+        public Task<ShippingPostResponse> PostAsync(Guid sourceId, CancellationToken ct)
         {
             Posts[sourceId] = Posts.GetValueOrDefault(sourceId) + 1;
             if (FailNextPost.Remove(sourceId))
-                return Task.FromResult<OperationResult>(
-                    OperationError.Failure("1С отклонила проведение."));
+                return Task.FromResult(new ShippingPostResponse(HttpStatusCode.InternalServerError,
+                    OperationError.Failure("1С отклонила проведение.")));
             _sources[sourceId] = _sources[sourceId] with { Posted = true };
-            return Task.FromResult<OperationResult>(
+            return Task.FromResult(
                 LoseNextPostResponse.Remove(sourceId)
-                    ? OperationError.Failure("Ответ POST потерян.")
-                    : OperationResult.Success());
+                    ? new ShippingPostResponse(null, OperationError.Failure("Ответ POST потерян."))
+                    : new ShippingPostResponse(HttpStatusCode.NoContent, null));
         }
     }
 }

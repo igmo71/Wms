@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Reports.EmployeePerformance;
+using Wms.Application.WarehouseQueues;
 using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
@@ -12,7 +14,7 @@ namespace Wms.Tests.Reports;
 public sealed class EmployeePerformancePickingTests(SqlDatabase database)
 {
     [Fact]
-    public async Task Closed_assembly_attributes_positive_fact_to_each_confirming_worker()
+    public async Task Report_combines_address_picks_and_confirmed_store_fact_by_badge()
     {
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Report warehouse" };
         var sku = new StockKeepingUnit
@@ -76,5 +78,94 @@ public sealed class EmployeePerformancePickingTests(SqlDatabase database)
         Assert.Equal(4.5, item.KnownFactWeightKg);
         Assert.Equal(started.AddMinutes(2), item.StartedAtUtc);
         Assert.Equal(started.AddMinutes(2), item.CompletedAtUtc);
+
+        var receipt = Guid.NewGuid();
+        var shipment = Guid.NewGuid();
+        var storeStart = started.AddMinutes(4);
+        var storeEnd = storeStart.AddMinutes(6);
+        var receiptFacts = new WarehouseQueueCompletionLine[]
+        {
+            new(1, sku.Id, Guid.Empty, 3, 4, Guid.NewGuid(), "Излишек"),
+            new(2, sku.Id, Guid.NewGuid(), 2, 1, Guid.NewGuid(), "Недостача"),
+            new(3, sku.Id, Guid.NewGuid(), 2, 0, Guid.NewGuid(), "Недостача")
+        };
+        await using (var db = database.CreateDbContext())
+        {
+            db.AddRange(
+                StoreTransition(WarehouseQueueOrderKind.Receiving, receipt, warehouse.Id,
+                    "worker-a", storeStart, "STORE-R"),
+                StoreTransition(WarehouseQueueOrderKind.Receiving, receipt, warehouse.Id,
+                    "worker-b", storeEnd, "STORE-R", receiptFacts),
+                StoreTransition(WarehouseQueueOrderKind.Shipping, shipment, warehouse.Id,
+                    "store-only", storeEnd.AddMinutes(1), "STORE-S",
+                    [new WarehouseQueueCompletionLine(1, sku.Id, Guid.Empty, 1, 1, null, null)]),
+                StoreTransition(WarehouseQueueOrderKind.Shipping, Guid.NewGuid(), warehouse.Id,
+                    "worker-a", storeEnd.AddMinutes(2), "STORE-PENDING", receiptFacts, confirmed: false));
+            await db.SaveChangesAsync();
+        }
+
+        var combined = await report.GetSummaryAsync(new EmployeePerformanceSummaryQuery
+        {
+            WarehouseId = warehouse.Id, Take = 10
+        });
+        Assert.Equal(3, combined.TotalItems);
+        Assert.Equal(4, combined.Totals.DocumentCount);
+        Assert.Equal(5, combined.Totals.PositiveLineCount);
+        Assert.Equal(15, combined.Totals.KnownFactWeightKg);
+        Assert.False(combined.Totals.IsFactWeightComplete);
+        Assert.Equal(1, combined.Items.Single(row => row.UserId == "worker-a").DocumentCount);
+        Assert.Equal(2, combined.Items.Single(row => row.UserId == "worker-b").DocumentCount);
+
+        var limited = await report.GetDetailsAsync(new EmployeePerformanceDetailsQuery
+        {
+            WarehouseId = warehouse.Id, UserId = "worker-b", Take = 1
+        });
+        Assert.Equal(2, limited.TotalItems);
+        var received = Assert.Single(limited.Items);
+        Assert.Equal(receipt, received.DocumentId);
+        Assert.Equal(EmployeePerformanceDocumentType.StoreReceiving, received.DocumentType);
+        Assert.Equal(2, received.PositiveLineCount);
+        Assert.Equal(6, received.KnownFactWeightKg);
+        Assert.False(received.IsFactWeightComplete);
+        Assert.Equal(storeStart, received.StartedAtUtc);
+        Assert.Equal(storeEnd, received.CompletedAtUtc);
+        Assert.Equal(6d, received.DurationMinutes);
+
+        var shippingOnly = await report.GetDetailsAsync(new EmployeePerformanceDetailsQuery
+        {
+            WarehouseId = warehouse.Id, UserId = "store-only", SearchString = "store-s",
+            DocumentType = EmployeePerformanceDocumentType.StoreShipping, Take = 10
+        });
+        var shipped = Assert.Single(shippingOnly.Items);
+        Assert.Equal(shipment, shipped.DocumentId);
+        Assert.Null(shipped.StartedAtUtc);
+        Assert.Null(shipped.DurationMinutes);
+        Assert.True(shipped.IsFactWeightComplete);
+
+        var employee = Assert.Single(await report.SearchUsersAsync(new EmployeePerformanceUserSearchQuery
+        {
+            WarehouseId = warehouse.Id, SearchString = "store-only"
+        }));
+        Assert.Equal("store-only", employee.Id);
+    }
+
+    private static WarehouseQueueTransition StoreTransition(WarehouseQueueOrderKind kind, Guid refKey, Guid warehouseId,
+        string operatorId, DateTimeOffset at, string number, WarehouseQueueCompletionLine[]? facts = null, bool confirmed = true)
+    {
+        var source = JsonSerializer.Serialize(new { Number = number, Date = at.DateTime });
+        var target = facts is null ? "{}" : JsonSerializer.Serialize(new WarehouseQueueCompletionTarget(
+            "{}", new WarehouseQueueCompletionPlan(new string('A', 64), facts)));
+        var transition = Value(WarehouseQueueTransition.Create(new WarehouseQueueTransitionIntent(kind, refKey,
+            warehouseId, facts is null ? WarehouseQueueTransitionAction.Start : WarehouseQueueTransitionAction.Complete,
+            "shared-session", operatorId, Guid.NewGuid(), new string('A', 64), source, target), at));
+        Success(transition.RequestPatch(at));
+        Success(transition.ConfirmPatch(at));
+        if (confirmed)
+        {
+            Success(transition.RequestPost(at));
+            Success(transition.AcceptPost(204, at));
+            Success(transition.Confirm(source, at));
+        }
+        return transition;
     }
 }

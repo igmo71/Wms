@@ -45,6 +45,9 @@ internal sealed class WarehouseAuditEventConfiguration
         builder.HasOne<StorageLocation>().WithMany()
             .HasForeignKey(x => x.StorageLocationId)
             .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<WarehouseQueueTransition>().WithMany()
+            .HasForeignKey(x => x.WarehouseQueueTransitionId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasIndex(x => new { x.ReceivingOrderId, x.OccurredAtUtc });
         builder.HasIndex(x => new { x.PickingAssemblyId, x.OccurredAtUtc });
@@ -53,5 +56,6 @@ internal sealed class WarehouseAuditEventConfiguration
         builder.HasIndex(x => new { x.ReceivingSourceDocumentId, x.OccurredAtUtc });
         builder.HasIndex(x => new { x.WarehouseOpeningImportId, x.OccurredAtUtc });
         builder.HasIndex(x => new { x.StorageLocationId, x.OccurredAtUtc });
+        builder.HasIndex(x => new { x.WarehouseQueueTransitionId, x.OccurredAtUtc });
     }
 }

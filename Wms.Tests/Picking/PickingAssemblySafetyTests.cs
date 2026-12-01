@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Net;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
@@ -198,6 +199,66 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
             OperationErrorType.Conflict);
     }
 
+    public enum StartInterruption { None, UnpostedPatch, LostPostResponse }
+
+    [Theory]
+    [InlineData(StartInterruption.UnpostedPatch, "непроведенный ордер", 0)]
+    [InlineData(StartInterruption.LostPostResponse, "Результат POST неизвестен", 1)]
+    [InlineData(StartInterruption.None, null, 1)]
+    public async Task Start_saves_post_evidence_and_does_not_repeat_post(
+        StartInterruption interruption, string? expectedError, int expectedPosts)
+    {
+        var warehouseId = Guid.NewGuid();
+        var skuId = Guid.NewGuid();
+        var sourceId = Guid.NewGuid();
+        var assembly = PickingAssembly(warehouseId, "operator");
+        Value(assembly.AttachSource(sourceId, "{\"version\":1}",
+            new Dictionary<Guid, decimal> { [skuId] = 2 }, "operator", DateTimeOffset.UtcNow));
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.Add(new Warehouse { Id = warehouseId, Name = "Interrupted picking start" });
+            seed.Add(new StockKeepingUnit { Id = skuId, Name = "Picking SKU" });
+            seed.Add(ShippingOrder(sourceId, warehouseId, skuId, 2));
+            seed.Add(assembly);
+            await seed.SaveChangesAsync();
+        }
+
+        var reader = new MutableReader([Source(sourceId, warehouseId, skuId, 2)]);
+        var writer = new MutableWriter(reader, Guid.Empty)
+        {
+            UnpostOnPatch = interruption == StartInterruption.UnpostedPatch,
+            LosePostResponse = interruption == StartInterruption.LostPostResponse
+        };
+        var start = Start(reader, writer);
+        var request = new StartPickingAssemblyRequest(Guid.NewGuid(), assembly.Id, "operator");
+
+        var started = Value(await start.ExecuteAsync(request));
+        var first = Assert.Single(started.Sources);
+        var confirmed = interruption == StartInterruption.None;
+        Assert.Equal(confirmed, first.Confirmed);
+        if (expectedError is not null)
+            Assert.Contains(expectedError, first.Error);
+        Assert.Equal(expectedPosts, writer.PostCalls);
+
+        await using (var db = database.CreateDbContext())
+        {
+            var link = await db.PickingAssemblySourceLinks.SingleAsync(x => x.PickingAssemblyId == assembly.Id);
+            Assert.Equal(expectedPosts > 0, link.StartPostRequestedAtUtc is not null);
+            Assert.Equal(confirmed, link.StartPostAcceptedAtUtc is not null);
+            if (confirmed)
+                Assert.Equal(ShippingOrderStatus.ReadyForPicking,
+                    (await db.ShippingOrders.SingleAsync(x => x.Id == sourceId)).Status);
+        }
+
+        var retried = Value(await start.ExecuteAsync(request with { RequestId = Guid.NewGuid() }));
+        var source = Assert.Single(retried.Sources);
+        Assert.Equal(confirmed, source.Confirmed);
+        if (confirmed)
+            Assert.DoesNotContain(sourceId, reader.ReadsAfterPost);
+        Assert.Equal(1, writer.PatchCalls[sourceId]);
+        Assert.Equal(expectedPosts, writer.PostCalls);
+    }
+
     private static WarehousePermission Permission() => new(new OperatorPermission());
 
     private StartPickingAssembly Start(IShippingSourceReader reader, IShippingSourceWriter writer)
@@ -205,9 +266,9 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         var commandStore = new CommandExecutionStore(database);
         var executor = new CommandExecutor(commandStore);
         var store = new PickingAssemblyStore(database);
-        return new StartPickingAssembly(executor, commandStore, store,
+        return new StartPickingAssembly(executor, commandStore, store, new ShippingExchangeStore(database),
             new SynchronizeShippingSource(reader, new ShippingSourceStore(database), TimeProvider.System),
-            writer, Permission(), new AllocatePickingStart(executor, store, new StockAvailabilityStore(database),
+            new FrozenSourceParser(), writer, Permission(), new AllocatePickingStart(executor, store, new StockAvailabilityStore(database),
                 new BuildPickingRoute(), TimeProvider.System), TimeProvider.System);
     }
 
@@ -246,9 +307,15 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         private readonly ConcurrentDictionary<Guid, ShippingSourceSnapshot> _sources =
             new(sources.ToDictionary(x => x.RefKey));
 
-        public Task<OperationResult<ShippingSourceSnapshot>> ReadAsync(
-            Guid refKey, CancellationToken ct) => Task.FromResult<OperationResult<ShippingSourceSnapshot>>(
-                _sources[refKey]);
+        public HashSet<Guid> PostedSources { get; } = [];
+        public HashSet<Guid> ReadsAfterPost { get; } = [];
+
+        public Task<OperationResult<ShippingSourceSnapshot>> ReadAsync(Guid refKey, CancellationToken ct)
+        {
+            if (PostedSources.Contains(refKey))
+                ReadsAfterPost.Add(refKey);
+            return Task.FromResult<OperationResult<ShippingSourceSnapshot>>(_sources[refKey]);
+        }
 
         public void Replace(ShippingSourceSnapshot source) => _sources[source.RefKey] = source;
     }
@@ -258,8 +325,11 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     {
         private bool _failed;
         public Dictionary<Guid, int> PatchCalls { get; } = [];
+        public int PostCalls { get; private set; }
+        public bool UnpostOnPatch { get; init; }
+        public bool LosePostResponse { get; init; }
 
-        public async Task<OperationResult> SetReadyForPickingAsync(Guid sourceId,
+        public async Task<OperationResult<ShippingSourceSnapshot>> SetReadyForPickingAsync(Guid sourceId,
             CancellationToken ct)
         {
             PatchCalls[sourceId] = PatchCalls.GetValueOrDefault(sourceId) + 1;
@@ -269,17 +339,28 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
                 return OperationError.Failure("1С временно не приняла PATCH.");
             }
             var source = Value(await reader.ReadAsync(sourceId, ct));
-            reader.Replace(source with { Status = ShippingOrderStatus.ReadyForPicking });
-            return OperationResult.Success();
+            var patched = source with
+            {
+                Status = ShippingOrderStatus.ReadyForPicking,
+                Posted = UnpostOnPatch ? false : source.Posted
+            };
+            reader.Replace(patched);
+            return patched;
         }
 
-        public Task<OperationResult> PostAsync(Guid sourceId, CancellationToken ct) =>
-            Task.FromResult(OperationResult.Success());
+        public Task<ShippingPostResponse> PostAsync(Guid sourceId, CancellationToken ct)
+        {
+            PostCalls++;
+            reader.PostedSources.Add(sourceId);
+            return Task.FromResult(LosePostResponse
+                ? new ShippingPostResponse(null, OperationError.Failure("Ответ POST потерян."))
+                : new ShippingPostResponse(HttpStatusCode.NoContent, null));
+        }
 
-        public Task<OperationResult> SetPreparedAsync(Guid sourceId,
+        public Task<OperationResult<ShippingSourceSnapshot>> SetPreparedAsync(Guid sourceId,
             CancellationToken ct) => throw new NotSupportedException();
 
-        public Task<OperationResult> ApplyTargetAsync(ShippingExchangeTarget target,
+        public Task<OperationResult<ShippingSourceSnapshot>> ApplyTargetAsync(ShippingExchangeTarget target,
             string planSourceSnapshotJson, ShippingSourceSnapshot current,
             CancellationToken ct) => throw new NotSupportedException();
 
@@ -289,6 +370,16 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 
         public OperationResult ValidateTarget(ShippingExchangeTarget target,
             string planSourceSnapshotJson) => throw new NotSupportedException();
+    }
+
+    private sealed class FrozenSourceParser : IShippingStoredSnapshotParser
+    {
+        public OperationResult<ShippingSourceSnapshot> Parse(Guid refKey, string storedDocumentJson) =>
+            throw new NotSupportedException();
+
+        public OperationResult<bool> UnchangedApartFromStatusAndPosting(Guid refKey,
+            string originalDocumentJson, ShippingSourceSnapshot current) =>
+            current.RefKey == refKey && current.RawDocumentJson == originalDocumentJson;
     }
 
     private sealed class NoOpSourceStore : IShippingSourceStore
