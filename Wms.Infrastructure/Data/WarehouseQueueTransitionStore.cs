@@ -20,11 +20,28 @@ public sealed class WarehouseQueueTransitionStore(IDbContextFactory<ApplicationD
     }
 
     public async Task<WarehouseQueueTransition?> ReadAsync(WarehouseQueueOrderKind kind, Guid refKey,
-        WarehouseQueueTransitionAction action, CancellationToken ct)
+        int cycleNumber, WarehouseQueueTransitionAction action, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
         return await db.WarehouseQueueTransitions.AsNoTracking().SingleOrDefaultAsync(
-            transition => transition.Kind == kind && transition.RefKey == refKey && transition.Action == action, ct);
+            transition => transition.Kind == kind && transition.RefKey == refKey
+                && transition.CycleNumber == cycleNumber && transition.Action == action, ct);
+    }
+
+    public async Task<WarehouseQueueTransition?> ReadLatestAsync(WarehouseQueueOrderKind kind, Guid refKey, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await db.WarehouseQueueTransitions.AsNoTracking()
+            .Where(transition => transition.Kind == kind && transition.RefKey == refKey)
+            .OrderByDescending(transition => transition.CycleNumber).ThenByDescending(transition => transition.Action)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    public async Task<bool> HasSourceReturnAsync(Guid transitionId, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await db.WarehouseAuditEvents.AnyAsync(item => item.WarehouseQueueTransitionId == transitionId
+            && item.EventType == WarehouseQueueTransition.SourceReturnedEventType, ct);
     }
 
     public async Task<bool> HasActiveAddressLinkAsync(WarehouseQueueOrderKind kind, Guid refKey, CancellationToken ct)

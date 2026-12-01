@@ -19,6 +19,7 @@ The current direct and transit
 [transfer workflows](other-workflows.md#intra-warehouse-transfer) use undated
 stock. WMS also provides stock history, employee-performance reports, topology
 administration, synchronized catalogs, and user administration.
+The Web app provides [store receiving and shipping queues and an address warehouse monitor](other-workflows.md#store-warehouse-queues).
 
 The supported interactive clients are `Wms.WebApp` and Android `Wms.Mobile`.
 `Wms.WebApi` exposes authenticated Mobile V1 plus separate 1C integration

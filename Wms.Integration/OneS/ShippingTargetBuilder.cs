@@ -84,27 +84,41 @@ public sealed class ShippingTargetBuilder
         using var json = JsonDocument.Parse(patch.PatchJson);
         var document = json.RootElement;
         return RowsMatch(document.GetProperty("ОтгружаемыеТовары").EnumerateArray().Select(row => row.GetRawText()),
-                current.Items.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), ShippingFields)
+                current.Items.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), ShippingFields, patch.ShippingOrderId)
             && RowsMatch(document.GetProperty("ТоварыПоРаспоряжениям").EnumerateArray().Select(row => row.GetRawText()),
-                current.BasisItems.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), BasisFields);
+                current.BasisItems.OrderBy(x => x.LineNumber).Select(x => x.RawLineJson), BasisFields, patch.ShippingOrderId);
     }
 
     internal static bool RowsMatch(IEnumerable<string> expectedRows,
-        IEnumerable<string> currentRows, IEnumerable<string> fields)
+        IEnumerable<string> currentRows, IEnumerable<string> fields, Guid refKey,
+        Action<string>? reportDifference = null)
     {
         var left = expectedRows
-            .Select(x => Normalize(CopyFields(x, fields))).ToArray();
+            .Select(x => Normalize(CopyFields(x, fields), refKey)).ToArray();
         var right = currentRows
-            .Select(x => Normalize(CopyFields(x, fields))).ToArray();
-        return left.Length == right.Length
-            && left.Zip(right).All(pair =>
-                JsonNode.DeepEquals(pair.First, pair.Second));
+            .Select(x => Normalize(CopyFields(x, fields), refKey)).ToArray();
+        if (left.Length != right.Length)
+        {
+            reportDifference?.Invoke($"число строк {right.Length} вместо {left.Length}");
+            return false;
+        }
+        for (var index = 0; index < left.Length; index++)
+        {
+            if (JsonNode.DeepEquals(left[index], right[index]))
+                continue;
+            reportDifference?.Invoke($"позиция {index + 1}, поле {OneSReviewedDocument.FirstChangedField(left[index], right[index])}");
+            return false;
+        }
+        return true;
     }
 
-    private static JsonObject Normalize(JsonObject line)
+    private static JsonObject Normalize(JsonObject line, Guid refKey)
     {
         // Once rows are ordered, their original numbers can have gaps from older retries.
         line.Remove("LineNumber");
+        if (line["Ref_Key"] is JsonValue parent && parent.TryGetValue<string>(out var parentValue)
+            && Guid.TryParse(parentValue, out var owner) && owner == refKey)
+            line.Remove("Ref_Key");
         foreach (var field in new[] { "Количество", "КоличествоУпаковок" })
             if (line[field] is JsonNode value
                 && decimal.TryParse(value.ToString(), NumberStyles.Float,

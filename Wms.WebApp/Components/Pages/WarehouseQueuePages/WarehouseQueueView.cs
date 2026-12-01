@@ -1,12 +1,35 @@
 using Microsoft.AspNetCore.WebUtilities;
+using MudBlazor;
 using Wms.Application.WarehouseQueues;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.WebApp.Components.Pages.WarehouseQueuePages;
 
 internal static class WarehouseQueueView
 {
     private const string BoardPath = "/warehouse-queues";
+
+    private static readonly QueueColumn Unspecified = new(null, "Очередность не указана",
+        ShippingOrderQueue.Unknown.GetIcon());
+
+    private static readonly QueueColumn[] ReceivingColumns =
+    [
+        new("ПодКлиента", "Под клиента", Icons.Material.Filled.Person),
+        new("СрочноВПродажу", "Срочно в продажу", Icons.Material.Filled.FlashOn),
+        new("Просрочено", "Просрочено", Icons.Material.Filled.Warning),
+        Unspecified
+    ];
+
+    private static readonly QueueColumn[] ShippingColumns =
+    [
+        new("ЖиваяОчередь", "Живая очередь", ShippingOrderQueue.LiveQueue.GetIcon()),
+        new("СобратьКДате", "Собрать к дате", ShippingOrderQueue.CollectByDate.GetIcon()),
+        new("СобственнаяДоставка", "Собственная доставка", ShippingOrderQueue.OwnDelivery.GetIcon()),
+        Unspecified
+    ];
+
+    internal sealed record QueueColumn(string? Type, string Label, string Icon);
 
     internal static string BoardUrl(WarehouseQueueOrderKind kind, WarehouseQueueTab tab, string? number, Guid? warehouseId) =>
         QueryHelpers.AddQueryString(BoardPath, new Dictionary<string, string?>
@@ -67,16 +90,19 @@ internal static class WarehouseQueueView
         _ => status
     };
 
-    internal static string QueueLabel(string? type) => type switch
+    internal static Color StatusColor(string? status) => status switch
     {
-        "ЖиваяОчередь" => "Живая очередь",
-        "СобратьКДате" => "Собрать к дате",
-        "СобственнаяДоставка" => "Собственная доставка",
-        "ПодКлиента" => "Под клиента",
-        "СрочноВПродажу" => "Срочно в продажу",
-        null or "" => "Очередность не указана",
-        _ => type
+        "ВРаботе" or "КОтбору" => Color.Warning,
+        "Принят" or "Отгружен" => Color.Success,
+        _ => Color.Primary
     };
+
+    internal static IReadOnlyList<QueueColumn> QueueColumns(WarehouseQueueOrderKind kind) =>
+        kind == WarehouseQueueOrderKind.Receiving ? ReceivingColumns : ShippingColumns;
+
+    internal static string QueueLabel(string? type) => string.IsNullOrEmpty(type)
+        ? Unspecified.Label
+        : ReceivingColumns.Concat(ShippingColumns).FirstOrDefault(column => column.Type == type)?.Label ?? type;
 
     private static string KindValue(WarehouseQueueOrderKind kind) =>
         kind == WarehouseQueueOrderKind.Shipping ? "shipping" : "receiving";

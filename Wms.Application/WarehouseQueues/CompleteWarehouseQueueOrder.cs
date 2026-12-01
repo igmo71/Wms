@@ -5,7 +5,7 @@ namespace Wms.Application.WarehouseQueues;
 
 public sealed record CompleteWarehouseQueueOrderRequest(Guid RequestId, string SessionUserId, Guid BadgeUserId,
     WarehouseQueueOrderKind Kind, Guid RefKey, Guid WarehouseId, string? SourceVersion,
-    IReadOnlyList<WarehouseQueueLineFact>? Facts, string? ReconciledSourceVersion = null);
+    IReadOnlyList<WarehouseQueueLineFact>? Facts, string? ReconciledSourceVersion = null, int CycleNumber = 1);
 
 public sealed class CompleteWarehouseQueueOrder(WarehouseQueueWorkspace workspace, IWarehouseQueueQueryStore orders,
     IWarehouseQueueTransitionStore transitions,
@@ -14,7 +14,7 @@ public sealed class CompleteWarehouseQueueOrder(WarehouseQueueWorkspace workspac
     public async Task<OperationResult<WarehouseQueueExchangeResult>> ExecuteAsync(
         CompleteWarehouseQueueOrderRequest request, CancellationToken ct = default)
     {
-        if (request is null || request.RequestId == Guid.Empty || request.RefKey == Guid.Empty
+        if (request is null || request.RequestId == Guid.Empty || request.RefKey == Guid.Empty || request.CycleNumber < 1
             || string.IsNullOrWhiteSpace(request.SessionUserId) || request.SessionUserId.Length > 36
             || !Enum.IsDefined(request.Kind) || (request.Facts is not null && request.SourceVersion is not { Length: 64 }))
             return OperationError.Invalid("Откройте рабочий ордер и отсканируйте бейдж для завершения.");
@@ -25,7 +25,8 @@ public sealed class CompleteWarehouseQueueOrder(WarehouseQueueWorkspace workspac
             return access.Error!;
         var warehouse = access.Value!;
 
-        var attempt = await transitions.ReadAsync(request.Kind, request.RefKey, WarehouseQueueTransitionAction.Complete, ct);
+        var attempt = await transitions.ReadAsync(request.Kind, request.RefKey,
+            request.CycleNumber, WarehouseQueueTransitionAction.Complete, ct);
         if (attempt is not null)
         {
             if (attempt.WarehouseId != warehouse.Id)
@@ -42,7 +43,8 @@ public sealed class CompleteWarehouseQueueOrder(WarehouseQueueWorkspace workspac
         if (request.Facts is null)
             return OperationError.Conflict("Сохранённая попытка завершения ордера не найдена.");
 
-        var start = await transitions.ReadAsync(request.Kind, request.RefKey, WarehouseQueueTransitionAction.Start, ct);
+        var start = await transitions.ReadAsync(request.Kind, request.RefKey,
+            request.CycleNumber, WarehouseQueueTransitionAction.Start, ct);
         if (start is { Stage: not WarehouseQueueTransitionStage.Confirmed })
             return OperationError.Conflict("Сначала подтвердите взятие ордера в работу.");
 
@@ -51,7 +53,8 @@ public sealed class CompleteWarehouseQueueOrder(WarehouseQueueWorkspace workspac
             return OperationError.NotFound("Проведённый ордер не найден на складе сессии.");
         var card = await orders.FindAsync(new WarehouseQueueWorkspaceInfo(warehouse, [warehouse]),
             request.Kind, request.RefKey, ct);
-        if (card is null || stored.Version != request.SourceVersion || card.SourceVersion != stored.Version)
+        if (card is null || card.CycleNumber != request.CycleNumber
+            || stored.Version != request.SourceVersion || card.SourceVersion != stored.Version)
             return OperationError.Conflict("Ордер 1С изменился. Сверьте актуальный план и факт.");
         if (request.ReconciledSourceVersion is not null && request.ReconciledSourceVersion != stored.Version)
             return OperationError.Conflict("Ордер 1С изменился после подтверждения сверки.");
@@ -69,7 +72,8 @@ public sealed class CompleteWarehouseQueueOrder(WarehouseQueueWorkspace workspac
     private Task<OperationResult<WarehouseQueueExchangeResult>> ExchangeAsync(CompleteWarehouseQueueOrderRequest request,
         Guid warehouseId, string reviewedJson, WarehouseQueueCompletionPlan plan, CancellationToken ct) =>
         exchange.ExecuteAsync(new WarehouseQueueExchangeRequest(request.Kind, request.RefKey,
-            warehouseId, request.SessionUserId, request.BadgeUserId.ToString("D"), request.RequestId, reviewedJson, plan), ct);
+            warehouseId, request.SessionUserId, request.BadgeUserId.ToString("D"), request.RequestId, reviewedJson, plan,
+            request.CycleNumber), ct);
 
     private static bool MatchesSavedFact(IReadOnlyList<WarehouseQueueLineFact> submitted,
         IReadOnlyList<WarehouseQueueCompletionLine> saved)

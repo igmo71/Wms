@@ -21,11 +21,12 @@ public enum WarehouseQueueTransitionStage
 public sealed record WarehouseQueueTransitionIntent(
     WarehouseQueueOrderKind Kind, Guid RefKey, Guid WarehouseId, WarehouseQueueTransitionAction Action,
     string SessionUserId, string OperatorUserId, Guid RequestId, string RequestHash,
-    string ReviewedSourceJson, string TargetJson);
+    string ReviewedSourceJson, string TargetJson, int CycleNumber = 1);
 
 public sealed class WarehouseQueueTransition
 {
     public const int MaximumErrorLength = 2000;
+    public const string SourceReturnedEventType = "warehouse-queue.source-returned";
 
     private WarehouseQueueTransition() { }
 
@@ -33,6 +34,7 @@ public sealed class WarehouseQueueTransition
     public WarehouseQueueOrderKind Kind { get; private set; }
     public Guid RefKey { get; private set; }
     public Guid WarehouseId { get; private set; }
+    public int CycleNumber { get; private set; }
     public WarehouseQueueTransitionAction Action { get; private set; }
     public string SessionUserId { get; private set; } = null!;
     public string OperatorUserId { get; private set; } = null!;
@@ -53,10 +55,18 @@ public sealed class WarehouseQueueTransition
     public string? ConfirmedSourceJson { get; private set; }
     public string? LastError { get; private set; }
 
+    public bool CanRecheckPatch => CanRecheckRequestedPatch(Stage,
+        PatchRequestedAtUtc, PatchConfirmedAtUtc, PostRequestedAtUtc);
+
+    public static bool CanRecheckRequestedPatch(WarehouseQueueTransitionStage stage,
+        DateTimeOffset? patchRequestedAtUtc, DateTimeOffset? patchConfirmedAtUtc, DateTimeOffset? postRequestedAtUtc) =>
+        stage == WarehouseQueueTransitionStage.NeedsReview
+        && patchRequestedAtUtc.HasValue && patchConfirmedAtUtc is null && postRequestedAtUtc is null;
+
     public static OperationResult<WarehouseQueueTransition> Create(WarehouseQueueTransitionIntent intent, DateTimeOffset atUtc)
     {
         if (!Enum.IsDefined(intent.Kind) || !Enum.IsDefined(intent.Action) || intent.RefKey == Guid.Empty
-            || intent.WarehouseId == Guid.Empty || intent.RequestId == Guid.Empty || atUtc == default
+            || intent.WarehouseId == Guid.Empty || intent.RequestId == Guid.Empty || atUtc == default || intent.CycleNumber < 1
             || string.IsNullOrWhiteSpace(intent.SessionUserId) || intent.SessionUserId.Length > 36
             || string.IsNullOrWhiteSpace(intent.OperatorUserId) || intent.OperatorUserId.Length > 36
             || string.IsNullOrWhiteSpace(intent.RequestHash) || intent.RequestHash.Length != 64
@@ -69,6 +79,7 @@ public sealed class WarehouseQueueTransition
             Kind = intent.Kind,
             RefKey = intent.RefKey,
             WarehouseId = intent.WarehouseId,
+            CycleNumber = intent.CycleNumber,
             Action = intent.Action,
             SessionUserId = intent.SessionUserId.Trim(),
             OperatorUserId = intent.OperatorUserId.Trim(),
@@ -92,7 +103,8 @@ public sealed class WarehouseQueueTransition
 
     public OperationResult ConfirmPatch(DateTimeOffset atUtc)
     {
-        var result = Advance(WarehouseQueueTransitionStage.PatchRequested, WarehouseQueueTransitionStage.PatchConfirmed, atUtc);
+        var expected = CanRecheckPatch ? WarehouseQueueTransitionStage.NeedsReview : WarehouseQueueTransitionStage.PatchRequested;
+        var result = Advance(expected, WarehouseQueueTransitionStage.PatchConfirmed, atUtc);
         if (result.IsSuccess)
             PatchConfirmedAtUtc = atUtc;
         return result;

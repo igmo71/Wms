@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Picking;
 using Wms.Application.Receiving;
@@ -22,44 +23,68 @@ internal sealed class WarehouseQueueQueryStore(
             return [];
 
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        var orders = await ReadOrdersAsync(db, warehouses.ToDictionary(warehouse => warehouse.Id), kind, null, ct);
         var status = WarehouseQueueStatus.ForTab(kind, tab);
-        IEnumerable<StoredOrder> visible = orders.Where(order => string.IsNullOrEmpty(number)
-            || order.Summary.Number?.Contains(number, StringComparison.OrdinalIgnoreCase) == true);
+        Dictionary<(Guid RefKey, Guid WarehouseId), DateTimeOffset?> completionTimes = [];
         if (tab != WarehouseQueueTab.Initial)
         {
             var warehouseIds = warehouses.Select(warehouse => warehouse.Id).ToArray();
-            var completionTimes = await db.WarehouseQueueTransitions.AsNoTracking()
+            completionTimes = await db.WarehouseQueueTransitions.AsNoTracking()
                 .Where(item => item.Kind == kind && item.Action == WarehouseQueueTransitionAction.Complete
-                    && warehouseIds.Contains(item.WarehouseId))
+                    && warehouseIds.Contains(item.WarehouseId)
+                    && !db.WarehouseQueueTransitions.Any(later => later.Kind == item.Kind && later.RefKey == item.RefKey
+                        && later.CycleNumber > item.CycleNumber))
                 .Select(item => new { item.RefKey, item.WarehouseId, item.ConfirmedAtUtc })
                 .ToDictionaryAsync(item => (item.RefKey, item.WarehouseId), item => item.ConfirmedAtUtc, ct);
-            visible = visible.Select(order =>
-                {
-                    var summary = order.Summary;
-                    return completionTimes.TryGetValue((summary.RefKey, summary.WarehouseId), out var at)
-                        ? order with { Summary = summary with { CompletedAtUtc = at, CompletionPending = at is null } }
-                        : order;
-                });
         }
-        visible = visible.Where(order => order.Summary.CompletionPending
-            ? tab == WarehouseQueueTab.Working
-                && (order.Summary.Status == status
-                    || order.Summary.Status == WarehouseQueueStatus.ForTab(kind, WarehouseQueueTab.Completed))
-            : order.Summary.Status == status);
+
+        var orders = await ReadOrdersAsync(db, warehouses.ToDictionary(warehouse => warehouse.Id), kind, null, ct, IsVisible);
+        var visible = orders.Select(order =>
+        {
+            var summary = order.Summary;
+            return completionTimes.TryGetValue((summary.RefKey, summary.WarehouseId), out var at)
+                ? order with { Summary = summary with { CompletedAtUtc = at, CompletionPending = at is null } }
+                : order;
+        });
 
         var selected = tab == WarehouseQueueTab.Completed
             ? visible.OrderByDescending(order => order.Summary.CompletedAtUtc?.LocalDateTime ?? order.Summary.Date)
                 .ThenByDescending(order => order.Summary.RefKey).Take(50).ToArray()
-            : visible.OrderBy(order => order.Summary.QueueType)
-                .ThenBy(order => order.Summary.QueueType == "ЖиваяОчередь"
+            : visible.OrderBy(order => kind == WarehouseQueueOrderKind.Shipping && order.Summary.QueueType == "ЖиваяОчередь"
                     ? order.Summary.Date ?? DateTime.MaxValue
                     : order.Summary.DueAt ?? DateTime.MaxValue)
                 .ThenBy(order => order.Summary.Date ?? DateTime.MaxValue)
                 .ThenBy(order => order.Summary.RefKey).ToArray();
 
+        if (selected.Length == 0)
+            return [];
+
+        var skuIds = selected.SelectMany(order => order.Lines).Select(line => line.SkuRefKey).OfType<Guid>().Distinct().ToArray();
+        var skus = await db.StockKeepingUnits.AsNoTracking().Where(sku => skuIds.Contains(sku.Id))
+            .ToDictionaryAsync(sku => sku.Id, ct);
         var names = await ReadPartyNamesAsync(db, selected, ct);
-        return selected.Select(order => WithPartyName(order, names)).ToArray();
+        return selected.Select(order =>
+        {
+            var weights = order.Lines.Select(line => LineWeight(line.Fact ?? line.Plan, line.PackageRefKey,
+                line.SkuRefKey is Guid id ? skus.GetValueOrDefault(id) : null)).ToArray();
+            return WithPartyName(order, names) with
+            {
+                Comment = order.Comment,
+                KnownWeightKg = weights.Any(weight => weight.HasValue) ? weights.Sum() : null,
+                IsWeightComplete = weights.All(weight => weight.HasValue)
+            };
+        }).ToArray();
+
+        bool IsVisible(WarehouseQueueOrderSummary order)
+        {
+            if (!string.IsNullOrEmpty(number) && order.Number?.Contains(number, StringComparison.OrdinalIgnoreCase) != true)
+                return false;
+
+            var completionPending = completionTimes.TryGetValue((order.RefKey, order.WarehouseId), out var at) && at is null;
+            return completionPending
+                ? tab == WarehouseQueueTab.Working && (order.Status == status
+                    || order.Status == WarehouseQueueStatus.ForTab(kind, WarehouseQueueTab.Completed))
+                : order.Status == status;
+        }
     }
 
     public async Task<WarehouseQueueOrderDetails?> FindAsync(
@@ -83,14 +108,29 @@ internal sealed class WarehouseQueueQueryStore(
                 .Where(item => item.Kind == kind && item.RefKey == refKey
                     && item.WarehouseId == order.Summary.WarehouseId
                     && (isStoreSession || item.ConfirmedAtUtc != null))
-                .Select(item => new TransitionRead(item.Id, item.Action, item.Stage, item.LastError,
+                .OrderByDescending(item => item.CycleNumber).ThenByDescending(item => item.Action).Take(2)
+                .Select(item => new TransitionRead(item.Id, item.CycleNumber, item.Action, item.Stage, item.LastError,
                     item.ConfirmedAtUtc, item.OperatorUserId, item.SessionUserId,
                     working && item.Action == WarehouseQueueTransitionAction.Start ? item.ConfirmedSourceJson : null,
-                    item.Action == WarehouseQueueTransitionAction.Complete ? item.TargetJson : null))
+                    item.Action == WarehouseQueueTransitionAction.Complete ? item.TargetJson : null,
+                    item.PatchRequestedAtUtc, item.PatchConfirmedAtUtc, item.PostRequestedAtUtc))
                 .ToArrayAsync(ct)
             : [];
-        var start = transitions.SingleOrDefault(item => item.Action == WarehouseQueueTransitionAction.Start);
-        var completion = transitions.SingleOrDefault(item => item.Action == WarehouseQueueTransitionAction.Complete);
+        var cycleNumber = transitions.FirstOrDefault()?.CycleNumber ?? 1;
+        var start = transitions.SingleOrDefault(item => item.CycleNumber == cycleNumber
+            && item.Action == WarehouseQueueTransitionAction.Start);
+        var completion = transitions.SingleOrDefault(item => item.CycleNumber == cycleNumber
+            && item.Action == WarehouseQueueTransitionAction.Complete);
+        if (isStoreSession && (initial || working)
+            && (completion?.Stage == WarehouseQueueTransitionStage.Confirmed
+                || completion is null && start is { Stage: WarehouseQueueTransitionStage.Confirmed }
+                    && await db.WarehouseAuditEvents.AnyAsync(item => item.WarehouseQueueTransitionId == start.Id
+                        && item.EventType == WarehouseQueueTransition.SourceReturnedEventType, ct)))
+        {
+            cycleNumber++;
+            start = null;
+            completion = null;
+        }
         var newCompletion = isStoreSession && working && completion is null
             && (start is null || start.Stage == WarehouseQueueTransitionStage.Confirmed);
         (StoredLine? Before, StoredLine? After)[] changes = [];
@@ -150,6 +190,8 @@ internal sealed class WarehouseQueueQueryStore(
                 .Select(reason => new WarehouseQueueReasonOption(reason.Id, reason.Name)).ToArrayAsync(ct)
             : [];
         var actors = completed ? await ReadAuditNamesAsync(db, transitions, ct) : null;
+        WarehouseQueueSourceReturn[] sourceReturns = isStoreSession && transitions.Length > 0
+            ? await ReadSourceReturnsAsync(db, kind, refKey, order.Summary.WarehouseId, ct) : [];
         var summary = WithPartyName(order, names) with
         {
             CompletedAtUtc = completed ? completion?.ConfirmedAtUtc : null,
@@ -158,15 +200,18 @@ internal sealed class WarehouseQueueQueryStore(
         return new WarehouseQueueOrderDetails(summary, order.Comment, direction, lines)
         {
             SourceVersion = order.Document?.Version,
+            CycleNumber = cycleNumber,
             CanStart = isStoreSession && order.Document is not null && completion is null
                 && (start is null ? initial
-                    : start.Stage is not (WarehouseQueueTransitionStage.Confirmed or WarehouseQueueTransitionStage.NeedsReview)
-                        && (initial || working)),
+                    : start.Stage != WarehouseQueueTransitionStage.Confirmed && (initial || working)
+                        && (start.Stage != WarehouseQueueTransitionStage.NeedsReview
+                            || start.CanRecheckPatch)),
             StartStage = isStoreSession ? start?.Stage : null,
             StartError = isStoreSession ? start?.LastError : null,
             CanComplete = isStoreSession && order.Document is not null
                 && (newCompletion && reviewError is null || savedPlan is not null
-                    && completion?.Stage is not (null or WarehouseQueueTransitionStage.Confirmed or WarehouseQueueTransitionStage.NeedsReview)),
+                    && completion is not null && completion.Stage != WarehouseQueueTransitionStage.Confirmed
+                    && (completion.Stage != WarehouseQueueTransitionStage.NeedsReview || completed && completion.CanRecheckPatch)),
             CompletionStage = completion?.Stage,
             CompletionError = completion?.LastError ?? savedTarget?.Error?.Message,
             PlanReviewError = reviewError,
@@ -174,8 +219,26 @@ internal sealed class WarehouseQueueQueryStore(
                 (change.After ?? change.Before)!.Number, PlanItem(change.Before, skus), PlanItem(change.After, skus))).ToArray(),
             ReasonOptions = reasons,
             StartAudit = actors is not null ? ReadAudit(start, actors) : null,
-            CompletionAudit = actors is not null ? ReadAudit(completion, actors) : null
+            CompletionAudit = actors is not null ? ReadAudit(completion, actors) : null,
+            SourceReturns = sourceReturns
         };
+    }
+
+    private static async Task<WarehouseQueueSourceReturn[]> ReadSourceReturnsAsync(ApplicationDbContext db,
+        WarehouseQueueOrderKind kind, Guid refKey, Guid warehouseId, CancellationToken ct)
+    {
+        var events = await (from audit in db.WarehouseAuditEvents.AsNoTracking()
+                            join transition in db.WarehouseQueueTransitions.AsNoTracking()
+                                on audit.WarehouseQueueTransitionId equals (Guid?)transition.Id
+                            where audit.EventType == WarehouseQueueTransition.SourceReturnedEventType
+                                && transition.Kind == kind && transition.RefKey == refKey && transition.WarehouseId == warehouseId
+                            orderby audit.OccurredAtUtc descending
+                            select new { audit.OccurredAtUtc, audit.AfterValuesJson }).ToArrayAsync(ct);
+        return events.Select(item =>
+        {
+            using var json = JsonDocument.Parse(item.AfterValuesJson!);
+            return new WarehouseQueueSourceReturn(json.RootElement.GetProperty("Status").GetString()!, item.OccurredAtUtc);
+        }).ToArray();
     }
 
     public async Task<WarehouseQueueStoredDocument?> FindDocumentAsync(WarehouseQueueWarehouse warehouse,
@@ -189,7 +252,7 @@ internal sealed class WarehouseQueueQueryStore(
 
     private async Task<List<StoredOrder>> ReadOrdersAsync(
         ApplicationDbContext db, IReadOnlyDictionary<Guid, WarehouseQueueWarehouse> warehouses,
-        WarehouseQueueOrderKind kind, Guid? refKey, CancellationToken ct)
+        WarehouseQueueOrderKind kind, Guid? refKey, CancellationToken ct, Func<WarehouseQueueOrderSummary, bool>? include = null)
     {
         var orders = new List<StoredOrder>();
         var confirmed = db.WarehouseQueueTransitions.AsNoTracking()
@@ -224,8 +287,10 @@ internal sealed class WarehouseQueueQueryStore(
                     out var documentDate) ? documentDate : (DateTime?)null;
                 var summary = new WarehouseQueueOrderSummary(kind, source.RefKey, warehouse.Id, warehouse.Name, source.Number, date,
                     source.RawStatus, NormalizeQueue(source.RawQueue), null, null, source.Lines.Count);
+                if (include?.Invoke(summary) == false)
+                    continue;
                 var completed = source.RawStatus == WarehouseQueueStatus.ForTab(kind, WarehouseQueueTab.Completed);
-                StoredLine[] lines = refKey.HasValue ? source.Lines.Select(line => ReadReceivingLine(line, completed)).ToArray() : [];
+                var lines = source.Lines.Select(line => ReadReceivingLine(line, completed)).ToArray();
                 var document = refKey.HasValue && source.DocumentJson is { } json
                     ? new WarehouseQueueStoredDocument(summary.Status, json) : null;
                 orders.Add(new StoredOrder(summary, ResolveSender(source), source.Comment, null, lines, document));
@@ -257,10 +322,12 @@ internal sealed class WarehouseQueueQueryStore(
             var items = source.Items.Where(line => line.IsRegular);
             var summary = new WarehouseQueueOrderSummary(kind, source.RefKey, warehouse.Id, warehouse.Name, source.Number, source.Date,
                 source.RawStatus, NormalizeQueue(source.RawQueue), source.PlannedShippingDate, null, items.Count());
+            if (include?.Invoke(summary) == false)
+                continue;
             var party = source.ReceiverId is Guid id && id != Guid.Empty && source.ReceiverType is PartyType type
                 ? new PartyReference(id, type) : (PartyReference?)null;
             var completed = source.Status == ShippingOrderStatus.Shipped;
-            StoredLine[] lines = refKey.HasValue ? items.Select(line => ReadShippingLine(line, completed)).ToArray() : [];
+            var lines = items.Select(line => ReadShippingLine(line, completed)).ToArray();
             var document = refKey.HasValue ? new WarehouseQueueStoredDocument(summary.Status, source.RawDocumentJson) : null;
             orders.Add(new StoredOrder(summary, party, source.Comment, source.DeliveryDirectionId, lines, document));
         }
@@ -386,9 +453,14 @@ internal sealed class WarehouseQueueQueryStore(
         StoredOrder order, IReadOnlyDictionary<PartyReference, string> names) => order.Party is { } party
         ? order.Summary with { CounterpartyName = names.GetValueOrDefault(party) } : order.Summary;
 
-    private sealed record TransitionRead(Guid Id, WarehouseQueueTransitionAction Action, WarehouseQueueTransitionStage Stage,
+    private sealed record TransitionRead(Guid Id, int CycleNumber, WarehouseQueueTransitionAction Action, WarehouseQueueTransitionStage Stage,
         string? LastError, DateTimeOffset? ConfirmedAtUtc, string OperatorUserId, string SessionUserId,
-        string? PrintedJson, string? CompletionTargetJson);
+        string? PrintedJson, string? CompletionTargetJson, DateTimeOffset? PatchRequestedAtUtc,
+        DateTimeOffset? PatchConfirmedAtUtc, DateTimeOffset? PostRequestedAtUtc)
+    {
+        public bool CanRecheckPatch => WarehouseQueueTransition.CanRecheckRequestedPatch(Stage,
+            PatchRequestedAtUtc, PatchConfirmedAtUtc, PostRequestedAtUtc);
+    }
 
     private sealed record StoredOrder(WarehouseQueueOrderSummary Summary, PartyReference? Party,
         string? Comment, Guid? DeliveryDirectionId, IReadOnlyList<StoredLine> Lines, WarehouseQueueStoredDocument? Document);

@@ -113,11 +113,18 @@ public partial class Order : IAsyncDisposable
 
             if (result.Value is { } next)
             {
-                if (_details is { } previous && previous.SourceVersion != next.SourceVersion)
+                if (_details is { } previous && previous.CycleNumber != next.CycleNumber)
+                {
+                    _draft.Clear();
+                    _draftPlanChanged = false;
+                    _reconciledVersion = null;
+                    _refreshError = null;
+                }
+                else if (_details is { } sameCycle && sameCycle.SourceVersion != next.SourceVersion)
                 {
                     _reconciledVersion = null;
                     if (_draft.Count > 0 && next.CompletionStage is null
-                        && !previous.Lines.Select(line => (LineKey(line), line.PlanQuantity))
+                        && !sameCycle.Lines.Select(line => (LineKey(line), line.PlanQuantity))
                             .SequenceEqual(next.Lines.Select(line => (LineKey(line), line.PlanQuantity))))
                         _draftPlanChanged = true;
                     _refreshError = null;
@@ -182,8 +189,13 @@ public partial class Order : IAsyncDisposable
 
     private async Task SubmitBadgeAsync(Guid badge)
     {
-        if (_loading || _submitting)
+        if (_submitting)
             return;
+        if (_loading)
+        {
+            _actionError = "Дождитесь загрузки ордера и отсканируйте бейдж ещё раз.";
+            return;
+        }
 
         if (_userId is null || _details is not { SourceVersion: { } sourceVersion } details
             || !details.CanStart && !details.CanComplete)
@@ -209,9 +221,9 @@ public partial class Order : IAsyncDisposable
                     order.Kind, order.RefKey, order.WarehouseId, sourceVersion,
                     CanEditFact(details) ? details.Lines.Select(line => new WarehouseQueueLineFact(
                         line.LineNumber, ParseQuantity(QuantityText(line)), _draft.GetValueOrDefault(LineKey(line))?.ReasonId)).ToArray() : null,
-                    _reconciledVersion))
+                    _reconciledVersion, details.CycleNumber))
                 : await StartQueueOrder.ExecuteAsync(new StartWarehouseQueueOrderRequest(Guid.NewGuid(), _userId, badge,
-                    order.Kind, order.RefKey, order.WarehouseId, sourceVersion));
+                    order.Kind, order.RefKey, order.WarehouseId, sourceVersion, details.CycleNumber));
             if (ct.IsCancellationRequested || version != _loadVersion)
                 return;
             if (!result.IsSuccess)
@@ -225,12 +237,12 @@ public partial class Order : IAsyncDisposable
             {
                 _details = details.CanComplete ? details with
                 {
-                    CanComplete = exchange.Stage != WarehouseQueueTransitionStage.NeedsReview,
+                    CanComplete = exchange.Stage != WarehouseQueueTransitionStage.NeedsReview || exchange.CanRecheckPatch,
                     CompletionStage = exchange.Stage,
                     CompletionError = exchange.Error
                 } : details with
                 {
-                    CanStart = exchange.Stage != WarehouseQueueTransitionStage.NeedsReview,
+                    CanStart = exchange.Stage != WarehouseQueueTransitionStage.NeedsReview || exchange.CanRecheckPatch,
                     StartStage = exchange.Stage,
                     StartError = exchange.Error
                 };
@@ -283,12 +295,12 @@ public partial class Order : IAsyncDisposable
     }
 
     private static bool SameRenderedCard(WarehouseQueueOrderDetails current, WarehouseQueueOrderDetails next) =>
-        current.SourceVersion == next.SourceVersion && current.Order == next.Order
-        && current.CanComplete == next.CanComplete && current.CompletionStage == next.CompletionStage
+        current.SourceVersion == next.SourceVersion && current.CycleNumber == next.CycleNumber && current.Order == next.Order
+        && current.CanStart == next.CanStart && current.CanComplete == next.CanComplete && current.CompletionStage == next.CompletionStage
         && current.CompletionError == next.CompletionError && current.StartStage == next.StartStage
         && current.StartError == next.StartError && current.PlanReviewError == next.PlanReviewError
         && current.Lines.SequenceEqual(next.Lines) && current.PlanChanges.SequenceEqual(next.PlanChanges)
-        && current.ReasonOptions.SequenceEqual(next.ReasonOptions);
+        && current.ReasonOptions.SequenceEqual(next.ReasonOptions) && current.SourceReturns.SequenceEqual(next.SourceReturns);
 
     private static bool CanEditFact(WarehouseQueueOrderDetails details) =>
         details.CanComplete && details.CompletionStage is null;

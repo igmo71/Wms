@@ -2616,6 +2616,11 @@ namespace Wms.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<int>("CycleNumber")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -2689,15 +2694,15 @@ namespace Wms.Data.Migrations
                         .IsUnique()
                         .HasFilter("[ConfirmedAtUtc] IS NULL");
 
-                    b.HasIndex("Kind", "RefKey", "Action")
+                    b.HasIndex("SessionUserId", "Action", "RequestId")
                         .IsUnique();
 
-                    b.HasIndex("SessionUserId", "Action", "RequestId")
+                    b.HasIndex("Kind", "RefKey", "CycleNumber", "Action")
                         .IsUnique();
 
                     b.ToTable("WarehouseQueueTransitions", t =>
                         {
-                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Milestones", "[Kind] IN (0, 1) AND [Action] IN (1, 2) AND [OperationalRevision] >= 0\nAND [UpdatedAtUtc] >= [CreatedAtUtc]\nAND ([PatchRequestedAtUtc] IS NULL OR [PatchRequestedAtUtc] BETWEEN [CreatedAtUtc] AND [UpdatedAtUtc])\nAND ([PatchConfirmedAtUtc] IS NULL OR ([PatchRequestedAtUtc] IS NOT NULL\n    AND [PatchConfirmedAtUtc] BETWEEN [PatchRequestedAtUtc] AND [UpdatedAtUtc]))\nAND ([PostRequestedAtUtc] IS NULL OR ([PatchConfirmedAtUtc] IS NOT NULL\n    AND [PostRequestedAtUtc] BETWEEN [PatchConfirmedAtUtc] AND [UpdatedAtUtc]))\nAND (([PostAcceptedAtUtc] IS NULL AND [PostStatusCode] IS NULL)\n    OR ([PostAcceptedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NOT NULL\n    AND [PostAcceptedAtUtc] BETWEEN [PostRequestedAtUtc] AND [UpdatedAtUtc]\n    AND [PostStatusCode] IS NOT NULL AND [PostStatusCode] BETWEEN 200 AND 299))\nAND (([ConfirmedAtUtc] IS NULL AND [ConfirmedSourceJson] IS NULL)\n    OR ([ConfirmedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NOT NULL\n    AND [ConfirmedAtUtc] BETWEEN [PostAcceptedAtUtc] AND [UpdatedAtUtc]\n    AND [ConfirmedSourceJson] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Milestones", "[Kind] IN (0, 1) AND [Action] IN (1, 2) AND [OperationalRevision] >= 0 AND [CycleNumber] >= 1\nAND [UpdatedAtUtc] >= [CreatedAtUtc]\nAND ([PatchRequestedAtUtc] IS NULL OR [PatchRequestedAtUtc] BETWEEN [CreatedAtUtc] AND [UpdatedAtUtc])\nAND ([PatchConfirmedAtUtc] IS NULL OR ([PatchRequestedAtUtc] IS NOT NULL\n    AND [PatchConfirmedAtUtc] BETWEEN [PatchRequestedAtUtc] AND [UpdatedAtUtc]))\nAND ([PostRequestedAtUtc] IS NULL OR ([PatchConfirmedAtUtc] IS NOT NULL\n    AND [PostRequestedAtUtc] BETWEEN [PatchConfirmedAtUtc] AND [UpdatedAtUtc]))\nAND (([PostAcceptedAtUtc] IS NULL AND [PostStatusCode] IS NULL)\n    OR ([PostAcceptedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NOT NULL\n    AND [PostAcceptedAtUtc] BETWEEN [PostRequestedAtUtc] AND [UpdatedAtUtc]\n    AND [PostStatusCode] IS NOT NULL AND [PostStatusCode] BETWEEN 200 AND 299))\nAND (([ConfirmedAtUtc] IS NULL AND [ConfirmedSourceJson] IS NULL)\n    OR ([ConfirmedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NOT NULL\n    AND [ConfirmedAtUtc] BETWEEN [PostAcceptedAtUtc] AND [UpdatedAtUtc]\n    AND [ConfirmedSourceJson] IS NOT NULL))");
 
                             t.HasCheckConstraint("CK_WarehouseQueueTransitions_Stage", "([Stage] = 1 AND [PatchRequestedAtUtc] IS NULL)\nOR ([Stage] = 2 AND [PatchRequestedAtUtc] IS NOT NULL AND [PatchConfirmedAtUtc] IS NULL)\nOR ([Stage] = 3 AND [PatchConfirmedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NULL)\nOR ([Stage] = 4 AND [PostRequestedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NULL)\nOR ([Stage] = 5 AND [PostAcceptedAtUtc] IS NOT NULL AND [ConfirmedAtUtc] IS NULL)\nOR ([Stage] = 6 AND [ConfirmedAtUtc] IS NOT NULL AND [LastError] IS NULL)\nOR ([Stage] = 7 AND [ConfirmedAtUtc] IS NULL AND [LastError] IS NOT NULL)");
                         });

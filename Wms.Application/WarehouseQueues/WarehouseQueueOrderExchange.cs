@@ -21,16 +21,20 @@ public interface IWarehouseQueueOrderSource
     OperationResult<bool> ContentMatches(WarehouseQueueOrderKind kind, string reviewedJson, string currentJson);
     OperationResult<string> BuildCompletionTarget(WarehouseQueueOrderKind kind, Guid refKey,
         string reviewedJson, WarehouseQueueCompletionPlan plan);
-    OperationResult<bool> CompletionTargetMatches(WarehouseQueueOrderKind kind, string reviewedJson,
+    OperationResult<bool> CompletionTargetMatches(WarehouseQueueOrderKind kind, Guid refKey, string reviewedJson,
         string targetJson, string currentJson);
 }
 
 public sealed record WarehouseQueueExchangeRequest(WarehouseQueueOrderKind Kind, Guid RefKey, Guid WarehouseId,
     string SessionUserId, string OperatorUserId, Guid RequestId, string ReviewedSourceJson,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WarehouseQueueCompletionPlan? Completion = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] WarehouseQueueCompletionPlan? Completion = null,
+    [property: JsonIgnore] int CycleNumber = 1);
 
 public sealed record WarehouseQueueExchangeResult(Guid TransitionId, WarehouseQueueTransitionStage Stage,
-    string? Error, bool ConfirmedNow);
+    string? Error, bool ConfirmedNow)
+{
+    public bool CanRecheckPatch { get; init; }
+}
 
 // The calling workplace authorizes the session and badge and validates the operator's decision.
 public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore store, IWarehouseQueueOrderSource source,
@@ -42,7 +46,8 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
     public async Task<OperationResult<WarehouseQueueExchangeResult>> ExecuteAsync(
         WarehouseQueueExchangeRequest request, CancellationToken ct = default)
     {
-        if (request is null || !Enum.IsDefined(request.Kind) || string.IsNullOrWhiteSpace(request.ReviewedSourceJson))
+        if (request is null || !Enum.IsDefined(request.Kind) || request.CycleNumber < 1
+            || string.IsNullOrWhiteSpace(request.ReviewedSourceJson))
             return OperationError.Invalid("Укажите вид складского ордера.");
         var completing = request.Completion is not null;
         var initialStatus = WarehouseQueueStatus.ForTab(request.Kind,
@@ -62,7 +67,7 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
         }
         var intent = new WarehouseQueueTransitionIntent(request.Kind, request.RefKey, request.WarehouseId,
             action, request.SessionUserId, request.OperatorUserId, request.RequestId,
-            CommandExecutor.ComputeHash(JsonSerializer.Serialize(request)), request.ReviewedSourceJson, targetJson);
+            CommandExecutor.ComputeHash(JsonSerializer.Serialize(request)), request.ReviewedSourceJson, targetJson, request.CycleNumber);
         var created = WarehouseQueueTransition.Create(intent, clock.GetUtcNow());
         if (!created.IsSuccess)
             return created.Error!;
@@ -72,7 +77,18 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
             return acquired.Error!;
         await using var lease = acquired.Value!;
 
-        var saved = await store.ReadAsync(request.Kind, request.RefKey, intent.Action, ct);
+        var saved = await store.ReadAsync(request.Kind, request.RefKey, request.CycleNumber, intent.Action, ct);
+        if (saved is null)
+        {
+            var latest = await store.ReadLatestAsync(request.Kind, request.RefKey, ct);
+            if (latest is { Stage: not WarehouseQueueTransitionStage.Confirmed })
+                return OperationError.Conflict("Сначала завершите сохранённую попытку обмена по этому ордеру.");
+            var previousCycleEnded = latest is not null && (latest.Action == WarehouseQueueTransitionAction.Complete
+                || await store.HasSourceReturnAsync(latest.Id, ct));
+            var expectedCycle = latest is null ? 1 : latest.CycleNumber + (previousCycleEnded ? 1 : 0);
+            if (request.CycleNumber != expectedCycle)
+                return OperationError.Conflict("Цикл обработки ордера изменился. Откройте карточку заново.");
+        }
         var attempt = saved ?? created.Value!;
         if (attempt.WarehouseId != request.WarehouseId)
             return OperationError.Conflict("Попытка перехода относится к другому складу.");
@@ -80,7 +96,9 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
             && saved.SessionUserId == created.Value!.SessionUserId;
         if (replay && attempt.RequestHash != intent.RequestHash)
             return OperationError.Conflict("Этот идентификатор запроса уже использован с другими данными.");
-        if (attempt.Stage is WarehouseQueueTransitionStage.Confirmed or WarehouseQueueTransitionStage.NeedsReview
+        var recheckingPatch = attempt.CanRecheckPatch;
+        if (attempt.Stage == WarehouseQueueTransitionStage.Confirmed
+            || attempt.Stage == WarehouseQueueTransitionStage.NeedsReview && !recheckingPatch
             || replay && attempt.LastError is not null)
             return View(attempt);
         if (saved is not null && completing && attempt.TargetJson != targetJson)
@@ -104,6 +122,8 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
             attempt.Stage != WarehouseQueueTransitionStage.IntentSaved && current.Status == targetStatus);
         if (validation.Error is { } error)
             return saved is null ? error : await FailAsync(attempt, error, ct, validation.NeedsReview);
+        if (recheckingPatch && current.Status != targetStatus && (completing || current.Status != initialStatus))
+            return View(attempt);
         if (attempt.Stage == WarehouseQueueTransitionStage.PostRequested)
             return await FailAsync(attempt, OperationError.Conflict(UnknownPost), ct, needsReview: true);
 
@@ -125,7 +145,7 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
                 return requested.Error!;
             attempt = requested.Value!;
         }
-        if (attempt.Stage == WarehouseQueueTransitionStage.PatchRequested)
+        if (attempt.Stage == WarehouseQueueTransitionStage.PatchRequested || recheckingPatch)
         {
             if (current.Status == initialStatus)
             {
@@ -134,8 +154,17 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
                     return await FailAsync(attempt, patched.Error!, ct);
                 current = patched.Value!;
                 validation = ValidateDocument(attempt, current, patchJson, matchesTarget: true);
+                var recheckAfterPatch = current.Status == targetStatus && validation.ContentDiffers;
+                if (recheckAfterPatch)
+                {
+                    var verified = await source.ReadAsync(attempt.Kind, attempt.RefKey, ct);
+                    if (!verified.IsSuccess)
+                        return await FailAsync(attempt, verified.Error!, ct, needsReview: true);
+                    current = verified.Value!;
+                    validation = ValidateDocument(attempt, current, patchJson, matchesTarget: true);
+                }
                 if (validation.Error is { } patchError)
-                    return await FailAsync(attempt, patchError, ct, validation.NeedsReview);
+                    return await FailAsync(attempt, patchError, ct, validation.NeedsReview || recheckAfterPatch);
             }
             if (current.Status != targetStatus)
                 return await FailAsync(attempt, OperationError.Conflict("1С не подтвердила целевой статус ордера."),
@@ -175,23 +204,23 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
             : confirmed.Error!;
     }
 
-    private (OperationError? Error, bool NeedsReview) ValidateDocument(WarehouseQueueTransition attempt,
+    private (OperationError? Error, bool NeedsReview, bool ContentDiffers) ValidateDocument(WarehouseQueueTransition attempt,
         WarehouseQueueExchangeDocument document, string patchJson, bool matchesTarget)
     {
         if (document.RefKey != attempt.RefKey || document.WarehouseId != attempt.WarehouseId || document.DeletionMark != false)
-            return (OperationError.Conflict("Ордер 1С недоступен на складе сессии или помечен на удаление."), true);
+            return (OperationError.Conflict("Ордер 1С недоступен на складе сессии или помечен на удаление."), true, false);
         if (document.Posted != true)
             return (OperationError.Conflict(document.Posted == false
                 ? "1С вернула непроведенный ордер. Обмен остановлен."
-                : "1С не вернула признак проведения ордера."), false);
+                : "1С не вернула признак проведения ордера."), false, false);
         var verifiesFact = matchesTarget && attempt.Action == WarehouseQueueTransitionAction.Complete;
         var same = verifiesFact
-            ? source.CompletionTargetMatches(attempt.Kind, attempt.ReviewedSourceJson, patchJson, document.DocumentJson)
+            ? source.CompletionTargetMatches(attempt.Kind, attempt.RefKey, attempt.ReviewedSourceJson, patchJson, document.DocumentJson)
             : source.ContentMatches(attempt.Kind, attempt.ReviewedSourceJson, document.DocumentJson);
         if (!same.IsSuccess)
-            return (same.Error, false);
-        return same.Value == true ? (null, false) : (OperationError.Conflict(verifiesFact
-            ? "1С не подтвердила ожидаемые реквизиты и товарные строки ордера." : ChangedOrder), true);
+            return (same.Error, false, false);
+        return same.Value == true ? (null, false, false) : (OperationError.Conflict(verifiesFact
+            ? "1С не подтвердила ожидаемые реквизиты и товарные строки ордера." : ChangedOrder), true, true);
     }
 
     private async Task<OperationResult<WarehouseQueueExchangeResult>> FailAsync(WarehouseQueueTransition attempt,
@@ -206,5 +235,8 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
         store.SaveProgressAsync(attempt.Id, attempt.OperationalRevision, item => update(item, clock.GetUtcNow()), ct);
 
     private static WarehouseQueueExchangeResult View(WarehouseQueueTransition attempt) =>
-        new(attempt.Id, attempt.Stage, attempt.LastError, false);
+        new(attempt.Id, attempt.Stage, attempt.LastError, false)
+        {
+            CanRecheckPatch = attempt.CanRecheckPatch
+        };
 }

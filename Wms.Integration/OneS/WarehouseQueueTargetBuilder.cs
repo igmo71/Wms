@@ -134,8 +134,8 @@ internal static class WarehouseQueueTargetBuilder
         return patch.ToJsonString();
     }
 
-    public static OperationResult<bool> Matches(WarehouseQueueOrderKind kind, string reviewedJson, string targetJson,
-        string currentJson, IReadOnlySet<string> sourceFields)
+    public static OperationResult<bool> Matches(WarehouseQueueOrderKind kind, Guid refKey, string reviewedJson, string targetJson,
+        string currentJson, IReadOnlySet<string> sourceFields, Action<string> reportDifference)
     {
         try
         {
@@ -148,15 +148,17 @@ internal static class WarehouseQueueTargetBuilder
 
             var unchangedFields = sourceFields.Where(field => field != "ВсегоМест"
                 && !targetDocument.TryGetProperty(field, out _)).ToHashSet();
-            var unchanged = OneSReviewedDocument.ContentMatches(reviewedJson, currentJson, unchangedFields);
+            var unchanged = OneSReviewedDocument.ContentMatches(reviewedJson, currentJson, unchangedFields,
+                field => reportDifference($"реквизит {field}"));
             if (!unchanged.IsSuccess || unchanged.Value != true)
                 return unchanged;
 
             if (kind == WarehouseQueueOrderKind.Receiving)
-                return TableMatches("Товары", targetDocument, currentDocument, ReceivingFields, retainLineNumbers: true);
-            return TableMatches("ОтгружаемыеТовары", targetDocument, currentDocument, ShippingFields)
+                return TableMatches("Товары", targetDocument, currentDocument, ReceivingFields, refKey, reportDifference,
+                    retainLineNumbers: true);
+            return TableMatches("ОтгружаемыеТовары", targetDocument, currentDocument, ShippingFields, refKey, reportDifference)
                 && (!targetDocument.TryGetProperty("ТоварыПоРаспоряжениям", out _)
-                    || TableMatches("ТоварыПоРаспоряжениям", targetDocument, currentDocument, BasisFields));
+                    || TableMatches("ТоварыПоРаспоряжениям", targetDocument, currentDocument, BasisFields, refKey, reportDifference));
         }
         catch (JsonException)
         {
@@ -165,16 +167,24 @@ internal static class WarehouseQueueTargetBuilder
     }
 
     private static bool TableMatches(string name, JsonElement target, JsonElement current,
-        string[] fields, bool retainLineNumbers = false)
+        string[] fields, Guid refKey, Action<string> reportDifference, bool retainLineNumbers = false)
     {
         if (!target.TryGetProperty(name, out var expected) || expected.ValueKind != JsonValueKind.Array
             || !current.TryGetProperty(name, out var actual) || actual.ValueKind != JsonValueKind.Array)
+        {
+            reportDifference($"таблица {name} отсутствует или нечитаема");
             return false;
+        }
         var expectedRows = expected.EnumerateArray().OrderBy(ReadLineNumber).ToArray();
         var actualRows = actual.EnumerateArray().OrderBy(ReadLineNumber).ToArray();
-        return actualRows.All(row => ReadLineNumber(row) > 0)
-            && (!retainLineNumbers || expectedRows.Select(ReadLineNumber).SequenceEqual(actualRows.Select(ReadLineNumber)))
-            && RowsMatch(expectedRows.Select(row => row.GetRawText()), actualRows.Select(row => row.GetRawText()), fields);
+        if (actualRows.Any(row => ReadLineNumber(row) <= 0)
+            || retainLineNumbers && !expectedRows.Select(ReadLineNumber).SequenceEqual(actualRows.Select(ReadLineNumber)))
+        {
+            reportDifference($"таблица {name}, номера строк");
+            return false;
+        }
+        return RowsMatch(expectedRows.Select(row => row.GetRawText()), actualRows.Select(row => row.GetRawText()), fields,
+            refKey, difference => reportDifference($"таблица {name}, {difference}"));
     }
 
     private static int ReadLineNumber(JsonElement row) =>

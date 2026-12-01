@@ -337,7 +337,8 @@ public sealed class EmployeePerformanceReportService(
                     : user != null && user.UserName != null ? user.UserName : null,
                 StartedAtUtc = db.WarehouseQueueTransitions
                     .Where(start => start.Kind == completion.Kind && start.RefKey == completion.RefKey
-                        && start.WarehouseId == completion.WarehouseId && start.Action == WarehouseQueueTransitionAction.Start
+                        && start.WarehouseId == completion.WarehouseId && start.CycleNumber == completion.CycleNumber
+                        && start.Action == WarehouseQueueTransitionAction.Start
                         && start.ConfirmedAtUtc <= completion.ConfirmedAtUtc)
                     .Select(start => start.ConfirmedAtUtc).FirstOrDefault()
             }).ToListAsync(ct);

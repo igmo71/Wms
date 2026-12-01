@@ -29,6 +29,9 @@ public sealed record WarehouseQueueOrderSummary(
 {
     public DateTimeOffset? CompletedAtUtc { get; init; }
     public bool CompletionPending { get; init; }
+    public string? Comment { get; init; }
+    public double? KnownWeightKg { get; init; }
+    public bool IsWeightComplete { get; init; }
 }
 
 public sealed record WarehouseQueueBoard(
@@ -47,6 +50,8 @@ public sealed record WarehouseQueueOrderLine(
 public sealed record WarehouseQueueTransitionAudit(Guid TransitionId, string OperatorUserId, string SessionUserId,
     string OperatorName, DateTimeOffset OccurredAtUtc);
 
+public sealed record WarehouseQueueSourceReturn(string Status, DateTimeOffset OccurredAtUtc);
+
 public sealed record WarehouseQueuePlanItem(string Product, Guid? PackageRefKey, decimal? Quantity);
 
 public sealed record WarehouseQueuePlanChange(int LineNumber, WarehouseQueuePlanItem? Before, WarehouseQueuePlanItem? After);
@@ -58,6 +63,7 @@ public sealed record WarehouseQueueOrderDetails(
     IReadOnlyList<WarehouseQueueOrderLine> Lines)
 {
     public string? SourceVersion { get; init; }
+    public int CycleNumber { get; init; } = 1;
     public bool CanStart { get; init; }
     public WarehouseQueueTransitionStage? StartStage { get; init; }
     public string? StartError { get; init; }
@@ -70,6 +76,7 @@ public sealed record WarehouseQueueOrderDetails(
     public IReadOnlyList<WarehouseQueueReasonOption> ReasonOptions { get; init; } = [];
     public WarehouseQueueTransitionAudit? StartAudit { get; init; }
     public WarehouseQueueTransitionAudit? CompletionAudit { get; init; }
+    public IReadOnlyList<WarehouseQueueSourceReturn> SourceReturns { get; init; } = [];
     public double KnownWeightKg => Lines.Sum(line => line.WeightKg ?? 0);
     public bool IsWeightComplete => Lines.All(line => line.WeightKg.HasValue);
 }

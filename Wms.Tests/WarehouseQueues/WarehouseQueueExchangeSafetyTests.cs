@@ -111,6 +111,67 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         return services.BuildServiceProvider();
     }
 
+    [Theory]
+    [InlineData("КПоступлению")]
+    [InlineData("ВРаботе")]
+    public async Task Returned_receipt_gets_a_new_cycle_and_keeps_the_old_receipt(string returnedStatus)
+    {
+        const WarehouseQueueOrderKind kind = WarehouseQueueOrderKind.Receiving;
+        using var scenario = await CreateAsync(kind);
+        var original = scenario.Request;
+        await SaveQueueProjectionAsync(original, "УТ-00000001", DateTimeOffset.UtcNow);
+        Assert.True(Value(await scenario.Exchange.ExecuteAsync(original)).ConfirmedNow);
+        var working = scenario.Transport.SetStatus("ВРаботе");
+        var firstRequest = Finish(working, 1);
+        var first = Value(await scenario.Exchange.ExecuteAsync(firstRequest));
+        Assert.True(first.ConfirmedNow);
+
+        var returned = original with { ReviewedSourceJson = scenario.Transport.SetStatus(returnedStatus) };
+        await SaveQueueProjectionAsync(returned, "УТ-00000001", DateTimeOffset.UtcNow);
+        await SaveQueueProjectionAsync(returned, "УТ-00000001", DateTimeOffset.UtcNow);
+        await using var provider = CreateQueueServices();
+        await using var scope = provider.CreateAsyncScope();
+        var queries = scope.ServiceProvider.GetRequiredService<IWarehouseQueueQueryStore>();
+        var warehouse = new WarehouseQueueWarehouse(original.WarehouseId, "Магазин", WarehouseQueueMode.Store);
+        var workplace = new WarehouseQueueWorkspaceInfo(warehouse, [warehouse]);
+        var card = Assert.IsType<WarehouseQueueOrderDetails>(await queries.FindAsync(workplace, kind, original.RefKey, default));
+        Assert.Equal(2, card.CycleNumber);
+        Assert.Equal(returnedStatus, Assert.Single(card.SourceReturns).Status);
+        Assert.Equal(returnedStatus == "КПоступлению", card.CanStart);
+        Assert.Equal(returnedStatus == "ВРаботе", card.CanComplete);
+
+        var callCount = scenario.Transport.Calls.Count;
+        var replay = Value(await scenario.Exchange.ExecuteAsync(firstRequest));
+        Assert.Equal(first.TransitionId, replay.TransitionId);
+        Assert.False(replay.ConfirmedNow);
+        Assert.Equal(callCount, scenario.Transport.Calls.Count);
+
+        if (card.CanStart)
+        {
+            var start = Value(await scenario.Exchange.ExecuteAsync(returned with { CycleNumber = 2, RequestId = Guid.NewGuid() }));
+            Assert.True(start.ConfirmedNow);
+        }
+        var secondRequest = Finish(scenario.Transport.SetStatus("ВРаботе"), 2);
+        var second = Value(await scenario.Exchange.ExecuteAsync(secondRequest));
+        Assert.True(second.ConfirmedNow);
+        Assert.NotEqual(first.TransitionId, second.TransitionId);
+        var completed = Assert.Single(await queries.ListAsync([warehouse], kind, WarehouseQueueTab.Completed, null, default));
+        Assert.Equal(original.RefKey, completed.RefKey);
+        await AssertConfirmedWithoutStockAsync(firstRequest, first.TransitionId);
+        await AssertConfirmedWithoutStockAsync(secondRequest, second.TransitionId);
+
+        WarehouseQueueExchangeRequest Finish(string snapshot, int cycle) => original with
+        {
+            ReviewedSourceJson = snapshot,
+            RequestId = Guid.NewGuid(),
+            CycleNumber = cycle,
+            Completion = new WarehouseQueueCompletionPlan(CommandExecutor.ComputeHash(snapshot),
+                [new WarehouseQueueCompletionLine(1,
+                    Guid.Parse(JsonNode.Parse(snapshot)!["Товары"]![0]!["Номенклатура_Key"]!.GetValue<string>()),
+                    Guid.Empty, 3, 3, null, null)])
+        };
+    }
+
     [Fact]
     public async Task Completion_requires_current_reconciliation_and_resumes_with_original_fact_and_reason()
     {
@@ -216,7 +277,11 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         await AssertConfirmedWithoutStockAsync(original with { RequestId = request.RequestId }, resumed.TransitionId);
     }
 
-    public enum Interruption { UnpostedGet, UnpostedPatch, ChangedPatch, LostPatch, LostPost, RejectedPost, WrongAction }
+    public enum Interruption
+    {
+        UnpostedGet, UnpostedPatch, ChangedPatch, LostPatch, LostPost, RejectedPost, WrongAction, ExtraPatchRowField,
+        PatchHeaderOnlyDifference
+    }
 
     [Theory]
     [InlineData(WarehouseQueueOrderKind.Receiving, false, null)]
@@ -224,6 +289,9 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
     [InlineData(WarehouseQueueOrderKind.Shipping, true, null)]
     [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.WrongAction)]
     [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.LostPatch)]
+    [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.ExtraPatchRowField)]
+    [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.PatchHeaderOnlyDifference)]
+    [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.LostPost)]
     public async Task Completion_posts_only_after_confirming_the_saved_line_fact(
         WarehouseQueueOrderKind kind, bool unchangedShipment, Interruption? interruption)
     {
@@ -278,7 +346,29 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         if (interruption == Interruption.WrongAction)
         {
             Assert.Equal(WarehouseQueueTransitionStage.NeedsReview, first.Stage);
+            Assert.True(first.CanRecheckPatch);
             Assert.Equal(0, scenario.Transport.Count(HttpMethod.Post));
+            var retry = request with { RequestId = Guid.NewGuid(), OperatorUserId = Guid.NewGuid().ToString("D") };
+            var stillBlocked = Value(await scenario.Exchange.ExecuteAsync(retry));
+            Assert.Equal(WarehouseQueueTransitionStage.NeedsReview, stillBlocked.Stage);
+            Assert.Equal(0, scenario.Transport.Count(HttpMethod.Post));
+
+            scenario.Transport.ChangeShipmentAction(1, "Отгрузить");
+            var resumed = Value(await scenario.Exchange.ExecuteAsync(retry with { RequestId = Guid.NewGuid() }));
+            Assert.True(resumed.ConfirmedNow);
+            Assert.Equal(first.TransitionId, resumed.TransitionId);
+            Assert.Equal(1, scenario.Transport.Count(HttpMethod.Patch));
+            Assert.Equal(1, scenario.Transport.Count(HttpMethod.Post));
+            await AssertConfirmedWithoutStockAsync(request, resumed.TransitionId);
+            return;
+        }
+        if (interruption == Interruption.LostPost)
+        {
+            Assert.Equal(WarehouseQueueTransitionStage.NeedsReview, first.Stage);
+            Assert.False(first.CanRecheckPatch);
+            var retry = Value(await scenario.Exchange.ExecuteAsync(request with { RequestId = Guid.NewGuid() }));
+            Assert.Equal(first, retry);
+            Assert.Equal(1, scenario.Transport.Count(HttpMethod.Post));
             return;
         }
         if (interruption == Interruption.LostPatch)
@@ -291,7 +381,8 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
             }));
         }
         Assert.True(first.ConfirmedNow);
-        Assert.Equal(interruption == Interruption.LostPatch ? 2 : 1, scenario.Transport.Count(HttpMethod.Get));
+        Assert.Equal(interruption is Interruption.LostPatch or Interruption.PatchHeaderOnlyDifference ? 2 : 1,
+            scenario.Transport.Count(HttpMethod.Get));
         Assert.Equal(1, scenario.Transport.Count(HttpMethod.Patch));
         Assert.Equal(1, scenario.Transport.Count(HttpMethod.Post));
         await AssertConfirmedWithoutStockAsync(request, first.TransitionId);
@@ -348,6 +439,61 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
             await using var db = database.CreateDbContext();
             Assert.False(await db.WarehouseAuditEvents.AnyAsync(audit => audit.WarehouseQueueTransitionId == retry.TransitionId));
         }
+    }
+
+    [Fact]
+    public async Task Start_checks_the_resource_when_only_the_patch_response_differs()
+    {
+        using var scenario = await CreateAsync(WarehouseQueueOrderKind.Receiving, Interruption.ExtraPatchRowField);
+
+        var started = Value(await scenario.Exchange.ExecuteAsync(scenario.Request));
+
+        Assert.True(started.ConfirmedNow);
+        Assert.Equal(new[] { HttpMethod.Get, HttpMethod.Patch, HttpMethod.Get, HttpMethod.Post },
+            scenario.Transport.Calls.Select(call => call.Method));
+        await AssertConfirmedWithoutStockAsync(scenario.Request, started.TransitionId);
+    }
+
+    [Theory]
+    [InlineData("ВРаботе", 1)]
+    [InlineData("КПоступлению", 2)]
+    public async Task Start_review_before_post_can_resume_by_badge(string currentStatus, int expectedPatchCount)
+    {
+        const WarehouseQueueOrderKind kind = WarehouseQueueOrderKind.Receiving;
+        using var scenario = await CreateAsync(kind, Interruption.ChangedPatch);
+        var original = scenario.Request;
+        var stopped = Value(await scenario.Exchange.ExecuteAsync(original));
+        Assert.Equal(WarehouseQueueTransitionStage.NeedsReview, stopped.Stage);
+        Assert.True(stopped.CanRecheckPatch);
+        Assert.Equal(0, scenario.Transport.Count(HttpMethod.Post));
+
+        scenario.Transport.ChangeFirstQuantity(3);
+        var current = scenario.Transport.SetStatus(currentStatus);
+        await SaveQueueProjectionAsync(original with { ReviewedSourceJson = current },
+            "УТ-00000001", DateTimeOffset.UtcNow);
+        await using var provider = CreateQueueServices();
+        await using var scope = provider.CreateAsyncScope();
+        var queries = scope.ServiceProvider.GetRequiredService<IWarehouseQueueQueryStore>();
+        var warehouse = new WarehouseQueueWarehouse(original.WarehouseId, "Магазин", WarehouseQueueMode.Store);
+        var card = Assert.IsType<WarehouseQueueOrderDetails>(await queries.FindAsync(
+            new WarehouseQueueWorkspaceInfo(warehouse, [warehouse]), kind, original.RefKey, default));
+        Assert.True(card.CanStart);
+        Assert.False(card.CanComplete);
+
+        var otherOperator = Guid.NewGuid();
+        var store = new Warehouse { Id = warehouse.Id };
+        var command = StartCommand(scenario, new OperatorDirectory(original.SessionUserId, otherOperator.ToString("D"), store),
+            queries, store);
+        var request = new StartWarehouseQueueOrderRequest(Guid.NewGuid(), original.SessionUserId, otherOperator,
+            kind, original.RefKey, original.WarehouseId, card.SourceVersion!);
+
+        var resumed = Value(await command.ExecuteAsync(request));
+
+        Assert.True(resumed.ConfirmedNow);
+        Assert.Equal(stopped.TransitionId, resumed.TransitionId);
+        Assert.Equal(expectedPatchCount, scenario.Transport.Count(HttpMethod.Patch));
+        Assert.Equal(1, scenario.Transport.Count(HttpMethod.Post));
+        await AssertConfirmedWithoutStockAsync(original, resumed.TransitionId);
     }
 
     [Fact]
@@ -498,7 +644,8 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         var transition = await db.WarehouseQueueTransitions.SingleAsync(item => item.Id == transitionId);
         Assert.Equal(WarehouseQueueTransitionStage.Confirmed, transition.Stage);
         Assert.Equal(204, transition.PostStatusCode);
-        var audit = await db.WarehouseAuditEvents.SingleAsync(item => item.WarehouseQueueTransitionId == transitionId);
+        var audit = await db.WarehouseAuditEvents.SingleAsync(item => item.WarehouseQueueTransitionId == transitionId
+            && item.CommandType != null);
         Assert.Equal(request.OperatorUserId, audit.ActorUserId);
         Assert.Equal(request.SessionUserId, audit.CommandUserId);
         var receipt = await db.CommandReceipts.SingleAsync(item => item.UserId == request.SessionUserId
@@ -627,11 +774,19 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         public TaskCompletionSource ReleasePatch { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public int Count(HttpMethod method) => Calls.Count(call => call.Method == method);
 
+        public string SetStatus(string status)
+        {
+            document["Статус"] = status;
+            return document.ToJsonString();
+        }
+
         public void ChangeFirstQuantity(decimal quantity)
         {
             document[items]![0]!["Количество"] = quantity;
             document[items]![0]!["КоличествоУпаковок"] = quantity;
         }
+
+        public void ChangeShipmentAction(int index, string action) => document[items]![index]!["Действие"] = action;
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
@@ -652,7 +807,7 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
                     document[name] = value?.DeepClone();
                 if (interruption == Interruption.UnpostedPatch)
                     document["Posted"] = false;
-                if (interruption == Interruption.ChangedPatch)
+                if (interruption == Interruption.ChangedPatch && Count(HttpMethod.Patch) == 1)
                     document[items]![0]!["Количество"] = 4;
                 if (interruption == Interruption.WrongAction)
                     document[items]![1]!["Действие"] = "Отобрать";
@@ -661,6 +816,10 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
                 var fullResponse = document.DeepClone().AsObject();
                 fullResponse["DataVersion"] = "AAAAAAAaPvI=";
                 fullResponse["Ответственный_Key"] = Guid.NewGuid().ToString("D");
+                if (interruption == Interruption.ExtraPatchRowField)
+                    fullResponse[items]![0]!["Ref_Key"] = document["Ref_Key"]?.DeepClone();
+                if (interruption == Interruption.PatchHeaderOnlyDifference)
+                    fullResponse["Комментарий"] = "Значение только в ответе PATCH";
                 return Json(fullResponse.ToJsonString());
             }
             if (interruption == Interruption.LostPost)

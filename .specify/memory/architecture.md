@@ -98,6 +98,8 @@ The print endpoint uses the same scoped order lookup as the card and returns
 A4 HTML with the shared document code encoded as Code 128. Automatic printing
 loads that page in a same-origin frame on first confirmation. Manual printing
 opens it as a standalone page.
+Reconciliation uses the plan recorded at start. If a newer 1C import lands
+before the automatic print page loads, that page can show the newer plan.
 
 ### Application
 
@@ -287,7 +289,7 @@ response and local confirmation separate in short command transactions.
 Warehouse queue transitions can persist an intent, its source snapshot and
 target, PATCH and POST milestones, and the verified result. A filtered index
 allows one unfinished transition per document, and a second uniqueness rule
-keeps one transition per action. The transition store shares the shipping
+keeps one transition per action and cycle. The transition store shares the shipping
 exchange session lock by Ref_Key. Final confirmation uses `CommandExecutor`
 to commit the transition, the original badge holder's audit event and the
 session's command receipt together.

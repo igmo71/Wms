@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Wms.Application.Picking;
 using Wms.Application.Receiving;
 using Wms.Application.WarehouseQueues;
@@ -7,7 +8,8 @@ using Wms.Domain;
 namespace Wms.Integration.OneS;
 
 public sealed class WarehouseQueueOrderSource(IReceivingSourceReader receivingReader,
-    IReceivingSourceParser receivingParser, IShippingSourceReader shippingReader, OneSDocumentWriter writer)
+    IReceivingSourceParser receivingParser, IShippingSourceReader shippingReader, OneSDocumentWriter writer,
+    ILogger<WarehouseQueueOrderSource>? logger = null)
     : IWarehouseQueueOrderSource
 {
     private static readonly IReadOnlySet<string> ReceivingFields =
@@ -56,9 +58,10 @@ public sealed class WarehouseQueueOrderSource(IReceivingSourceReader receivingRe
         string reviewedJson, WarehouseQueueCompletionPlan plan) =>
         WarehouseQueueTargetBuilder.Build(kind, refKey, reviewedJson, plan, receivingParser);
 
-    public OperationResult<bool> CompletionTargetMatches(WarehouseQueueOrderKind kind, string reviewedJson,
+    public OperationResult<bool> CompletionTargetMatches(WarehouseQueueOrderKind kind, Guid refKey, string reviewedJson,
         string targetJson, string currentJson) =>
-        WarehouseQueueTargetBuilder.Matches(kind, reviewedJson, targetJson, currentJson, ComparedFields(kind));
+        WarehouseQueueTargetBuilder.Matches(kind, refKey, reviewedJson, targetJson, currentJson, ComparedFields(kind),
+            difference => logger?.LogWarning("Сверка завершения ордера 1С {RefKey}: {Difference}.", refKey, difference));
 
     private static IReadOnlySet<string> ComparedFields(WarehouseQueueOrderKind kind) => kind == WarehouseQueueOrderKind.Receiving
         ? ReceivingFields : ShippingStoredSnapshotParser.ComparedFields;

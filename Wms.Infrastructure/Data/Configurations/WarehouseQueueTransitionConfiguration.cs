@@ -9,6 +9,7 @@ internal sealed class WarehouseQueueTransitionConfiguration : IEntityTypeConfigu
     public void Configure(EntityTypeBuilder<WarehouseQueueTransition> builder)
     {
         builder.HasKey(transition => transition.Id);
+        builder.Property(transition => transition.CycleNumber).HasDefaultValue(1);
         builder.Property(transition => transition.SessionUserId).HasMaxLength(DefaultConfiguration.Guid).IsRequired();
         builder.Property(transition => transition.OperatorUserId).HasMaxLength(DefaultConfiguration.Guid).IsRequired();
         builder.Property(transition => transition.RequestHash).HasMaxLength(DefaultConfiguration.Fingerprint).IsFixedLength().IsRequired();
@@ -19,14 +20,14 @@ internal sealed class WarehouseQueueTransitionConfiguration : IEntityTypeConfigu
         builder.HasOne<Warehouse>().WithMany().HasForeignKey(transition => transition.WarehouseId)
             .OnDelete(DeleteBehavior.Restrict);
 
-        builder.HasIndex(transition => new { transition.Kind, transition.RefKey, transition.Action }).IsUnique();
+        builder.HasIndex(transition => new { transition.Kind, transition.RefKey, transition.CycleNumber, transition.Action }).IsUnique();
         builder.HasIndex(transition => new { transition.SessionUserId, transition.Action, transition.RequestId }).IsUnique();
         builder.HasIndex(transition => new { transition.Kind, transition.RefKey }).IsUnique()
             .HasFilter("[ConfirmedAtUtc] IS NULL");
         builder.ToTable(table =>
         {
             table.HasCheckConstraint("CK_WarehouseQueueTransitions_Milestones", """
-                [Kind] IN (0, 1) AND [Action] IN (1, 2) AND [OperationalRevision] >= 0
+                [Kind] IN (0, 1) AND [Action] IN (1, 2) AND [OperationalRevision] >= 0 AND [CycleNumber] >= 1
                 AND [UpdatedAtUtc] >= [CreatedAtUtc]
                 AND ([PatchRequestedAtUtc] IS NULL OR [PatchRequestedAtUtc] BETWEEN [CreatedAtUtc] AND [UpdatedAtUtc])
                 AND ([PatchConfirmedAtUtc] IS NULL OR ([PatchRequestedAtUtc] IS NOT NULL

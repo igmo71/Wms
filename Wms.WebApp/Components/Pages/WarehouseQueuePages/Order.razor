@@ -36,6 +36,7 @@
         var editFact = CanEditFact(details);
         var completionPending = details.CompletionStage is not (null or WarehouseQueueTransitionStage.Confirmed);
         var showReasons = editFact || completionPending || details.CompletionAudit is not null;
+        var heading = details.Order.Date is DateTime date ? $"{Title} от {date:dd.MM.yyyy HH:mm}" : Title;
         @if (details.StartStage is not (null or WarehouseQueueTransitionStage.Confirmed) || completionPending)
         {
             <MudAlert Severity="Severity.Warning">Проведение не подтверждено.</MudAlert>
@@ -48,11 +49,9 @@
         {
             <MudAlert Severity="Severity.Warning">@_refreshError</MudAlert>
         }
-        @if (details.CanStart && !_submitting)
+        @if (details.CanStart && details.StartStage is not null && !_submitting)
         {
-            <MudText Typo="Typo.body2">@(details.StartStage is null
-                ? "Отсканируйте бейдж, чтобы взять ордер в работу."
-                : "Отсканируйте бейдж, чтобы продолжить обмен.")</MudText>
+            <MudText Typo="Typo.body2">Отсканируйте бейдж, чтобы продолжить обмен.</MudText>
         }
         @if (details.CanComplete && !_submitting)
         {
@@ -63,16 +62,12 @@
         <MudPaper Class="pa-4" Elevation="0" Outlined="true">
             <MudStack Spacing="3">
                 <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
-                    <h1 class="mud-typography mud-typography-h5">@Title</h1>
-                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
+                    <h1 class="mud-typography mud-typography-h5">@heading</h1>
+                    <MudChip T="string" Size="Size.Small" Color="@WarehouseQueueView.StatusColor(details.Order.Status)" Variant="Variant.Outlined">
                         @WarehouseQueueView.StatusLabel(details.Order.Status)
                     </MudChip>
                 </MudStack>
                 <MudGrid Spacing="2">
-                    <MudItem xs="6" md="3">
-                        <MudText Typo="Typo.caption">Дата ордера</MudText>
-                        <MudText>@(details.Order.Date?.ToString("dd.MM.yyyy HH:mm") ?? "—")</MudText>
-                    </MudItem>
                     <MudItem xs="6" md="3">
                         <MudText Typo="Typo.caption">Склад</MudText>
                         <MudText>@(details.Order.WarehouseName ?? details.Order.WarehouseId.ToString())</MudText>
@@ -84,6 +79,10 @@
                     <MudItem xs="6" md="3">
                         <MudText Typo="Typo.caption">Тип очереди</MudText>
                         <MudText>@WarehouseQueueView.QueueLabel(details.Order.QueueType)</MudText>
+                    </MudItem>
+                    <MudItem xs="6" md="3">
+                        <MudText Typo="Typo.caption">Вес</MudText>
+                        <MudText>@TotalWeight(details)</MudText>
                     </MudItem>
                     @if (details.Order.DueAt is DateTime due)
                     {
@@ -130,13 +129,7 @@
             </MudAlert>
         }
 
-        <MudStack Row="true" Wrap="Wrap.Wrap" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
-            <MudText Typo="Typo.h6">Товары</MudText>
-            @if (details.Lines.Count > 0)
-            {
-                <MudText Typo="Typo.body2">Вес @TotalWeight(details)</MudText>
-            }
-        </MudStack>
+        <MudText Typo="Typo.h6">Товары</MudText>
         <MudTable T="WarehouseQueueOrderLine" Items="details.Lines" Dense="true" Striped="true" Elevation="0"
                   Breakpoint="Breakpoint.Sm" RowsPerPage="@Math.Max(1, details.Lines.Count)">
             <HeaderContent>
@@ -212,7 +205,7 @@
                 <MudText>В ордере нет товарных строк.</MudText>
             </NoRecordsContent>
         </MudTable>
-        @if (details.StartAudit is not null || details.CompletionAudit is not null)
+        @if (details.StartAudit is not null || details.CompletionAudit is not null || details.SourceReturns.Count > 0)
         {
             <MudPaper Class="pa-4" Elevation="0" Outlined="true">
                 <MudStack Spacing="1">
@@ -224,6 +217,11 @@
                     @if (details.CompletionAudit is { } finished)
                     {
                         <MudText>Завершил @finished.OperatorName · @finished.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+                    }
+                    @foreach (var returned in details.SourceReturns)
+                    {
+                        var fromStatus = WarehouseQueueStatus.ForTab(details.Order.Kind, WarehouseQueueTab.Completed);
+                        <MudText>Возврат по данным 1С · @WarehouseQueueView.StatusLabel(fromStatus) → @WarehouseQueueView.StatusLabel(returned.Status) · @returned.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
                     }
                 </MudStack>
             </MudPaper>

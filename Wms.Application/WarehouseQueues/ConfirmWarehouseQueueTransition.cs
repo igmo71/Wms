@@ -10,7 +10,11 @@ public interface IWarehouseQueueTransitionStore
     Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct);
 
     Task<WarehouseQueueTransition?> ReadAsync(WarehouseQueueOrderKind kind, Guid refKey,
-        WarehouseQueueTransitionAction action, CancellationToken ct);
+        int cycleNumber, WarehouseQueueTransitionAction action, CancellationToken ct);
+
+    Task<WarehouseQueueTransition?> ReadLatestAsync(WarehouseQueueOrderKind kind, Guid refKey, CancellationToken ct);
+
+    Task<bool> HasSourceReturnAsync(Guid transitionId, CancellationToken ct);
 
     Task<bool> HasActiveAddressLinkAsync(WarehouseQueueOrderKind kind, Guid refKey, CancellationToken ct);
 
@@ -62,7 +66,8 @@ public sealed class ConfirmWarehouseQueueTransition(IWarehouseQueueTransitionSto
                     receivingSourceDocumentId: null,
                     beforeValuesJson: JsonSerializer.Serialize(new { Status = beforeStatus }),
                     afterValuesJson: JsonSerializer.Serialize(new { Status = afterStatus, transition.Kind,
-                        transition.RefKey, transition.WarehouseId, transition.PostStatusCode, DiscrepancyCount = discrepancyCount }),
+                        transition.RefKey, transition.WarehouseId, transition.CycleNumber, transition.PostStatusCode,
+                        DiscrepancyCount = discrepancyCount }),
                     commandUserId: transition.SessionUserId, commandType: commandType, requestId: transition.RequestId,
                     warehouseQueueTransitionId: transition.Id);
                 if (!audit.IsSuccess)

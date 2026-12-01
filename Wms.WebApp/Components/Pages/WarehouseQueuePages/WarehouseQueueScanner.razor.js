@@ -5,8 +5,9 @@ const unframedKeyGapMs = 80;
 const maxPayloadLength = 64;
 const orderCode = /^\d+$/;
 const employeeBadge = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
-const interactiveSelector = "input, textarea, select, button, a[href], [contenteditable], [tabindex], "
-    + "[role='button'], [role='textbox'], [role='combobox']";
+const russianHexKeys = { ф: "a", и: "b", с: "c", в: "d", у: "e", а: "f" };
+const editableSelector = "input, textarea, select, [contenteditable], [role='textbox'], [role='combobox']";
+const actionSelector = "button, a[href], [role='button']";
 
 let sequence = 0;
 let activeRegistration;
@@ -55,20 +56,21 @@ export function register(receiver) {
         if (now - lastKeyAt > (framed ? framedKeyGapMs : unframedKeyGapMs))
             reset();
 
-        if (!framed && (hasModifier || event.isComposing || event.composedPath().some(node =>
-            node instanceof Element && node.matches(interactiveSelector)))) {
+        if (!framed && (hasModifier || event.isComposing || matchesPath(event, editableSelector))) {
             reset();
             return;
         }
 
         if (event.key === scanSuffix) {
             const payload = buffer;
-            const complete = framed || orderCode.test(payload) || employeeBadge.test(payload);
+            const complete = framed || employeeBadge.test(payload)
+                || orderCode.test(payload) && !matchesPath(event, actionSelector);
             reset();
             if (complete && !event.repeat) {
                 consumeKeyDown(event);
-                receiver.invokeMethodAsync("ReceiveScanAsync", payload).catch(() => {
-                    // The circuit can disconnect or navigate while a scan is being delivered.
+                receiver.invokeMethodAsync("ReceiveScanAsync", payload).catch(error => {
+                    if (!controller.signal.aborted)
+                        console.warn("Не удалось передать скан в WMS.", error);
                 });
             }
             return;
@@ -83,14 +85,15 @@ export function register(receiver) {
 
         if (event.key === "Shift")
             return;
-        if (event.repeat || event.key.length !== 1 || (!framed && !/^[\da-f-]$/i.test(event.key))) {
+        const key = event.key.length === 1 ? russianHexKeys[event.key.toLowerCase()] ?? event.key : event.key;
+        if (event.repeat || key.length !== 1 || (!framed && !/^[\da-f-]$/i.test(key))) {
             if (!framed)
                 reset();
             return;
         }
 
         if (buffer.length <= maxPayloadLength)
-            buffer += event.key;
+            buffer += key;
         lastKeyAt = now;
     }
 
@@ -109,6 +112,10 @@ export function register(receiver) {
         consumedKeys.clear();
     }, { signal: controller.signal });
     return id;
+}
+
+function matchesPath(event, selector) {
+    return event.composedPath().some(node => node instanceof Element && node.matches(selector));
 }
 
 export function unregister(id) {

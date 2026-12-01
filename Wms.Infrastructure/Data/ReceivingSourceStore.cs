@@ -2,6 +2,7 @@ using System.Data;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Receiving;
+using Wms.Application.WarehouseQueues;
 using Wms.Common;
 using Wms.Domain;
 
@@ -32,6 +33,17 @@ public sealed class ReceivingSourceStore(
             ? await context.ReceivingSourceVersions.Include(x => x.Lines)
                 .SingleAsync(x => x.Id == versionId, ct)
             : null;
+        const WarehouseQueueOrderKind queueKind = WarehouseQueueOrderKind.Receiving;
+        if (parsed.WarehouseId is Guid queueWarehouseId && parsed.RawStatus is { } status
+            && WarehouseQueueSourceAudit.IsProcessingStatus(queueKind, status))
+        {
+            var wasCompleted = version is not null && parser.Parse(parsed.RefKey, version.SnapshotJson).Value?.RawStatus
+                == WarehouseQueueStatus.ForTab(queueKind, WarehouseQueueTab.Completed);
+            var returned = await WarehouseQueueSourceAudit.RecordReturnAsync(context, queueKind, parsed.RefKey,
+                queueWarehouseId, parsed.Number, status, wasCompleted, document.LastSuccessfulCheckAtUtc, checkedAtUtc, ct);
+            if (!returned.IsSuccess)
+                return returned.Error!;
+        }
         var contentChanged = version is null || version.ContentFingerprint != fingerprint
             || version.SnapshotJson != snapshotJson;
         if (contentChanged)

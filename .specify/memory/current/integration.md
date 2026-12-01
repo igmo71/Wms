@@ -204,27 +204,40 @@ WMS-to-1C multi-step transitions are not atomic across systems.
 ## Warehouse order posting
 
 Address picking and store queue transitions use the same OData writer and
-confirmation rule. An initial GET checks the current source. A successful
-PATCH must return the target status and expected content with `Posted = true`.
+confirmation rule. An initial GET checks the current source. WMS usually
+verifies the target status, expected content and `Posted = true` from PATCH.
 WMS saves the POST request before calling `/Post` and records the successful
-HTTP response before confirming locally from the checked snapshot.
+HTTP response before confirming locally from the checked snapshot. The normal
+path uses that snapshot for local confirmation without another GET.
 
 After an interruption WMS reads the current order again. A saved successful POST
 response allows local confirmation once GET matches the target. A rejected POST
 can be retried after a fresh source check. A POST with an unknown result requires
 Manager review, even when the source already has the expected status and
-`Posted = true`. The writer logs rejected responses with the Ref_Key, method,
-status code and bounded error text.
+`Posted = true`. In store queues the card flags the need for manual review
+and blocks further scans for that transition. The writer logs rejected
+responses with the Ref_Key, method, status code and bounded error text.
+Order readers and the writer log outbound methods, Ref_Key and HTTP results.
 
 Store start sends the working status as the only PATCH field. The store
-completion adapter applies validated fact by source line number.
+exchange rechecks with a fresh GET if PATCH returns the target status and
+`Posted = true` but the returned content differs. POST requires that GET to
+confirm the target status, posting flag and expected content. A subsequent
+badge scan can recheck an earlier blocked attempt if PATCH was requested but
+unconfirmed and POST never started. A matching GET in the target status
+confirms the saved PATCH. For start, a matching GET in the initial status
+allows the start PATCH to be sent again.
+
+The store completion adapter applies validated fact by source line number.
 Receiving writes the complete `Товары` table with the fact in both quantity
 fields. Shipping marks positive fact as `Отгрузить` and keeps the remainder as
 `НеОтгружать`. When all quantities match the plan, the PATCH writes the
 status and shipment rows. A changed quantity also replaces
 `ТоварыПоРаспоряжениям` with the positive fact allocated to the original basis
 rows. Before POST the exchange checks the resulting rows and actions against
-the saved PATCH target.
+the saved PATCH target. A table row's optional OData `Ref_Key` is equivalent
+to its absence when it matches the parent order. The completion comparison
+logs the first differing field name or table position.
 Completion checks the current card version. When the working plan differs from
 the plan at store start, the operator must confirm reconciliation for that
 version. The first accepted attempt retains every original line's plan, fact
@@ -232,6 +245,13 @@ and discrepancy reason name. Recovery uses that decision and the original
 badge holder. The audit event links to the same transition for the line details.
 
 ## Warehouse queue source reads
+
+Successful source imports record an audit event when an order with confirmed
+store history returns from its final status to an initial or working status.
+The comparison uses the latest confirmed queue status if it is newer than the
+stored source. The event records both statuses and the check time in the same
+transaction as the source snapshot. An unchanged status keeps the existing
+event.
 
 The warehouse queue queries read the last successful receiving snapshot and the
 stored current shipping snapshot. A confirmed store transition supplies its

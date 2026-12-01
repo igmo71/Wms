@@ -106,13 +106,22 @@ account's [warehouse access](identity.md#identity-and-access). The overview
 shows a warehouse filter with «Все склады» selected by default and labels
 each card with its warehouse. Store receiving has «К поступлению», «В работе»
 and «Принят». Store shipping has «Подготовлен», «К отбору» and «Отгружен».
-The monitor displays the initial status of the selected order kind. The boards
-group cards by the 1C queue type and search by order number. The open board
-reloads its saved projection about every five seconds, preserving the
+The monitor displays the initial status of the selected order kind. Both boards
+show four columns in a fixed order on every tab. Receiving uses «Под клиента»,
+«Срочно в продажу», «Просрочено» and «Очередность не указана». Shipping uses
+«Живая очередь», «Собрать к дате», «Собственная доставка» and «Очередность не указана».
+The fourth column also includes unrecognized 1C queue types. Each column has
+an icon, a count and independent vertical scrolling. Empty columns keep their
+width. Narrow screens scroll the board horizontally. Search matches order number.
+The open board reloads its saved projection about every five seconds, preserving the
 selected kind, tab, search and warehouse filter.
+Board cards show the line count, weight and any 1C comment. Weight uses the
+stored plan in active source statuses and the stored fact in the final status.
 
 Selecting a card opens a separate page with the saved order header and product
-rows, including the SKU article number, quantities, unit and weight.
+rows, including the SKU article number, quantities, unit and weight. The header
+pairs the number and date with a status chip and displays the total weight
+after the queue type.
 «К очередям» returns to the same selection and
 search. See [source reads](integration.md#warehouse-queue-source-reads).
 
@@ -126,7 +135,10 @@ is unavailable. The card remains printable after the order leaves the monitor.
 The board and order page accept a keyboard scanner. The scanner profile uses
 `F8` as the prefix and `Enter` as the suffix. The browser consumes the framed
 keys before they reach the focused field or its handlers. An unprefixed burst
-ending with `Enter` is recognized when focus is outside interactive controls.
+ending with `Enter` is recognized outside editable controls. Badge scans accept
+English and Russian keyboard layouts. A complete badge
+GUID also works when a button or link has focus and consumes the final `Enter`.
+Unprefixed document scans leave the focused button or link's Enter action available.
 A scanned order opens in its own kind and current status. The return link keeps
 the originating board, status tab and filters.
 

@@ -32,7 +32,7 @@ public sealed class OneSDocumentWriter(HttpClient httpClient, ILogger<OneSDocume
         {
             Content = new StringContent(patchJson, Encoding.UTF8, MediaTypeNames.Application.Json)
         };
-        var (response, body) = await SendAsync(request, refKey, ct);
+        var (response, body) = await SendAsync(request, kind, refKey, ct);
         var result = new OneSDocumentPatchResponse(response);
         if (!response.IsSuccess || string.IsNullOrWhiteSpace(body))
             return result;
@@ -63,12 +63,12 @@ public sealed class OneSDocumentWriter(HttpClient httpClient, ILogger<OneSDocume
     public async Task<OneSDocumentWriteResponse> PostAsync(OneSDocumentKind kind, Guid refKey, CancellationToken ct)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, DocumentUri(kind, refKey) + "/Post?$format=json");
-        var (response, _) = await SendAsync(request, refKey, ct);
+        var (response, _) = await SendAsync(request, kind, refKey, ct);
         return response;
     }
 
     private async Task<(OneSDocumentWriteResponse Response, string? Body)> SendAsync(
-        HttpRequestMessage request, Guid refKey, CancellationToken ct)
+        HttpRequestMessage request, OneSDocumentKind kind, Guid refKey, CancellationToken ct)
     {
         HttpStatusCode? statusCode = null;
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -85,6 +85,8 @@ public sealed class OneSDocumentWriter(HttpClient httpClient, ILogger<OneSDocume
 
             var body = request.Method == HttpMethod.Patch
                 ? await response.Content.ReadAsStringAsync(timeout.Token) : null;
+            logger?.LogInformation("Исходящий запрос 1С {Method} {DocumentKind} {RefKey}: HTTP {StatusCode}.",
+                request.Method.Method, kind, refKey, (int)response.StatusCode);
             return (new OneSDocumentWriteResponse(statusCode, null), body);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -102,10 +104,15 @@ public sealed class OneSDocumentWriter(HttpClient httpClient, ILogger<OneSDocume
     }
 
     private OneSDocumentWriteResponse FailedRequest(
-        HttpRequestMessage request, Guid refKey, HttpStatusCode? statusCode, string error) =>
-        statusCode is { } status && (int)status is (< 200 or >= 300)
-            ? Rejected(request, refKey, status, error)
-            : new OneSDocumentWriteResponse(statusCode, OperationError.Failure(error));
+        HttpRequestMessage request, Guid refKey, HttpStatusCode? statusCode, string error)
+    {
+        if (statusCode is { } status && (int)status is (< 200 or >= 300))
+            return Rejected(request, refKey, status, error);
+
+        logger?.LogWarning("Исходящий запрос 1С {Method} {RefKey} не завершён: {Error}.",
+            request.Method.Method, refKey, error);
+        return new OneSDocumentWriteResponse(statusCode, OperationError.Failure(error));
+    }
 
     private OneSDocumentWriteResponse Rejected(
         HttpRequestMessage request, Guid refKey, HttpStatusCode statusCode, string body)

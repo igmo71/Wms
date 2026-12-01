@@ -10,7 +10,8 @@ internal static class OneSReviewedDocument
         .Where(field => field is not ("Статус" or "Posted"))
         .ToHashSet(StringComparer.Ordinal);
 
-    internal static OperationResult<bool> ContentMatches(string reviewed, string current, IReadOnlySet<string> fields)
+    internal static OperationResult<bool> ContentMatches(string reviewed, string current, IReadOnlySet<string> fields,
+        Action<string>? reportDifference = null)
     {
         try
         {
@@ -18,13 +19,21 @@ internal static class OneSReviewedDocument
                 return OperationError.Conflict("Снимок ордера 1С для сверки нечитаем.");
             ProjectComparableFields(before, fields);
             ProjectComparableFields(after, fields);
-            return JsonNode.DeepEquals(before, after);
+            var matches = JsonNode.DeepEquals(before, after);
+            if (!matches)
+                reportDifference?.Invoke(FirstChangedField(before, after) ?? "Реквизиты ордера");
+            return matches;
         }
         catch (JsonException)
         {
             return OperationError.Conflict("Снимок ордера 1С для сверки нечитаем.");
         }
     }
+
+    internal static string? FirstChangedField(JsonObject before, JsonObject after) => before.Concat(after)
+        .Select(property => property.Key)
+        .FirstOrDefault(name => before.ContainsKey(name) != after.ContainsKey(name)
+            || !JsonNode.DeepEquals(before[name], after[name]));
 
     private static void ProjectComparableFields(JsonObject document, IReadOnlySet<string> fields)
     {

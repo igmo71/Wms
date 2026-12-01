@@ -71,7 +71,7 @@ public sealed class WarehouseQueueTransitionStorageTests(SqlDatabase database)
         Error(await store.SaveProgressAsync(attempt.Id, attempt.OperationalRevision,
             transition => transition.Confirm(confirmed, atUtc), ct), OperationErrorType.Invalid);
 
-        var saved = await store.ReadAsync(attempt.Kind, refKey, attempt.Action, ct);
+        var saved = await store.ReadAsync(attempt.Kind, refKey, attempt.CycleNumber, attempt.Action, ct);
         Assert.NotNull(saved);
         Assert.Equal(WarehouseQueueTransitionStage.PostAccepted, saved.Stage);
         Assert.Equal(reviewed, saved.ReviewedSourceJson);

@@ -5,7 +5,7 @@ using Wms.Domain;
 namespace Wms.Application.WarehouseQueues;
 
 public sealed record StartWarehouseQueueOrderRequest(Guid RequestId, string SessionUserId, Guid BadgeUserId,
-    WarehouseQueueOrderKind Kind, Guid RefKey, Guid WarehouseId, string SourceVersion);
+    WarehouseQueueOrderKind Kind, Guid RefKey, Guid WarehouseId, string SourceVersion, int CycleNumber = 1);
 
 public sealed class StartWarehouseQueueOrder(WarehouseQueueWorkspace workspace, IWarehouseQueueQueryStore orders,
     IWarehouseQueueTransitionStore transitions, WarehouseQueueOrderExchange exchange)
@@ -13,7 +13,7 @@ public sealed class StartWarehouseQueueOrder(WarehouseQueueWorkspace workspace, 
     public async Task<OperationResult<WarehouseQueueExchangeResult>> ExecuteAsync(
         StartWarehouseQueueOrderRequest request, CancellationToken ct = default)
     {
-        if (request is null || request.RequestId == Guid.Empty || request.RefKey == Guid.Empty
+        if (request is null || request.RequestId == Guid.Empty || request.RefKey == Guid.Empty || request.CycleNumber < 1
             || string.IsNullOrWhiteSpace(request.SessionUserId) || request.SessionUserId.Length > 36
             || string.IsNullOrWhiteSpace(request.SourceVersion) || request.SourceVersion.Length != 64
             || !Enum.IsDefined(request.Kind))
@@ -24,7 +24,8 @@ public sealed class StartWarehouseQueueOrder(WarehouseQueueWorkspace workspace, 
         if (!access.IsSuccess)
             return access.Error!;
         var warehouse = access.Value!;
-        var attempt = await transitions.ReadAsync(request.Kind, request.RefKey, WarehouseQueueTransitionAction.Start, ct);
+        var attempt = await transitions.ReadAsync(request.Kind, request.RefKey,
+            request.CycleNumber, WarehouseQueueTransitionAction.Start, ct);
         if (attempt is not null && attempt.WarehouseId != warehouse.Id)
             return OperationError.Conflict("Сохранённая попытка перехода относится к другому складу.");
 
@@ -48,6 +49,7 @@ public sealed class StartWarehouseQueueOrder(WarehouseQueueWorkspace workspace, 
         }
 
         return await exchange.ExecuteAsync(new WarehouseQueueExchangeRequest(request.Kind, request.RefKey,
-            warehouse.Id, request.SessionUserId, request.BadgeUserId.ToString("D"), request.RequestId, reviewedSource), ct);
+            warehouse.Id, request.SessionUserId, request.BadgeUserId.ToString("D"), request.RequestId, reviewedSource,
+            CycleNumber: request.CycleNumber), ct);
     }
 }
