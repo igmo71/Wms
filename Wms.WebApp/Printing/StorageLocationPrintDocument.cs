@@ -25,7 +25,7 @@ public static class StorageLocationPrintDocument
             .barcode svg{display:block;width:84mm;height:21mm;margin:auto}
             @page{size:A4 portrait;margin:0}
             @media print{body{background:#fff}header{display:none}.sheet{margin:0;break-after:page}.sheet:last-child{break-after:auto}}
-            </style></head><body><header><h1>Этикетки ячеек</h1>
+            </style></head><body onafterprint="window.close()"><header><h1>Этикетки ячеек</h1>
             <p>A4, книжная ориентация, масштаб 100%, без полей и колонтитулов. 12 этикеток на листе.</p>
             <button onclick="window.print()">Печать</button></header>
             """);

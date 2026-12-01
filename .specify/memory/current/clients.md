@@ -50,6 +50,11 @@ can activate a focused UI action after the Intent scan has already navigated.
 Scanner-driven pages ignore queued scan callbacks from a previous period of
 page activity, including after leaving and returning to the same live page.
 
+## Web label printing
+
+LPN and storage location labels open in a separate preview tab. The tab closes
+when the browser's print dialog finishes, including when printing is cancelled.
+
 ## Inventory count
 
 Web and TSD «Инвентаризация» show expected signed stock and counted fact by
