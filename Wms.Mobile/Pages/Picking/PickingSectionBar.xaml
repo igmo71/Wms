@@ -1,0 +1,28 @@
+<ContentView x:Class="Wms.Mobile.PickingSectionBar"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
+    <ContentView.Resources>
+        <Style x:Key="SectionButton" TargetType="Button">
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Padding" Value="2,8" />
+            <Setter Property="MinimumHeightRequest" Value="44" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BackgroundColor" Value="#E5E7EB" />
+            <Setter Property="TextColor" Value="#202124" />
+            <Setter Property="BorderColor" Value="#24588D" />
+        </Style>
+    </ContentView.Resources>
+    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
+        <Button x:Name="SkuButton" Style="{StaticResource SectionButton}" Text="SKU"
+                Clicked="OnSkuClicked" />
+        <Button x:Name="RouteButton" Grid.Column="1" Style="{StaticResource SectionButton}"
+                ImageSource="picking_route.png" Clicked="OnRouteClicked"
+                ToolTipProperties.Text="Маршрут" />
+        <Button x:Name="ShortagesButton" Grid.Column="2" Style="{StaticResource SectionButton}"
+                ImageSource="picking_expiry_warning.png" ContentLayout="Left,4"
+                Clicked="OnShortagesClicked" ToolTipProperties.Text="Недостачи" />
+        <Button x:Name="SourcesButton" Grid.Column="3" Style="{StaticResource SectionButton}"
+                Text="1С" Clicked="OnSourcesClicked" ToolTipProperties.Text="Документы 1С" />
+    </Grid>
+</ContentView>

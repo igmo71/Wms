@@ -8,6 +8,7 @@ namespace Wms.Mobile;
 public partial class PickingSourcesPage : ContentPage
 {
     private readonly MobilePickingClient _client;
+    private readonly MobileReplenishmentClient _replenishments;
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly MobileWarehouseSelection _selection;
     private readonly IServiceProvider _services;
@@ -19,22 +20,25 @@ public partial class PickingSourcesPage : ContentPage
     private bool _useSuppliedAssembly;
     private long _scanGeneration;
 
-    public PickingSourcesPage(MobilePickingClient client,
+    public PickingSourcesPage(MobilePickingClient client, MobileReplenishmentClient replenishments,
         IOperationalBarcodeScanner scanner, MobileWarehouseSelection selection,
         PickingAssemblyProcess process, IServiceProvider services)
     {
         InitializeComponent();
         _client = client;
+        _replenishments = replenishments;
         _scanner = scanner;
         _selection = selection;
         _process = process;
         _services = services;
         BindingContext = this;
         CameraScannerView.Configure(scanner);
+        SectionBar.SectionSelected += OnSectionSelected;
     }
 
     public IReadOnlyList<PickingSourceRow> SourceRows { get; private set; } = [];
     private bool IsOwner => _assembly?.ResponsibleUserId == _selection.CurrentUserId;
+    private bool CanWork => _assembly is { Status: MobilePickingAssemblyStatus.InProgress } && IsOwner;
     private bool CanAttach => _assembly is null
         || _assembly.Status == MobilePickingAssemblyStatus.Draft && IsOwner;
 
@@ -61,9 +65,9 @@ public partial class PickingSourcesPage : ContentPage
         using var measurement = MobilePerformanceDiagnostics.Load("Документы 1С");
         _visible = true;
         _scanner.ScanReceived += OnScanReceived;
-        if (_useSuppliedAssembly)
-            _useSuppliedAssembly = false;
-        else await RefreshAsync();
+        var useSuppliedAssembly = _useSuppliedAssembly;
+        _useSuppliedAssembly = false;
+        if (!useSuppliedAssembly || CanWork) await RefreshAsync(useSuppliedAssembly);
         await UpdateCameraAsync();
     }
 
@@ -82,7 +86,7 @@ public partial class PickingSourcesPage : ContentPage
         SourcesRefreshView.IsRefreshing = false;
     }
 
-    private async Task RefreshAsync()
+    private async Task RefreshAsync(bool useSuppliedAssembly = false)
     {
         if (_busy) return;
         if (_assembly is null)
@@ -93,19 +97,34 @@ public partial class PickingSourcesPage : ContentPage
         }
         using var measurement = MobilePerformanceDiagnostics.Load("Документы 1С");
         SetBusy(true);
+        SectionBar.SetShortageCount(null);
         try
         {
-            Apply(await _client.GetAsync(_assembly.Id, _warehouseId));
+            if (!useSuppliedAssembly) Apply(await _client.GetAsync(_assembly.Id, _warehouseId));
             if (!_process.HasPendingCommand) ErrorLabel.Text = string.Empty;
+            await RefreshShortageCountAsync();
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException) { ErrorLabel.Text = "Не удалось обновить документы 1С."; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
+    private async Task RefreshShortageCountAsync()
+    {
+        if (!CanWork || _assembly is not { } assembly) return;
+        try
+        {
+            var list = await _replenishments.AssemblyAsync(assembly.Id, _warehouseId);
+            SectionBar.SetShortageCount(PickingStockSummary.CountShortages(list));
+        }
+        catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
+        catch (HttpRequestException) { ErrorLabel.Text = "Не удалось обновить недостачи."; }
+    }
+
     private void Apply(MobilePickingAssemblyResponse? assembly)
     {
         _assembly = assembly;
+        SectionBar.SetShortageCount(null);
         PickingTitle.Set(HeaderTitleLabel, "Отбор", assembly?.Number);
         Title = assembly is null ? "Отбор" : $"Отбор · {assembly.Number}";
         StatusLabel.Text = assembly is null ? "Документы 1С ещё не добавлены."
@@ -212,7 +231,7 @@ public partial class PickingSourcesPage : ContentPage
     {
         if (_busy || _process.HasPendingCommand || _assembly is null || !IsOwner) return;
         await RunCommandAsync(() => _process.StartAsync(_assembly.Id, _warehouseId),
-            openSkuAfterStart: true, operation: "Начало отбора");
+            openWorkAfterStart: true, operation: "Начало отбора");
     }
 
     private async void OnTakeOverClicked(object? sender, EventArgs e)
@@ -234,7 +253,7 @@ public partial class PickingSourcesPage : ContentPage
     }
 
     private async Task RunCommandAsync(Func<Task<MobilePickingAssemblyResponse>> action,
-        bool openSkuAfterStart = false, bool retry = false, string operation = "Команда")
+        bool openWorkAfterStart = false, bool retry = false, string operation = "Команда")
     {
         if (_busy || _process.HasPendingCommand && !retry) return;
         using var measurement = MobilePerformanceDiagnostics.Action(operation);
@@ -244,12 +263,14 @@ public partial class PickingSourcesPage : ContentPage
         {
             var result = await action();
             Apply(result);
-            if (openSkuAfterStart && result.Status == MobilePickingAssemblyStatus.InProgress)
-                await OpenSkuAsync(result);
-            else if (openSkuAfterStart && _process.LastStartResult is { } start)
+            if (openWorkAfterStart && result.Status == MobilePickingAssemblyStatus.InProgress)
+                await PickingSectionNavigation.SwitchAsync(this, _services, result, _process,
+                    PickingSection.Sku, openShortagesAfterStart: true);
+            else if (openWorkAfterStart && _process.LastStartResult is { } start)
                 ErrorLabel.Text = string.Join("\n", start.Sources
                     .Where(x => x.Error is not null)
                     .Select(x => x.Error));
+            else await RefreshShortageCountAsync();
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException)
@@ -261,22 +282,10 @@ public partial class PickingSourcesPage : ContentPage
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
-    private async void OnSkuClicked(object? sender, EventArgs e)
-    {
-        if (_busy || _process.HasPendingCommand || _assembly is null) return;
-        await SwitchSectionAsync(PickingSection.Sku);
-    }
-
-    private async void OnRouteClicked(object? sender, EventArgs e)
+    private async void OnSectionSelected(object? sender, PickingSection section)
     {
         if (_busy || _process.HasPendingCommand || _assembly is null
-            || _assembly.Status != MobilePickingAssemblyStatus.InProgress || !IsOwner) return;
-        await SwitchSectionAsync(PickingSection.Route);
-    }
-
-    private async Task SwitchSectionAsync(PickingSection section)
-    {
-        if (_assembly is null) return;
+            || (!CanWork && section is (PickingSection.Route or PickingSection.Shortages))) return;
         SetBusy(true);
         try
         {
@@ -284,12 +293,6 @@ public partial class PickingSourcesPage : ContentPage
                 _process, section);
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
-    }
-
-    private async Task OpenSkuAsync(MobilePickingAssemblyResponse assembly)
-    {
-        await PickingSectionNavigation.SwitchAsync(this, _services, assembly,
-            _process, PickingSection.Sku);
     }
 
     private void UpdateActions()
@@ -306,10 +309,7 @@ public partial class PickingSourcesPage : ContentPage
         TakeOverButton.IsVisible = _assembly is { Status: MobilePickingAssemblyStatus.Preparing
             or MobilePickingAssemblyStatus.InProgress } && !IsOwner;
         TakeOverButton.IsEnabled = !_busy && !pending;
-        SkuButton.IsEnabled = !_busy && !pending && _assembly is not null;
-        var canWork = _assembly is { Status: MobilePickingAssemblyStatus.InProgress }
-            && IsOwner;
-        RouteButton.IsEnabled = !_busy && !pending && canWork;
+        SectionBar.Update(PickingSection.Sources, !_busy && !pending && _assembly is not null, CanWork);
         NavigationPage.SetHasBackButton(this, !_busy && !pending);
     }
 

@@ -114,16 +114,7 @@
                     Clicked="OnRetryClicked" IsVisible="False" />
             <Button x:Name="CloseButton" Text="Закрыть и отгрузить"
                     Clicked="OnCloseClicked" IsVisible="False" />
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
-                <Button x:Name="SkuButton" Text="SKU" FontSize="12"
-                        Padding="2,8" Clicked="OnSkuClicked" />
-                <Button Grid.Column="1" Text="Маршрут" FontSize="12" Padding="2,8"
-                        IsEnabled="False" FontAttributes="Bold"
-                        SemanticProperties.Description="Текущий раздел: Маршрут" />
-                <Button x:Name="SourcesButton" Grid.Column="2" Text="📄 1С"
-                        FontSize="12" Padding="2,8" Clicked="OnSourcesClicked"
-                        SemanticProperties.Description="Документы 1С" />
-            </Grid>
+            <local:PickingSectionBar x:Name="SectionBar" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>
