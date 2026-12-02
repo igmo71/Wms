@@ -259,8 +259,8 @@ Mobile assembly details contain the header, WMS plan and active source-document
 statuses and exchange errors. Source JSON snapshots and detailed imported 1C
 lines are read only by the Web detail query, not by this Mobile response.
 
-SKU gets plan, fact, route availability and replenishment data from one response for
-the responsible operator's active assembly. If that request fails, SKU loads
+SKU and shortages get plan, fact, route availability and replenishment data from
+one response for the responsible operator's active assembly. If that request fails, SKU loads
 plan and fact separately and shows availability as unknown. The route response
 includes the work rows used to calculate its steps. When navigation supplies a
 just-read assembly for the same ID and warehouse, SKU reuses it once and still
@@ -295,9 +295,11 @@ exchange error. Closed
 assemblies awaiting exchange remain in every Operator's work list for their
 selected warehouse until all documents are confirmed. Picking uses the SKU base unit
 `Description`, falling back to `Name`; the Mobile API exposes Russian display
-names for 1C shipping document statuses. Its SKU, route and 1C document
-sections share a compact bottom navigation row. Section changes replace
-the current section in the stack, while pending commands block navigation;
+names for 1C shipping document statuses. SKU, route, shortages and 1C documents
+share a single bottom navigation row. SKU and 1C use short text labels.
+Route and shortages use icons with accessible names. The shortages button
+shows the number of SKUs with a current shortage when the count is positive.
+Section changes replace the current section in the stack, while pending commands block navigation;
 unavailable work sections remain disabled. The first route card has a stronger
 border and gray background. The SKU and route cards show the assembly's plan,
 confirmed fact and «Резерв», the quantity in the [reserved route](inventory.md#picking)
@@ -313,7 +315,14 @@ SKU name on the left, and plan, reserved route quantity and fact on the right.
 When the reserve falls short of the remaining plan, both screens show available
 nonexpired Комплектация stock as «Свободный остаток». «Не хватает» shows the
 remaining quantity after counting the reserve and that free stock. The route
-shows these quantities on the first card for the SKU. An outstanding SKU with no step
+shows these quantities on the first card for the SKU. «Недостачи» is available
+to the responsible operator in an active assembly. It shows the same SKU
+cards and actions, including replenishment, filtered to rows with «Не хватает».
+After a successful start, Mobile opens this section if there are shortages.
+The list and count refresh on entry, swipe refresh and after returning from
+work on a SKU.
+If all current shortages are covered, the section shows «Недостач нет».
+An outstanding SKU with no step
 gets a card that opens cell selection for that SKU. When the fact covers the plan, the empty route shows
 «Отбор по маршруту завершён». The scan instruction and scanner are available
 while there are route steps. The Route page refreshes the assembly status and
@@ -323,12 +332,12 @@ Scanning a cell on the current route
 opens the first matching step's fact page with the cell automatically checked;
 quantity and any whole-pallet action still require confirmation. An unmatched
 scan stays on the route with an explanation. The route supports the device
-scanner and camera. The picking SKU, route and 1C sections share the short
-«Отбор · номер» navigation title; the active bottom button identifies the
-section. The title uses a left-aligned, bounded MAUI Shell.TitleView to keep
-the whole heading visible. The SKU, route and 1C pages label an active assembly
+scanner and camera. SKU, route and 1C documents use the short «Отбор · номер»
+navigation title. The shortages title is «Недостачи · номер». The active bottom
+button identifies the section. The title uses a left-aligned, bounded MAUI
+Shell.TitleView to keep the whole heading visible. Picking pages label an active assembly
 «В работе» and one awaiting the 1C transition «Запрос в 1С КОтбору».
-Status and responsible worker share one line on all three pages, where
+Status and responsible worker share one line where
 applicable. The worker receives the remaining width after a bounded status
 label. The SKU section omits its redundant heading. Picking
 sections and the assembly queue use animated operation indicators, while

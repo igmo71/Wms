@@ -37,6 +37,7 @@ public partial class PickingRoutePage : ContentPage
         _services = services;
         BindingContext = this;
         CameraScannerView.Configure(scanner);
+        SectionBar.SectionSelected += OnSectionSelected;
     }
 
     public IReadOnlyList<PickingRouteRow> Rows { get; private set; } = [];
@@ -47,6 +48,7 @@ public partial class PickingRoutePage : ContentPage
     {
         _process = process;
         ApplyAssembly(assembly);
+        SectionBar.Update(PickingSection.Route, !_process.HasPendingCommand, CanWork);
     }
 
     protected override async void OnAppearing()
@@ -99,6 +101,7 @@ public partial class PickingRoutePage : ContentPage
             }
             var (replenishmentList, replenishmentError) = await replenishmentTask;
             _replenishmentList = replenishmentList?.Revision == route.Revision ? replenishmentList : null;
+            SectionBar.SetShortageCount(PickingStockSummary.CountShortages(_replenishmentList));
             if (replenishmentList is not null && _replenishmentList is null)
                 replenishmentError = "Сборка изменилась. Потяните вниз, чтобы обновить подпитки.";
             ErrorLabel.Text = replenishmentError ?? string.Empty;
@@ -192,6 +195,7 @@ public partial class PickingRoutePage : ContentPage
     {
         Rows = [];
         _replenishmentList = null;
+        SectionBar.SetShortageCount(null);
         OnPropertyChanged(nameof(Rows));
         RouteHint.IsVisible = false;
         EmptyLabel.IsVisible = false;
@@ -286,15 +290,10 @@ public partial class PickingRoutePage : ContentPage
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
-    private async void OnSkuClicked(object? sender, EventArgs e) =>
-        await SwitchSectionAsync(PickingSection.Sku);
-
-    private async void OnSourcesClicked(object? sender, EventArgs e) =>
-        await SwitchSectionAsync(PickingSection.Sources);
-
-    private async Task SwitchSectionAsync(PickingSection section)
+    private async void OnSectionSelected(object? sender, PickingSection section)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null) return;
+        if (_busy || _process.HasPendingCommand || _assembly is null
+            || (section == PickingSection.Shortages && !CanWork)) return;
         SetBusy(true);
         try
         {
@@ -379,8 +378,7 @@ public partial class PickingRoutePage : ContentPage
         RetryButton.IsVisible = !busy && _process.HasPendingCommand;
         if (_process.HasPendingCommand) RetryButton.Text = $"Повторить: {_process.PendingLabel}";
         var canNavigate = !busy && !_process.HasPendingCommand && _assembly is not null;
-        SkuButton.IsEnabled = canNavigate;
-        SourcesButton.IsEnabled = canNavigate;
+        SectionBar.Update(PickingSection.Route, canNavigate, CanWork);
         CloseButton.IsVisible = CanWork;
         CloseButton.IsEnabled = canNavigate && CanWork;
         NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingCommand);

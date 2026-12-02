@@ -4,7 +4,7 @@ using Wms.Mobile.Services;
 
 namespace Wms.Mobile;
 
-internal enum PickingSection { Sku, Route, Sources }
+internal enum PickingSection { Sku, Route, Shortages, Sources }
 
 internal static class PickingTitle
 {
@@ -27,18 +27,21 @@ internal static class PickingSectionNavigation
 {
     public static async Task SwitchAsync(ContentPage current, IServiceProvider services,
         MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process,
-        PickingSection section)
+        PickingSection section, bool openShortagesAfterStart = false)
     {
         ContentPage page = section switch
         {
-            PickingSection.Sku => services.GetRequiredService<PickingSkuPage>(),
+            PickingSection.Sku or PickingSection.Shortages => services.GetRequiredService<PickingSkuPage>(),
             PickingSection.Route => services.GetRequiredService<PickingRoutePage>(),
             PickingSection.Sources => services.GetRequiredService<PickingSourcesPage>(),
             _ => throw new ArgumentOutOfRangeException(nameof(section))
         };
         switch (page)
         {
-            case PickingSkuPage sku: sku.Show(assembly, process); break;
+            case PickingSkuPage sku:
+                sku.Show(assembly, process, section, useSuppliedAssembly: openShortagesAfterStart,
+                    openShortagesAfterStart: openShortagesAfterStart);
+                break;
             case PickingRoutePage route: route.Show(assembly, process); break;
             case PickingSourcesPage sources: sources.Show(assembly, process); break;
         }

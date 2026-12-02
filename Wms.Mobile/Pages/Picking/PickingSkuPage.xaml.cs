@@ -16,6 +16,8 @@ public partial class PickingSkuPage : ContentPage
     private MobilePickingWorkResponse? _work;
     private bool _busy;
     private bool _useSuppliedAssembly;
+    private bool _openShortagesAfterStart;
+    private PickingSection _section = PickingSection.Sku;
     private MobilePickingReplenishmentsResponse? _replenishmentList;
 
     public PickingSkuPage(MobilePickingClient client,
@@ -30,16 +32,22 @@ public partial class PickingSkuPage : ContentPage
         _process = process;
         _services = services;
         BindingContext = this;
+        SectionBar.SectionSelected += OnSectionSelected;
     }
 
     public IReadOnlyList<PickingSkuPlanRow> SkuRows { get; private set; } = [];
     private bool IsOwner => _assembly?.ResponsibleUserId == _selection.CurrentUserId;
+    private bool CanWork => _assembly is { Status: MobilePickingAssemblyStatus.InProgress } && IsOwner;
+    private string SectionTitle => _section == PickingSection.Shortages ? "Недостачи" : "Отбор";
 
-    public void Show(MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process,
-        bool useSuppliedAssembly = false)
+    internal void Show(MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process,
+        PickingSection section = PickingSection.Sku, bool useSuppliedAssembly = false,
+        bool openShortagesAfterStart = false)
     {
         _process = process;
+        _section = section;
         _useSuppliedAssembly = useSuppliedAssembly;
+        _openShortagesAfterStart = openShortagesAfterStart;
         _work = null;
         _replenishmentList = null;
         Apply(assembly);
@@ -57,8 +65,10 @@ public partial class PickingSkuPage : ContentPage
     {
         base.OnAppearing();
         var useSuppliedAssembly = _useSuppliedAssembly;
+        var openShortagesAfterStart = _openShortagesAfterStart;
         _useSuppliedAssembly = false;
-        await RefreshAsync(useSuppliedAssembly);
+        _openShortagesAfterStart = false;
+        await RefreshAsync(useSuppliedAssembly, openShortagesAfterStart);
     }
 
     private async void OnRefreshing(object? sender, EventArgs e)
@@ -67,10 +77,11 @@ public partial class PickingSkuPage : ContentPage
         SkuRefreshView.IsRefreshing = false;
     }
 
-    private async Task RefreshAsync(bool useSuppliedAssembly = false)
+    private async Task RefreshAsync(bool useSuppliedAssembly = false, bool openShortagesAfterStart = false)
     {
         if (_busy || _assembly is null) return;
-        using var measurement = MobilePerformanceDiagnostics.Load("SKU");
+        using var measurement = MobilePerformanceDiagnostics.Load(
+            _section == PickingSection.Shortages ? SectionTitle : "SKU");
         SetBusy(true);
         try
         {
@@ -95,20 +106,24 @@ public partial class PickingSkuPage : ContentPage
                 { replenishmentError = "Не удалось обновить Подпитки."; }
             }
             _work ??= await _client.WorkAsync(assembly.Id, assembly.WarehouseId);
-            Apply(assembly);
+            Apply(assembly, openShortagesAfterStart);
             if (!_process.HasPendingCommand)
                 ErrorLabel.Text = replenishmentError ?? string.Empty;
         }
-        catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
-        catch (HttpRequestException) { ErrorLabel.Text = "Не удалось обновить сборку."; }
+        catch (Exception exception) when (exception is MobileApiException or HttpRequestException)
+        {
+            SectionBar.SetShortageCount(null);
+            EmptyShortagesLabel.IsVisible = false;
+            ErrorLabel.Text = exception is MobileApiException
+                ? exception.Message : "Не удалось обновить сборку.";
+        }
         finally { SetBusy(false); }
     }
 
-    private void Apply(MobilePickingAssemblyResponse assembly)
+    private void Apply(MobilePickingAssemblyResponse assembly, bool openShortagesAfterStart = false)
     {
         _assembly = assembly;
-        PickingTitle.Set(HeaderTitleLabel, "Отбор", assembly.Number);
-        Title = $"Отбор · {assembly.Number}";
+        if (!CanWork) _section = PickingSection.Sku;
         StatusLabel.Text = assembly.Status switch
         {
             MobilePickingAssemblyStatus.Draft => "Черновик",
@@ -123,34 +138,43 @@ public partial class PickingSkuPage : ContentPage
             _ => "Неизвестный статус"
         };
         OwnerLabel.Text = assembly.ResponsibleDisplayName;
+        var shortageCount = PickingStockSummary.CountShortages(_replenishmentList);
+        if (openShortagesAfterStart && shortageCount is > 0) _section = PickingSection.Shortages;
+        var shortagesOnly = _section == PickingSection.Shortages;
         var entriesBySku = _work?.Entries.ToLookup(x => x.SkuId);
-        SkuRows = _work?.Skus.Select(x =>
+        var workSkus = _work?.Skus
+            .Select(sku => (Sku: sku, Summary: PickingStockSummary.ForSku(_replenishmentList, sku)))
+            .Where(row => !shortagesOnly || row.Summary.HasShortage);
+        SkuRows = workSkus?.Select(row =>
         {
-            var remaining = x.PlannedQuantity - x.ConfirmedQuantity;
-            var pickable = _replenishmentList?.PickableBySku.GetValueOrDefault(x.SkuId);
-            var stock = _replenishmentList?.StockBySku.GetValueOrDefault(x.SkuId);
-            return new PickingSkuPlanRow(x.SkuId, x.Name ?? x.Code ?? x.SkuId.ToString(),
-                x.PlannedQuantity, x.ConfirmedQuantity, x.Unit)
+            var sku = row.Sku;
+            var remaining = sku.PlannedQuantity - sku.ConfirmedQuantity;
+            var stock = _replenishmentList?.StockBySku.GetValueOrDefault(sku.SkuId);
+            return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(),
+                sku.PlannedQuantity, sku.ConfirmedQuantity, sku.Unit)
             {
-                Entries = entriesBySku?[x.SkuId].Select(entry => new PickingEntryListRow(
+                Entries = entriesBySku?[sku.SkuId].Select(entry => new PickingEntryListRow(
                     entry.Id,
                     string.IsNullOrWhiteSpace(entry.LocationName) ? entry.LocationCode : entry.LocationName,
                     entry.Quantity, entry.ExpirationDate,
                     assembly.Status == MobilePickingAssemblyStatus.InProgress && IsOwner))
                     .ToArray() ?? [],
                 Stock = stock,
-                ReceivingAccountingQuantity = x.ReceivingAccountingQuantity,
-                StockSummary = new(pickable is decimal covered ? Math.Max(0, remaining - covered) : 0,
-                    stock?.FreeStorageQuantity),
-                Replenishment = PickingReplenishmentAction.ForSku(_replenishmentList, x.SkuId, remaining)
+                ReceivingAccountingQuantity = sku.ReceivingAccountingQuantity,
+                StockSummary = row.Summary,
+                Replenishment = PickingReplenishmentAction.ForSku(_replenishmentList, sku.SkuId, remaining)
             };
         }).ToArray()
-            ?? assembly.PlanLines.GroupBy(x => x.SkuId)
+            ?? (shortagesOnly ? [] : assembly.PlanLines.GroupBy(x => x.SkuId)
                 .Select(group => new PickingSkuPlanRow(group.Key,
                     group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(),
                     group.Sum(x => x.Quantity), 0, null))
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(x => x.SkuId).ToArray();
+                .ThenBy(x => x.SkuId).ToArray());
+        PickingTitle.Set(HeaderTitleLabel, SectionTitle, assembly.Number);
+        Title = $"{SectionTitle} · {assembly.Number}";
+        EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0;
+        SectionBar.SetShortageCount(shortageCount);
         OnPropertyChanged(nameof(SkuRows));
         UpdateActions();
     }
@@ -188,13 +212,6 @@ public partial class PickingSkuPage : ContentPage
         var page = _services.GetRequiredService<PickingEntryPage>();
         page.ShowReturn(_assembly, _process, entry);
         await Navigation.PushAsync(page);
-    }
-
-    private async void OnRouteClicked(object? sender, EventArgs e)
-    {
-        if (_busy || _process.HasPendingCommand || _assembly is null
-            || _assembly.Status != MobilePickingAssemblyStatus.InProgress || !IsOwner) return;
-        await SwitchSectionAsync(PickingSection.Route);
     }
 
     private async void OnReplenishmentClicked(object? sender, EventArgs e)
@@ -260,15 +277,10 @@ public partial class PickingSkuPage : ContentPage
         finally { SetBusy(false); }
     }
 
-    private async void OnSourcesClicked(object? sender, EventArgs e)
+    private async void OnSectionSelected(object? sender, PickingSection section)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null) return;
-        await SwitchSectionAsync(PickingSection.Sources);
-    }
-
-    private async Task SwitchSectionAsync(PickingSection section)
-    {
-        if (_assembly is null) return;
+        if (_busy || _process.HasPendingCommand || _assembly is null
+            || (!CanWork && section is (PickingSection.Route or PickingSection.Shortages))) return;
         SetBusy(true);
         try
         {
@@ -310,6 +322,7 @@ public partial class PickingSkuPage : ContentPage
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         var refreshWork = false;
+        var openShortagesAfterStart = false;
         try
         {
             var assembly = await action();
@@ -322,6 +335,7 @@ public partial class PickingSkuPage : ContentPage
             }
             refreshWork = assembly.Status == MobilePickingAssemblyStatus.InProgress
                 && assembly.ResponsibleUserId == _selection.CurrentUserId;
+            openShortagesAfterStart = refreshWork && _process.LastStartResult is not null;
             _work = refreshWork ? null
                 : await _client.WorkAsync(assembly.Id, assembly.WarehouseId);
             _replenishmentList = null;
@@ -342,7 +356,8 @@ public partial class PickingSkuPage : ContentPage
                 : "Действие выполнено, но экран не обновился. Потяните вниз.";
         }
         finally { SetBusy(false); }
-        if (refreshWork) await RefreshAsync(useSuppliedAssembly: true);
+        if (refreshWork) await RefreshAsync(useSuppliedAssembly: true,
+            openShortagesAfterStart: openShortagesAfterStart);
     }
 
     private void UpdateActions()
@@ -359,11 +374,8 @@ public partial class PickingSkuPage : ContentPage
         TakeOverButton.IsVisible = _assembly is { Status: MobilePickingAssemblyStatus.Preparing
             or MobilePickingAssemblyStatus.InProgress } && !IsOwner;
         TakeOverButton.IsEnabled = !_busy && !pending;
-        SourcesButton.IsEnabled = !_busy && !pending;
-        var canWork = _assembly is { Status: MobilePickingAssemblyStatus.InProgress }
-            && IsOwner;
-        RouteButton.IsEnabled = !_busy && !pending && canWork;
-        CloseButton.IsVisible = canWork
+        SectionBar.Update(_section, !_busy && !pending && _assembly is not null, CanWork);
+        CloseButton.IsVisible = CanWork
             || _assembly is { Status: MobilePickingAssemblyStatus.Closed }
                 && _assembly.Sources.Any(x =>
                     x.ExchangeStage != MobileShippingExchangeStage.PostConfirmed);

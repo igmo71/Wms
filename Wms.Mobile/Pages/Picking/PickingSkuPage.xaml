@@ -35,6 +35,7 @@
         <RefreshView x:Name="SkuRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
                 <VerticalStackLayout Spacing="7">
+                    <Label x:Name="EmptyShortagesLabel" Text="Недостач нет." IsVisible="False" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding SkuRows, Source={x:Reference Page}}"
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
@@ -155,15 +156,7 @@
                     IsVisible="False" Clicked="OnStartClicked" />
             <Button x:Name="CloseButton" Text="Закрыть и отгрузить"
                     Clicked="OnCloseClicked" IsVisible="False" />
-            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="4">
-                <Button Text="SKU" FontSize="12" Padding="2,8" IsEnabled="False"
-                        FontAttributes="Bold" SemanticProperties.Description="Текущий раздел: SKU" />
-                <Button x:Name="RouteButton" Grid.Column="1" Text="Маршрут"
-                        FontSize="12" Padding="2,8" Clicked="OnRouteClicked" />
-                <Button x:Name="SourcesButton" Grid.Column="2" Text="📄 1С"
-                        FontSize="12" Padding="2,8" Clicked="OnSourcesClicked"
-                        SemanticProperties.Description="Документы 1С" />
-            </Grid>
+            <local:PickingSectionBar x:Name="SectionBar" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>
