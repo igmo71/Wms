@@ -193,7 +193,8 @@ public partial class PickingSourcesPage : ContentPage
                 else if (await DisplayAlertAsync("РО 1С уже в сборке",
                     $"Документ относится к сборке {linked.Number}. Открыть её?",
                     "Открыть", "Остаться"))
-                    await OpenSkuAsync(linked);
+                    await PickingSectionNavigation.SwitchAsync(this, _services, linked,
+                        _process, PickingSection.Sku);
                 return;
             }
             if (resolved.FreeSource is null)
