@@ -22,7 +22,8 @@ public partial class Details
     [Inject] private NavigationManager NavigationManager { get; set; } = null!;
     [Inject] private ILogger<Details> Logger { get; set; } = null!;
 
-    private InventoryCount? _inventoryCount;
+    private InventoryCountDetails? _details;
+    private InventoryCount? _inventoryCount => _details?.Count;
     private IReadOnlyList<InventoryCountItem> SortedItems => _inventoryCount?.Items
         .OrderBy(x => x.StockKeepingUnit?.Name ?? x.StockKeepingUnitId.ToString(),
             StringComparer.CurrentCultureIgnoreCase)
@@ -55,7 +56,7 @@ public partial class Details
     private async Task ReloadAsync()
     {
         _isLoading = true;
-        _inventoryCount = await InventoryCountQueryService.GetAsync(Id);
+        _details = await InventoryCountQueryService.GetAsync(Id);
         _isLoading = false;
     }
 

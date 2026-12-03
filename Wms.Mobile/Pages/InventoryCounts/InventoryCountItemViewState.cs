@@ -16,7 +16,10 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
     public bool ExpirationConfirmed { get; private set; }
     public string SkuName { get; private set; } = string.Empty;
     public string? UnitOfMeasure { get; private set; }
-    public decimal ExpectedQuantity { get; private set; }
+    public decimal AccountingQuantity { get; private set; }
+    public decimal? RouteReservedQuantity { get; private set; }
+    public decimal ConfirmedPickQuantity { get; private set; }
+    public decimal ExpectedPhysicalQuantity { get; private set; }
     public decimal? CountedQuantity { get; private set; }
     public decimal? DifferenceQuantity { get; private set; }
     public bool IsExpected { get; private set; }
@@ -34,8 +37,14 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
         : ExpirationDate is DateOnly date
             ? $"Срок: {date:dd.MM.yyyy}" : RequiresExpiration ? "Срок неизвестен" : null;
     public bool HasExpirationText => ExpirationText is not null;
-    public string QuantitySummary =>
-        $"Ожид.: {Format(ExpectedQuantity)} · Факт: {Format(CountedQuantity)} · Разн.: {Format(DifferenceQuantity)} {(string.IsNullOrWhiteSpace(UnitOfMeasure) ? "—" : UnitOfMeasure)}";
+    public string UnitText => string.IsNullOrWhiteSpace(UnitOfMeasure) ? "—" : UnitOfMeasure;
+    public string AccountingQuantityText => Format(AccountingQuantity);
+    public bool HasRouteReservationQuantity => RouteReservedQuantity.HasValue;
+    public string RouteReservedQuantityText => Format(RouteReservedQuantity);
+    public string ConfirmedPickQuantityText => Format(ConfirmedPickQuantity);
+    public string ExpectedPhysicalQuantityText => Format(ExpectedPhysicalQuantity);
+    public string CountedQuantityText => Format(CountedQuantity);
+    public string DifferenceQuantityText => Format(DifferenceQuantity);
     public bool HasAccentText => !string.IsNullOrEmpty(AccentText);
     public bool ShowActions => CanEdit && !IsEditing;
     public bool ShowRemoveAction => ShowActions && !IsExpected;
@@ -78,7 +87,7 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
             RequiresExpiration = requiresExpiration,
             SkuName = sku.Name,
             UnitOfMeasure = sku.UnitOfMeasure,
-            ExpectedQuantity = 0,
+            RouteReservedQuantity = 0,
             CountedQuantity = null,
             DifferenceQuantity = null,
             IsExpected = false,
@@ -97,7 +106,10 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
             || ExpirationConfirmed != item.ExpirationConfirmed
             || SkuName != item.SkuName
             || UnitOfMeasure != item.UnitOfMeasure
-            || ExpectedQuantity != item.ExpectedQuantity
+            || AccountingQuantity != item.ExpectedQuantity
+            || RouteReservedQuantity != item.RouteReservedQuantity
+            || ConfirmedPickQuantity != item.ConfirmedPickQuantity
+            || ExpectedPhysicalQuantity != item.ExpectedPhysicalQuantity
             || CountedQuantity != item.CountedQuantity
             || DifferenceQuantity != item.DifferenceQuantity
             || IsExpected != item.IsExpected
@@ -111,7 +123,10 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
         ExpirationConfirmed = item.ExpirationConfirmed;
         SkuName = item.SkuName;
         UnitOfMeasure = item.UnitOfMeasure;
-        ExpectedQuantity = item.ExpectedQuantity;
+        AccountingQuantity = item.ExpectedQuantity;
+        RouteReservedQuantity = item.RouteReservedQuantity;
+        ConfirmedPickQuantity = item.ConfirmedPickQuantity;
+        ExpectedPhysicalQuantity = item.ExpectedPhysicalQuantity;
         CountedQuantity = item.CountedQuantity;
         DifferenceQuantity = item.DifferenceQuantity;
         IsExpected = item.IsExpected;

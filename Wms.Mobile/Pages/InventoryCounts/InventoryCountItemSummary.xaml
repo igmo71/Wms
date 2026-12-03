@@ -1,0 +1,62 @@
+<ContentView x:Class="Wms.Mobile.InventoryCountItemSummary"
+             x:Name="Summary"
+             x:DataType="local:InventoryCountItemViewState"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Wms.Mobile">
+    <ContentView.Resources>
+        <x:Double x:Key="CountFontSize">14</x:Double>
+        <x:Double x:Key="CountCaptionFontSize">12</x:Double>
+    </ContentView.Resources>
+    <VerticalStackLayout Spacing="5">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+            <Label Text="{Binding SkuName}" FontAttributes="Bold" LineBreakMode="WordWrap"
+                   FontSize="{DynamicResource CountFontSize}" />
+            <Label Grid.Column="1" Text="{Binding UnitText}" FontSize="{DynamicResource CountCaptionFontSize}"
+                   HorizontalTextAlignment="End" VerticalOptions="Start" />
+        </Grid>
+        <Label Text="{Binding ExpirationText}" FontSize="{DynamicResource CountCaptionFontSize}"
+               IsVisible="{Binding HasExpirationText}" />
+        <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+            <Grid.Resources>
+                <Style x:Key="CountLabel" TargetType="Label">
+                    <Setter Property="FontFamily" Value="OpenSansRegular" />
+                    <Setter Property="FontSize" Value="{DynamicResource CountFontSize}" />
+                    <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Black}, Dark={StaticResource White}}" />
+                </Style>
+                <Style x:Key="CountValue" TargetType="Label" BasedOn="{StaticResource CountLabel}">
+                    <Setter Property="HorizontalTextAlignment" Value="End" />
+                </Style>
+            </Grid.Resources>
+            <Label Text="По учёту" Style="{StaticResource CountLabel}" />
+            <Label Grid.Column="1" Text="{Binding AccountingQuantityText}" Style="{StaticResource CountValue}" />
+            <Label Grid.Row="1" Text="Зарезервировано" Style="{StaticResource CountLabel}"
+                   IsVisible="{Binding HasRouteReservationQuantity}" />
+            <Label Grid.Row="1" Grid.Column="1" Text="{Binding RouteReservedQuantityText}"
+                   IsVisible="{Binding HasRouteReservationQuantity}" Style="{StaticResource CountValue}" />
+            <Label Grid.Row="2" Text="Уже отобрано" Style="{StaticResource CountLabel}" />
+            <Label Grid.Row="2" Grid.Column="1" Text="{Binding ConfirmedPickQuantityText}"
+                   Style="{StaticResource CountValue}" />
+            <Label Grid.Row="3" Text="Ожидается" Style="{StaticResource CountLabel}" />
+            <Label Grid.Row="3" Grid.Column="1" Text="{Binding ExpectedPhysicalQuantityText}"
+                   Style="{StaticResource CountValue}" />
+            <HorizontalStackLayout Grid.Row="4" Spacing="6">
+                <Label Text="Факт" FontFamily="OpenSansSemibold" Style="{StaticResource CountLabel}" />
+                <Label Text="{Binding AccentText}" IsVisible="{Binding HasAccentText}" FontFamily="OpenSansSemibold"
+                       FontSize="{DynamicResource CountCaptionFontSize}" VerticalTextAlignment="Center">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" x:DataType="local:InventoryCountItemSummary"
+                                     Binding="{Binding IsCompact, Source={x:Reference Summary}}" Value="True">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+            </HorizontalStackLayout>
+            <Label Grid.Row="4" Grid.Column="1" Text="{Binding CountedQuantityText}"
+                   FontFamily="OpenSansSemibold" Style="{StaticResource CountValue}" />
+            <Label Grid.Row="5" Text="Разница" Style="{StaticResource CountLabel}" />
+            <Label Grid.Row="5" Grid.Column="1" Text="{Binding DifferenceQuantityText}"
+                   Style="{StaticResource CountValue}" />
+        </Grid>
+    </VerticalStackLayout>
+</ContentView>

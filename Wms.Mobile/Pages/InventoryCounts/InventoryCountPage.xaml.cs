@@ -14,6 +14,7 @@ public partial class InventoryCountPage : ContentPage
     private bool _isVisible;
     private bool _scannerSubscribed;
     private bool _busy;
+    private bool _loadingDrafts;
     private int _draftLoadVersion;
     private Guid? _pendingStartRequestId;
     private string? _pendingBarcode;
@@ -57,6 +58,7 @@ public partial class InventoryCountPage : ContentPage
     {
         _isVisible = false;
         _draftLoadVersion++;
+        SetDraftsLoading(false);
         CameraScannerView.Stop();
         if (_scannerSubscribed)
         {
@@ -107,10 +109,9 @@ public partial class InventoryCountPage : ContentPage
 
         ErrorLabel.Text = string.Empty;
         _pendingBarcode = null;
-        StepLabel.Text = SelectedWarehouse is null ? "Выберите склад" : "Ячейка";
         InstructionLabel.Text = SelectedWarehouse is null
-            ? "После выбора склада отсканируйте штрихкод ячейки хранения."
-            : "Отсканируйте штрихкод ячейки. Свободная ячейка будет заблокирована для пересчёта.";
+            ? "После выбора склада отсканируйте штрихкод ячейки."
+            : "Отсканируйте штрихкод ячейки.";
         await LoadDraftsAsync();
         await UpdateCameraAsync();
     }
@@ -167,12 +168,14 @@ public partial class InventoryCountPage : ContentPage
     {
         var loadVersion = ++_draftLoadVersion;
         DraftsContainer.Children.Clear();
+        DraftsStatusLabel.Text = string.Empty;
         if (SelectedWarehouse is not MobileWarehouseResponse warehouse)
         {
-            DraftsStatusLabel.Text = "Выберите склад.";
+            SetDraftsLoading(false);
             return;
         }
 
+        SetDraftsLoading(true);
         try
         {
             var drafts = await _inventoryCountClient.GetDraftsAsync(warehouse.Id);
@@ -195,25 +198,27 @@ public partial class InventoryCountPage : ContentPage
             if (loadVersion == _draftLoadVersion)
                 DraftsStatusLabel.Text = "Не удалось загрузить черновики.";
         }
+        finally
+        {
+            if (loadVersion == _draftLoadVersion)
+                SetDraftsLoading(false);
+        }
     }
 
     private View CreateDraftCard(MobileInventoryCountSummaryResponse draft)
     {
-        var remaining = draft.TotalItems - draft.CountedItems;
-        var layout = new VerticalStackLayout { Spacing = 4 };
+        var layout = new VerticalStackLayout { Spacing = 3 };
         layout.Children.Add(new Label
         {
-            Text = $"Инвентаризация {draft.Number}",
-            FontAttributes = FontAttributes.Bold,
-            FontSize = 18
+            Text = draft.StorageLocation.Address,
+            FontAttributes = FontAttributes.Bold
         });
         layout.Children.Add(new Label
         {
-            Text = $"{draft.StorageLocation.Address} · {draft.StorageLocation.Name}\n"
-                + $"Пересчитано: {draft.CountedItems} из {draft.TotalItems} · Осталось: {remaining}",
-            FontSize = 16
+            Text = $"Пересчитано {draft.CountedItems} из {draft.TotalItems} · № {draft.Number}",
+            FontSize = 12
         });
-        var border = new Border { Padding = 14, Content = layout };
+        var border = new Border { Padding = 9, Content = layout };
         var tap = new TapGestureRecognizer();
         tap.Tapped += async (_, _) => await OpenDraftAsync(draft.Id);
         border.GestureRecognizers.Add(tap);
@@ -266,7 +271,19 @@ public partial class InventoryCountPage : ContentPage
     private void SetBusy(bool busy)
     {
         _busy = busy;
-        ProgressIndicator.Opacity = busy ? 1 : 0;
+        UpdateProgressIndicator();
         WarehousePicker.IsEnabled = !busy && _pendingStartRequestId is null;
+    }
+
+    private void SetDraftsLoading(bool loading)
+    {
+        _loadingDrafts = loading;
+        UpdateProgressIndicator();
+    }
+
+    private void UpdateProgressIndicator()
+    {
+        ProgressIndicator.IsRunning = _busy || _loadingDrafts;
+        ProgressIndicator.IsVisible = ProgressIndicator.IsRunning;
     }
 }

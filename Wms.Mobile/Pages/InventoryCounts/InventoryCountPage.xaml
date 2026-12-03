@@ -5,46 +5,35 @@
     xmlns:local="clr-namespace:Wms.Mobile"
     Title="Инвентаризация">
 
-    <ScrollView>
-        <VerticalStackLayout Padding="24" Spacing="16">
-            <Label FontAttributes="Bold" FontSize="26" Text="Инвентаризация ячейки" />
+    <Grid RowDefinitions="*,28" Padding="12" RowSpacing="8">
+        <ScrollView>
+            <VerticalStackLayout Spacing="7">
+                <Picker
+                    x:Name="WarehousePicker"
+                    ItemDisplayBinding="{Binding Name}"
+                    SelectedIndexChanged="OnWarehouseChanged"
+                    Title="Выберите склад" />
 
-            <Picker
-                x:Name="WarehousePicker"
-                ItemDisplayBinding="{Binding Name}"
-                SelectedIndexChanged="OnWarehouseChanged"
-                Title="Выберите склад" />
-
-            <Border Padding="16">
-                <VerticalStackLayout Spacing="12">
-                    <Label
-                        x:Name="StepLabel"
-                        FontAttributes="Bold"
-                        FontSize="22"
-                        Text="Выберите склад" />
-                    <Label
-                        x:Name="InstructionLabel"
-                        FontSize="18"
-                        Text="После выбора склада отсканируйте штрихкод ячейки хранения." />
-                    <local:OperationalCameraScannerView x:Name="CameraScannerView" />
-                    <BoxView
-                        x:Name="ProgressIndicator"
-                        Color="{StaticResource Primary}"
-                        HeightRequest="3"
-                        Opacity="0" />
-                    <Label
-                        x:Name="ErrorLabel"
-                        HorizontalTextAlignment="Center"
-                        TextColor="Red" />
-                </VerticalStackLayout>
-            </Border>
-
-            <Label FontAttributes="Bold" FontSize="20" Text="Незавершённые инвентаризации" />
-            <Label
-                x:Name="DraftsStatusLabel"
-                HorizontalTextAlignment="Center"
-                Text="Выберите склад." />
-            <VerticalStackLayout x:Name="DraftsContainer" Spacing="10" />
-        </VerticalStackLayout>
-    </ScrollView>
+                <Label x:Name="InstructionLabel" FontSize="12"
+                       Text="После выбора склада отсканируйте штрихкод ячейки." />
+                <local:OperationalCameraScannerView x:Name="CameraScannerView" />
+                <Label x:Name="ErrorLabel" FontSize="12" TextColor="Red" Text="">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding Text, Source={x:Reference ErrorLabel}}" Value="">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+                <Label x:Name="DraftsStatusLabel" FontSize="12" Text="">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding Text, Source={x:Reference DraftsStatusLabel}}" Value="">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+                <VerticalStackLayout x:Name="DraftsContainer" Spacing="5" />
+            </VerticalStackLayout>
+        </ScrollView>
+        <ActivityIndicator x:Name="ProgressIndicator" Grid.Row="1" IsRunning="False" IsVisible="False" />
+    </Grid>
 </ContentPage>

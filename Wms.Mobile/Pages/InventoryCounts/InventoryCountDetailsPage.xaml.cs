@@ -12,6 +12,8 @@ public partial class InventoryCountDetailsPage : ContentPage
 
     private readonly MobileInventoryCountClient _inventoryCountClient;
     private readonly IOperationalBarcodeScanner _scanner;
+    private readonly Command _searchCommand;
+    private readonly BackButtonBehavior _confirmationBackButton;
     private MobileInventoryCountDetailsResponse _details;
     private int _searchVersion;
     private InventoryCountPageMode _mode = InventoryCountPageMode.Scanning;
@@ -20,6 +22,7 @@ public partial class InventoryCountDetailsPage : ContentPage
     private bool _isVisible;
     private bool _scannerSubscribed;
     private bool _busy;
+    private bool _searchBusy;
     private MobileIncrementInventoryCountSkuRequest? _pendingScan;
     private Guid? _pendingQuantityRequestId;
     private decimal _pendingQuantity;
@@ -39,6 +42,12 @@ public partial class InventoryCountDetailsPage : ContentPage
         _inventoryCountClient = inventoryCountClient;
         _scanner = scanner;
         _details = details;
+        _searchCommand = new Command(async () => await OpenSkuSearchAsync(), () => CanStartNewAction);
+        _confirmationBackButton = new BackButtonBehavior
+        {
+            Command = new Command(async () => await CancelPostConfirmationAsync())
+        };
+        SearchToolbarItem.Command = _searchCommand;
         CameraScannerView.Configure(scanner);
         ApplyDetails(details);
     }
@@ -61,6 +70,7 @@ public partial class InventoryCountDetailsPage : ContentPage
     {
         _isVisible = false;
         _searchVersion++;
+        SetSearchBusy(false);
         SkuSearchEntry.Unfocus();
         CameraScannerView.Stop();
         if (_scannerSubscribed)
@@ -69,6 +79,15 @@ public partial class InventoryCountDetailsPage : ContentPage
             _scannerSubscribed = false;
         }
         base.OnDisappearing();
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_mode != InventoryCountPageMode.ConfirmingPost)
+            return base.OnBackButtonPressed();
+
+        _ = CancelPostConfirmationAsync();
+        return true;
     }
 
     private bool IsDraft => _details.Count.Status == MobileInventoryCountStatus.Draft;
@@ -122,10 +141,7 @@ public partial class InventoryCountDetailsPage : ContentPage
             _pendingScan = null;
             ApplyDetails(response.Details);
             if (response.Item is { } item)
-            {
                 AccentItem(item.Id, "+1");
-                InstructionLabel.Text = "Принято +1. Сканируйте следующий товар.";
-            }
         }
         catch (MobileApiException exception)
         {
@@ -143,19 +159,25 @@ public partial class InventoryCountDetailsPage : ContentPage
         }
     }
 
-    private void OnOpenSkuSearchTapped(object? sender, TappedEventArgs e)
+    private async Task OpenSkuSearchAsync()
     {
         if (!CanStartNewAction)
             return;
 
-        SetMode(InventoryCountPageMode.Searching);
         CameraScannerView.Stop();
-        StepLabel.Text = "Ручной выбор товара";
-        InstructionLabel.Text = "Введите наименование, код или штрихкод.";
+        ErrorLabel.Text = string.Empty;
+        SkuSearchStatusLabel.Text = "Введите не менее двух символов.";
+        SetMode(InventoryCountPageMode.Searching);
+        await ContentScroll.ScrollToAsync(0, 0, false);
+        if (_isVisible && _mode == InventoryCountPageMode.Searching)
+            SkuSearchEntry.Focus();
     }
 
-    private async void OnCancelSkuSearchTapped(object? sender, TappedEventArgs e)
+    private async void OnCancelSkuSearchClicked(object? sender, EventArgs e)
     {
+        if (_busy || _mode != InventoryCountPageMode.Searching)
+            return;
+
         await ClearSearchAsync();
         ReturnToScanning();
         await UpdateCameraAsync();
@@ -223,11 +245,10 @@ public partial class InventoryCountDetailsPage : ContentPage
             layout.Children.Add(new Label
             {
                 Text = sku.Name,
-                FontSize = 17,
                 FontAttributes = sku.IsExactMatch ? FontAttributes.Bold : FontAttributes.None
             });
-            layout.Children.Add(new Label { Text = $"Код: {sku.Code} · {sku.UnitOfMeasure}", FontSize = 15 });
-            var border = new Border { Padding = 12, Content = layout };
+            layout.Children.Add(new Label { Text = $"Код: {sku.Code} · {sku.UnitOfMeasure}", FontSize = 12 });
+            var border = new Border { Padding = 9, Content = layout };
             var tap = new TapGestureRecognizer();
             tap.Tapped += async (_, _) => await SelectSkuAsync(sku);
             border.GestureRecognizers.Add(tap);
@@ -270,7 +291,7 @@ public partial class InventoryCountDetailsPage : ContentPage
             ItemStates.Add(item);
             SortItemStates();
         }
-        BeginQuantityEdit(item, requiresExpiration);
+        await BeginQuantityEditAsync(item, requiresExpiration);
     }
 
     private async Task<(bool Confirmed, DateOnly? Date)> ChooseExpirationAsync(Guid skuId, string skuName)
@@ -306,6 +327,7 @@ public partial class InventoryCountDetailsPage : ContentPage
     private async void OnPostClicked(object? sender, EventArgs e)
     {
         if (_busy
+            || !IsDraft
             || _mode != InventoryCountPageMode.Scanning
             || (HasPendingCommand && _pendingPostRequestId is null))
             return;
@@ -314,26 +336,39 @@ public partial class InventoryCountDetailsPage : ContentPage
             ErrorLabel.Text = "Сначала пересчитайте все ожидаемые позиции.";
             return;
         }
-        if (_pendingPostRequestId is null)
+        if (_pendingPostRequestId is not null)
         {
-            SetBusy(true);
-            var confirmed = await DisplayAlertAsync(
-                "Провести инвентаризацию",
-                "Остатки ячейки будут исправлены по фактическому количеству.",
-                "Провести",
-                "Отмена");
-            if (!confirmed)
-            {
-                SetBusy(false);
-                await UpdateCameraAsync();
-                return;
-            }
-        }
-        else
-        {
-            SetBusy(true);
+            await PostAsync();
+            return;
         }
 
+        ErrorLabel.Text = string.Empty;
+        CameraScannerView.Stop();
+        SetMode(InventoryCountPageMode.ConfirmingPost);
+        await ConfirmationScroll.ScrollToAsync(0, 0, false);
+    }
+
+    private async void OnConfirmPostClicked(object? sender, EventArgs e)
+    {
+        if (!_busy && _mode == InventoryCountPageMode.ConfirmingPost)
+            await PostAsync();
+    }
+
+    private async void OnCancelPostClicked(object? sender, EventArgs e) => await CancelPostConfirmationAsync();
+
+    private async Task CancelPostConfirmationAsync()
+    {
+        if (_mode != InventoryCountPageMode.ConfirmingPost)
+            return;
+
+        ReturnToScanning();
+        await UpdateCameraAsync();
+    }
+
+    private async Task PostAsync()
+    {
+        SetBusy(true);
+        ReturnToScanning();
         _pendingPostRequestId ??= Guid.NewGuid();
         try
         {
@@ -342,11 +377,7 @@ public partial class InventoryCountDetailsPage : ContentPage
                 _pendingPostRequestId.Value);
             _pendingPostRequestId = null;
             if (_isVisible)
-            {
-                await DisplayAlertAsync("Готово", "Инвентаризация проведена, ячейка освобождена.", "ОК");
-                if (_isVisible)
-                    await Navigation.PopAsync();
-            }
+                await Navigation.PopAsync();
         }
         catch (MobileApiException exception)
         {
@@ -356,7 +387,7 @@ public partial class InventoryCountDetailsPage : ContentPage
         }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = "Ответ сервера не получен. Нажмите «Провести» повторно.";
+            ErrorLabel.Text = "Ответ сервера не получен. Нажмите «Повторить проведение».";
             PostButton.Text = "Повторить проведение";
         }
         finally
@@ -421,10 +452,10 @@ public partial class InventoryCountDetailsPage : ContentPage
     private void ApplyDetails(MobileInventoryCountDetailsResponse details)
     {
         _details = details;
-        NumberLabel.Text = $"Инвентаризация {details.Count.Number}";
-        LocationLabel.Text = $"{details.Count.StorageLocation.Address} · {details.Count.StorageLocation.Name}";
-        var remaining = details.Count.TotalItems - details.Count.CountedItems;
-        ProgressLabel.Text = $"Пересчитано: {details.Count.CountedItems} из {details.Count.TotalItems} · Осталось: {remaining}";
+        LocationLabel.Text = details.Count.StorageLocation.Address;
+        CountNotice.IsVisible = IsDraft;
+        ConfirmedPickNotice.IsVisible = details.Items.Any(item => item.ConfirmedPickQuantity > 0);
+        ProgressLabel.Text = $"Пересчитано {details.Count.CountedItems} из {details.Count.TotalItems}";
         SynchronizeItemStates(details.Items);
         RefreshActionAvailability();
     }
@@ -464,10 +495,10 @@ public partial class InventoryCountDetailsPage : ContentPage
         }
     }
 
-    private void OnEditQuantityTapped(object? sender, TappedEventArgs e)
+    private async void OnEditQuantityTapped(object? sender, TappedEventArgs e)
     {
         if (e.Parameter is InventoryCountItemViewState item)
-            BeginQuantityEdit(item);
+            await BeginQuantityEditAsync(item);
     }
 
     private async void OnRemoveItemTapped(object? sender, TappedEventArgs e)
@@ -478,23 +509,17 @@ public partial class InventoryCountDetailsPage : ContentPage
 
     private async void OnSaveQuantityClicked(object? sender, EventArgs e)
     {
-        if (sender is Button
-            {
-                CommandParameter: InventoryCountItemViewState item
-            })
+        if (_editingItem is { } item)
             await SaveQuantityAsync(item);
     }
 
     private async void OnCancelQuantityClicked(object? sender, EventArgs e)
     {
-        if (sender is Button
-            {
-                CommandParameter: InventoryCountItemViewState item
-            })
+        if (_editingItem is { } item)
             await CancelQuantityEditAsync(item);
     }
 
-    private void BeginQuantityEdit(InventoryCountItemViewState item, bool expirationConfirmed = false)
+    private async Task BeginQuantityEditAsync(InventoryCountItemViewState item, bool expirationConfirmed = false)
     {
         if (_busy
             || HasPendingCommand
@@ -507,9 +532,8 @@ public partial class InventoryCountDetailsPage : ContentPage
         SetMode(InventoryCountPageMode.Editing);
         AccentItem(item.ItemId, null);
         item.BeginEditing();
-        InstructionLabel.Text = item.IsPending
-            ? "Введите итоговое количество в новой карточке товара."
-            : "Введите итоговое количество в карточке товара.";
+        if (ItemsLayout.Children.OfType<VisualElement>().FirstOrDefault(view => view.BindingContext == item) is { } card)
+            await ContentScroll.ScrollToAsync(card, ScrollToPosition.MakeVisible, false);
     }
 
     private async Task SaveQuantityAsync(InventoryCountItemViewState item)
@@ -702,16 +726,24 @@ public partial class InventoryCountDetailsPage : ContentPage
     private void ReturnToScanning()
     {
         SetMode(InventoryCountPageMode.Scanning);
-        StepLabel.Text = "Пересчёт товара";
-        InstructionLabel.Text = "Отсканируйте товар. При необходимости подтвердите срок.";
         ErrorLabel.Text = string.Empty;
     }
 
     private void SetMode(InventoryCountPageMode mode)
     {
+        var wasConfirming = _mode == InventoryCountPageMode.ConfirmingPost;
         _mode = mode;
         SkuSearchPanel.IsVisible = mode == InventoryCountPageMode.Searching;
-        SkuSearchPrompt.IsVisible = mode == InventoryCountPageMode.Scanning;
+        var confirming = mode == InventoryCountPageMode.ConfirmingPost;
+        if (confirming != wasConfirming)
+        {
+            ConfirmationAddressLabel.Text = LocationLabel.Text;
+            ConfirmationEmptyLabel.IsVisible = ItemStates.Count == 0;
+            BindableLayout.SetItemsSource(ConfirmationItems, confirming ? ItemStates : null);
+            Shell.SetBackButtonBehavior(this, confirming ? _confirmationBackButton : null);
+            CountContent.IsEnabled = !confirming;
+            PostConfirmationPanel.IsVisible = confirming;
+        }
         RefreshActionAvailability();
     }
 
@@ -728,28 +760,38 @@ public partial class InventoryCountDetailsPage : ContentPage
     private void SetBusy(bool busy)
     {
         _busy = busy;
-        ProgressIndicator.Opacity = busy ? 1 : 0;
+        UpdateProgressIndicator();
         RefreshActionAvailability();
     }
 
     private void RefreshActionAvailability()
     {
-        var canRunDocumentAction = !_busy
-            && IsDraft
-            && _mode == InventoryCountPageMode.Scanning;
+        DocumentActions.IsVisible = IsDraft && _mode == InventoryCountPageMode.Scanning;
+        QuantityActions.IsVisible = IsDraft && _mode == InventoryCountPageMode.Editing;
+        var canRunDocumentAction = !_busy && DocumentActions.IsVisible;
         PostButton.IsEnabled = canRunDocumentAction
             && (!HasPendingCommand || _pendingPostRequestId is not null)
             && _details.Items.All(x => x.CountedQuantity.HasValue);
         DeleteDraftButton.IsEnabled = canRunDocumentAction
             && (!HasPendingCommand || _pendingDeleteRequestId is not null);
-        SkuSearchPrompt.IsEnabled = CanStartNewAction;
+        SaveQuantityButton.IsEnabled = !_busy && QuantityActions.IsVisible;
+        SaveQuantityButton.Text = _pendingQuantityRequestId is null ? "Сохранить" : "Повторить";
+        CancelQuantityButton.IsEnabled = SaveQuantityButton.IsEnabled;
+        _searchCommand.ChangeCanExecute();
         foreach (var item in ItemStates)
             item.SetActionsEnabled(CanStartNewAction);
     }
 
     private void SetSearchBusy(bool busy)
     {
-        SkuSearchIndicator.Opacity = busy ? 1 : 0;
+        _searchBusy = busy;
+        UpdateProgressIndicator();
+    }
+
+    private void UpdateProgressIndicator()
+    {
+        ProgressIndicator.IsRunning = _busy || _searchBusy;
+        ProgressIndicator.IsVisible = ProgressIndicator.IsRunning;
     }
 
     private void OnNonScanControlLoaded(object? sender, EventArgs e)
@@ -762,6 +804,7 @@ public partial class InventoryCountDetailsPage : ContentPage
     {
         Scanning,
         Searching,
-        Editing
+        Editing,
+        ConfirmingPost
     }
 }

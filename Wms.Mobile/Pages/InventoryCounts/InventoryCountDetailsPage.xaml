@@ -6,207 +6,155 @@
     xmlns:local="clr-namespace:Wms.Mobile"
     Title="Пересчёт ячейки">
 
-    <ScrollView>
-        <VerticalStackLayout Padding="24" Spacing="16">
-            <Label x:Name="NumberLabel" FontAttributes="Bold" FontSize="25" />
-            <Label x:Name="LocationLabel" FontSize="18" />
+    <ContentPage.ToolbarItems>
+        <ToolbarItem x:Name="SearchToolbarItem" Order="Primary" Text="Найти товар"
+                     IconImageSource="{AppThemeBinding Light=search.png, Dark=search_dark.png}" />
+    </ContentPage.ToolbarItems>
 
-            <Border Padding="16">
-                <VerticalStackLayout Spacing="12">
-                    <Label
-                        x:Name="StepLabel"
-                        FontAttributes="Bold"
-                        FontSize="22"
-                        Text="Пересчёт товара" />
-                    <Label
-                        x:Name="InstructionLabel"
-                        FontSize="18"
-                        Text="Отсканируйте товар. При необходимости подтвердите срок." />
+    <Grid>
+        <Grid x:Name="CountContent" RowDefinitions="*,Auto" Padding="12" RowSpacing="8">
+            <ScrollView x:Name="ContentScroll">
+                <VerticalStackLayout Spacing="7">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <Label x:Name="LocationLabel" FontFamily="OpenSansSemibold" LineBreakMode="WordWrap" />
+                        <Label x:Name="ProgressLabel" Grid.Column="1" FontSize="12"
+                               HorizontalTextAlignment="End" VerticalTextAlignment="Center" />
+                    </Grid>
+
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
 
-                    <Border
-                        x:Name="SkuSearchPrompt"
-                        BackgroundColor="{AppThemeBinding Light=#F2F2F2, Dark=#2A2A2A}"
-                        Loaded="OnNonScanControlLoaded"
-                        Padding="14">
-                        <Border.GestureRecognizers>
-                            <TapGestureRecognizer Tapped="OnOpenSkuSearchTapped" />
-                        </Border.GestureRecognizers>
-                        <Label
-                            FontSize="17"
-                            HorizontalTextAlignment="Center"
-                            Text="Найти товар вручную" />
-                    </Border>
-
-                    <VerticalStackLayout x:Name="SkuSearchPanel" IsVisible="False" Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <Entry
-                                x:Name="SkuSearchEntry"
-                                ClearButtonVisibility="WhileEditing"
-                                FontSize="18"
-                                Placeholder="Наименование, код или штрихкод"
-                                TextChanged="OnSkuSearchTextChanged" />
-                            <Label Grid.Column="1" FontSize="22" SemanticProperties.Description="Закрыть поиск" Text="✕" VerticalTextAlignment="Center">
-                                <Label.GestureRecognizers>
-                                    <TapGestureRecognizer Tapped="OnCancelSkuSearchTapped" />
-                                </Label.GestureRecognizers>
-                            </Label>
+                    <VerticalStackLayout x:Name="SkuSearchPanel" IsVisible="False" Spacing="5">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Entry x:Name="SkuSearchEntry" ClearButtonVisibility="WhileEditing"
+                                   Placeholder="Наименование, код или штрихкод" TextChanged="OnSkuSearchTextChanged" />
+                            <Button Grid.Column="1" Text="Закрыть" Loaded="OnNonScanControlLoaded"
+                                    Clicked="OnCancelSkuSearchClicked" />
                         </Grid>
-                        <BoxView
-                            x:Name="SkuSearchIndicator"
-                            Color="{StaticResource Primary}"
-                            HeightRequest="3"
-                            Opacity="0" />
-                        <Label
-                            x:Name="SkuSearchStatusLabel"
-                            FontSize="15"
-                            HorizontalTextAlignment="Center"
-                            Text="Введите не менее двух символов." />
-                        <VerticalStackLayout x:Name="SkuSearchResults" Spacing="8" />
+                        <Label x:Name="SkuSearchStatusLabel" FontSize="12" Text="Введите не менее двух символов." />
+                        <VerticalStackLayout x:Name="SkuSearchResults" Spacing="5" />
                     </VerticalStackLayout>
 
-                    <BoxView
-                        x:Name="ProgressIndicator"
-                        Color="{StaticResource Primary}"
-                        HeightRequest="3"
-                        Opacity="0" />
-                    <Label x:Name="ErrorLabel" HorizontalTextAlignment="Center" TextColor="Red" />
-                </VerticalStackLayout>
-            </Border>
+                    <VerticalStackLayout x:Name="CountNotice" IsVisible="False" Spacing="1">
+                        <Label x:Name="ConfirmedPickNotice" FontSize="12" IsVisible="False" Text="Из ячейки уже отобрано" />
+                        <Label FontSize="12" Text="Пока пересчёт не закрыт, ячейка заблокирована" />
+                    </VerticalStackLayout>
+                    <Label x:Name="EmptyItemsLabel" FontSize="12"
+                           Text="По учёту ячейка пуста. Отсканируйте найденный товар или проведите пересчёт." />
 
-            <Label x:Name="ProgressLabel" FontAttributes="Bold" FontSize="18" />
-
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                <Button
-                    x:Name="PostButton"
-                    Clicked="OnPostClicked"
-                    HeightRequest="58"
-                    Loaded="OnNonScanControlLoaded"
-                    Text="Провести" />
-                <Button
-                    x:Name="DeleteDraftButton"
-                    Grid.Column="1"
-                    Clicked="OnDeleteDraftClicked"
-                    HeightRequest="58"
-                    Loaded="OnNonScanControlLoaded"
-                    Text="Удалить черновик" />
-            </Grid>
-
-            <Label FontAttributes="Bold" FontSize="20" Text="Содержимое ячейки" />
-            <Label
-                x:Name="EmptyItemsLabel"
-                FontSize="16"
-                Text="Ячейка ожидается пустой. Отсканируйте найденный товар или проведите инвентаризацию." />
-
-            <VerticalStackLayout
-                BindableLayout.ItemsSource="{Binding ItemStates, Source={x:Reference Page}}"
-                Spacing="10">
-                <BindableLayout.ItemTemplate>
-                    <DataTemplate x:DataType="local:InventoryCountItemViewState">
-                        <Border Padding="13" Stroke="Gray" StrokeThickness="1">
-                            <Border.Triggers>
-                                <DataTrigger Binding="{Binding IsAccented}" TargetType="Border" Value="True">
-                                    <Setter Property="Stroke" Value="{StaticResource Primary}" />
-                                    <Setter Property="StrokeThickness" Value="3" />
-                                </DataTrigger>
-                            </Border.Triggers>
-
-                            <VerticalStackLayout Spacing="4">
-                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                    <Label
-                                        FontAttributes="Bold"
-                                        FontSize="17"
-                                        LineBreakMode="TailTruncation"
-                                        Text="{Binding SkuName}" />
-                                    <Label
-                                        Grid.Column="1"
-                                        FontAttributes="Bold"
-                                        FontSize="17"
-                                        IsVisible="{Binding HasAccentText}"
-                                        Text="{Binding AccentText}"
-                                        TextColor="{StaticResource Primary}"
-                                        VerticalTextAlignment="Center" />
-                                </Grid>
-
-                                <Label
-                                    FontSize="15"
-                                    IsVisible="{Binding HasExpirationText}"
-                                    Text="{Binding ExpirationText}" />
-                                <Label
-                                    FontSize="15"
-                                    LineBreakMode="TailTruncation"
-                                    MaxLines="1"
-                                    Text="{Binding QuantitySummary}" />
-
-                                <HorizontalStackLayout
-                                    IsEnabled="{Binding ActionsEnabled}"
-                                    IsVisible="{Binding ShowActions}"
-                                    Spacing="24">
-                                    <HorizontalStackLayout.Triggers>
-                                        <DataTrigger Binding="{Binding ActionsEnabled}" TargetType="HorizontalStackLayout" Value="False">
-                                            <Setter Property="Opacity" Value="0.45" />
+                    <VerticalStackLayout x:Name="ItemsLayout"
+                                         BindableLayout.ItemsSource="{Binding ItemStates, Source={x:Reference Page}}"
+                                         Spacing="5">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate x:DataType="local:InventoryCountItemViewState">
+                                <Border Padding="9">
+                                    <Border.Triggers>
+                                        <DataTrigger Binding="{Binding IsAccented}" TargetType="Border" Value="True">
+                                            <Setter Property="Stroke" Value="{StaticResource Primary}" />
+                                            <Setter Property="StrokeThickness" Value="3" />
                                         </DataTrigger>
-                                    </HorizontalStackLayout.Triggers>
-                                    <Label
-                                        FontSize="15"
-                                        Loaded="OnNonScanControlLoaded"
-                                        Text="Количество"
-                                        TextColor="{StaticResource Primary}">
-                                        <Label.GestureRecognizers>
-                                            <TapGestureRecognizer CommandParameter="{Binding .}" Tapped="OnEditQuantityTapped" />
-                                        </Label.GestureRecognizers>
-                                    </Label>
-                                    <Label
-                                        FontSize="15"
-                                        IsVisible="{Binding ShowRemoveAction}"
-                                        Loaded="OnNonScanControlLoaded"
-                                        Text="Удалить"
-                                        TextColor="IndianRed">
-                                        <Label.GestureRecognizers>
-                                            <TapGestureRecognizer CommandParameter="{Binding .}" Tapped="OnRemoveItemTapped" />
-                                        </Label.GestureRecognizers>
-                                    </Label>
-                                </HorizontalStackLayout>
+                                    </Border.Triggers>
 
-                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding IsEditing}">
-                                    <Entry
-                                        FontSize="20"
-                                        IsReadOnly="{Binding IsQuantityLocked}"
-                                        Keyboard="Numeric"
-                                        Placeholder="Количество"
-                                        Text="{Binding QuantityText, Mode=TwoWay}">
-                                        <Entry.Triggers>
-                                            <DataTrigger Binding="{Binding HasQuantityError}" TargetType="Entry" Value="True">
-                                                <Setter Property="TextColor" Value="Red" />
-                                            </DataTrigger>
-                                        </Entry.Triggers>
-                                    </Entry>
-                                    <Button
-                                        Grid.Column="1"
-                                        Clicked="OnSaveQuantityClicked"
-                                        CommandParameter="{Binding .}"
-                                        FontSize="22"
-                                        HeightRequest="46"
-                                        Loaded="OnNonScanControlLoaded"
-                                        Padding="0"
-                                        Text="✓"
-                                        WidthRequest="46" />
-                                    <Button
-                                        Grid.Column="2"
-                                        Clicked="OnCancelQuantityClicked"
-                                        CommandParameter="{Binding .}"
-                                        FontSize="24"
-                                        HeightRequest="46"
-                                        Loaded="OnNonScanControlLoaded"
-                                        Padding="0"
-                                        Text="×"
-                                        WidthRequest="46" />
-                                </Grid>
-                            </VerticalStackLayout>
-                        </Border>
-                    </DataTemplate>
-                </BindableLayout.ItemTemplate>
+                                    <VerticalStackLayout Spacing="5">
+                                        <local:InventoryCountItemSummary />
+
+                                        <HorizontalStackLayout
+                                            IsEnabled="{Binding ActionsEnabled}"
+                                            IsVisible="{Binding ShowActions}"
+                                            Spacing="16">
+                                            <HorizontalStackLayout.Triggers>
+                                                <DataTrigger Binding="{Binding ActionsEnabled}" TargetType="HorizontalStackLayout" Value="False">
+                                                    <Setter Property="Opacity" Value="0.45" />
+                                                </DataTrigger>
+                                            </HorizontalStackLayout.Triggers>
+                                            <Label
+                                                Loaded="OnNonScanControlLoaded"
+                                                Text="Количество"
+                                                TextColor="{StaticResource Primary}">
+                                                <Label.GestureRecognizers>
+                                                    <TapGestureRecognizer CommandParameter="{Binding .}" Tapped="OnEditQuantityTapped" />
+                                                </Label.GestureRecognizers>
+                                            </Label>
+                                            <Label
+                                                IsVisible="{Binding ShowRemoveAction}"
+                                                Loaded="OnNonScanControlLoaded"
+                                                Text="Удалить"
+                                                TextColor="IndianRed">
+                                                <Label.GestureRecognizers>
+                                                    <TapGestureRecognizer CommandParameter="{Binding .}" Tapped="OnRemoveItemTapped" />
+                                                </Label.GestureRecognizers>
+                                            </Label>
+                                        </HorizontalStackLayout>
+
+                                        <Entry IsVisible="{Binding IsEditing}" IsReadOnly="{Binding IsQuantityLocked}"
+                                               Keyboard="Numeric" Placeholder="Фактическое количество"
+                                               Text="{Binding QuantityText, Mode=TwoWay}">
+                                            <Entry.Triggers>
+                                                <DataTrigger Binding="{Binding HasQuantityError}" TargetType="Entry" Value="True">
+                                                    <Setter Property="TextColor" Value="Red" />
+                                                </DataTrigger>
+                                            </Entry.Triggers>
+                                        </Entry>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
+            </ScrollView>
+
+            <VerticalStackLayout Grid.Row="1" Spacing="5">
+                <Label x:Name="ErrorLabel" FontSize="12" TextColor="Red" Text="">
+                    <Label.Triggers>
+                        <DataTrigger TargetType="Label" Binding="{Binding Text, Source={x:Reference ErrorLabel}}" Value="">
+                            <Setter Property="IsVisible" Value="False" />
+                        </DataTrigger>
+                    </Label.Triggers>
+                </Label>
+                <Grid HeightRequest="28">
+                    <ActivityIndicator x:Name="ProgressIndicator" IsRunning="False" IsVisible="False" />
+                </Grid>
+                <Grid x:Name="DocumentActions" ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button x:Name="PostButton" Text="Провести" Clicked="OnPostClicked" Loaded="OnNonScanControlLoaded" />
+                    <Button x:Name="DeleteDraftButton" Grid.Column="1" Text="Удалить черновик"
+                            Clicked="OnDeleteDraftClicked" Loaded="OnNonScanControlLoaded" />
+                </Grid>
+                <Grid x:Name="QuantityActions" ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="False">
+                    <Button x:Name="SaveQuantityButton" Text="Сохранить" Clicked="OnSaveQuantityClicked"
+                            Loaded="OnNonScanControlLoaded" />
+                    <Button x:Name="CancelQuantityButton" Grid.Column="1" Text="Отмена"
+                            Clicked="OnCancelQuantityClicked" Loaded="OnNonScanControlLoaded" />
+                </Grid>
             </VerticalStackLayout>
-        </VerticalStackLayout>
-    </ScrollView>
+        </Grid>
+        <Grid x:Name="PostConfirmationPanel" IsVisible="False" Padding="16,24" BackgroundColor="#80000000">
+            <Border Padding="12" StrokeShape="RoundRectangle 10"
+                    BackgroundColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource OffBlack}}">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                    <VerticalStackLayout Spacing="3">
+                        <Label Text="Провести инвентаризацию" FontFamily="OpenSansSemibold"
+                               SemanticProperties.HeadingLevel="Level1" />
+                        <Label x:Name="ConfirmationAddressLabel" FontSize="12" />
+                    </VerticalStackLayout>
+                    <ScrollView x:Name="ConfirmationScroll" Grid.Row="1">
+                        <VerticalStackLayout Spacing="5">
+                            <Label x:Name="ConfirmationEmptyLabel" FontSize="12" Text="В пересчёте нет позиций." />
+                            <VerticalStackLayout x:Name="ConfirmationItems" Spacing="5">
+                                <BindableLayout.ItemTemplate>
+                                    <DataTemplate x:DataType="local:InventoryCountItemViewState">
+                                        <Border Padding="7">
+                                            <local:InventoryCountItemSummary IsCompact="True" />
+                                        </Border>
+                                    </DataTemplate>
+                                </BindableLayout.ItemTemplate>
+                            </VerticalStackLayout>
+                        </VerticalStackLayout>
+                    </ScrollView>
+                    <Grid Grid.Row="2" ColumnDefinitions="*,*" ColumnSpacing="8">
+                        <Button Text="Провести" Clicked="OnConfirmPostClicked" Loaded="OnNonScanControlLoaded" />
+                        <Button Grid.Column="1" Text="Отмена" Clicked="OnCancelPostClicked" Loaded="OnNonScanControlLoaded" />
+                    </Grid>
+                </Grid>
+            </Border>
+        </Grid>
+    </Grid>
 </ContentPage>

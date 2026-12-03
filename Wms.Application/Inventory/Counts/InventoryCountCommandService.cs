@@ -30,22 +30,24 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
                 return OperationError.NotFound("Ячейка не найдена на выбранном складе.");
             if (location.WarehouseId != command.WarehouseId || !IsCountLocation(location))
                 return OperationError.Invalid("Выберите активную ячейку Комплектации или Хранения.");
-            if (location.ActiveLock is { OwnerType: StorageLocationLockOwnerType.InventoryCount, OwnerId: Guid countId })
-                return new CountEffect(countId, location.Id, new { InventoryCountId = countId, Resumed = true });
-            var block = await GetStockBlockAsync(session, location, token, location.ActiveLock?.Reason);
+            var holdReason = location.ActiveLock?.OwnerType == StorageLocationLockOwnerType.InventoryCount
+                ? null : location.ActiveLock?.Reason;
+            var block = await GetStockBlockAsync(session, location, token, holdReason);
             if (block is not null)
                 return block;
+            if (location.ActiveLock is { OwnerType: StorageLocationLockOwnerType.InventoryCount, OwnerId: Guid countId })
+                return new CountEffect(countId, location.Id, new { InventoryCountId = countId, Resumed = true });
 
             var created = InventoryCount.Create(Guid.NewGuid(), now.LocalDateTime.ToString("yyMMdd-HHmmss"),
                 now.LocalDateTime.Date, location.WarehouseId, location.Id, now, context.UserId);
             if (!created.IsSuccess)
                 return created.Error!;
             var count = created.Value!;
-            var balances = await store.LoadBalancesAsync(session, location.WarehouseId, location.Id, token);
+            var balances = await store.LoadSnapshotAsync(session, location.WarehouseId, location.Id, token);
             foreach (var balance in balances)
             {
                 var added = count.AddExpectedItem(Guid.NewGuid(), balance.SkuId, balance.ExpirationDate,
-                    balance.Quantity, now, context.UserId);
+                    balance.Quantity, balance.ConfirmedPickQuantity, now, context.UserId);
                 if (!added.IsSuccess)
                     return added.Error!;
             }
@@ -144,24 +146,40 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
             if (block is not null)
                 return block;
 
-            var balances = await store.LoadBalancesAsync(session, count.WarehouseId, location.Id, token);
+            var balances = await store.LoadSnapshotAsync(session, count.WarehouseId, location.Id, token);
             var expected = count.Items.Where(x => x.IsExpected)
-                .ToDictionary(x => (x.StockKeepingUnitId, x.ExpirationDate), x => x.ExpectedQuantity);
+                .ToDictionary(x => (x.StockKeepingUnitId, x.ExpirationDate));
             if (balances.Count != expected.Count || balances.Any(x =>
-                    !expected.TryGetValue((x.SkuId, x.ExpirationDate), out var quantity) || quantity != x.Quantity))
-                return OperationError.Conflict("Остатки ячейки изменились после начала инвентаризации.");
+                    !expected.TryGetValue((x.SkuId, x.ExpirationDate), out var item)
+                    || item.ExpectedQuantity != x.Quantity || item.ConfirmedPickQuantity != x.ConfirmedPickQuantity))
+                return OperationError.Conflict("Учётный остаток или подтверждённый отбор изменился после начала инвентаризации.");
             if (count.Items.Any(x => x.CountedQuantity > 0 && !x.ExpirationConfirmed
                 && RequiresExpiration(count, x.StockKeepingUnit!, x.ExpirationDate)))
                 return OperationError.Conflict("Подтвердите срок годности для всех соответствующих строк.");
             if (!location.AllowsMultipleSkus
-                && count.Items.Where(x => x.CountedQuantity > 0).Select(x => x.StockKeepingUnitId)
+                && count.Items.Where(x => x.ResultingQuantity > 0).Select(x => x.StockKeepingUnitId)
                     .Distinct().Skip(1).Any())
                 return OperationError.Conflict(
-                    "Факт содержит несколько SKU. Попросите менеджера разрешить смешение или удалите черновик перед перемещением товара.");
+                    "После проведения в учёте останется несколько SKU. Попросите менеджера разрешить смешение или удалите черновик для разбора.");
 
             var posted = count.Post(now, context.UserId);
             if (!posted.IsSuccess)
                 return posted.Error!;
+
+            var routeReservations = await store.LoadRouteReservationsAsync(session, count.WarehouseId, location.Id, token);
+            foreach (var item in count.Items)
+            {
+                var reserved = routeReservations.GetValueOrDefault((item.StockKeepingUnitId, item.ExpirationDate));
+                var missing = reserved - item.CountedQuantity!.Value;
+                if (missing > 0)
+                {
+                    var sku = item.StockKeepingUnit?.Name ?? item.StockKeepingUnit?.Code ?? item.StockKeepingUnitId.ToString();
+                    return OperationError.Conflict($"Ячейка {location.DisplayAddress}. Для маршрутных резервов не хватает "
+                        + $"{missing:0.###} по позиции {FormatGroup(sku, item.ExpirationDate)}. "
+                        + "Удалите черновик для разбора нехватки, затем пересчитайте ячейку.");
+                }
+            }
+
             var movementIds = new List<Guid>();
             foreach (var item in count.Items)
             {
@@ -230,19 +248,21 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
     private async Task<OperationError?> GetStockBlockAsync(ICommandExecutionContext session,
         StorageLocation location, CancellationToken ct, string? holdReason = null)
     {
-        var commitments = await store.GetStockCommitmentsAsync(session, location.Id, ct);
+        var shortages = await store.LoadOpenShortagesAsync(session, location.WarehouseId, location.Id, ct);
         var reasons = new List<string>();
         if (holdReason is not null)
             reasons.Add(holdReason);
-        if (commitments.HasRouteReservation)
-            reasons.Add("товар закреплён за сборкой");
-        if (commitments.HasConfirmedPickReservation)
-            reasons.Add("есть резерв подтверждённого отбора");
-        if (commitments.HasOpenShortage)
-            reasons.Add("недостача ожидает решения руководителя");
+        if (shortages.Count > 0)
+        {
+            var groups = shortages.Select(x => $"{FormatGroup(x.SkuName, x.ExpirationDate)} — {x.Quantity:0.###}");
+            reasons.Add($"недостача ожидает решения руководителя ({string.Join(", ", groups)})");
+        }
         return reasons.Count == 0 ? null : OperationError.Conflict(
             $"Ячейка {location.DisplayAddress} заблокирована — {string.Join(", ", reasons)}.");
     }
+
+    private static string FormatGroup(string skuName, DateOnly? expirationDate) =>
+        $"«{skuName}» ({expirationDate?.ToString("dd.MM.yyyy") ?? "без срока"})";
 
     private static OperationError? ValidateGroup(InventoryCount count, StockKeepingUnit sku,
         DateOnly? expirationDate, bool confirmed, decimal quantity)

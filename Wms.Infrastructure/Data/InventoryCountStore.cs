@@ -44,19 +44,53 @@ public sealed class InventoryCountStore : IInventoryCountStore
         await Db(session).InventoryBalances.AsNoTracking()
             .Where(x => x.WarehouseId == warehouseId && x.StorageLocationId == locationId && x.Quantity != 0)
             .OrderBy(x => x.StockKeepingUnitId).ThenBy(x => x.ExpirationDate)
-            .Select(x => new InventoryCountBalance(x.StockKeepingUnitId, x.ExpirationDate, x.Quantity))
+            .Select(x => new InventoryCountBalance(x.StockKeepingUnitId, x.ExpirationDate, x.Quantity, 0))
             .ToListAsync(ct);
 
-    public Task<InventoryCountStockCommitments> GetStockCommitmentsAsync(ICommandExecutionContext session,
-        Guid locationId, CancellationToken ct)
+    public async Task<IReadOnlyList<InventoryCountBalance>> LoadSnapshotAsync(ICommandExecutionContext session,
+        Guid warehouseId, Guid locationId, CancellationToken ct)
+    {
+        var balances = await LoadBalancesAsync(session, warehouseId, locationId, ct);
+        var snapshot = balances.ToDictionary(x => (x.SkuId, x.ExpirationDate));
+        var confirmedPicks = await Db(session).PickingReservations.AsNoTracking()
+            .Where(x => x.WarehouseId == warehouseId && x.StorageLocationId == locationId && x.CompletedAtUtc == null)
+            .GroupBy(x => new { x.StockKeepingUnitId, x.ExpirationDate })
+            .Select(x => new { x.Key.StockKeepingUnitId, x.Key.ExpirationDate, Quantity = x.Sum(pick => pick.Quantity) })
+            .ToListAsync(ct);
+
+        foreach (var pick in confirmedPicks)
+        {
+            var group = (pick.StockKeepingUnitId, pick.ExpirationDate);
+            var accountingQuantity = snapshot.GetValueOrDefault(group)?.Quantity ?? 0;
+            snapshot[group] = new(pick.StockKeepingUnitId, pick.ExpirationDate, accountingQuantity, pick.Quantity);
+        }
+
+        return snapshot.Values.OrderBy(x => x.SkuId).ThenBy(x => x.ExpirationDate).ToArray();
+    }
+
+    public Task<IReadOnlyDictionary<(Guid SkuId, DateOnly? ExpirationDate), decimal>> LoadRouteReservationsAsync(
+        ICommandExecutionContext session, Guid warehouseId, Guid locationId, CancellationToken ct) =>
+        LoadRouteReservationsAsync(Db(session), warehouseId, locationId, ct);
+
+    internal static async Task<IReadOnlyDictionary<(Guid SkuId, DateOnly? ExpirationDate), decimal>>
+        LoadRouteReservationsAsync(ApplicationDbContext db, Guid warehouseId, Guid locationId, CancellationToken ct) =>
+        await db.PickingRouteReservations.AsNoTracking()
+            .Where(x => x.WarehouseId == warehouseId && x.StorageLocationId == locationId)
+            .GroupBy(x => new { x.StockKeepingUnitId, x.ExpirationDate })
+            .Select(x => new { x.Key.StockKeepingUnitId, x.Key.ExpirationDate, Quantity = x.Sum(route => route.Quantity) })
+            .ToDictionaryAsync(x => (x.StockKeepingUnitId, x.ExpirationDate), x => x.Quantity, ct);
+
+    public async Task<IReadOnlyList<InventoryCountShortage>> LoadOpenShortagesAsync(
+        ICommandExecutionContext session, Guid warehouseId, Guid locationId, CancellationToken ct)
     {
         var db = Db(session);
-        return db.StorageLocations.AsNoTracking().Where(location => location.Id == locationId)
-            .Select(location => new InventoryCountStockCommitments(
-                db.PickingRouteReservations.Any(x => x.StorageLocationId == location.Id),
-                db.PickingReservations.Any(x => x.StorageLocationId == location.Id && x.CompletedAtUtc == null),
-                db.StockShortages.Any(x => x.StorageLocationId == location.Id && x.ResolvedAtUtc == null)))
-            .SingleAsync(ct);
+        return await (from shortage in db.StockShortages.AsNoTracking()
+                      join sku in db.StockKeepingUnits.AsNoTracking() on shortage.StockKeepingUnitId equals sku.Id
+                      where shortage.WarehouseId == warehouseId && shortage.StorageLocationId == locationId
+                          && shortage.ResolvedAtUtc == null
+                      orderby sku.Name, sku.Code, shortage.ExpirationDate, shortage.Id
+                      select new InventoryCountShortage(sku.Name ?? sku.Code ?? sku.Id.ToString(),
+                          shortage.ExpirationDate, shortage.ExpectedQuantity - shortage.FoundQuantity)).ToListAsync(ct);
     }
 
     public async Task<OperationResult<StockKeepingUnit>> ResolveSkuAsync(ICommandExecutionContext session,

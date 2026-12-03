@@ -14,6 +14,8 @@ internal class InventoryCountItemConfiguration : IEntityTypeConfiguration<Invent
         builder.Property(x => x.LineNumber).IsRequired();
         builder.Property(x => x.ExpectedQuantity)
             .HasPrecision(WarehouseQuantity.Precision, WarehouseQuantity.Scale);
+        builder.Property(x => x.ConfirmedPickQuantity)
+            .HasPrecision(WarehouseQuantity.Precision, WarehouseQuantity.Scale);
         builder.Property(x => x.CountedQuantity)
             .HasPrecision(WarehouseQuantity.Precision, WarehouseQuantity.Scale);
         builder.Property(x => x.CreatedBy).HasMaxLength(DefaultConfiguration.Guid).IsRequired();

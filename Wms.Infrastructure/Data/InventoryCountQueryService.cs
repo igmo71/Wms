@@ -6,13 +6,20 @@ using Wms.Domain.Enums;
 
 namespace Wms.Data;
 
+public sealed record InventoryCountDetails(InventoryCount Count,
+    IReadOnlyDictionary<(Guid SkuId, DateOnly? ExpirationDate), decimal>? RouteReservations)
+{
+    public decimal? GetRouteReservedQuantity(InventoryCountItem item) =>
+        RouteReservations?.GetValueOrDefault((item.StockKeepingUnitId, item.ExpirationDate));
+}
+
 public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {
-    public async Task<InventoryCount?> GetAsync(Guid id, CancellationToken ct = default)
+    public async Task<InventoryCountDetails?> GetAsync(Guid id, CancellationToken ct = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
-        return await dbContext.InventoryCounts
+        var count = await dbContext.InventoryCounts
             .AsNoTracking()
             .Include(x => x.Warehouse)
             .Include(x => x.StorageLocation)
@@ -21,6 +28,13 @@ public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> 
                 .ThenInclude(x => x.StockKeepingUnit)
                     .ThenInclude(x => x!.BaseUnitOfMeasure)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (count is null)
+            return null;
+
+        var routeReservations = count.Status == InventoryCountStatus.Draft
+            ? await InventoryCountStore.LoadRouteReservationsAsync(dbContext, count.WarehouseId, count.StorageLocationId, ct)
+            : null;
+        return new(count, routeReservations);
     }
 
     public async Task<ListResult<InventoryCount>> ListAsync(ListQuery listQuery, CancellationToken ct = default)

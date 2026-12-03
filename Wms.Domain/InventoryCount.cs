@@ -62,12 +62,14 @@ public class InventoryCount
         Guid stockKeepingUnitId,
         DateOnly? expirationDate,
         decimal expectedQuantity,
+        decimal confirmedPickQuantity,
         DateTimeOffset createdAtUtc,
         string createdBy)
     {
-        if (expectedQuantity == 0)
-            return OperationError.Invalid("Ожидаемая строка должна иметь ненулевой остаток.");
-        return AddItem(itemId, stockKeepingUnitId, expirationDate, expectedQuantity, null, false, createdAtUtc, createdBy);
+        if (expectedQuantity == 0 && confirmedPickQuantity == 0)
+            return OperationError.Invalid("Ожидаемая строка должна иметь остаток или подтверждённый отбор.");
+        return AddItem(itemId, stockKeepingUnitId, expirationDate, expectedQuantity, confirmedPickQuantity,
+            null, false, createdAtUtc, createdBy);
     }
 
     public OperationResult<InventoryCountItem> IncrementSku(
@@ -84,7 +86,8 @@ public class InventoryCount
 
         var existingItem = FindGroup(stockKeepingUnitId, expirationDate);
         if (existingItem is null)
-            return AddItem(itemId, stockKeepingUnitId, expirationDate, 0, 1, expirationConfirmed, updatedAtUtc, updatedBy);
+            return AddItem(itemId, stockKeepingUnitId, expirationDate, 0, 0, 1,
+                expirationConfirmed, updatedAtUtc, updatedBy);
 
         var incrementResult = existingItem.IncrementCountedQuantity(expirationConfirmed, updatedAtUtc, updatedBy);
         if (!incrementResult.IsSuccess)
@@ -128,7 +131,8 @@ public class InventoryCount
 
         var existingItem = FindGroup(stockKeepingUnitId, expirationDate);
         if (existingItem is null)
-            return AddItem(itemId, stockKeepingUnitId, expirationDate, 0, countedQuantity, expirationConfirmed, updatedAtUtc, updatedBy);
+            return AddItem(itemId, stockKeepingUnitId, expirationDate, 0, 0, countedQuantity,
+                expirationConfirmed, updatedAtUtc, updatedBy);
 
         var updateResult = existingItem.SetCountedQuantity(countedQuantity, expirationConfirmed, updatedAtUtc, updatedBy);
         if (!updateResult.IsSuccess)
@@ -184,6 +188,7 @@ public class InventoryCount
         Guid stockKeepingUnitId,
         DateOnly? expirationDate,
         decimal expectedQuantity,
+        decimal confirmedPickQuantity,
         decimal? countedQuantity,
         bool expirationConfirmed,
         DateTimeOffset createdAtUtc,
@@ -203,6 +208,7 @@ public class InventoryCount
             stockKeepingUnitId,
             expirationDate,
             expectedQuantity,
+            confirmedPickQuantity,
             countedQuantity,
             expirationConfirmed,
             createdAtUtc,

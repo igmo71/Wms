@@ -455,6 +455,10 @@ namespace Wms.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<decimal>("ConfirmedPickQuantity")
+                        .HasPrecision(15, 3)
+                        .HasColumnType("decimal(15,3)");
+
                     b.Property<decimal?>("CountedQuantity")
                         .HasPrecision(15, 3)
                         .HasColumnType("decimal(15,3)");

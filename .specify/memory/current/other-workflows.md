@@ -3,13 +3,14 @@
 ## Inventory count
 
 A count covers one active Комплектация or Хранение cell. Opening a cell resumes
-its existing draft. A foreign cell hold, route reservation, active confirmed-pick
-reservation or unresolved shortage blocks a new draft. Start atomically takes
-an exclusive cell hold and snapshots every nonzero signed balance by SKU and
-nullable expiration date. A rejected start or posting shows the cell address
-and the applicable blocking reasons.
-Leaving the screen retains the draft and hold. Deleting a draft releases the
-hold without changing stock.
+its existing draft. A foreign cell hold blocks a new draft. An unresolved
+shortage blocks opening and posting for the whole cell and identifies the cell,
+SKU, expiration and disputed quantity awaiting the Manager's decision.
+Route reservations and confirmed picks awaiting shipment permit a count.
+Start atomically takes an exclusive cell hold and snapshots signed balances
+and confirmed picks by SKU and nullable expiration date. The hold blocks
+picking and shipment stock issues from the cell. Leaving the screen retains
+the draft and hold. Deleting a draft releases the hold without changing stock.
 
 The Operator scans to add one or manually sets a nonnegative quantity for a
 SKU and expiration group. A missing fact is uncounted and zero confirms that
@@ -18,12 +19,19 @@ positive fact requires an explicit date or confirmation that the date is
 unknown. A readable expired date is recorded as found. A date change is the
 fact of the original and the discovered groups, each with its own quantity.
 
-Posting verifies the complete fact, current balances against the signed
-snapshot and the [SKU-mixing rule](inventory.md) against the final count.
-Each nonzero difference posts for its own SKU and expiration group. Posting
-commits the document, movements, balances, turnovers, audit, repeat-safe
-command receipt and release of the hold together. A repeat of the same command
-does not duplicate movements. A rejected posting retains the draft and hold.
+Posting verifies the complete fact, current balances and confirmed picks
+against the snapshot, and the [SKU-mixing rule](inventory.md) against final
+accounting stock. The correction for each SKU and expiration group is the
+physical count plus confirmed picks awaiting shipment minus the signed
+accounting balance. The physical count must cover current route reservations
+in its group. A shortfall identifies the SKU, expiration and missing quantity
+without changing stock or reservations. The operator deletes the draft to let
+the warehouse resolve the shortfall, then counts the cell again.
+
+Posting commits the document, movements, balances, turnovers, audit,
+repeat-safe command receipt and release of the hold together. A repeat of the
+same command does not duplicate movements. A rejected posting retains the
+draft and hold.
 If mixing caused the rejection, a Manager can allow mixing and the Operator
 can post the same draft. To redistribute the goods first, the Operator deletes
 the draft, the warehouse moves the goods and the Operator recounts the cell.

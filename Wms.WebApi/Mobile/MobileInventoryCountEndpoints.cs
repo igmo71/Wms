@@ -60,11 +60,11 @@ internal static class MobileInventoryCountEndpoints
         InventoryCountQueryService queryService,
         CancellationToken ct)
     {
-        var count = await queryService.GetAsync(inventoryCountId, ct);
-        return count is null
+        var details = await queryService.GetAsync(inventoryCountId, ct);
+        return details is null
             ? MobileEndpointResults.CommandProblem(
                 OperationError.NotFound($"Инвентаризация '{inventoryCountId}' не найдена."))
-            : TypedResults.Ok(MapDetails(count));
+            : TypedResults.Ok(MapDetails(details));
     }
 
     private static async Task<IResult> StartAsync(
@@ -104,10 +104,10 @@ internal static class MobileInventoryCountEndpoints
         var confirmation = result.Error as InventoryCountExpirationRequired;
         if (!result.IsSuccess && confirmation is null)
             return MobileEndpointResults.CommandProblem(result.Error!);
-        var count = await queryService.GetAsync(inventoryCountId, ct);
-        if (count is null)
+        var countDetails = await queryService.GetAsync(inventoryCountId, ct);
+        if (countDetails is null)
             return MobileEndpointResults.CommandProblem(OperationError.NotFound("Инвентаризация не найдена."));
-        var details = MapDetails(count);
+        var details = MapDetails(countDetails);
         if (confirmation is not null)
             return TypedResults.Ok(new MobileInventoryCountScanResponse(details, null,
                 new MobileInventoryCountSkuConfirmation(confirmation.SkuId, confirmation.SkuName)));
@@ -243,15 +243,15 @@ internal static class MobileInventoryCountEndpoints
     {
         if (!result.IsSuccess)
             return MobileEndpointResults.CommandProblem(result.Error!);
-        var count = await queryService.GetAsync(inventoryCountId ?? result.Value, ct);
-        return count is null
+        var details = await queryService.GetAsync(inventoryCountId ?? result.Value, ct);
+        return details is null
             ? MobileEndpointResults.CommandProblem(OperationError.NotFound("Инвентаризация не найдена."))
-            : TypedResults.Ok(MapDetails(count));
+            : TypedResults.Ok(MapDetails(details));
     }
 
-    private static MobileInventoryCountDetailsResponse MapDetails(InventoryCount count) => new(
-        MapSummary(count),
-        count.Items
+    private static MobileInventoryCountDetailsResponse MapDetails(InventoryCountDetails details) => new(
+        MapSummary(details.Count),
+        details.Count.Items
             .OrderBy(x => x.LineNumber)
             .Select(x => new MobileInventoryCountItemResponse(
                 x.Id,
@@ -264,8 +264,11 @@ internal static class MobileInventoryCountEndpoints
                 x.DifferenceQuantity,
                 x.IsExpected,
                 x.ExpirationDate,
-                InventoryCountCommandService.RequiresExpiration(count, x.StockKeepingUnit!, x.ExpirationDate),
-                x.ExpirationConfirmed))
+                InventoryCountCommandService.RequiresExpiration(details.Count, x.StockKeepingUnit!, x.ExpirationDate),
+                x.ExpirationConfirmed,
+                details.GetRouteReservedQuantity(x),
+                x.ConfirmedPickQuantity,
+                x.ExpectedPhysicalQuantity))
             .ToList());
 
     private static MobileInventoryCountSummaryResponse MapSummary(InventoryCount count)

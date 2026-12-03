@@ -91,6 +91,13 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
             </MudText>
         </MudPaper>
 
+        @if (IsDraft && count.Items.Any(x => x.ConfirmedPickQuantity > 0))
+        {
+            <MudAlert Severity="Severity.Warning">
+                Из ячейки уже подтвердили отбор. Пока черновик открыт, отгрузка сборок с этим отбором недоступна.
+            </MudAlert>
+        }
+
         @if (canEdit)
         {
             <MudPaper Class="pa-4" Elevation="0" Outlined="true">
@@ -141,7 +148,8 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
             <HeaderContent>
                 <MudTh>Товар</MudTh>
                 <MudTh>Срок годности</MudTh>
-                <MudTh>Ожидается</MudTh>
+                <MudTh>Учёт и отбор</MudTh>
+                <MudTh>Ожидается на полке</MudTh>
                 <MudTh>Фактически</MudTh>
                 <MudTh>Разница</MudTh>
                 @if (canEdit) { <MudTh></MudTh> }
@@ -163,7 +171,15 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
                         </MudButton>
                     }
                 </MudTd>
-                <MudTd DataLabel="Ожидается">@FormatQuantity(context.ExpectedQuantity)</MudTd>
+                <MudTd DataLabel="Учёт и отбор">
+                    <MudText Typo="Typo.body2">По учёту @FormatQuantity(context.ExpectedQuantity)</MudText>
+                    @if (IsDraft)
+                    {
+                        <MudText Typo="Typo.body2">Закреплено @FormatQuantity(_details?.GetRouteReservedQuantity(context))</MudText>
+                    }
+                    <MudText Typo="Typo.body2">Уже отобрано @FormatQuantity(context.ConfirmedPickQuantity)</MudText>
+                </MudTd>
+                <MudTd DataLabel="Ожидается на полке">@FormatQuantity(context.ExpectedPhysicalQuantity)</MudTd>
                 <MudTd DataLabel="Фактически">
                     @if (canEdit)
                     {

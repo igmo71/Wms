@@ -32,7 +32,10 @@ public sealed record MobileInventoryCountItemResponse(
     bool IsExpected,
     DateOnly? ExpirationDate,
     bool RequiresExpiration,
-    bool ExpirationConfirmed);
+    bool ExpirationConfirmed,
+    decimal? RouteReservedQuantity,
+    decimal ConfirmedPickQuantity,
+    decimal ExpectedPhysicalQuantity);
 
 public sealed record MobileInventoryCountDetailsResponse(
     MobileInventoryCountSummaryResponse Count,

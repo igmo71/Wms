@@ -57,11 +57,22 @@ when the browser's print dialog finishes, including when printing is cancelled.
 
 ## Inventory count
 
-Web and TSD «Инвентаризация» show expected signed stock and counted fact by
-SKU and expiration group. On TSD, a scan adds one to the confirmed group.
+Web and TSD «Инвентаризация» show signed accounting stock, confirmed picks
+awaiting shipment, expected shelf quantity and counted fact by SKU and
+expiration group. Open drafts also show current route reservations. Web warns
+that the hold delays shipment when there are confirmed picks. TSD shows that
+the draft holds the cell and separately notes any confirmed picks. The displayed
+expected shelf quantity has a minimum of zero. On TSD, a scan adds one to the
+confirmed group.
 When a date is required, the operator can choose an existing date, enter the
-label date or select «Срок неизвестен». Manual search can add a discovered
-group and set its quantity. A Web Manager can change the cell's SKU-mixing
+label date or select «Срок неизвестен». On TSD, manual search opens from the
+toolbar and can add a discovered group and set its quantity. The SKU cards
+show each quantity on its own row and the unit beside the SKU name. Posting,
+draft deletion and quantity confirmation stay below the scrolling content.
+The loading indicator has a fixed space above those actions. Posting opens a
+read-only, compact preview of the same SKU cards. On success, TSD returns to
+the inventory count list.
+A Web Manager can change the cell's SKU-mixing
 permission from «Инвентаризация» by choosing the warehouse and cell. See the
 [count rules](other-workflows.md#inventory-count).
 

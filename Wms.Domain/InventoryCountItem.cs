@@ -14,6 +14,7 @@ public class InventoryCountItem
     public StockKeepingUnit? StockKeepingUnit { get; private set; }
     public DateOnly? ExpirationDate { get; private set; }
     public decimal ExpectedQuantity { get; private set; }
+    public decimal ConfirmedPickQuantity { get; private set; }
     public decimal? CountedQuantity { get; private set; }
     public bool ExpirationConfirmed { get; private set; }
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -21,9 +22,11 @@ public class InventoryCountItem
     public DateTimeOffset? UpdatedAtUtc { get; private set; }
     public string? UpdatedBy { get; private set; }
 
-    public bool IsExpected => ExpectedQuantity != 0;
+    public bool IsExpected => ExpectedQuantity != 0 || ConfirmedPickQuantity != 0;
     public bool IsCounted => CountedQuantity.HasValue;
-    public decimal? DifferenceQuantity => CountedQuantity - ExpectedQuantity;
+    public decimal ExpectedPhysicalQuantity => Math.Max(0, ExpectedQuantity - ConfirmedPickQuantity);
+    public decimal? ResultingQuantity => CountedQuantity + ConfirmedPickQuantity;
+    public decimal? DifferenceQuantity => ResultingQuantity - ExpectedQuantity;
     public double? CountedWeightKg => CountedQuantity.HasValue
         ? WeightCalculation.CalculateKg(CountedQuantity.Value, StockKeepingUnit)
         : null;
@@ -35,6 +38,7 @@ public class InventoryCountItem
         Guid stockKeepingUnitId,
         DateOnly? expirationDate,
         decimal expectedQuantity,
+        decimal confirmedPickQuantity,
         decimal? countedQuantity,
         bool expirationConfirmed,
         DateTimeOffset createdAtUtc,
@@ -50,6 +54,8 @@ public class InventoryCountItem
         var quantitiesResult = ValidateQuantities(expectedQuantity, countedQuantity);
         if (!quantitiesResult.IsSuccess)
             return quantitiesResult.Error!;
+        if (!WarehouseQuantity.IsNonNegative(confirmedPickQuantity))
+            return OperationError.Invalid("Количество подтверждённого отбора выходит за допустимые пределы.");
 
         var auditResult = ValidateAudit(createdAtUtc, createdBy);
         if (!auditResult.IsSuccess)
@@ -63,6 +69,7 @@ public class InventoryCountItem
             StockKeepingUnitId = stockKeepingUnitId,
             ExpirationDate = expirationDate,
             ExpectedQuantity = expectedQuantity,
+            ConfirmedPickQuantity = confirmedPickQuantity,
             CountedQuantity = countedQuantity,
             ExpirationConfirmed = countedQuantity > 0 && expirationConfirmed,
             CreatedAtUtc = createdAtUtc,

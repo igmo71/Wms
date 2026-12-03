@@ -134,7 +134,7 @@ public sealed class InventorySafetyTests(SqlDatabase database)
     }
 
     [Fact]
-    public async Task Inventory_count_reports_all_blocking_stock_commitments()
+    public async Task Inventory_count_reports_open_shortage_in_another_date_group()
     {
         var setup = await CreateCountSetup(10m);
         var assembly = PickingAssembly(setup.WarehouseId, "picker");
@@ -160,12 +160,114 @@ public sealed class InventorySafetyTests(SqlDatabase database)
             new(setup.WarehouseId, setup.LocationId), Command("counter"));
         Error(result, OperationErrorType.Conflict);
         var message = result.Error!.Message;
-        Assert.Contains("товар закреплён за сборкой", message);
-        Assert.Contains("есть резерв подтверждённого отбора", message);
         Assert.Contains("недостача ожидает решения руководителя", message);
+        Assert.Contains($"«Expected SKU» ({otherDate:dd.MM.yyyy}) — 4", message);
         await using var verify = database.CreateDbContext();
         Assert.False(await verify.InventoryCounts.AnyAsync(x => x.StorageLocationId == setup.LocationId));
         Assert.False(await verify.StorageLocationLocks.AnyAsync(x => x.StorageLocationId == setup.LocationId));
+    }
+
+    [Fact]
+    public async Task Inventory_count_preserves_confirmed_pick_for_its_later_issue()
+    {
+        var setup = await CreateCountSetup(10m);
+        var picking = PickingAssembly(setup.WarehouseId, "picker");
+        var routed = PickingAssembly(setup.WarehouseId, "next-picker");
+        var now = DateTimeOffset.UtcNow;
+        var entry = Value(PickingEntry.Create(picking.Id, setup.WarehouseId, setup.LocationId,
+            setup.ExpectedSkuId, null, 4m, "picker", now));
+        var route = Value(PickingRouteReservation.Create(routed.Id, setup.WarehouseId,
+            setup.LocationId, setup.ExpectedSkuId, null, 2m));
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(picking, routed, entry, route,
+                Value(PickingReservation.Create(entry.Id, picking.Id, setup.WarehouseId,
+                    setup.LocationId, setup.ExpectedSkuId, null, 4m, "picker", now)));
+            await seed.SaveChangesAsync();
+        }
+
+        var service = CountService(database);
+        var countId = Value(await service.StartAsync(new(setup.WarehouseId, setup.LocationId), Command("counter")));
+        var details = await new InventoryCountQueryService(database).GetAsync(countId);
+        Assert.NotNull(details);
+        var item = Assert.Single(details.Count.Items);
+        Assert.Equal(10m, item.ExpectedQuantity);
+        Assert.Equal(4m, item.ConfirmedPickQuantity);
+        Assert.Equal(6m, item.ExpectedPhysicalQuantity);
+        Assert.Equal(2m, details.GetRouteReservedQuantity(item));
+        Value(await service.SetCountedQuantityAsync(new(countId, item.Id, 6m), Command("counter")));
+        Value(await service.PostAsync(countId, Command("counter")));
+
+        var postedAt = DateTimeOffset.UtcNow;
+        var issue = Value(InventoryMovement.Create(Guid.NewGuid(), setup.WarehouseId, setup.LocationId, null,
+            setup.ExpectedSkuId, 4m, postedAt, RecorderType.PickingAssembly, picking.Id, 1, "picker"));
+        var posting = new PostInventoryMovement.Handler(new InventoryPostingStore());
+        var executor = new Wms.Application.CommandExecution.CommandExecutor(new CommandExecutionStore(database));
+        const string commandType = "test.inventory-count.picking-issue";
+        var requestId = Guid.NewGuid();
+        var hash = Wms.Application.CommandExecution.CommandExecutor.ComputeHash(issue.Id.ToString("N"));
+        Value(await executor.ExecuteAsync(commandType, requestId, hash, "picker", async (session, ct) =>
+            {
+                var result = await posting.HandleAsync(new(issue, InventoryPostingKind.PickingIssue, postedAt, entry.Id),
+                    session, ct);
+                if (!result.IsSuccess)
+                    return result.Error!;
+                var audit = Value(WarehouseAuditEvent.Create(commandType, postedAt, "picker", null, null,
+                    null, setup.ExpectedSkuId, null, null, null, [issue.Id], commandUserId: "picker",
+                    commandType: commandType, requestId: requestId));
+                return new Wms.Application.CommandExecution.CommandExecutionResult(result.Value, [audit]);
+            }, default));
+
+        await using var verify = database.CreateDbContext();
+        Assert.False(await verify.InventoryMovements.AnyAsync(x => x.RecorderId == countId));
+        Assert.Equal(6m, (await verify.InventoryBalances.SingleAsync(x => x.Id == setup.ExpectedBalanceId)).Quantity);
+        Assert.NotNull((await verify.PickingReservations.SingleAsync(x => x.PickingEntryId == entry.Id)).CompletedAtUtc);
+        Assert.Equal(2m, (await verify.PickingRouteReservations.SingleAsync(x => x.Id == route.Id)).Quantity);
+    }
+
+    [Fact]
+    public async Task Inventory_count_rejects_route_deficit_without_posting_other_date_groups()
+    {
+        var date = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30);
+        var otherDate = date.AddDays(1);
+        var setup = await CreateCountSetup(10m, expirationDate: date);
+        var assembly = PickingAssembly(setup.WarehouseId, "picker");
+        var route = Value(PickingRouteReservation.Create(assembly.Id, setup.WarehouseId,
+            setup.LocationId, setup.ExpectedSkuId, date, 8m));
+        var otherBalance = Value(InventoryBalance.Create(Guid.NewGuid(), setup.WarehouseId,
+            setup.LocationId, setup.ExpectedSkuId, 4m, DateTimeOffset.UtcNow, otherDate));
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(assembly, route, otherBalance);
+            await seed.SaveChangesAsync();
+        }
+
+        var service = CountService(database);
+        var countId = Value(await service.StartAsync(new(setup.WarehouseId, setup.LocationId), Command("counter")));
+        var count = await LoadCount(countId);
+        var reservedItem = Assert.Single(count.Items, x => x.ExpirationDate == date);
+        var otherItem = Assert.Single(count.Items, x => x.ExpirationDate == otherDate);
+        Value(await service.SetCountedQuantityAsync(new(countId, reservedItem.Id, 6m, true), Command("counter")));
+        Value(await service.SetCountedQuantityAsync(new(countId, otherItem.Id, 8m, true), Command("counter")));
+
+        var rejected = await service.PostAsync(countId, Command("counter"));
+        Error(rejected, OperationErrorType.Conflict);
+        Assert.Contains("маршрутных резервов не хватает 2", rejected.Error!.Message);
+        Assert.Contains($"«Expected SKU» ({date:dd.MM.yyyy})", rejected.Error.Message);
+        await using (var verify = database.CreateDbContext())
+        {
+            Assert.False(await verify.InventoryMovements.AnyAsync(x => x.RecorderId == countId));
+            Assert.Equal(10m, (await verify.InventoryBalances.SingleAsync(x => x.Id == setup.ExpectedBalanceId)).Quantity);
+            Assert.Equal(4m, (await verify.InventoryBalances.SingleAsync(x => x.Id == otherBalance.Id)).Quantity);
+            Assert.Equal(8m, (await verify.PickingRouteReservations.SingleAsync(x => x.Id == route.Id)).Quantity);
+        }
+        Assert.Equal(InventoryCountStatus.Draft, (await LoadCount(countId)).Status);
+
+        Value(await service.SetCountedQuantityAsync(new(countId, reservedItem.Id, 9m, true), Command("counter")));
+        Value(await service.PostAsync(countId, Command("counter")));
+        await using var posted = database.CreateDbContext();
+        Assert.Equal(9m, (await posted.InventoryBalances.SingleAsync(x => x.Id == setup.ExpectedBalanceId)).Quantity);
+        Assert.Equal(8m, (await posted.PickingRouteReservations.SingleAsync(x => x.Id == route.Id)).Quantity);
     }
 
     [Fact]
