@@ -33,6 +33,12 @@ command execution store and resolves role membership from Identity during
 command execution. Integration registers the receiving source reader in both
 hosts. Mobile consumes `Wms.Contracts`.
 
+## Feature branches
+
+By default, create a Git branch when creating a new feature specification.
+Use the exact name of the feature directory under `specs/` as the branch name,
+including its number (`NNN-feature-slug`).
+
 ## Opening stock import
 
 WebApp registers the cutover XLSX reader and the topology and stock preview and

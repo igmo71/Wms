@@ -34,6 +34,8 @@ explicitly requests it.
   when the business outcome needs a durable specification; add `plan.md` when
   the technical approach needs explanation, and `tasks.md` when dependent
   increments need tracking. Clarify material questions before implementation.
+  Follow the [feature branch convention](.specify/memory/architecture.md#feature-branches)
+  when creating a new specification.
 - When a specified feature is complete, distill lasting rules into
   `.specify/memory/current/` and retain its feature directory as decision
   history without editing it. Give a later substantial change its own issue,
