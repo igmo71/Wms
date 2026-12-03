@@ -73,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<IStockShortageStore>(sp => sp.GetRequiredService<StockAvailabilityStore>());
         services.AddScoped<ICellStockCorrectionStore>(sp => sp.GetRequiredService<StockAvailabilityStore>());
         services.AddScoped<GetStockAvailability>();
+        services.AddScoped<StockInformationQueryService>();
         services.AddScoped<CorrectCellStock>();
         services.AddScoped<IReceivingSourceStore, ReceivingSourceStore>();
         services.AddScoped<SynchronizeReceivingSource>();

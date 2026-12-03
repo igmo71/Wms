@@ -1,0 +1,52 @@
+<ContentPage
+    x:Class="Wms.Mobile.StockInformationPage"
+    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+    xmlns:local="clr-namespace:Wms.Mobile"
+    Title="Информация">
+
+    <Grid RowDefinitions="Auto,*" Padding="12" RowSpacing="8">
+        <VerticalStackLayout Spacing="8">
+            <Picker x:Name="WarehousePicker" Title="Выберите склад"
+                    ItemDisplayBinding="{Binding Name}" SelectedIndexChanged="OnWarehouseChanged" />
+            <Label x:Name="InstructionLabel" />
+            <Button x:Name="CameraButton" Text="Сканировать камерой" IsVisible="False"
+                    Clicked="OnCameraClicked" />
+            <ActivityIndicator x:Name="ProgressIndicator" IsVisible="False" />
+            <Label x:Name="ErrorLabel" IsVisible="False" TextColor="Red" />
+
+            <VerticalStackLayout x:Name="ChoicePanel" IsVisible="False" Spacing="4">
+                <Label Text="Штрихкод соответствует ячейке и SKU." />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
+                    <Button Text="По ячейке" Clicked="OnShowCellClicked" />
+                    <Button Grid.Column="1" Text="По SKU" Clicked="OnShowSkuClicked" />
+                </Grid>
+            </VerticalStackLayout>
+
+            <VerticalStackLayout x:Name="ResultHeader" IsVisible="False" Spacing="3">
+                <Label x:Name="ResultTitle" FontAttributes="Bold" FontSize="20" />
+                <Label x:Name="QuantityLabel" />
+            </VerticalStackLayout>
+        </VerticalStackLayout>
+
+        <Grid Grid.Row="1">
+            <CollectionView x:Name="ResultRows" IsVisible="False" SelectionMode="None">
+                <CollectionView.EmptyView>
+                    <Label Text="Учётных остатков нет." />
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="local:StockInformationDisplayRow">
+                        <Border Padding="9" Margin="0,0,0,5" Stroke="#D4D4D4">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <Label Text="{Binding Title}" />
+                                <Label Grid.Column="1" Text="{Binding Quantity}" FontAttributes="Bold"
+                                       HorizontalTextAlignment="End" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
+            <local:OperationalCameraScannerView x:Name="CameraScannerView" VerticalOptions="Start" />
+        </Grid>
+    </Grid>
+</ContentPage>

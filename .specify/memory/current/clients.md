@@ -65,6 +65,18 @@ group and set its quantity. A Web Manager can change the cell's SKU-mixing
 permission from «Инвентаризация» by choosing the warehouse and cell. See the
 [count rules](other-workflows.md#inventory-count).
 
+## Mobile stock information
+
+The TSD home screen opens «Информация» with the shared warehouse selection.
+The screen accepts a scan from the embedded scanner or camera. A cell barcode
+shows its SKUs with quantities and base units. An SKU barcode shows its cell
+addresses with quantities and one base unit for the SKU. Both lists show
+[accounting balances](inventory.md#stock-information) in the selected warehouse.
+When the same value identifies a cell and one SKU, the operator chooses which
+result to view. A value assigned to multiple SKUs reports ambiguity. A matching
+cell remains readable with that warning. A recognized cell or SKU without
+balances shows «Учётных остатков нет».
+
 ## Stock correction
 
 «Корректировка» opens the cell scanner on the TSD home screen and the warehouse

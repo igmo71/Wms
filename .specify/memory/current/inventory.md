@@ -51,6 +51,14 @@ of its warehouse.
   One label or up to 120 direct child locations of a folder can be printed; labels
   are approximately 40 mm high. Exact adhesive-stock dimensions remain open.
 
+## Stock information
+
+[Mobile stock information](clients.md#mobile-stock-information) sums the
+nonzero signed accounting balance groups across expiration dates for each
+cell and SKU pair. It covers active operational cells in the selected warehouse
+and includes their accounting balances while the cells are held or the stock is
+reserved. The lookup is read-only and requires the Operator role.
+
 ## Stock availability
 
 Availability is calculated by warehouse, cell, SKU and nullable expiration

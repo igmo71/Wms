@@ -91,6 +91,12 @@
                 Text="Корректировка" />
 
             <Button
+                Clicked="OnStockInformationClicked"
+                FontSize="16"
+                HeightRequest="52"
+                Text="Информация" />
+
+            <Button
                 Clicked="OnScannerDiagnosticsClicked"
                 FontSize="16"
                 HeightRequest="48"

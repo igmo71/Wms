@@ -444,6 +444,8 @@ Asset comments retain upstream provenance and local modifications; the Apache 2.
 license is packaged in `Resources/Raw/material-symbols-license.txt`.
 Feature clients and Mobile V1 contract source files are grouped by business
 feature over one authenticated transport.
+The Mobile stock information endpoint uses a dedicated EF read projection over
+inventory balances. See [stock information](current/inventory.md#stock-information).
 One singleton `CachedMobileSessionStore` wraps secure-storage persistence for
 both the identity client and authentication handler. It caches the immutable
 session snapshot and serializes initial reads and writes; its implementation
