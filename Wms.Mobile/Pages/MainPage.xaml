@@ -4,6 +4,14 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     Title="WMS">
 
+    <ContentPage.Resources>
+        <Style x:Key="MenuButtonStyle" TargetType="Button">
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="MinimumHeightRequest" Value="48" />
+            <Setter Property="Padding" Value="14,6" />
+        </Style>
+    </ContentPage.Resources>
+
     <Shell.TitleView>
         <Grid
             ColumnDefinitions="Auto,*"
@@ -29,8 +37,8 @@
 
     <ScrollView>
       <VerticalStackLayout
-          Padding="16"
-          Spacing="12">
+          Padding="16,8"
+          Spacing="6">
 
         <VerticalStackLayout
             x:Name="LoginPanel"
@@ -56,67 +64,57 @@
         <VerticalStackLayout
             x:Name="SessionPanel"
             IsVisible="False"
-            Spacing="10">
+            Spacing="6">
 
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                <Button
-                    Clicked="OnReceivingOrdersClicked"
-                    FontSize="16"
-                    HeightRequest="52"
-                    Text="Приёмка" />
-                <Button
-                    Grid.Column="1"
-                    Clicked="OnPutawayClicked"
-                    FontSize="16"
-                    HeightRequest="52"
-                    Text="Размещение" />
-            </Grid>
+            <Button
+                Clicked="OnReceivingOrdersClicked"
+                Style="{StaticResource MenuButtonStyle}"
+                Text="Приёмка" />
+
+            <Button
+                Clicked="OnPutawayClicked"
+                Style="{StaticResource MenuButtonStyle}"
+                Text="Размещение" />
 
             <Button
                 Clicked="OnPickingClicked"
-                FontSize="16"
-                HeightRequest="52"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Отбор и Отгрузка" />
 
             <Button
                 Clicked="OnReplenishmentsClicked"
-                FontSize="16"
-                HeightRequest="52"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Подпитка" />
 
             <Button
                 Clicked="OnInventoryTransferClicked"
-                FontSize="16"
-                HeightRequest="52"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Перемещение" />
 
             <Button
                 Clicked="OnInventoryCountClicked"
-                FontSize="16"
-                HeightRequest="52"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Инвентаризация" />
 
             <Button
                 Clicked="OnStockCorrectionClicked"
-                FontSize="16"
-                HeightRequest="52"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Корректировка" />
 
             <Button
                 Clicked="OnStockInformationClicked"
-                FontSize="16"
-                HeightRequest="52"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Информация" />
 
             <Button
                 x:Name="ScannerDiagnosticsButton"
                 Clicked="OnScannerDiagnosticsClicked"
-                FontSize="16"
-                HeightRequest="48"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Диагностика сканера" />
 
             <Button
                 Clicked="OnLogoutClicked"
+                Style="{StaticResource MenuButtonStyle}"
                 Text="Выйти" />
 
         </VerticalStackLayout>
@@ -129,17 +127,26 @@
         <Label
             x:Name="StatusLabel"
             HorizontalTextAlignment="Center"
-            TextColor="Red" />
+            Text=""
+            TextColor="Red">
+            <Label.Triggers>
+                <Trigger TargetType="Label" Property="Text" Value="">
+                    <Setter Property="IsVisible" Value="False" />
+                </Trigger>
+            </Label.Triggers>
+        </Label>
 
         <Button
             x:Name="ConnectionDiagnosticsButton"
             Clicked="OnConnectionDiagnosticsClicked"
+            Style="{StaticResource MenuButtonStyle}"
             Text="Проверить подключение" />
 
         <Button
             x:Name="CopyConnectionDiagnosticsButton"
             Clicked="OnCopyConnectionDiagnosticsClicked"
             IsVisible="False"
+            Style="{StaticResource MenuButtonStyle}"
             Text="Скопировать отчёт" />
 
         <Label

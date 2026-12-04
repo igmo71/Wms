@@ -733,6 +733,8 @@ name on the right. Long names are truncated to one line. The sign-in screen
 shows only WMS. If the server is unreachable while restoring a saved session,
 the right side shows «Сессия сохранена».
 
+The session menu shows one full-width button per row.
+
 The home screen hides «Диагностика сканера» and «Проверить подключение» by
 default. Set `ShowDiagnostics` to `true` in `Resources/Raw/mobile-api.json`
 before building the APK to show both controls. Connection diagnostics are
