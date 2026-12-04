@@ -4,16 +4,33 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     Title="WMS">
 
+    <Shell.TitleView>
+        <Grid
+            ColumnDefinitions="Auto,*"
+            ColumnSpacing="12"
+            HorizontalOptions="Fill"
+            Padding="16,0">
+            <Label
+                FontFamily="OpenSansSemibold"
+                FontSize="20"
+                SemanticProperties.HeadingLevel="Level1"
+                Text="WMS"
+                VerticalTextAlignment="Center" />
+            <Label
+                x:Name="CurrentUserLabel"
+                Grid.Column="1"
+                FontSize="16"
+                HorizontalTextAlignment="End"
+                LineBreakMode="TailTruncation"
+                MaxLines="1"
+                VerticalTextAlignment="Center" />
+        </Grid>
+    </Shell.TitleView>
+
     <ScrollView>
       <VerticalStackLayout
           Padding="16"
           Spacing="12">
-
-        <Label
-            Text="WMS Mobile"
-            FontSize="28"
-            FontAttributes="Bold"
-            HorizontalOptions="Center" />
 
         <VerticalStackLayout
             x:Name="LoginPanel"
@@ -40,11 +57,6 @@
             x:Name="SessionPanel"
             IsVisible="False"
             Spacing="10">
-
-            <Label
-                x:Name="CurrentUserLabel"
-                FontSize="18"
-                HorizontalOptions="Center" />
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
                 <Button
