@@ -10,6 +10,22 @@
             <Setter Property="MinimumHeightRequest" Value="48" />
             <Setter Property="Padding" Value="14,6" />
         </Style>
+        <Style x:Key="IconMenuButtonStyle" TargetType="Button" BasedOn="{StaticResource MenuButtonStyle}">
+            <Setter Property="Padding" Value="44,6" />
+        </Style>
+        <SolidColorBrush x:Key="MenuIconBrush" Color="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+        <Style x:Key="MenuIconStyle" TargetType="Path">
+            <Setter Property="Aspect" Value="Uniform" />
+            <Setter Property="Fill" Value="{StaticResource MenuIconBrush}" />
+            <Setter Property="StrokeThickness" Value="0" />
+            <Setter Property="WidthRequest" Value="20" />
+            <Setter Property="HeightRequest" Value="20" />
+            <Setter Property="Margin" Value="14,0,0,0" />
+            <Setter Property="HorizontalOptions" Value="Start" />
+            <Setter Property="VerticalOptions" Value="Center" />
+            <Setter Property="InputTransparent" Value="True" />
+            <Setter Property="AutomationProperties.ExcludedWithChildren" Value="True" />
+        </Style>
     </ContentPage.Resources>
 
     <Shell.TitleView>
@@ -66,45 +82,82 @@
             IsVisible="False"
             Spacing="6">
 
-            <Button
-                Clicked="OnReceivingOrdersClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Приёмка" />
+            <!-- Google Material Symbols and Material Icons (Apache-2.0), adapted as themed paths.
+                 https://github.com/google/material-design-icons -->
+            <Grid>
+                <Button Clicked="OnReceivingOrdersClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Приёмка" />
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M440-183v-274L200-596v274l240 139Z
+                            M520-183l240-139v-274L520-457v274Z
+                            M440-91L160-252q-19-11-29.5-29T120-321v-318q0-22 10.5-40t29.5-29
+                            l280-161q19-11 40-11t40 11l280 161q19 11 29.5 29t10.5 40v318
+                            q0 22-10.5 40T800-252L520-91q-19 11-40 11t-40-11Z
+                            M640-619l77-44-237-137-78 45 238 136Z
+                            M480-526l78-45-237-137-78 45 237 137Z" />
+            </Grid>
 
-            <Button
-                Clicked="OnPutawayClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Размещение" />
+            <Grid>
+                <Button Clicked="OnPutawayClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Размещение" />
+                <!-- Shelf from picking_shelf.svg. -->
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M10,6 h4 v4 h-4 Z M7,12 h4 v4 h-4 Z M13,12 h4 v4 h-4 Z
+                            M4,18 h16 a1,1 0 0 1 0,2 H4 a1,1 0 0 1 0,-2 Z" />
+            </Grid>
 
-            <Button
-                Clicked="OnPickingClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Отбор и Отгрузка" />
+            <Grid>
+                <Button Clicked="OnPickingClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Отбор и Отгрузка" />
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6
+                            c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4Z
+                            M6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5Z
+                            M19.5 9.5l1.96 2.5H17V9.5h2.5Z
+                            M18 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5Z" />
+            </Grid>
 
-            <Button
-                Clicked="OnReplenishmentsClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Подпитка" />
+            <Grid>
+                <Button Clicked="OnReplenishmentsClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Подпитка" />
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560
+                            q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Z
+                            M200-200h560v-120H640q-30 38-71.5 59T480-240q-47 0-88.5-21T320-320H200v120Z
+                            M480-320q38 0 69-22t43-58h168v-360H200v360h168q12 36 43 58t69 22Z
+                            M480-400L320-560l56-58 64 64v-166h80v166l64-64 56 58-160 160Z" />
+            </Grid>
 
-            <Button
-                Clicked="OnInventoryTransferClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Перемещение" />
+            <Grid>
+                <Button Clicked="OnInventoryTransferClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Перемещение" />
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M280-160 80-360l200-200 56 57-103 103h287v80H233l103 103-56 57Z
+                            M680-400l-56-57 103-103H440v-80h287L624-743l56-57 200 200-200 200Z" />
+            </Grid>
 
-            <Button
-                Clicked="OnInventoryCountClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Инвентаризация" />
+            <Grid>
+                <Button Clicked="OnInventoryCountClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Инвентаризация" />
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M160-120q-33 0-56.5-23.5T80-200v-560q0-33 23.5-56.5T160-840h640
+                            q33 0 56.5 23.5T880-760v560q0 33-23.5 56.5T800-120H160Z
+                            M160-200h640v-560H160v560Z M200-280h200v-80H200v80Z
+                            M582-360l198-198-57-57-141 142-57-57-56 57 113 113Z
+                            M200-440h200v-80H200v80Z M200-600h200v-80H200v80Z" />
+            </Grid>
 
-            <Button
-                Clicked="OnStockCorrectionClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Корректировка" />
+            <Grid>
+                <Button Clicked="OnStockCorrectionClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Корректировка" />
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M160-400v-80h280v80H160Z M160-560v-80h440v80H160Z M160-720v-80h440v80H160Z
+                            M520-160v-123l221-220q9-9 20-13t22-4q12 0 23 4.5t20 13.5l37 37
+                            q8 9 12.5 20t4.5 22q0 11-4 22.5T863-380L643-160H520Z
+                            M580-220h38l121-122-18-19-19-18-122 121v38Z" />
+            </Grid>
 
-            <Button
-                Clicked="OnStockInformationClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Информация" />
+            <Grid>
+                <Button Clicked="OnStockInformationClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Информация" />
+                <!-- Magnifier from search.svg. -->
+                <Path Style="{StaticResource MenuIconStyle}" Fill="Transparent"
+                      Stroke="{StaticResource MenuIconBrush}"
+                      StrokeThickness="2" StrokeLineCap="Round"
+                      Data="M16,10.5 A5.5,5.5 0 1 0 5,10.5 A5.5,5.5 0 1 0 16,10.5 Z M14.5,14.5 L19.5,19.5" />
+            </Grid>
 
             <Button
                 x:Name="ScannerDiagnosticsButton"
@@ -112,10 +165,12 @@
                 Style="{StaticResource MenuButtonStyle}"
                 Text="Диагностика сканера" />
 
-            <Button
-                Clicked="OnLogoutClicked"
-                Style="{StaticResource MenuButtonStyle}"
-                Text="Выйти" />
+            <Grid>
+                <Button Clicked="OnLogoutClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Выйти" />
+                <Path Style="{StaticResource MenuIconStyle}"
+                      Data="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h280v80H200v560h280v80H200Z
+                            M640-280l-55-58 102-102H360v-80h327L585-622l55-58 200 200-200 200Z" />
+            </Grid>
 
         </VerticalStackLayout>
 
