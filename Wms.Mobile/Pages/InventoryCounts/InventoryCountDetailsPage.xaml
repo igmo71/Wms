@@ -6,20 +6,25 @@
     xmlns:local="clr-namespace:Wms.Mobile"
     Title="Пересчёт ячейки">
 
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" Text="Пересчёт" />
+    </Shell.TitleView>
     <ContentPage.ToolbarItems>
         <ToolbarItem x:Name="SearchToolbarItem" Order="Primary" Text="Найти товар"
                      IconImageSource="{AppThemeBinding Light=search.png, Dark=search_dark.png}" />
     </ContentPage.ToolbarItems>
 
     <Grid>
-        <Grid x:Name="CountContent" RowDefinitions="*,Auto" Padding="12" RowSpacing="8">
+        <Grid x:Name="CountContent" RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
             <ScrollView x:Name="ContentScroll">
-                <VerticalStackLayout Spacing="7">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                         <Label x:Name="LocationLabel" FontFamily="OpenSansSemibold" LineBreakMode="WordWrap" />
-                        <Label x:Name="ProgressLabel" Grid.Column="1" FontSize="12"
+                        <Label x:Name="ProgressLabel" Grid.Column="1" Style="{StaticResource WorkflowCaption}"
                                HorizontalTextAlignment="End" VerticalTextAlignment="Center" />
                     </Grid>
+                    <ProgressBar x:Name="CountProgressBar" HeightRequest="6" IsVisible="False"
+                                 AutomationProperties.ExcludedWithChildren="True" />
 
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
 
@@ -30,7 +35,7 @@
                             <Button Grid.Column="1" Text="Закрыть" Loaded="OnNonScanControlLoaded"
                                     Clicked="OnCancelSkuSearchClicked" />
                         </Grid>
-                        <Label x:Name="SkuSearchStatusLabel" FontSize="12" Text="Введите не менее двух символов." />
+                        <Label x:Name="SkuSearchStatusLabel" Style="{StaticResource WorkflowCaption}" Text="Введите не менее двух символов." />
                         <VerticalStackLayout x:Name="SkuSearchResults" Spacing="5" />
                     </VerticalStackLayout>
 
@@ -46,7 +51,7 @@
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:InventoryCountItemViewState">
-                                <Border Padding="9">
+                                <Border>
                                     <Border.Triggers>
                                         <DataTrigger Binding="{Binding IsAccented}" TargetType="Border" Value="True">
                                             <Setter Property="Stroke" Value="{StaticResource Primary}" />
@@ -85,7 +90,7 @@
                                             </Label>
                                         </HorizontalStackLayout>
 
-                                        <Entry IsVisible="{Binding IsEditing}" IsReadOnly="{Binding IsQuantityLocked}"
+                                        <Entry Style="{StaticResource WorkflowQuantity}" IsVisible="{Binding IsEditing}" IsReadOnly="{Binding IsQuantityLocked}"
                                                Keyboard="Numeric" Placeholder="Фактическое количество"
                                                Text="{Binding QuantityText, Mode=TwoWay}">
                                             <Entry.Triggers>
@@ -102,26 +107,22 @@
                 </VerticalStackLayout>
             </ScrollView>
 
-            <VerticalStackLayout Grid.Row="1" Spacing="5">
-                <Label x:Name="ErrorLabel" FontSize="12" TextColor="Red" Text="">
-                    <Label.Triggers>
-                        <DataTrigger TargetType="Label" Binding="{Binding Text, Source={x:Reference ErrorLabel}}" Value="">
-                            <Setter Property="IsVisible" Value="False" />
-                        </DataTrigger>
-                    </Label.Triggers>
-                </Label>
+            <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
+                <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
                 <Grid HeightRequest="28">
                     <ActivityIndicator x:Name="ProgressIndicator" IsRunning="False" IsVisible="False" />
                 </Grid>
                 <Grid x:Name="DocumentActions" ColumnDefinitions="*,*" ColumnSpacing="8">
                     <Button x:Name="PostButton" Text="Провести" Clicked="OnPostClicked" Loaded="OnNonScanControlLoaded" />
                     <Button x:Name="DeleteDraftButton" Grid.Column="1" Text="Удалить черновик"
+                            Style="{StaticResource WorkflowSecondaryButton}"
                             Clicked="OnDeleteDraftClicked" Loaded="OnNonScanControlLoaded" />
                 </Grid>
                 <Grid x:Name="QuantityActions" ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="False">
                     <Button x:Name="SaveQuantityButton" Text="Сохранить" Clicked="OnSaveQuantityClicked"
                             Loaded="OnNonScanControlLoaded" />
                     <Button x:Name="CancelQuantityButton" Grid.Column="1" Text="Отмена"
+                            Style="{StaticResource WorkflowSecondaryButton}"
                             Clicked="OnCancelQuantityClicked" Loaded="OnNonScanControlLoaded" />
                 </Grid>
             </VerticalStackLayout>
@@ -137,7 +138,7 @@
                     </VerticalStackLayout>
                     <ScrollView x:Name="ConfirmationScroll" Grid.Row="1">
                         <VerticalStackLayout Spacing="5">
-                            <Label x:Name="ConfirmationEmptyLabel" FontSize="12" Text="В пересчёте нет позиций." />
+                            <Label x:Name="ConfirmationEmptyLabel" Style="{StaticResource WorkflowCaption}" Text="В пересчёте нет позиций." />
                             <VerticalStackLayout x:Name="ConfirmationItems" Spacing="5">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="local:InventoryCountItemViewState">

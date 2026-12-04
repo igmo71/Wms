@@ -4,16 +4,19 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Приёмка › Документы 1С">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12" RowSpacing="8">
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" Text="Приёмка" />
+    </Shell.TitleView>
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <HorizontalStackLayout Spacing="8">
-            <Label x:Name="NumberLabel" Text="Новый ордер" FontSize="21" FontAttributes="Bold" />
             <Label x:Name="OrderStatusIcon" FontSize="21" VerticalTextAlignment="Center" IsVisible="False" />
+            <Label x:Name="SectionHeadingLabel" Style="{StaticResource WorkflowHeading}" Text="Новый ордер" />
         </HorizontalStackLayout>
         <RefreshView x:Name="SourcesRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="8">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
-                    <Label x:Name="ScanHintLabel" FontSize="12"
+                    <Label x:Name="ScanHintLabel" Style="{StaticResource WorkflowCaption}"
                            Text="Сканируйте документ 1С. Он сразу прикрепится к ордеру." />
                     <Label x:Name="EmptyLabel" Text="Документы 1С не прикреплены."
                            IsVisible="False" />
@@ -21,7 +24,7 @@
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReceivingSourceCompactRow">
-                                <Border Padding="8,6" Stroke="#D4D4D4"
+                                <Border Padding="8,6"
                                         BackgroundColor="{Binding BackgroundColor}">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                                         <VerticalStackLayout Spacing="2">
@@ -52,10 +55,10 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
                      HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду"
                     IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="JoinButton" Text="Начать"

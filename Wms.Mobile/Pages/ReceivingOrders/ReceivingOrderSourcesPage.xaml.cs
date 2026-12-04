@@ -44,7 +44,8 @@ public partial class ReceivingOrderSourcesPage : ContentPage
     {
         _creating = false;
         _order = order;
-        NumberLabel.Text = $"Ордер {order.Number}";
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
+        SectionHeadingLabel.Text = "Документы 1С";
         _process = process;
         _newSourceRefKey = null;
         _useSuppliedOrderOnNextAppearance = true;
@@ -56,6 +57,8 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         _warehouseId = warehouseId;
         _initialSourceRefKey = initialSourceRefKey;
         _order = null;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", null);
+        SectionHeadingLabel.Text = "Новый ордер";
         _newSourceRefKey = null;
         _useSuppliedOrderOnNextAppearance = false;
         ShowEmptyState();
@@ -379,7 +382,8 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private void UpdateRecovery()
     {
-        NumberLabel.Text = _order is null ? "Новый ордер" : $"Ордер {_order.Number}";
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", _order?.Number);
+        SectionHeadingLabel.Text = _order is null ? "Новый ордер" : "Документы 1С";
         OrderStatusIcon.IsVisible = _order is not null;
         if (_order is not null)
         {

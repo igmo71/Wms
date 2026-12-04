@@ -97,7 +97,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
     private void Apply(MobileReceivingWorkOrderResponse order)
     {
         _order = order;
-        NumberLabel.Text = order.Number;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         var status = ReceivingStatusSymbols.ForOrder(order.Status);
         StatusIcon.Text = status.Glyph;
         StatusIcon.TextColor = status.TextColor;
@@ -112,7 +112,13 @@ public partial class ReceivingOrderSkuPage : ContentPage
             && order.Status is (MobileReceivingOrderStatus.ReadyForReceiving
                 or MobileReceivingOrderStatus.InReceiving);
         CompleteButton.IsVisible = order.MayCompleteOrder;
-        ItemRows = order.Items.Where(item => item.IsCurrent)
+        var currentItems = order.Items.Where(item => item.IsCurrent).ToArray();
+        var recordedItems = currentItems.Count(item => item.FactQuantity.HasValue);
+        OrderProgressLabel.IsVisible = OrderProgressBar.IsVisible = currentItems.Length > 0;
+        OrderProgressLabel.Text = $"Факт внесён: {recordedItems} из {currentItems.Length} строк";
+        OrderProgressBar.Progress = currentItems.Length > 0 ? (double)recordedItems / currentItems.Length : 0;
+
+        ItemRows = currentItems
             .OrderBy(DisplayName, StringComparer.Create(
                 System.Globalization.CultureInfo.GetCultureInfo("ru-RU"), ignoreCase: true))
             .ThenBy(item => item.SkuCode ?? string.Empty, StringComparer.OrdinalIgnoreCase)

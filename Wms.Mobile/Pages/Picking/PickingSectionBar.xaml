@@ -18,10 +18,11 @@
                 Clicked="OnSkuClicked" />
         <Button x:Name="RouteButton" Grid.Column="1" Style="{StaticResource SectionButton}"
                 ImageSource="picking_route.png" Clicked="OnRouteClicked"
-                ToolTipProperties.Text="Маршрут" />
+                ToolTipProperties.Text="Маршрут" SemanticProperties.Description="Маршрут" />
         <Button x:Name="ShortagesButton" Grid.Column="2" Style="{StaticResource SectionButton}"
                 ImageSource="picking_expiry_warning.png" ContentLayout="Left,4"
-                Clicked="OnShortagesClicked" ToolTipProperties.Text="Недостачи" />
+                Clicked="OnShortagesClicked" ToolTipProperties.Text="Недостачи"
+                SemanticProperties.Description="Недостачи" />
         <Button x:Name="SourcesButton" Grid.Column="3" Style="{StaticResource SectionButton}"
                 Text="1С" Clicked="OnSourcesClicked" ToolTipProperties.Text="Документы 1С" />
     </Grid>

@@ -35,8 +35,7 @@ public partial class InventoryTransferDetailsPage : ContentPage
         _referenceDataClient = referenceDataClient;
         _scanner = scanner;
         _transfer = transfer;
-        DocumentPageTitle.Set(HeaderTitleLabel, "Перемещение", transfer.Number);
-        Title = $"Перемещение · {transfer.Number}";
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Перемещение", transfer.Number);
         ShowTransferHeader();
     }
 

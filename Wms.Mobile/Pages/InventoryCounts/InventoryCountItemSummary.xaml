@@ -10,7 +10,7 @@
     </ContentView.Resources>
     <VerticalStackLayout Spacing="5">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <Label Text="{Binding SkuName}" FontAttributes="Bold" LineBreakMode="WordWrap"
+            <Label Text="{Binding SkuName}" FontFamily="OpenSansSemibold" LineBreakMode="WordWrap"
                    FontSize="{DynamicResource CountFontSize}" />
             <Label Grid.Column="1" Text="{Binding UnitText}" FontSize="{DynamicResource CountCaptionFontSize}"
                    HorizontalTextAlignment="End" VerticalOptions="Start" />

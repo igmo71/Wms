@@ -4,23 +4,23 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Отбор и Отгрузка">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12">
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}">
         <local:PerformanceDiagnosticsView Margin="0,0,0,8" />
         <RefreshView x:Name="QueueRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="9">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Picker x:Name="WarehousePicker" Title="Выберите склад"
                             ItemDisplayBinding="{Binding Name}"
                             SelectedIndexChanged="OnWarehouseChanged" />
                     <Label Text="Сканируйте РО 1С или выберите свою сборку." FontSize="13" />
-                    <Button x:Name="CameraButton" Text="Сканировать РО 1С"
+                    <Button Style="{StaticResource WorkflowScanButton}" x:Name="CameraButton" Text="Сканировать РО 1С"
                             IsVisible="False" Clicked="OnCameraClicked" />
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding AssemblyRows, Source={x:Reference Page}}"
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:PickingAssemblyQueueRow">
-                                <Border Padding="9" Stroke="#D4D4D4">
+                                <Border>
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer CommandParameter="{Binding Id}"
                                                               Tapped="OnAssemblyTapped" />
@@ -51,10 +51,10 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Margin="0,8,0,0" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource WorkflowActions}">
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
                                IsRunning="False" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить создание сборки"
                     IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="CreateButton" Text="Новая сборка"

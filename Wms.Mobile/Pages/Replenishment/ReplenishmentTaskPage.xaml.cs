@@ -98,6 +98,10 @@ public partial class ReplenishmentTaskPage : ContentPage
         SkuLabel.Text = _task.SkuName ?? _task.SkuId.ToString();
         ProgressLabel.Text = $"Проведено {_task.TransferredQuantity:0.###} из "
             + $"{_task.OrderedQuantity:0.###}; осталось {Remaining:0.###}";
+        TaskProgressBar.IsVisible = _task.OrderedQuantity > 0;
+        TaskProgressBar.Progress = _task.OrderedQuantity > 0
+            ? Math.Clamp((double)_task.TransferredQuantity / (double)_task.OrderedQuantity, 0, 1)
+            : 0;
         StatusLabel.Text = _task.Status switch
         {
             MobileReplenishmentTaskStatus.Completed => "Задание завершено",

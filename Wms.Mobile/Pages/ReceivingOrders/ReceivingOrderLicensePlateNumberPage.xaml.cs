@@ -115,6 +115,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private void Apply(MobileReceivingWorkOrderResponse order)
     {
         _order = order;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         var lpn = Lpn;
         if (lpn is null)
         {
@@ -154,7 +155,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         CloseButton.IsVisible = ApplyButton.IsVisible;
         VisibilityControl.IsVisible = ChoicePanel.IsVisible && !_catalogSearch;
         SearchToggleButton.IsVisible = ChoicePanel.IsVisible;
-        SearchToggleButton.Text = _catalogSearch ? "✕ Поиск" : "🔍 Поиск";
+        SearchToggleButton.Text = _catalogSearch ? "Закрыть" : "Поиск";
+        SemanticProperties.SetDescription(SearchToggleButton,
+            _catalogSearch ? "Закрыть поиск SKU" : "Поиск SKU во всём справочнике");
         SemanticProperties.SetDescription(SearchToggleButton, _catalogSearch
             ? "Закрыть поиск по справочнику" : "Поиск SKU во всём справочнике");
         Grid.SetColumn(SearchToggleButton, _catalogSearch ? 0 : 1);

@@ -5,16 +5,16 @@
     xmlns:local="clr-namespace:Wms.Mobile"
     Title="Размещение LPN">
 
-    <Grid RowDefinitions="*,Auto" Padding="12" RowSpacing="5">
+    <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="5">
         <ScrollView>
-            <VerticalStackLayout Spacing="10">
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                 <Label Text="Отсканируйте LPN." />
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
             </VerticalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="1" Spacing="5">
+        <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" HorizontalTextAlignment="Center" IsVisible="False" TextColor="Red" />
+            <Label x:Name="ErrorLabel" HorizontalTextAlignment="Center" IsVisible="False" Style="{StaticResource WorkflowError}" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

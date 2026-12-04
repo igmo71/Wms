@@ -4,22 +4,25 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Приёмка › LPN">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12" RowSpacing="7">
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
+    </Shell.TitleView>
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="7">
         <VerticalStackLayout Spacing="3">
             <HorizontalStackLayout Spacing="8">
-                <Label x:Name="NumberLabel" FontSize="21" FontAttributes="Bold" />
                 <Label x:Name="StatusIcon" FontSize="21" VerticalTextAlignment="Center" />
+                <Label Text="LPN" Style="{StaticResource WorkflowHeading}" />
             </HorizontalStackLayout>
-            <Label x:Name="LocationLabel" FontSize="13" />
+            <Label x:Name="LocationLabel" Style="{StaticResource WorkflowCaption}" />
         </VerticalStackLayout>
         <RefreshView x:Name="OrderRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="8">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding LpnRows, Source={x:Reference Page}}" Spacing="4">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReceivingWorkLpnRow">
-                                <Border Padding="8" Stroke="{AppThemeBinding Light=#D4D4D4, Dark=#5B5B5B}"
+                                <Border Padding="8"
                                         InputTransparent="{Binding IsReadOnly}"
                                         BackgroundColor="{AppThemeBinding Light={StaticResource ReceivingNeutralBackgroundLight}, Dark={StaticResource ReceivingNeutralBackgroundDark}}">
                                     <Border.GestureRecognizers>
@@ -66,13 +69,13 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду" IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="JoinButton" Text="Начать" Clicked="OnJoinClicked" />
             <Label x:Name="CompleteHintLabel" Text="Перед завершением закройте или отмените открытые LPN."
-                   FontSize="12" IsVisible="False" />
+                   Style="{StaticResource WorkflowCaption}" IsVisible="False" />
             <Button x:Name="CompleteButton" Text="Завершить ордер" IsVisible="False"
                     Clicked="OnCompleteClicked" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="5">

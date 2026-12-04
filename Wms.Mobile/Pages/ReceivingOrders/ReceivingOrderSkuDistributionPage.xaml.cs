@@ -91,6 +91,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
         var item = order.Items.SingleOrDefault(x => x.SkuId == _skuId)
             ?? throw new InvalidOperationException("SKU отсутствует в ордере.");
         _order = order;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         SkuNameLabel.Text = item.SkuName ?? item.SkuId.ToString();
         SkuCodeLabel.Text = item.SkuCode;
         PlanLabel.Text = item.PlanQuantity?.ToString("0.###") ?? "?";

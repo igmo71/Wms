@@ -204,8 +204,7 @@ public partial class PickingRoutePage : ContentPage
     private void ApplyAssembly(MobilePickingAssemblyResponse assembly)
     {
         _assembly = assembly;
-        DocumentPageTitle.Set(HeaderTitleLabel, "Отбор", assembly.Number);
-        Title = $"Отбор · {assembly.Number}";
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly.Number);
         StatusLabel.Text = assembly.Status switch
         {
             MobilePickingAssemblyStatus.Draft => "Черновик",

@@ -2,7 +2,7 @@ namespace Wms.Mobile;
 
 internal static class DocumentPageTitle
 {
-    public static void Set(Label label, string section, string? number)
+    public static void Set(ContentPage page, Label label, string section, string? number)
     {
         var title = new FormattedString();
         title.Spans.Add(new Span
@@ -11,8 +11,10 @@ internal static class DocumentPageTitle
             FontSize = 16,
             FontAttributes = FontAttributes.Bold
         });
-        if (!string.IsNullOrWhiteSpace(number))
-            title.Spans.Add(new Span { Text = $" · {number}", FontSize = 13 });
+        var suffix = string.IsNullOrWhiteSpace(number) ? string.Empty : $" · {number}";
+        if (suffix.Length > 0)
+            title.Spans.Add(new Span { Text = suffix, FontSize = 13 });
         label.FormattedText = title;
+        page.Title = section + suffix;
     }
 }

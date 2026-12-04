@@ -5,9 +5,7 @@
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Отбор">
     <Shell.TitleView>
-        <Label x:Name="HeaderTitleLabel" MaxLines="1"
-               WidthRequest="240" HeightRequest="40" HorizontalOptions="Start"
-               LineBreakMode="TailTruncation" VerticalTextAlignment="Center" />
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
     </Shell.TitleView>
     <ContentPage.Resources>
         <Style x:Key="SkuCardAction" TargetType="Button">
@@ -20,7 +18,7 @@
             <Setter Property="BackgroundColor" Value="#E5E7EB" />
         </Style>
     </ContentPage.Resources>
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12" RowSpacing="8">
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <VerticalStackLayout Spacing="3">
             <local:PerformanceDiagnosticsView />
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
@@ -34,13 +32,13 @@
         </VerticalStackLayout>
         <RefreshView x:Name="SkuRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="7">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Label x:Name="EmptyShortagesLabel" Text="Недостач нет." IsVisible="False" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding SkuRows, Source={x:Reference Page}}"
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:PickingSkuPlanRow">
-                                <Border Padding="9" Stroke="#D4D4D4"
+                                <Border
                                         BackgroundColor="{Binding BackgroundColor}">
                                     <VerticalStackLayout Spacing="5">
                                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
@@ -144,10 +142,10 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
                                IsRunning="False" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду"
                     IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="TakeOverButton" Text="Принять сборку"

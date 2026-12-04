@@ -4,17 +4,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Размещение LPN">
-    <Grid RowDefinitions="*,Auto" Padding="12" RowSpacing="5">
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" Text="Размещение" />
+    </Shell.TitleView>
+    <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="5">
         <ScrollView>
-            <VerticalStackLayout Spacing="8">
-                <Label x:Name="CodeLabel" FontAttributes="Bold" FontSize="20" />
-                <Label x:Name="StatusLabel" FontSize="12" />
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
+                <Label Style="{StaticResource WorkflowHeading}" x:Name="CodeLabel" />
+                <Label x:Name="StatusLabel" Style="{StaticResource WorkflowCaption}" />
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                 <Label Text="Выберите строку LPN или отсканируйте её SKU." FontSize="12" />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items, Source={x:Reference Page}}" Spacing="5">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="local:ReceivingPutawayItemRow">
-                            <Border Padding="8" Stroke="#D4D4D4">
+                            <Border Padding="8">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                                     <VerticalStackLayout>
                                         <VerticalStackLayout.GestureRecognizers>
@@ -23,8 +26,8 @@
                                         <Label Text="{Binding Name}" FontAttributes="Bold" />
                                         <Label Text="{Binding QuantityText}" FontSize="12" />
                                     </VerticalStackLayout>
-                                    <Button Grid.Column="1" Text="ⓘ" FontSize="17" WidthRequest="34"
-                                            BackgroundColor="Transparent" CommandParameter="{Binding SkuId}"
+                                    <Button Style="{StaticResource WorkflowInfoButton}" Grid.Column="1"
+                                            CommandParameter="{Binding SkuId}"
                                             Clicked="OnInfoClicked"
                                             SemanticProperties.Description="Остатки SKU по ячейкам" />
                                 </Grid>
@@ -36,7 +39,7 @@
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding History, Source={x:Reference Page}}" Spacing="4">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="local:ReceivingPutawayHistoryRow">
-                            <Border Padding="7" Stroke="#D4D4D4">
+                            <Border Padding="7">
                                 <Label Text="{Binding Description}" FontSize="12" />
                             </Border>
                         </DataTemplate>
@@ -44,9 +47,9 @@
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="1" Spacing="5">
+        <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="NextLpnButton" Text="Следующий LPN" Clicked="OnNextLpnClicked" IsVisible="False" />
         </VerticalStackLayout>
     </Grid>

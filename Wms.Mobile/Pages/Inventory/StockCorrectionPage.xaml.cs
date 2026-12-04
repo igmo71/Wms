@@ -193,7 +193,7 @@ public partial class StockCorrectionPage : ContentPage
                     + $"Уже отобрано: {group.ConfirmedPickQuantity:0.###} · В маршруте: {group.RouteReservedQuantity:0.###}\n"
                     + $"Заблокировано недостачей: {group.ShortageBlockedQuantity:0.###}"
             });
-            var card = new Border { Padding = 12, Content = row };
+            var card = new Border { Content = row };
             var tap = new TapGestureRecognizer();
             tap.Tapped += async (_, _) =>
             {
@@ -342,6 +342,8 @@ public partial class StockCorrectionPage : ContentPage
         InstructionLabel.IsVisible = !string.IsNullOrEmpty(InstructionLabel.Text);
         EditPanel.IsVisible = _selected is not null;
         EditPanel.IsEnabled = CanEdit;
+        AdjustmentActions.IsVisible = EditPanel.IsVisible;
+        AdjustmentActions.IsEnabled = CanEdit;
         AddButton.IsEnabled = _selected?.CanAdd == true;
         RemoveButton.IsEnabled = _selected is { AvailableQuantity: > 0 };
         RetryButton.IsVisible = _pending is not null;

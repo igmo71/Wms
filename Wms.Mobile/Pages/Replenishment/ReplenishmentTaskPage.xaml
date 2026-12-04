@@ -18,14 +18,16 @@
             <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Tertiary}, Dark={StaticResource White}}" />
         </Style>
     </ContentPage.Resources>
-    <Grid RowDefinitions="*,Auto" Padding="12" RowSpacing="8">
+    <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <RefreshView x:Name="TaskRefreshView" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="8">
-                    <Label x:Name="SkuLabel" FontSize="21" FontAttributes="Bold" />
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
+                    <Label Style="{StaticResource WorkflowHeading}" x:Name="SkuLabel" />
                     <Label x:Name="ProgressLabel" FontSize="15" />
+                    <ProgressBar x:Name="TaskProgressBar" HeightRequest="6" IsVisible="False"
+                                 AutomationProperties.ExcludedWithChildren="True" />
                     <Label x:Name="StatusLabel" FontSize="13" />
-                    <Button x:Name="CameraButton" Text="Сканировать ячейку"
+                    <Button Style="{StaticResource WorkflowScanButton}" x:Name="CameraButton" Text="Сканировать ячейку"
                             IsVisible="False" Clicked="OnCameraClicked" />
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
 
@@ -35,7 +37,7 @@
                                 SemanticProperties.Hint="Открыть подтверждение для ячейки Хранения"
                                 Clicked="OnReserveAddressClicked" />
                         <Label x:Name="ReturnInstructionLabel" Text="Верните поддон, если на нём остался товар."
-                               FontSize="12" IsVisible="False" />
+                               Style="{StaticResource WorkflowCaption}" IsVisible="False" />
                     </VerticalStackLayout>
 
                     <VerticalStackLayout x:Name="ActivePanel" Spacing="6" IsVisible="False">
@@ -55,7 +57,7 @@
                             <Picker x:Name="GroupPicker" Title="Срок годности"
                                     ItemDisplayBinding="{Binding DisplayText}"
                                     SelectedIndexChanged="OnGroupChanged" />
-                            <Entry x:Name="QuantityEntry" Keyboard="Numeric" FontSize="22"
+                            <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
                                    Placeholder="Фактически перенесено" />
                             <Button x:Name="DestinationAddressButton" Style="{StaticResource LocationAddressCard}"
                                     SemanticProperties.Hint="Открыть подтверждение переноса"
@@ -76,10 +78,10 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="1" Spacing="5">
+        <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
                      HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду"
                     IsVisible="False" Clicked="OnRetryClicked" />
         </VerticalStackLayout>

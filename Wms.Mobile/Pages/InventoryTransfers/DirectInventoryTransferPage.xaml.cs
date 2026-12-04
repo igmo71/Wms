@@ -38,8 +38,7 @@ public partial class DirectInventoryTransferPage : ContentPage
         _movementCompleted = movementCompleted;
         CameraScannerView.Configure(scanner);
 
-        DocumentPageTitle.Set(HeaderTitleLabel, "Перемещение", transfer.Number);
-        Title = $"Перемещение · {transfer.Number}";
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Перемещение", transfer.Number);
         WarehouseLabel.Text = transfer.WarehouseName;
         TransferStatusLabel.Text = InventoryTransferDisplay.Status(transfer.Status);
     }

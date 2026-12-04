@@ -51,6 +51,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
         MobileReceivingPutawaySelectionResponse selection)
     {
         _details = details;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Размещение", details.Code);
         _item = selection.Item;
         _recommendations = selection.Recommendations;
         OnPropertyChanged(nameof(CurrentSkuStockRecommendations));

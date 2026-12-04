@@ -4,21 +4,27 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Приёмка › SKU">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12" RowSpacing="7">
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
+    </Shell.TitleView>
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="7">
         <VerticalStackLayout Spacing="3">
             <HorizontalStackLayout Spacing="8">
-                <Label x:Name="NumberLabel" FontSize="21" FontAttributes="Bold" />
                 <Label x:Name="StatusIcon" FontSize="21" VerticalTextAlignment="Center" />
+                <Label Text="SKU" Style="{StaticResource WorkflowHeading}" />
             </HorizontalStackLayout>
-            <Label x:Name="LocationLabel" FontSize="13" />
+            <Label x:Name="LocationLabel" Style="{StaticResource WorkflowCaption}" />
+            <Label x:Name="OrderProgressLabel" IsVisible="False" Style="{StaticResource WorkflowCaption}" />
+            <ProgressBar x:Name="OrderProgressBar" HeightRequest="6" IsVisible="False"
+                         AutomationProperties.ExcludedWithChildren="True" />
         </VerticalStackLayout>
         <RefreshView x:Name="OrderRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="8">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                     <VerticalStackLayout x:Name="BarcodePanel" IsVisible="False" Spacing="8">
                         <local:OperationalCameraScannerView x:Name="BarcodeCameraScannerView" />
-                        <Border Stroke="{AppThemeBinding Light=#D4D4D4, Dark=#5B5B5B}" Padding="10">
+                        <Border Padding="10">
                             <VerticalStackLayout Spacing="8">
                                 <Label Text="Добавить штрихкод SKU" FontAttributes="Bold" FontSize="18" />
                                 <Label x:Name="BarcodeSkuLabel" FontAttributes="Bold" LineBreakMode="WordWrap" />
@@ -40,7 +46,7 @@
                     <VerticalStackLayout x:Name="ItemList" BindableLayout.ItemsSource="{Binding ItemRows, Source={x:Reference Page}}" Spacing="4">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReceivingWorkItemRow">
-                                <Border Stroke="{AppThemeBinding Light=#D4D4D4, Dark=#5B5B5B}"
+                                <Border
                                         BackgroundColor="{AppThemeBinding Light={StaticResource ReceivingNeutralBackgroundLight}, Dark={StaticResource ReceivingNeutralBackgroundDark}}">
                                     <Border.Triggers>
                                         <DataTrigger TargetType="Border" Binding="{Binding IsMatched}" Value="True">
@@ -72,9 +78,7 @@
                                                    SemanticProperties.Description="{Binding FactDescription}">
                                             </Label>
                                             <HorizontalStackLayout Spacing="4" HorizontalOptions="End">
-                                                <Button Text="ⓘ" FontSize="17" WidthRequest="32" HeightRequest="30"
-                                                        MinimumWidthRequest="0" MinimumHeightRequest="0"
-                                                        Padding="0" BackgroundColor="Transparent"
+                                                <Button Style="{StaticResource WorkflowInfoButton}"
                                                         SemanticProperties.Description="Остатки SKU по ячейкам"
                                                         CommandParameter="{Binding SkuId}" Clicked="OnInfoClicked" />
                                                 <Button Text="0" FontSize="12" WidthRequest="32" HeightRequest="30"
@@ -83,7 +87,7 @@
                                                         SemanticProperties.Description="Подтвердить отсутствие SKU"
                                                         IsVisible="{Binding CanConfirmZero}"
                                                         CommandParameter="{Binding SkuId}" Clicked="OnZeroClicked" />
-                                                <Button ImageSource="barcode_action.svg" WidthRequest="34" HeightRequest="30"
+                                                <Button ImageSource="barcode_action.png" WidthRequest="34" HeightRequest="30"
                                                         MinimumWidthRequest="0" MinimumHeightRequest="0"
                                                         Padding="2" BackgroundColor="Transparent"
                                                         Opacity="{Binding BarcodeOpacity}"
@@ -100,9 +104,9 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду" IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="JoinButton" Text="Начать" Clicked="OnJoinClicked" />
             <Button x:Name="CompleteButton" Text="Завершить ордер" IsVisible="False"

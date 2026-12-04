@@ -35,7 +35,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
     {
         _order = order;
         _process = process;
-        NumberLabel.Text = order.Number;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
     }
 
     protected override async void OnAppearing()
@@ -63,7 +63,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
         try
         {
             _order = await _orders.GetAsync(_order.Id);
-            NumberLabel.Text = _order.Number;
+            DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", _order.Number);
             ErrorLabel.Text = string.Empty;
         }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; return; }

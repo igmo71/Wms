@@ -16,11 +16,7 @@
             OnDetectionFinished="OnDetectionFinished"
             VibrationOnDetected="False" />
 
-        <Border
-            Margin="12"
-            BackgroundColor="#99000000"
-            Padding="10"
-            VerticalOptions="Start">
+        <Border Style="{StaticResource CameraInstructionCard}">
             <Label
                 x:Name="CameraInstructionLabel"
                 HorizontalTextAlignment="Center"

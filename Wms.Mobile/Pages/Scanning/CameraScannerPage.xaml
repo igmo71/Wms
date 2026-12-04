@@ -15,23 +15,15 @@
             OnDetectionFinished="OnDetectionFinished"
             VibrationOnDetected="False" />
 
-        <VerticalStackLayout
-            Margin="20,36"
-            Spacing="12"
-            VerticalOptions="Start">
-            <Border
-                BackgroundColor="#99000000"
-                Padding="12">
-                <Label
-                    x:Name="InstructionLabel"
-                    Text="Совместите нужный код с красной точкой."
-                    TextColor="White" />
-            </Border>
-        </VerticalStackLayout>
+        <Border Style="{StaticResource CameraInstructionCard}">
+            <Label x:Name="InstructionLabel" Text="Совместите нужный код с красной точкой."
+                   TextColor="White" HorizontalTextAlignment="Center" />
+        </Border>
 
         <Button
-            Margin="20,36"
+            Margin="12,0,12,12"
             Clicked="OnCancelClicked"
+            Style="{StaticResource WorkflowSecondaryButton}"
             Text="Отмена"
             VerticalOptions="End" />
     </Grid>

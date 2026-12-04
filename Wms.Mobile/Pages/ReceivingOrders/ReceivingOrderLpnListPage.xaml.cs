@@ -81,7 +81,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
     private void Apply(MobileReceivingWorkOrderResponse order)
     {
         _order = order;
-        NumberLabel.Text = order.Number;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         var status = ReceivingStatusSymbols.ForOrder(order.Status);
         StatusIcon.Text = status.Glyph;
         StatusIcon.TextColor = status.TextColor;

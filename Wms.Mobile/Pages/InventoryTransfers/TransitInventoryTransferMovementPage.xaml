@@ -6,26 +6,24 @@
     Title="Перемещение">
 
     <Shell.TitleView>
-        <Label x:Name="HeaderTitleLabel" MaxLines="1"
-               WidthRequest="240" HeightRequest="40" HorizontalOptions="Start"
-               LineBreakMode="TailTruncation" VerticalTextAlignment="Center" />
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
     </Shell.TitleView>
-    <Grid Padding="12" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+    <Grid Style="{StaticResource WorkflowLayout}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
             <Label x:Name="WarehouseLabel" FontSize="13" />
             <Label x:Name="TransferStatusLabel" Grid.Column="1" FontSize="13"
                    HorizontalTextAlignment="End" />
         </Grid>
         <ScrollView Grid.Row="1">
-            <VerticalStackLayout Spacing="8">
-                <Border Padding="9">
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
+                <Border>
                     <VerticalStackLayout Spacing="5">
                         <Label x:Name="StepLabel" FontAttributes="Bold" />
                         <Label x:Name="InstructionLabel" FontSize="13" />
 
                         <local:OperationalCameraScannerView x:Name="CameraScannerView" />
 
-                        <Border x:Name="SkuSearchPrompt" IsVisible="False" Padding="9"
+                        <Border x:Name="SkuSearchPrompt" IsVisible="False"
                                 BackgroundColor="{AppThemeBinding Light=#F2F2F2, Dark=#2A2A2A}">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer Tapped="OnOpenSkuSearchTapped" />
@@ -54,13 +52,13 @@
 
                         <VerticalStackLayout x:Name="QuantityPanel" IsVisible="False" Spacing="5">
                             <Label x:Name="AvailableQuantityLabel" FontAttributes="Bold" />
-                            <Entry x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="Введите количество" />
-                            <Label x:Name="QuantityErrorLabel" FontSize="12" TextColor="Red" />
+                            <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="Введите количество" />
+                            <Label x:Name="QuantityErrorLabel" Style="{StaticResource WorkflowError}" />
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                 </Border>
 
-                <Border x:Name="MovementCard" IsVisible="False" Padding="9">
+                <Border x:Name="MovementCard" IsVisible="False">
                     <VerticalStackLayout Spacing="3">
                         <Label x:Name="SkuLabel" FontAttributes="Bold"
                                IsVisible="False" LineBreakMode="WordWrap" />
@@ -75,11 +73,11 @@
                 </Border>
             </VerticalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
                                IsRunning="False" IsVisible="False" />
-            <Button x:Name="ChangeSkuButton" Text="Сменить товар" IsVisible="False"
+            <Button x:Name="ChangeSkuButton" Text="Сменить товар" IsVisible="False" Style="{StaticResource WorkflowSecondaryButton}"
                     Clicked="OnChangeSkuClicked" Loaded="OnActionButtonLoaded" />
             <Button x:Name="AcceptQuantityButton" Text="Продолжить" IsVisible="False"
                     Clicked="OnAcceptQuantityClicked" Loaded="OnActionButtonLoaded" />

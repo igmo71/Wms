@@ -183,7 +183,7 @@
             x:Name="StatusLabel"
             HorizontalTextAlignment="Center"
             Text=""
-            TextColor="Red">
+            Style="{StaticResource WorkflowError}">
             <Label.Triggers>
                 <Trigger TargetType="Label" Property="Text" Value="">
                     <Setter Property="IsVisible" Value="False" />

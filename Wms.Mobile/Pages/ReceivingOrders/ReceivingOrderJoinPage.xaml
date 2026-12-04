@@ -4,13 +4,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Приёмка › Присоединение">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12" RowSpacing="8">
-        <VerticalStackLayout Spacing="4">
-            <Label x:Name="NumberLabel" FontSize="21" FontAttributes="Bold" />
-            <Label x:Name="HintLabel" FontSize="13" />
-        </VerticalStackLayout>
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
+    </Shell.TitleView>
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
+        <Label x:Name="HintLabel" Style="{StaticResource WorkflowCaption}" />
         <ScrollView Grid.Row="1">
-            <VerticalStackLayout Spacing="8">
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                 <VerticalStackLayout x:Name="LocationPanel" Spacing="6" IsVisible="False">
                     <SearchBar x:Name="LocationSearch" Placeholder="Адрес или название"
@@ -19,7 +19,7 @@
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReceivingWorkLocationRow">
-                                <Border Padding="8" Stroke="#D4D4D4">
+                                <Border Padding="8">
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer CommandParameter="{Binding Id}"
                                                               Tapped="OnLocationTapped" />
@@ -32,10 +32,10 @@
                 </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
                      HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" IsVisible="False"
                     Text="Повторить присоединение" Clicked="OnRetryClicked" />
             <Button x:Name="JoinExistingButton" IsVisible="False"

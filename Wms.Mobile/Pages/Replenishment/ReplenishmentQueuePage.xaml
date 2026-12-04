@@ -18,10 +18,10 @@
             <Setter Property="FontAttributes" Value="Bold" />
         </Style>
     </ContentPage.Resources>
-    <Grid RowDefinitions="*,Auto" Padding="12" RowSpacing="8">
+    <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <RefreshView x:Name="QueueRefreshView" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="9">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Picker x:Name="WarehousePicker" Title="Выберите склад"
                             ItemDisplayBinding="{Binding Name}"
                             SelectedIndexChanged="OnWarehouseChanged" />
@@ -31,7 +31,7 @@
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReplenishmentQueueRow">
-                                <Border Padding="9" Stroke="#D4D4D4">
+                                <Border>
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer CommandParameter="{Binding Id}"
                                                               Tapped="OnTaskTapped" />
@@ -40,7 +40,7 @@
                                         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                                             <Image Source="{Binding PriorityIcon}" WidthRequest="20" HeightRequest="20"
                                                    VerticalOptions="Center" />
-                                            <Label Grid.Column="1" Text="{Binding PriorityText}" FontSize="20" FontAttributes="Bold" />
+                                            <Label Style="{StaticResource WorkflowHeading}" Grid.Column="1" Text="{Binding PriorityText}" />
                                             <Label Grid.Column="2" Text="{Binding AssemblyNumber, StringFormat='№ {0}'}"
                                                    FontSize="11" VerticalOptions="Center" />
                                         </Grid>
@@ -58,7 +58,11 @@
                                                    Style="{StaticResource LocationAddress}" />
                                         </Grid>
                                         <Label Text="{Binding ProgressText}" FontSize="13" />
-                                        <Label Text="{Binding StateText}" FontSize="12" />
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <Label Text="{Binding StateText}" Style="{StaticResource WorkflowCaption}" />
+                                            <Label Grid.Column="1" Text="{Binding OperatorText}" Style="{StaticResource WorkflowCaption}"
+                                                   MaxLines="1" LineBreakMode="TailTruncation" HorizontalTextAlignment="End" />
+                                        </Grid>
                                     </VerticalStackLayout>
                                 </Border>
                             </DataTemplate>
@@ -68,10 +72,10 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="1" Spacing="5">
+        <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
                      HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

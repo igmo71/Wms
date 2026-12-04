@@ -6,15 +6,13 @@
              Title="Отбор › Факт"
              HideSoftInputOnTapped="True">
     <Shell.TitleView>
-        <Label x:Name="HeaderTitleLabel" MaxLines="1"
-               WidthRequest="240" HeightRequest="40" HorizontalOptions="Start"
-               LineBreakMode="TailTruncation" VerticalTextAlignment="Center" />
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
     </Shell.TitleView>
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12">
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}">
         <local:PerformanceDiagnosticsView Margin="0,0,0,8" />
         <ScrollView Grid.Row="1">
-            <VerticalStackLayout Spacing="8">
-                <Border x:Name="SkuCard" Padding="9" Stroke="#D4D4D4" BackgroundColor="White">
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
+                <Border x:Name="SkuCard" BackgroundColor="White">
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
                         <Label x:Name="SkuLabel" FontSize="14" FontAttributes="Bold"
                                TextColor="#202124" LineBreakMode="WordWrap" />
@@ -39,10 +37,8 @@
                                        MaxLines="1" LineBreakMode="NoWrap" HorizontalTextAlignment="End" />
                             </Grid>
                         </VerticalStackLayout>
-                        <Button x:Name="InfoButton" Grid.Row="1" ImageSource="material_info.png"
-                                WidthRequest="36" HeightRequest="36" MinimumWidthRequest="36"
-                                MinimumHeightRequest="36" Padding="6" CornerRadius="6"
-                                HorizontalOptions="Start" BackgroundColor="#E5E7EB" Clicked="OnInfoClicked"
+                        <Button x:Name="InfoButton" Grid.Row="1" Style="{StaticResource WorkflowInfoButton}"
+                                HorizontalOptions="Start" Clicked="OnInfoClicked"
                                 ToolTipProperties.Text="Остатки SKU по ячейкам"
                                 SemanticProperties.Description="Остатки SKU по ячейкам" />
                         <Label x:Name="ReceivingStockLabel" Grid.Row="1" Grid.Column="1"
@@ -50,17 +46,17 @@
                                HorizontalTextAlignment="End" VerticalOptions="Center" />
                     </Grid>
                 </Border>
-                <Border x:Name="RecommendationCard" Padding="9" Stroke="#D4D4D4">
+                <Border x:Name="RecommendationCard">
                     <VerticalStackLayout Spacing="3">
                         <Label x:Name="RecommendationCaptionLabel" FontSize="12" />
-                        <Label x:Name="RecommendationLabel" FontSize="22" FontAttributes="Bold" />
+                        <Label Style="{StaticResource WorkflowHeading}" x:Name="RecommendationLabel" />
                     </VerticalStackLayout>
                 </Border>
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                 <VerticalStackLayout x:Name="LocationChoices" Spacing="5" IsVisible="False">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="local:PickingLocationChoice">
-                            <Border Padding="9" Stroke="#D4D4D4">
+                            <Border>
                                 <Border.GestureRecognizers>
                                     <TapGestureRecognizer CommandParameter="{Binding .}"
                                                           Tapped="OnLocationTapped" />
@@ -89,24 +85,24 @@
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
                 <Label x:Name="SourceCaptionLabel" Text="Считанная ячейка" FontSize="12" IsVisible="False" />
-                <Label x:Name="SourceAddressLabel" FontSize="22" FontAttributes="Bold" IsVisible="False" />
+                <Label Style="{StaticResource WorkflowHeading}" x:Name="SourceAddressLabel" IsVisible="False" />
                 <HorizontalStackLayout x:Name="AvailableBlock" Spacing="8" IsVisible="False">
                     <Label Text="Доступно" FontSize="12" VerticalTextAlignment="Center" />
                     <Label x:Name="AvailableLabel" FontSize="14" FontFamily="OpenSansSemibold" />
                 </HorizontalStackLayout>
-                <Label x:Name="StockLabel" FontSize="12" />
+                <Label x:Name="StockLabel" Style="{StaticResource WorkflowCaption}" />
                 <Label x:Name="ExpiryLabel" FontSize="13" />
                 <Label x:Name="QuantityCaptionLabel" Text="Количество" FontSize="12" />
-                <Entry x:Name="QuantityEntry" Keyboard="Numeric" FontSize="22"
+                <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
                        Placeholder="Количество" />
                 <Label x:Name="ShortageHintLabel" Text="Если найдено меньше предложенного, укажите весь фактический остаток этого SKU и срока в ячейке, включая ноль."
-                       FontSize="12" />
+                       Style="{StaticResource WorkflowCaption}" />
             </VerticalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="2" Margin="0,8,0,0" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource WorkflowActions}">
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
                                IsRunning="False" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду"
                     Clicked="OnRetryClicked" IsVisible="False" />
             <Button x:Name="HoldPalletButton" Text="Снять весь поддон"

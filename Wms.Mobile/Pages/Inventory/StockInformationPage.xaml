@@ -5,16 +5,13 @@
     xmlns:local="clr-namespace:Wms.Mobile"
     Title="Информация">
 
-    <Grid RowDefinitions="Auto,*" Padding="12" RowSpacing="8">
-        <VerticalStackLayout Spacing="8">
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
+        <VerticalStackLayout Style="{StaticResource WorkflowContent}">
             <Picker x:Name="WarehousePicker" Title="Выберите склад"
                     ItemDisplayBinding="{Binding Name}" SelectedIndexChanged="OnWarehouseChanged" />
             <Label x:Name="InstructionLabel" />
-            <Button x:Name="CameraButton" Text="Сканировать камерой" IsVisible="False"
+            <Button Style="{StaticResource WorkflowScanButton}" x:Name="CameraButton" Text="Сканировать камерой" IsVisible="False"
                     Clicked="OnCameraClicked" />
-            <ActivityIndicator x:Name="ProgressIndicator" IsVisible="False" />
-            <Label x:Name="ErrorLabel" IsVisible="False" TextColor="Red" />
-
             <VerticalStackLayout x:Name="ChoicePanel" IsVisible="False" Spacing="4">
                 <Label Text="Штрихкод соответствует ячейке и SKU." />
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
@@ -24,7 +21,7 @@
             </VerticalStackLayout>
 
             <VerticalStackLayout x:Name="ResultHeader" IsVisible="False" Spacing="3">
-                <Label x:Name="ResultTitle" FontAttributes="Bold" FontSize="20" />
+                <Label Style="{StaticResource WorkflowHeading}" x:Name="ResultTitle" />
                 <Label x:Name="QuantityLabel" />
             </VerticalStackLayout>
         </VerticalStackLayout>
@@ -36,7 +33,7 @@
                 </CollectionView.EmptyView>
                 <CollectionView.ItemTemplate>
                     <DataTemplate x:DataType="local:StockInformationDisplayRow">
-                        <Border Padding="9" Margin="0,0,0,5" Stroke="#D4D4D4">
+                        <Border Margin="0,0,0,5">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                 <Label Text="{Binding Title}" />
                                 <Label Grid.Column="1" Text="{Binding Quantity}" FontAttributes="Bold"
@@ -48,5 +45,9 @@
             </CollectionView>
             <local:OperationalCameraScannerView x:Name="CameraScannerView" VerticalOptions="Start" />
         </Grid>
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
+            <Label x:Name="ErrorLabel" IsVisible="False" Style="{StaticResource WorkflowError}" />
+        </VerticalStackLayout>
     </Grid>
 </ContentPage>

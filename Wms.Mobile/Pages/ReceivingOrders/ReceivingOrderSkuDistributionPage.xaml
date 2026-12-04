@@ -5,26 +5,29 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     xmlns:local="clr-namespace:Wms.Mobile"
     Title="SKU">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12" RowSpacing="8">
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" Text="Приёмка" />
+    </Shell.TitleView>
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <VerticalStackLayout Spacing="5">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
                 <Label x:Name="SkuNameLabel" FontAttributes="Bold" FontSize="16" LineBreakMode="WordWrap" />
-                <Button Grid.Column="1" Text="ⓘ" FontSize="17" WidthRequest="34"
-                        BackgroundColor="Transparent" Clicked="OnInfoClicked"
+                <Button Style="{StaticResource WorkflowInfoButton}" Grid.Column="1"
+                        Clicked="OnInfoClicked"
                         SemanticProperties.Description="Остатки SKU по ячейкам" />
             </Grid>
-            <Label x:Name="SkuCodeLabel" FontSize="12" />
+            <Label x:Name="SkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
             <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="6">
                 <Label FontSize="12" Text="План:" />
                 <Label x:Name="PlanLabel" Grid.Column="1" FontAttributes="Bold" FontSize="12" />
                 <Label Grid.Column="2" FontSize="12" Text="Факт:" />
                 <Label x:Name="FactLabel" Grid.Column="3" FontAttributes="Bold" FontSize="12" />
-                <Label x:Name="UnitLabel" Grid.Column="4" FontSize="12" />
+                <Label x:Name="UnitLabel" Grid.Column="4" Style="{StaticResource WorkflowCaption}" />
             </Grid>
             <Label FontAttributes="Bold" FontSize="13" Text="По LPN" />
             <local:OperationalCameraScannerView x:Name="CameraScannerView" IsVisible="False" />
             <Label x:Name="ScanHintLabel" Text="Сканируйте LPN для этого SKU."
-                   FontSize="12" IsVisible="False" />
+                   Style="{StaticResource WorkflowCaption}" IsVisible="False" />
         </VerticalStackLayout>
         <RefreshView x:Name="SkuRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
@@ -34,7 +37,7 @@
                     </BindableLayout.EmptyView>
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="local:ReceivingOrderSkuLpnRow">
-                            <Border Padding="8,6" Stroke="#D4D4D4" StrokeThickness="1"
+                            <Border Padding="8,6" StrokeThickness="1"
                                     InputTransparent="{Binding IsReadOnly}">
                                 <Border.GestureRecognizers>
                                     <TapGestureRecognizer CommandParameter="{Binding LicensePlateNumberId}" Tapped="OnLpnTapped" />
@@ -54,9 +57,9 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" FontSize="12" HorizontalTextAlignment="Center" TextColor="Red" />
+            <Label x:Name="ErrorLabel" HorizontalTextAlignment="Center" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду" Clicked="OnRetryClicked" IsVisible="False" />
         </VerticalStackLayout>
     </Grid>

@@ -452,10 +452,15 @@ public partial class InventoryCountDetailsPage : ContentPage
     private void ApplyDetails(MobileInventoryCountDetailsResponse details)
     {
         _details = details;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Пересчёт", details.Count.Number);
         LocationLabel.Text = details.Count.StorageLocation.Address;
         CountNotice.IsVisible = IsDraft;
         ConfirmedPickNotice.IsVisible = details.Items.Any(item => item.ConfirmedPickQuantity > 0);
         ProgressLabel.Text = $"Пересчитано {details.Count.CountedItems} из {details.Count.TotalItems}";
+        CountProgressBar.IsVisible = details.Count.TotalItems > 0;
+        CountProgressBar.Progress = details.Count.TotalItems > 0
+            ? Math.Clamp((double)details.Count.CountedItems / details.Count.TotalItems, 0, 1)
+            : 0;
         SynchronizeItemStates(details.Items);
         RefreshActionAvailability();
     }

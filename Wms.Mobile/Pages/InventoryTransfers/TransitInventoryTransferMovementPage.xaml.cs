@@ -46,8 +46,7 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         _completed = completed;
         CameraScannerView.Configure(scanner);
 
-        DocumentPageTitle.Set(HeaderTitleLabel, "Перемещение", transfer.Number);
-        Title = $"Перемещение · {transfer.Number}";
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Перемещение", transfer.Number);
         WarehouseLabel.Text = transfer.WarehouseName;
         TransferStatusLabel.Text = InventoryTransferDisplay.Status(transfer.Status);
 

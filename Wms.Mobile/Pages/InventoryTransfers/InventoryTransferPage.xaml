@@ -4,7 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
     Title="Перемещение">
 
-    <Grid Padding="12" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+    <Grid Style="{StaticResource WorkflowLayout}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <Picker x:Name="WarehousePicker" ItemDisplayBinding="{Binding Name}"
                 SelectedIndexChanged="OnWarehouseChanged" Title="Выберите склад" />
         <RefreshView x:Name="TransfersRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
@@ -15,7 +15,7 @@
                 </CollectionView.EmptyView>
                 <CollectionView.ItemTemplate>
                     <DataTemplate>
-                        <Border Margin="0,0,0,5" Padding="9">
+                        <Border Margin="0,0,0,5">
                             <Border.GestureRecognizers>
                                 <TapGestureRecognizer CommandParameter="{Binding Transfer}" Tapped="OnTransferTapped" />
                             </Border.GestureRecognizers>
@@ -33,8 +33,8 @@
                 </CollectionView.ItemTemplate>
             </CollectionView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
                                IsRunning="False" IsVisible="False" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="8">

@@ -171,9 +171,7 @@ public partial class PickingEntryPage : ContentPage
             SourceCaptionLabel.IsVisible = _scannedLocationCode is not null;
             SourceAddressLabel.IsVisible = SourceCaptionLabel.IsVisible;
             SourceAddressLabel.Text = _scannedLocationCode;
-            Title = "Отбор › Возврат";
-            DocumentPageTitle.Set(HeaderTitleLabel, Title, _assembly.Number);
-            Title = $"Отбор › Возврат · {_assembly.Number}";
+            DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор › Возврат", _assembly.Number);
             RemainingCaptionLabel.Text = "К возврату";
             RemainingLabel.Text = $"{entry.Quantity:0.###}";
             RecommendationCaptionLabel.Text = "Исходная ячейка";
@@ -192,9 +190,7 @@ public partial class PickingEntryPage : ContentPage
         else
         {
             SourceCaptionLabel.Text = "Считанная ячейка";
-            Title = "Отбор › Факт";
-            DocumentPageTitle.Set(HeaderTitleLabel, Title, _assembly.Number);
-            Title = $"Отбор › Факт · {_assembly.Number}";
+            DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор › Факт", _assembly.Number);
             RemainingCaptionLabel.Text = "Осталось";
             RemainingLabel.Text = sku is null ? "—"
                 : $"{Math.Max(0, sku.PlannedQuantity - sku.ConfirmedQuantity):0.###}";

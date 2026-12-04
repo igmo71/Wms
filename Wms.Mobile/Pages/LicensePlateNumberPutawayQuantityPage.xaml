@@ -8,14 +8,17 @@
     Title="Количество и ячейка"
     HideSoftInputOnTapped="True">
 
-    <Grid RowDefinitions="*,Auto" Padding="12" RowSpacing="5">
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" Text="Размещение" />
+    </Shell.TitleView>
+    <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="5">
         <ScrollView>
-            <VerticalStackLayout Spacing="10">
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                    <Label x:Name="SelectedSkuLabel" FontAttributes="Bold" FontSize="20" />
-                    <Button Grid.Column="1" Text="ⓘ" FontSize="17" WidthRequest="34"
-                            BackgroundColor="Transparent" Clicked="OnInfoClicked"
+                    <Label Style="{StaticResource WorkflowHeading}" x:Name="SelectedSkuLabel" />
+                    <Button Style="{StaticResource WorkflowInfoButton}" Grid.Column="1"
+                            Clicked="OnInfoClicked"
                             Loaded="OnNonScanControlLoaded"
                             SemanticProperties.Description="Остатки SKU по ячейкам" />
                 </Grid>
@@ -25,13 +28,13 @@
                            FontSize="13" IsVisible="False" HorizontalTextAlignment="End" />
                 </Grid>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <Entry x:Name="QuantityEntry" FontSize="22" Keyboard="Numeric" Placeholder="Количество"
+                    <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="Количество"
                            ReturnType="Done" Focused="OnQuantityFocused" TextChanged="OnQuantityTextChanged"
                            Completed="OnQuantityCompleted" Unfocused="OnQuantityUnfocused" />
                     <Button x:Name="EntireRemainderButton" Grid.Column="1" Clicked="OnEntireRemainderClicked"
                             Loaded="OnNonScanControlLoaded" FontSize="13" Padding="6,0" />
                 </Grid>
-                <Label x:Name="ScanCellHintLabel" FontSize="12" />
+                <Label x:Name="ScanCellHintLabel" Style="{StaticResource WorkflowCaption}" />
                 <Label FontAttributes="Bold" Text="Рекомендации ячеек" />
                 <Label x:Name="CurrentStockHeadingLabel" />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding CurrentSkuStockRecommendations, Source={x:Reference Page}}" Spacing="4">
@@ -61,9 +64,9 @@
                 <Label FontSize="12" Text="Можно отсканировать любую допустимую ячейку хранения." />
             </VerticalStackLayout>
         </ScrollView>
-        <VerticalStackLayout Grid.Row="1" Spacing="5">
+        <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" HorizontalTextAlignment="Center" IsVisible="False" TextColor="Red" />
+            <Label x:Name="ErrorLabel" HorizontalTextAlignment="Center" IsVisible="False" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Clicked="OnRetryClicked" HeightRequest="46" IsVisible="False"
                     Loaded="OnNonScanControlLoaded" Text="Повторить то же размещение" />
         </VerticalStackLayout>

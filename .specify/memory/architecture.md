@@ -449,6 +449,10 @@ programming failures remain exceptions and are handled at the outer boundary.
 
 MAUI pages are grouped by operator workflow. Scanner adapters, feature HTTP
 clients, session handling, and platform helpers remain technical components.
+Application-wide MAUI styles in `Wms.Mobile/Resources/Styles` own shared
+workflow spacing, headings, cards, and control roles. Document pages use
+`DocumentPageTitle` for the workflow name and document number. A page owns its
+control layout, including the scrollable work area and fixed actions.
 Picking SKU card actions, including the fact and return pages, use bundled Material Symbols Outlined SVG assets under
 `Wms.Mobile/Resources/Images/material_*.svg`, converted by MAUI at build time.
 Asset comments retain upstream provenance and local modifications; the Apache 2.0

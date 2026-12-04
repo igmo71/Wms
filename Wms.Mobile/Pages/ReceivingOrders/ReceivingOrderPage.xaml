@@ -4,14 +4,14 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Приёмка">
-    <Grid RowDefinitions="*,Auto" Padding="12" RowSpacing="8">
+    <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <RefreshView x:Name="QueueRefreshView" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="10">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Picker x:Name="WarehousePicker" Title="Выберите склад"
                             ItemDisplayBinding="{Binding Name}" SelectedIndexChanged="OnWarehouseChanged" />
                     <Label Text="Сканируйте документ 1С или создайте ордер." FontSize="13" />
-                    <Button x:Name="CameraButton" Text="Сканировать документ 1С"
+                    <Button Style="{StaticResource WorkflowScanButton}" x:Name="CameraButton" Text="Сканировать документ 1С"
                             IsVisible="False" IsEnabled="False" Clicked="OnCameraClicked"
                             HeightRequest="42" />
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
@@ -19,7 +19,7 @@
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding OrderRows, Source={x:Reference Page}}" Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReceivingWorkOrderRow">
-                                <Border Padding="9" Stroke="#D4D4D4">
+                                <Border>
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer CommandParameter="{Binding Id}" Tapped="OnOrderTapped" />
                                     </Border.GestureRecognizers>
@@ -39,9 +39,9 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="1" Spacing="5">
+        <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="CreateButton" Text="Создать ордер"
                     Clicked="OnCreateClicked" HeightRequest="46" IsEnabled="False" />
         </VerticalStackLayout>

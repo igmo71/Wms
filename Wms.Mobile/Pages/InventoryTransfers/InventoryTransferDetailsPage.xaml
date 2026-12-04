@@ -5,11 +5,9 @@
     Title="Перемещение">
 
     <Shell.TitleView>
-        <Label x:Name="HeaderTitleLabel" MaxLines="1"
-               WidthRequest="240" HeightRequest="40" HorizontalOptions="Start"
-               LineBreakMode="TailTruncation" VerticalTextAlignment="Center" />
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
     </Shell.TitleView>
-    <Grid Padding="12" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+    <Grid Style="{StaticResource WorkflowLayout}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <Label x:Name="TransferStatusLabel" FontSize="13" MaxLines="1"
                    MaximumWidthRequest="160" LineBreakMode="TailTruncation" />
@@ -18,7 +16,7 @@
         </Grid>
         <RefreshView x:Name="HistoryRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="8">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <VerticalStackLayout x:Name="TransitContentsSection" IsVisible="False" Spacing="5">
                         <Label x:Name="TransitContentsTitleLabel" FontAttributes="Bold"
                                Text="Содержимое транзитной ячейки" />
@@ -34,7 +32,7 @@
                     <VerticalStackLayout x:Name="MovementsLayout" Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate>
-                                <Border Padding="9"
+                                <Border
                                         Stroke="{Binding BorderColor}"
                                         StrokeThickness="{Binding BorderThickness}">
                                     <VerticalStackLayout Spacing="3">
@@ -57,8 +55,8 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="5">
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
                                IsRunning="False" IsVisible="False" />
             <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="5">

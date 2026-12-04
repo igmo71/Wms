@@ -55,13 +55,21 @@ page activity, including after leaving and returning to the same live page.
 The navigation title next to Back shows the workflow name on the main screen,
 usually its document list. The document and its working pages add the document
 number to that title. A short heading inside the page can identify a step when
-the content alone does not make it clear. Picking and inventory transfer
-use a left-aligned navigation title. Where the screen shows both status and
+the content alone does not make it clear. Document navigation titles are
+left-aligned. Where the screen shows both status and
 operator, the first row places status on the left and the operator's name on
 the right. The name uses the space that remains after the status.
 
-Work lists scroll between the header and the fixed action area. A busy
-indicator sits above the actions, and a swipe refresh uses the native spinner.
+Work lists scroll above the fixed action area. Busy indicators and operation
+errors appear by those actions. Swipe refresh uses the native spinner. Camera
+actions use a barcode icon with a text label. SKU availability actions use the
+same information icon in receiving, putaway and picking.
+
+Receiving shows progress by the number of current SKU lines with recorded fact.
+Inventory counting shows counted lines out of the total. Replenishment shows
+posted quantity against the ordered quantity for the task's SKU. A progress
+bar accompanies each of these counts when its total is positive.
+
 The inventory transfer card labels the action that opens a new step
 «+ Движение». «Переместить» confirms the selected quantity and route.
 
@@ -490,8 +498,8 @@ The home screen opens the replenisher's warehouse queue in shipping priority
 order. Queue cards show the priority icon and label next to the small assembly
 number, then the SKU, separate address rows with outgoing and incoming icons,
 posted quantity out of ordered quantity, and status. Mobile V1 provides the
-assignee's display name in the queue response. The card shows it next to
-«В работе» when available.
+assignee's display name in the queue response. The card shows «В работе» on
+the left and the assignee on the right when a name is available.
 
 Task detail shows the held source, available quantities by expiration
 for the requested SKU, other SKU for information, and posted transfers. The

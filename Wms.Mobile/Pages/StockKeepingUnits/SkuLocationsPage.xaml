@@ -4,22 +4,22 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Остатки SKU">
-    <Grid RowDefinitions="Auto,*,Auto" Padding="12" RowSpacing="8">
+    <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <VerticalStackLayout Spacing="4">
-            <Label x:Name="SkuNameLabel" FontAttributes="Bold" FontSize="19" LineBreakMode="WordWrap" />
-            <Label x:Name="UnitLabel" FontSize="12" />
+            <Label Style="{StaticResource WorkflowHeading}" x:Name="SkuNameLabel" />
+            <Label x:Name="UnitLabel" Style="{StaticResource WorkflowCaption}" />
         </VerticalStackLayout>
         <RefreshView x:Name="LocationsRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
-                <VerticalStackLayout Spacing="6">
+                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Label x:Name="EmptyLabel" Text="Учётного остатка нет." IsVisible="False" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding Locations, Source={x:Reference Page}}"
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:SkuLocationRow">
-                                <Border Padding="9" Stroke="#D4D4D4">
+                                <Border>
                                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8">
-                                        <Label Text="{Binding LocationAddress}" FontSize="20" FontAttributes="Bold" />
+                                        <Label Style="{StaticResource WorkflowHeading}" Text="{Binding LocationAddress}" />
                                         <Label Grid.Row="1" Text="{Binding ExpirationText}" FontSize="12" />
                                         <VerticalStackLayout Grid.Column="1" Grid.RowSpan="2" Spacing="2">
                                             <Label Text="{Binding AvailableText}" FontAttributes="Bold"
@@ -36,10 +36,10 @@
                 </VerticalStackLayout>
             </ScrollView>
         </RefreshView>
-        <VerticalStackLayout Grid.Row="2" Spacing="4">
+        <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
                      HeightRequest="3" IsVisible="False" />
-            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

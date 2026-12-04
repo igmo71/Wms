@@ -5,26 +5,19 @@
     xmlns:local="clr-namespace:Wms.Mobile"
     Title="Инвентаризация">
 
-    <Grid RowDefinitions="*,28" Padding="12" RowSpacing="8">
+    <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
         <ScrollView>
-            <VerticalStackLayout Spacing="7">
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                 <Picker
                     x:Name="WarehousePicker"
                     ItemDisplayBinding="{Binding Name}"
                     SelectedIndexChanged="OnWarehouseChanged"
                     Title="Выберите склад" />
 
-                <Label x:Name="InstructionLabel" FontSize="12"
+                <Label x:Name="InstructionLabel" Style="{StaticResource WorkflowCaption}"
                        Text="После выбора склада отсканируйте штрихкод ячейки." />
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
-                <Label x:Name="ErrorLabel" FontSize="12" TextColor="Red" Text="">
-                    <Label.Triggers>
-                        <DataTrigger TargetType="Label" Binding="{Binding Text, Source={x:Reference ErrorLabel}}" Value="">
-                            <Setter Property="IsVisible" Value="False" />
-                        </DataTrigger>
-                    </Label.Triggers>
-                </Label>
-                <Label x:Name="DraftsStatusLabel" FontSize="12" Text="">
+                <Label x:Name="DraftsStatusLabel" Style="{StaticResource WorkflowCaption}" Text="">
                     <Label.Triggers>
                         <DataTrigger TargetType="Label" Binding="{Binding Text, Source={x:Reference DraftsStatusLabel}}" Value="">
                             <Setter Property="IsVisible" Value="False" />
@@ -34,6 +27,9 @@
                 <VerticalStackLayout x:Name="DraftsContainer" Spacing="5" />
             </VerticalStackLayout>
         </ScrollView>
-        <ActivityIndicator x:Name="ProgressIndicator" Grid.Row="1" IsRunning="False" IsVisible="False" />
+        <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsRunning="False" IsVisible="False" />
+            <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" Text="" />
+        </VerticalStackLayout>
     </Grid>
 </ContentPage>

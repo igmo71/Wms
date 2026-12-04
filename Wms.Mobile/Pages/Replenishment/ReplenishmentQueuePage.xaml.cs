@@ -128,9 +128,8 @@ public sealed record ReplenishmentQueueRow(Guid Id, string AssemblyNumber, strin
     public string DestinationAddress => Destination ?? "выбрать по скану";
     public string StateText => Status switch
     {
-        MobileReplenishmentTaskStatus.InProgress when !string.IsNullOrWhiteSpace(AssigneeDisplayName)
-            => $"В работе · {AssigneeDisplayName}",
         MobileReplenishmentTaskStatus.InProgress => "В работе",
         _ => "Ожидает начала"
     };
+    public string? OperatorText => Status == MobileReplenishmentTaskStatus.InProgress ? AssigneeDisplayName : null;
 }

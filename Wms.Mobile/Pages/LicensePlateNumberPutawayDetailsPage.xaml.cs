@@ -32,6 +32,7 @@ public partial class LicensePlateNumberPutawayDetailsPage : ContentPage
     public void Show(MobileReceivingWorkLpnResponse lpn)
     {
         _lpn = lpn;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Размещение", lpn.Code);
         CodeLabel.Text = lpn.Code;
         StatusLabel.Text = lpn.Status == MobileLicensePlateNumberStatus.Closed
             ? "Закрыт: доступен для размещения" : "Размещение доступно только после закрытия LPN";
