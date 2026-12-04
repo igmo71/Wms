@@ -24,6 +24,10 @@ public partial class MainPage : ContentPage
         _warehouseSelection = services.GetRequiredService<MobileWarehouseSelection>();
         _connectionDiagnostics = services.GetRequiredService<MobileConnectionDiagnostics>();
         _services = services;
+
+        var showDiagnostics = services.GetRequiredService<MobileApiSettings>().ShowDiagnostics;
+        ScannerDiagnosticsButton.IsVisible = showDiagnostics;
+        ConnectionDiagnosticsButton.IsVisible = showDiagnostics;
     }
 
     protected override async void OnAppearing()

@@ -97,6 +97,7 @@
                 Text="Информация" />
 
             <Button
+                x:Name="ScannerDiagnosticsButton"
                 Clicked="OnScannerDiagnosticsClicked"
                 FontSize="16"
                 HeightRequest="48"

@@ -726,6 +726,15 @@ confirmation for a removed or promoted row produces a refreshed list and an
 error message. An uncertain
 removal retains its request ID for explicit retry.
 
+## Mobile home screen
+
+The home screen hides «Диагностика сканера» and «Проверить подключение» by
+default. Set `ShowDiagnostics` to `true` in `Resources/Raw/mobile-api.json`
+before building the APK to show both controls. Connection diagnostics are
+available on the sign-in screen and in the session menu. Scanner diagnostics
+are available in the session menu. Standard connection error messages are
+shown independently of this setting.
+
 ## Mobile input
 
 The API address is packaged per build configuration and is not editable by the

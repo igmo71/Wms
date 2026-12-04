@@ -8,6 +8,7 @@ internal sealed record MobileApiSettings(
     string StandaloneBaseAddress)
 {
     public bool EnablePerformanceDiagnostics { get; init; }
+    public bool ShowDiagnostics { get; init; }
 
     public string BaseAddress
     {
