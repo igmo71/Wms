@@ -86,7 +86,17 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.ZonesWarehouseCodeIndex,
                             StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.ZonesTransitWarehouseIndex,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.OperatorTransitLocationsPrimaryKey,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.OperatorTransitLocationsStorageLocationIndex,
+                            StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.InventoryBalancesBusinessKeyIndex,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.InventoryTransfersActiveTransitLocationIndex,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.InventoryMovementsTransferLineIndex,
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.InventoryCountItemsGroupIndex,
                             StringComparison.Ordinal)

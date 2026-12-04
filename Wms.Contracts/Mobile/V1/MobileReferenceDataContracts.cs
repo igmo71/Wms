@@ -4,11 +4,11 @@ public enum MobileStorageLocationContext
 {
     AnyOperational = 0,
     Storage = 1,
-    Transit = 2,
     Receiving = 3,
     Shipping = 4,
     Reserve = 5,
-    PutawayDestination = 6
+    PutawayDestination = 6,
+    TransferCell = 7
 }
 
 public sealed record MobileResolveStorageLocationRequest(

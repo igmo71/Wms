@@ -8,9 +8,9 @@ conventions. Project-wide principles live in the
 
 | Project | Current responsibility |
 |---|---|
-| `Wms` | Temporary legacy transfer workflow, catalog and notification adapters pending replacement; consumes Application contracts and Infrastructure persistence. |
+| `Wms` | Temporary legacy catalog, topology, reporting, label issuance and notification services pending replacement. Consumes Application contracts and Infrastructure persistence. |
 | `Wms.Domain` | Extracted domain entities, transitions and shared value/result types; no WMS project dependencies. |
-| `Wms.Application` | Command execution, receiving, outbound and inventory-count use cases, shared stock availability and dated posting; references Domain. |
+| `Wms.Application` | Command execution, receiving, outbound, transfer and inventory-count use cases, shared stock availability and dated posting. References Domain. |
 | `Wms.Infrastructure` | EF Core context, configurations, Identity data types and existing migrations; references Application. |
 | `Wms.Integration` | Receiving and shipping source HTTP readers, OData parsers and cutover XLSX reader; references Application. |
 | `Wms.Contracts` | Shared transport contracts. |
@@ -335,7 +335,7 @@ order and loads tracked four-dimensional balances, reservations and shortages
 through the Infrastructure store bound to that command session. It stages the
 movement, balance changes and turnovers for the executor's single commit.
 Receiving LPN closure and putaway use this handler. It also supports picking
-issues, replenishment transfers, stock corrections and inventory counts with
+issues, replenishment transfers, intra-warehouse transfers, stock corrections and inventory counts with
 distinct recorder types. An authorized posting owner can use its own hold. A picking issue completes
 the exact entry's reservation, while replenishment keeps its source hold until
 the pallet-return command. Inventory count commands acquire the common cell row
@@ -344,10 +344,15 @@ document/SKU/nullable-expiration key. The count command validates the final cell
 composition before staging movements through the shared handler. Count and
 SKU-mixing audit events reference their cell.
 
-Other existing warehouse mutations in Web/Mobile enter legacy application commands
-through `CommandExecutor`: LPN issuance and transfers.
-Receiving, putaway, picking, replenishment and inventory counts use the new
-Application executor.
+Intra-warehouse transfer commands and queries use Application and Infrastructure.
+The operator-to-transit assignment has a key by warehouse and user, plus a unique
+location. A warehouse row lock serializes opening and first provision. Movement,
+draft deletion and completion lock the document before reading its state. The
+shared posting handler then locks both locations. A read of live transit stock
+holds the document stable until stock has been read so a completed document
+cannot pick up quantities from a subsequent use of the same location.
+
+LPN issuance still uses the legacy application command executor.
 The executor owns receipt lookup before mutable validation and external access,
 replay, winning receipt recovery after competing commits, and atomic final save
 of business state plus receipt. Callers supply `CommandContext` with request
@@ -488,9 +493,9 @@ refresh or wait. The display marks token refresh attempts. Session and server
 durations are optional components of the logical call's HTTP duration.
 Transport diagnostics ignore invalid or out-of-range timing headers.
 
-Mobile V1 preserves numeric location context values. `PutawayDestination`
-resolves Storage or Reserve and returns the actual zone type. Legacy transfer
-requests with `Storage` resolve only Storage. Picking uses its own source
+Mobile V1 preserves numeric values of existing location contexts.
+`PutawayDestination` and `TransferCell` resolve Storage or Reserve and return
+the actual zone type. Picking uses its own source
 inspection endpoint to check Storage or Reserve under the
 [picking rules](current/inventory.md#picking).
 Receiving reads use separate Mobile queue, Web list, Mobile detail, and full

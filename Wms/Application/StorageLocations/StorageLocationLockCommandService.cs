@@ -33,7 +33,7 @@ public sealed class StorageLocationLockCommandService(
             || location.Warehouse is null
             || location.Warehouse.DeletionMark
             || location.Zone is null
-            || location.Zone.DeletionMark)
+            || location.Zone.DeletionMark || location.Zone.Type == ZoneType.Transit)
         {
             return OperationError.Invalid(
                 "Заблокировать можно только активную операционную складскую позицию.");
@@ -80,6 +80,8 @@ public sealed class StorageLocationLockCommandService(
             return OperationError.NotFound($"Складская позиция '{storageLocationId}' не найдена.");
         }
 
+        if (location.Zone?.Type == ZoneType.Transit)
+            return OperationError.Invalid("Транзитная ячейка управляется системой.");
         if (location.ActiveLock is null)
         {
             return OperationError.Conflict(

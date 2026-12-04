@@ -172,7 +172,7 @@ public partial class PickingEntryPage : ContentPage
             SourceAddressLabel.IsVisible = SourceCaptionLabel.IsVisible;
             SourceAddressLabel.Text = _scannedLocationCode;
             Title = "Отбор › Возврат";
-            PickingTitle.Set(HeaderTitleLabel, Title, _assembly.Number);
+            DocumentPageTitle.Set(HeaderTitleLabel, Title, _assembly.Number);
             Title = $"Отбор › Возврат · {_assembly.Number}";
             RemainingCaptionLabel.Text = "К возврату";
             RemainingLabel.Text = $"{entry.Quantity:0.###}";
@@ -193,7 +193,7 @@ public partial class PickingEntryPage : ContentPage
         {
             SourceCaptionLabel.Text = "Считанная ячейка";
             Title = "Отбор › Факт";
-            PickingTitle.Set(HeaderTitleLabel, Title, _assembly.Number);
+            DocumentPageTitle.Set(HeaderTitleLabel, Title, _assembly.Number);
             Title = $"Отбор › Факт · {_assembly.Number}";
             RemainingCaptionLabel.Text = "Осталось";
             RemainingLabel.Text = sku is null ? "—"

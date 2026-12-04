@@ -1,6 +1,7 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using Wms.Application.Inventory.Transfers;
-using Wms.Application.Users;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
@@ -10,25 +11,27 @@ public partial class Details
 {
     [Parameter] public Guid Id { get; set; }
 
-    [Inject] private InventoryTransferQueryService InventoryTransferQueryService { get; set; } = null!;
-    [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
+    [Inject] private TransferInventoryQueries Queries { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
 
     private InventoryTransfer? _transfer;
-    private List<InventoryMovement> _movements = [];
+    private IReadOnlyList<InventoryMovement> _movements = [];
+    private IReadOnlyList<TransferStockGroup> _transitBalances = [];
+    private string? _errorMessage;
     private bool _isLoading = true;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
 
     protected override async Task OnParametersSetAsync()
     {
         _isLoading = true;
-        _transfer = await InventoryTransferQueryService.GetAsync(Id);
-        _movements = _transfer is null ? [] : await InventoryTransferQueryService.GetMovementsAsync(Id);
-        _userNames = _transfer is null
-            ? new Dictionary<string, string>()
-            : await ApplicationUserQueryService.GetUserNamesAsync([
-                _transfer.CreatedBy,
-                _transfer.StartedBy,
-                _transfer.CompletedBy]);
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        var result = userId is null ? null : await Queries.GetDetailsAsync(Id, userId, allowManager: true);
+        _errorMessage = result?.Error?.Message;
+        _transfer = result?.Value?.Transfer;
+        _movements = result?.Value?.Movements ?? [];
+        _transitBalances = result?.Value?.TransitBalances ?? [];
+        _userNames = result?.Value?.UserNames ?? new Dictionary<string, string>();
         _isLoading = false;
     }
 
@@ -36,6 +39,8 @@ public partial class Details
         value?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—";
 
     private static string FormatQuantity(decimal value) => value.ToString("N3");
+
+    private static string FormatExpiration(DateOnly? date) => date?.ToString("dd.MM.yyyy") ?? "Неизвестен";
 
     private string GetUserName(string? userId) => string.IsNullOrWhiteSpace(userId)
         ? "—"
@@ -52,5 +57,5 @@ public partial class Details
         .All(x => x.Quantity == 0 || x.WeightKg.HasValue);
 
     private static bool IsPlacedInStorage(InventoryMovement movement) =>
-        movement.DestinationStorageLocation?.Zone?.Type == ZoneType.Storage;
+        movement.DestinationStorageLocation?.Zone?.Type is ZoneType.Storage or ZoneType.Reserve;
 }

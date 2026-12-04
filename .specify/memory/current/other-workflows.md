@@ -38,27 +38,28 @@ the draft, the warehouse moves the goods and the Operator recounts the cell.
 
 ## Intra-warehouse transfer
 
-The legacy transfer path creates movements without an expiration date and
-uses the former Storage-only rules for storage cells. Source quantities follow
-the [free-stock calculation](inventory.md#stock-availability) for the undated group.
-Transfer creation, movements, completion and Web draft deletion share application
-commands. State, movements, balances, turnover and receipt save together without
-intermediate saves or 1C calls.
+Within one warehouse, an operator moves stock between active Комплектация and
+Хранение cells, either directly or through personal transit. Each step preserves
+the exact SKU and expiration group, including an expired or unknown date. A
+physical source uses [free stock](inventory.md#stock-availability). Cell holds
+block a movement, and physical destinations follow the
+[SKU-mixing rule](inventory.md#cell-holds-and-sku-mixing).
 
-Direct, pick-to-transit, and put-from-transit movements post immediately. One
-transit location belongs exclusively to one active transfer and must be empty
-before completion. Posted movements and completed transfers are immutable; an
-unused draft may be deleted. Rejected or uncertain Mobile commands remain on
-the operation screen for recovery. Storage destinations follow the
-[SKU-mixing rule](inventory.md).
+WMS assigns one system transit cell to each operator and warehouse on first use.
+Opening a transit transfer resumes the current document for that pair or opens a
+fresh one in the same cell. The operator can load several SKU and expiration
+groups from different cells and unload them in parts. Transit stock counts in the
+warehouse total and is unavailable for ordinary picking. Each confirmed step
+posts immediately with its movement, balances, turnover, audit and repeat-safe
+receipt. The workflow is internal to WMS.
 
-Mobile transit transfers expose pick-to-transit and put-from-transit actions;
-direct movement is offered only for transfers without a transit location.
-Like WebApp, Mobile disables completion while the transit location has stock.
-Before posting, Mobile can clear a selected transfer SKU and quantity and
-return to scanning or search without losing the source location or transit
-cart. Selection cannot be changed while posting or awaiting a repeat-safe
-retry. A SKU with no available source stock does not advance to quantity entry.
+Completion is an explicit action after the first movement. A transit document
+can be completed when its transit stock is zero. An empty transit can also be
+loaded again within the same open document. For a discrepancy, the operator
+confirms the actual unloaded quantity, and the document stays open with the
+remaining accounting stock. Web can delete an unused draft. Completed documents
+retain their history by step. The [access rules](identity.md#identity-and-access)
+and [client flows](clients.md#inventory-transfer) govern work and review.
 
 ## Store warehouse queues
 

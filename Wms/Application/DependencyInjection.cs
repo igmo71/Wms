@@ -4,7 +4,6 @@ using Wms.Application.DeliveryDirections;
 using Wms.Application.Individuals;
 using Wms.Application.Inventory.Balances;
 using Wms.Application.Inventory.Movements;
-using Wms.Application.Inventory.Transfers;
 using Wms.Application.Inventory.Turnovers;
 using Wms.Application.Commands;
 using Wms.Application.OrganizationalUnits;
@@ -27,7 +26,6 @@ public static class DependencyInjection
     public static IServiceCollection AddApplicationServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<ApplicationUserQueryService>();
-        services.AddScoped<InventoryPostingService>();
         services.AddScoped<DeliveryDirectionService>();
         services.AddScoped<EmployeePerformanceReportService>();
         services.AddScoped<IndividualService>();
@@ -40,8 +38,6 @@ public static class DependencyInjection
         services.AddScoped<PartyQueryService>();
         services.AddScoped<PartnerService>();
         services.AddScoped<StockKeepingUnitService>();
-        services.AddScoped<InventoryTransferCommandService>();
-        services.AddScoped<InventoryTransferQueryService>();
         services.AddScoped<StorageLocationCommandService>();
         services.AddScoped<StorageLocationBatchService>();
         services.AddScoped<StorageLocationLockCommandService>();

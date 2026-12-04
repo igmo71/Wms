@@ -922,6 +922,32 @@ namespace Wms.Data.Migrations
                     b.ToTable("LicensePlateNumberPutaways");
                 });
 
+            modelBuilder.Entity("Wms.Domain.OperatorTransitLocation", b =>
+                {
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<Guid>("StorageLocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("WarehouseId", "UserId")
+                        .HasName("PK_OperatorTransitLocations");
+
+                    b.HasIndex("StorageLocationId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_OperatorTransitLocations_StorageLocationId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("OperatorTransitLocations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OperatorTransitLocations_UserIdLength", "DATALENGTH([UserId]) BETWEEN 2 AND 72");
+                        });
+                });
+
             modelBuilder.Entity("Wms.Domain.OrganizationalUnit", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2706,9 +2732,9 @@ namespace Wms.Data.Migrations
 
                     b.ToTable("WarehouseQueueTransitions", t =>
                         {
-                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Milestones", "[Kind] IN (0, 1) AND [Action] IN (1, 2) AND [OperationalRevision] >= 0 AND [CycleNumber] >= 1\nAND [UpdatedAtUtc] >= [CreatedAtUtc]\nAND ([PatchRequestedAtUtc] IS NULL OR [PatchRequestedAtUtc] BETWEEN [CreatedAtUtc] AND [UpdatedAtUtc])\nAND ([PatchConfirmedAtUtc] IS NULL OR ([PatchRequestedAtUtc] IS NOT NULL\n    AND [PatchConfirmedAtUtc] BETWEEN [PatchRequestedAtUtc] AND [UpdatedAtUtc]))\nAND ([PostRequestedAtUtc] IS NULL OR ([PatchConfirmedAtUtc] IS NOT NULL\n    AND [PostRequestedAtUtc] BETWEEN [PatchConfirmedAtUtc] AND [UpdatedAtUtc]))\nAND (([PostAcceptedAtUtc] IS NULL AND [PostStatusCode] IS NULL)\n    OR ([PostAcceptedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NOT NULL\n    AND [PostAcceptedAtUtc] BETWEEN [PostRequestedAtUtc] AND [UpdatedAtUtc]\n    AND [PostStatusCode] IS NOT NULL AND [PostStatusCode] BETWEEN 200 AND 299))\nAND (([ConfirmedAtUtc] IS NULL AND [ConfirmedSourceJson] IS NULL)\n    OR ([ConfirmedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NOT NULL\n    AND [ConfirmedAtUtc] BETWEEN [PostAcceptedAtUtc] AND [UpdatedAtUtc]\n    AND [ConfirmedSourceJson] IS NOT NULL))");
+                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Milestones", "[Kind] IN (0, 1) AND [Action] IN (1, 2) AND [OperationalRevision] >= 0 AND [CycleNumber] >= 1\r\nAND [UpdatedAtUtc] >= [CreatedAtUtc]\r\nAND ([PatchRequestedAtUtc] IS NULL OR [PatchRequestedAtUtc] BETWEEN [CreatedAtUtc] AND [UpdatedAtUtc])\r\nAND ([PatchConfirmedAtUtc] IS NULL OR ([PatchRequestedAtUtc] IS NOT NULL\r\n    AND [PatchConfirmedAtUtc] BETWEEN [PatchRequestedAtUtc] AND [UpdatedAtUtc]))\r\nAND ([PostRequestedAtUtc] IS NULL OR ([PatchConfirmedAtUtc] IS NOT NULL\r\n    AND [PostRequestedAtUtc] BETWEEN [PatchConfirmedAtUtc] AND [UpdatedAtUtc]))\r\nAND (([PostAcceptedAtUtc] IS NULL AND [PostStatusCode] IS NULL)\r\n    OR ([PostAcceptedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NOT NULL\r\n    AND [PostAcceptedAtUtc] BETWEEN [PostRequestedAtUtc] AND [UpdatedAtUtc]\r\n    AND [PostStatusCode] IS NOT NULL AND [PostStatusCode] BETWEEN 200 AND 299))\r\nAND (([ConfirmedAtUtc] IS NULL AND [ConfirmedSourceJson] IS NULL)\r\n    OR ([ConfirmedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NOT NULL\r\n    AND [ConfirmedAtUtc] BETWEEN [PostAcceptedAtUtc] AND [UpdatedAtUtc]\r\n    AND [ConfirmedSourceJson] IS NOT NULL))");
 
-                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Stage", "([Stage] = 1 AND [PatchRequestedAtUtc] IS NULL)\nOR ([Stage] = 2 AND [PatchRequestedAtUtc] IS NOT NULL AND [PatchConfirmedAtUtc] IS NULL)\nOR ([Stage] = 3 AND [PatchConfirmedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NULL)\nOR ([Stage] = 4 AND [PostRequestedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NULL)\nOR ([Stage] = 5 AND [PostAcceptedAtUtc] IS NOT NULL AND [ConfirmedAtUtc] IS NULL)\nOR ([Stage] = 6 AND [ConfirmedAtUtc] IS NOT NULL AND [LastError] IS NULL)\nOR ([Stage] = 7 AND [ConfirmedAtUtc] IS NULL AND [LastError] IS NOT NULL)");
+                            t.HasCheckConstraint("CK_WarehouseQueueTransitions_Stage", "([Stage] = 1 AND [PatchRequestedAtUtc] IS NULL)\r\nOR ([Stage] = 2 AND [PatchRequestedAtUtc] IS NOT NULL AND [PatchConfirmedAtUtc] IS NULL)\r\nOR ([Stage] = 3 AND [PatchConfirmedAtUtc] IS NOT NULL AND [PostRequestedAtUtc] IS NULL)\r\nOR ([Stage] = 4 AND [PostRequestedAtUtc] IS NOT NULL AND [PostAcceptedAtUtc] IS NULL)\r\nOR ([Stage] = 5 AND [PostAcceptedAtUtc] IS NOT NULL AND [ConfirmedAtUtc] IS NULL)\r\nOR ([Stage] = 6 AND [ConfirmedAtUtc] IS NOT NULL AND [LastError] IS NULL)\r\nOR ([Stage] = 7 AND [ConfirmedAtUtc] IS NULL AND [LastError] IS NOT NULL)");
                         });
                 });
 
@@ -2738,6 +2764,11 @@ namespace Wms.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("WarehouseId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Zones_TransitWarehouse")
+                        .HasFilter("[Type] = 2");
 
                     b.HasIndex("WarehouseId", "Code")
                         .IsUnique();
@@ -3123,6 +3154,27 @@ namespace Wms.Data.Migrations
                     b.Navigation("SourceStorageLocation");
 
                     b.Navigation("StockKeepingUnit");
+                });
+
+            modelBuilder.Entity("Wms.Domain.OperatorTransitLocation", b =>
+                {
+                    b.HasOne("Wms.Domain.StorageLocation", null)
+                        .WithMany()
+                        .HasForeignKey("StorageLocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Data.ApplicationUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.Warehouse", null)
+                        .WithMany()
+                        .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Wms.Domain.PickingAllocation", b =>

@@ -5,6 +5,7 @@ using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Application.Inventory.Counts;
+using Wms.Application.Inventory.Transfers;
 using Wms.Application.OpeningImports;
 using Wms.Application.Picking;
 using Wms.Application.Receiving;
@@ -67,6 +68,10 @@ public static class DependencyInjection
         services.AddScoped<IInventoryCountStore, InventoryCountStore>();
         services.AddScoped<InventoryCountCommandService>();
         services.AddScoped<InventoryCountQueryService>();
+        services.AddScoped<IInventoryTransferStore, InventoryTransferStore>();
+        services.AddScoped<TransferInventoryCommands>();
+        services.AddScoped<IInventoryTransferQueryStore, InventoryTransferQueryStore>();
+        services.AddScoped<TransferInventoryQueries>();
         services.AddScoped<StockAvailabilityStore>();
         services.AddScoped<IStockAvailabilityStore>(sp => sp.GetRequiredService<StockAvailabilityStore>());
         services.AddScoped<IStockReservationStore>(sp => sp.GetRequiredService<StockAvailabilityStore>());

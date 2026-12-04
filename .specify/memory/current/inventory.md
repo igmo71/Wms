@@ -6,7 +6,8 @@ A warehouse contains pickable storage (`Storage`, displayed as `Комплект
 reserve (`Reserve`, displayed as `Хранение`), transit, receiving, and shipping
 zone types. New receiving putaway can post into either Storage or Reserve.
 Picking can use Storage and eligible one-SKU Reserve cells. Inventory counts
-cover both zones. Transfers use Storage cells for their storage endpoints.
+cover both zones. [Transfers](other-workflows.md#intra-warehouse-transfer) use
+both zones for their physical endpoints.
 
 Locations form an arbitrary-depth physical tree within one warehouse. A folder
 may have no functional zone; an operational location belongs to one active zone
@@ -14,6 +15,9 @@ of its warehouse.
 
 - Folder locations are structural and cannot participate in inventory
   operations.
+- WMS manages system transit locations. Physical topology administration,
+  address scanning and label printing apply to ordinary locations. Accounting
+  views can show system locations under the transit label.
 - `Zone.Code` is unique within a warehouse. `StorageLocation.Code` is the stable
   compact address, unique within the warehouse, independent of zone and parent.
   Manual addresses accept Latin letters and digits, with common visual
@@ -373,7 +377,7 @@ described above; the 1C exchange rules are in [integration](integration.md).
 
 Stock reconciliation compares accounting balances by warehouse and SKU. The
 WMS side sums signed `InventoryBalance` quantities across all cells and
-expiration dates, including stock posted in Receiving. Reservations and holds
+expiration dates, including stock in Receiving and Transit. Reservations and holds
 do not reduce the total. The 1C side sums the [register balances](integration.md#stock-reconciliation-source)
 by the same catalog GUIDs. One row represents each pair with a nonzero total on
 either side. An absent pair in a successfully read source contributes zero.

@@ -1,8 +1,9 @@
 @page "/inventory-transfers/new"
 @page "/inventory-transfers/{Id:guid}/work"
+@attribute [Authorize(Roles = "Operator,Manager")]
+@using Wms.Application.Inventory.Transfers
 @using Wms.Common
 @using Wms.Domain
-@using Wms.Domain.Enums
 
 <PageTitle>Перемещение</PageTitle>
 
@@ -13,28 +14,16 @@
         @if (ShowComplete)
         {
             <MudTooltip Text="@CompleteTooltip">
-                <MudButton Color="Color.Success"
-                           Variant="Variant.Filled"
-                           Disabled="@(!CanComplete || InputsLocked)"
-                           StartIcon="@Icons.Material.Filled.Check"
-                           OnClick="CompleteAsync">
-                    Завершить
-                </MudButton>
+                <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="@(!CanComplete || InputsLocked)"
+                           OnClick="CompleteAsync">Завершить</MudButton>
             </MudTooltip>
         }
         @if (CanDelete)
         {
-            <MudButton Color="Color.Error"
-                       Variant="Variant.Outlined"
-                       Disabled="@InputsLocked"
-                       StartIcon="@Icons.Material.Filled.DeleteOutline"
-                       OnClick="DeleteAsync">
-                Удалить
-            </MudButton>
+            <MudButton Color="Color.Error" Variant="Variant.Outlined" Disabled="@InputsLocked"
+                       OnClick="DeleteAsync">Удалить черновик</MudButton>
         }
-        <MudButton Href="inventory-transfers" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">
-            К списку
-        </MudButton>
+        <MudButton Href="inventory-transfers" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">К списку</MudButton>
     </MudStack>
 
     @if (_pendingOperation is { } pending)
@@ -44,7 +33,6 @@
             <MudButton OnClick="RetryAsync" Disabled="@_isSaving" Color="Color.Primary">Повторить</MudButton>
         </MudAlert>
     }
-
     @if (_operationFailed)
     {
         <MudAlert Severity="Severity.Error">@_errorMessage</MudAlert>
@@ -54,63 +42,40 @@
     {
         <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
     }
-    else if (Id.HasValue && _transfer is null)
+    else if (!IsStarted && Id.HasValue)
     {
         <MudAlert Severity="Severity.Warning">Перемещение не найдено.</MudAlert>
+    }
+    else if (!IsStarted)
+    {
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="5">
+                <MudAutocomplete T="Warehouse" @bind-Value="_warehouse" SearchFunc="SearchWarehousesAsync"
+                                 ToStringFunc="warehouse => warehouse?.Name ?? string.Empty" Label="Склад"
+                                 Clearable="true" Disabled="@InputsLocked" Required="true" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="bool" @bind-Value="_startWithTransit" Label="Режим" Disabled="@InputsLocked">
+                    <MudSelectItem T="bool" Value="false">Напрямую</MudSelectItem>
+                    <MudSelectItem T="bool" Value="true">Через транзит</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="3">
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="StartAsync"
+                           Disabled="@(_warehouse is null || InputsLocked)">
+                    @(_startWithTransit ? "Открыть свой транзит" : "Начать")
+                </MudButton>
+            </MudItem>
+        </MudGrid>
     }
     else
     {
         <MudPaper Class="pa-4" Elevation="0" Outlined="true">
             <MudGrid Spacing="2">
-                <MudItem xs="12" sm="6" md="3">
-                    <MudAutocomplete T="Warehouse"
-                                     Value="_warehouse"
-                                     ValueChanged="SetWarehouseAsync"
-                                     SearchFunc="SearchWarehousesAsync"
-                                     ToStringFunc="warehouse => warehouse?.Name ?? string.Empty"
-                                     Label="Склад"
-                                     Clearable="true"
-                                     Margin="Margin.Dense"
-                                     Disabled="@(IsStarted || InputsLocked)"
-                                     Required="true" />
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudAutocomplete T="StorageLocation"
-                                     @bind-Value="_transitStorageLocation"
-                                     SearchFunc="SearchTransitStorageLocationsAsync"
-                                     ToStringFunc="StorageLocationDisplay.Format"
-                                     Label="Тележка"
-                                     Clearable="true"
-                                     Margin="Margin.Dense"
-                                     Disabled="@(IsStarted || _warehouse is null || InputsLocked)" />
-                    @if (!IsStarted && _noAvailableTransitStorageLocations)
-                    {
-                        <MudText Typo="Typo.caption" Color="Color.Warning">Свободных пустых тележек нет.</MudText>
-                    }
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudText Typo="Typo.caption">Статус</MudText>
-                    @if (!IsStarted)
-                    {
-                        <MudText>Новый</MudText>
-                        <MudButton Color="Color.Primary"
-                                   Variant="Variant.Filled"
-                                   Disabled="@(_warehouse is null || InputsLocked)"
-                                   StartIcon="@Icons.Material.Filled.PlayArrow"
-                                   Size="Size.Small"
-                                   OnClick="StartAsync">
-                            Начать
-                        </MudButton>
-                    }
-                    else
-                    {
-                        <MudChip T="string" Size="Size.Small" Color="@_transfer!.Status.GetChipColor()">@_transfer.Status.GetDisplayName()</MudChip>
-                    }
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudText Typo="Typo.caption">Вес размещённого</MudText>
-                    <MudText>@WeightDisplay.FormatTotal(KnownPlacedWeightKg, IsPlacedWeightComplete)</MudText>
-                </MudItem>
+                <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Склад</MudText><MudText>@_warehouse?.Name</MudText></MudItem>
+                <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Режим</MudText><MudText>@(HasTransit ? "Через транзит" : "Напрямую")</MudText></MudItem>
+                <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Статус</MudText><MudText>@_transfer!.Status.GetDisplayName()</MudText></MudItem>
+                <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Вес размещённого</MudText><MudText>@WeightDisplay.FormatTotal(KnownPlacedWeightKg, IsPlacedWeightComplete)</MudText></MudItem>
             </MudGrid>
             <MudDivider Class="my-3" />
             <MudGrid Spacing="2">
@@ -123,194 +88,156 @@
         @if (HasTransit)
         {
             <MudTabs Elevation="0" Outlined="true" Rounded="true">
-                <MudTabPanel Text="С тележкой">
-                    <MudGrid Spacing="3" Class="pa-3">
-                        <MudItem xs="12" lg="4">
-                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                                <MudText Typo="Typo.h6">Отобрать на тележку</MudText>
-                                <MudStack Spacing="2" Class="mt-3">
-                                    <MudAutocomplete T="StorageLocation"
-                                                     Value="_pickSource"
-                                                     ValueChanged="SetPickSourceAsync"
-                                                     SearchFunc="SearchStorageLocationsAsync"
-                                                   ToStringFunc="StorageLocationDisplay.Format"
-                                                     Label="Из ячейки"
-                                                     Clearable="true"
-                                                     Margin="Margin.Dense"
-                                                     Disabled="@(!CanUseTransit || InputsLocked)" />
-                                    <MudSelect T="Guid?" @bind-Value="_pickSkuId" Label="SKU"
-                                               Disabled="@(!CanUseTransit || InputsLocked || _pickSource is null)" Clearable="true" Margin="Margin.Dense">
-                                        @foreach (var balance in _pickSourceBalances)
+                <MudTabPanel Text="Через транзит">
+                    <MudStack Spacing="3" Class="pa-3">
+                        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                            <MudGrid Spacing="2" Class="align-end">
+                                <MudItem xs="12" sm="6" lg="2">
+                                    <MudAutocomplete T="StorageLocation" Value="_pickSource" ValueChanged="SetPickSourceAsync"
+                                        SearchFunc="SearchStorageLocationsAsync" ToStringFunc="StorageLocationDisplay.Format"
+                                        Label="Из ячейки" Clearable="true" Disabled="@(!CanUseTransit || InputsLocked)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="2">
+                                    <MudText Typo="Typo.caption">В ячейку</MudText>
+                                    <MudText Typo="Typo.body2">Транзит</MudText>
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="3">
+                                    <MudSelect T="TransferStockGroup" @bind-Value="_pickGroup" Label="SKU и срок" ToStringFunc="FormatGroup"
+                                               Clearable="true" Disabled="@(!CanUseTransit || InputsLocked || _pickSource is null)">
+                                        @foreach (var group in _pickSourceBalances)
                                         {
-                                            <MudSelectItem T="Guid?" Value="@((Guid?)balance.StockKeepingUnit.Id)">
-                                                @balance.StockKeepingUnit.Name
-                                        <MudText Typo="Typo.caption"> Остаток: @FormatQuantity(balance.Quantity) @(balance.StockKeepingUnit.BaseUnitOfMeasure?.Description ?? "—") · вес: @WeightDisplay.Format(balance.WeightKg)</MudText>
-                                            </MudSelectItem>
+                                            <MudSelectItem T="TransferStockGroup" Value="@group">@FormatGroup(group)</MudSelectItem>
                                         }
                                     </MudSelect>
-                                    <MudNumericField T="decimal" @bind-Value="_pickQuantity" Label="Количество" Min="0" HideSpinButtons="true"
-                                                     Disabled="@(!CanUseTransit || InputsLocked)" Margin="Margin.Dense" />
-                                    <MudText Typo="Typo.caption">Вес: @WeightDisplay.Format(GetPickWeightKg())</MudText>
-                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.AddShoppingCart"
-                                               Disabled="@(!CanPick || InputsLocked)" OnClick="PickAsync">
-                                        Отобрать
-                                    </MudButton>
-                                </MudStack>
-                            </MudPaper>
-                        </MudItem>
-
-                        <MudItem xs="12" lg="4">
-                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                                <MudText Typo="Typo.h6">Разместить с тележки</MudText>
-                                <MudStack Spacing="2" Class="mt-3">
-                                    <MudSelect T="Guid?" @bind-Value="_putSkuId" Label="SKU"
-                                               Disabled="@(!CanPutAnything || InputsLocked)" Clearable="true" Margin="Margin.Dense">
-                                        @foreach (var balance in _transitBalances)
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="2">
+                                    <MudNumericField T="decimal" @bind-Value="_pickQuantity" Label="Количество" Min="0"
+                                                     Disabled="@(!CanUseTransit || InputsLocked)" HideSpinButtons="true" />
+                                </MudItem>
+                                <MudItem xs="6" lg="1">
+                                    <MudText Typo="Typo.caption">Вес</MudText>
+                                    <MudText Typo="Typo.body2">@WeightDisplay.Format(GetPickWeightKg())</MudText>
+                                </MudItem>
+                                <MudItem xs="6" lg="2">
+                                    <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanPick || InputsLocked)"
+                                               OnClick="PickAsync">Загрузить</MudButton>
+                                </MudItem>
+                            </MudGrid>
+                        </MudPaper>
+                        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                            <MudGrid Spacing="2" Class="align-end">
+                                <MudItem xs="12" sm="6" lg="2">
+                                    <MudText Typo="Typo.caption">Из ячейки</MudText>
+                                    <MudText Typo="Typo.body2">Транзит</MudText>
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="2">
+                                    <MudAutocomplete T="StorageLocation" @bind-Value="_putDestination" SearchFunc="SearchStorageLocationsAsync"
+                                        ToStringFunc="StorageLocationDisplay.Format" Label="В ячейку" Clearable="true"
+                                        Disabled="@(!CanPutAnything || InputsLocked)" />
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="3">
+                                    <MudSelect T="TransferStockGroup" @bind-Value="_putGroup" Label="SKU и срок" ToStringFunc="FormatGroup"
+                                               Clearable="true" Disabled="@(!CanPutAnything || InputsLocked)">
+                                        @foreach (var group in _transitBalances.Where(x => x.AvailableQuantity > 0))
                                         {
-                                            <MudSelectItem T="Guid?" Value="@((Guid?)balance.StockKeepingUnit.Id)">
-                                                @balance.StockKeepingUnit.Name
-                                                <MudText Typo="Typo.caption"> Остаток: @FormatQuantity(balance.Quantity) @(balance.StockKeepingUnit.BaseUnitOfMeasure?.Description ?? "—") · вес: @WeightDisplay.Format(balance.WeightKg)</MudText>
-                                            </MudSelectItem>
+                                            <MudSelectItem T="TransferStockGroup" Value="@group">@FormatGroup(group)</MudSelectItem>
                                         }
                                     </MudSelect>
-                                    <MudAutocomplete T="StorageLocation"
-                                                     @bind-Value="_putDestination"
-                                                     SearchFunc="SearchStorageLocationsAsync"
-                                                   ToStringFunc="StorageLocationDisplay.Format"
-                                                     Label="В ячейку"
-                                                     Clearable="true"
-                                                     Margin="Margin.Dense"
-                                                     Disabled="@(!CanPutAnything || InputsLocked)" />
-                                    <MudNumericField T="decimal" @bind-Value="_putQuantity" Label="Количество" Min="0" HideSpinButtons="true"
-                                                     Disabled="@(!CanPutAnything || InputsLocked)" Margin="Margin.Dense" />
-                                    <MudText Typo="Typo.caption">Вес: @WeightDisplay.Format(GetPutWeightKg())</MudText>
-                                    <MudButton Color="Color.Success" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Unarchive"
-                                               Disabled="@(!CanPut || InputsLocked)" OnClick="PutAsync">
-                                        Разместить
-                                    </MudButton>
-                                </MudStack>
-                            </MudPaper>
-                        </MudItem>
-
-                        <MudItem xs="12" lg="4">
-                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                                <MudText Typo="Typo.h6" GutterBottom="true">Остаток на тележке</MudText>
-                                <MudTable Items="_transitBalances" Dense="true" Hover="true">
-                                    <HeaderContent>
-                                        <MudTh>SKU</MudTh>
-                                        <MudTh>Количество</MudTh>
-                                        <MudTh>Вес</MudTh>
-                                    </HeaderContent>
-                                    <RowTemplate>
-                                        <MudTd DataLabel="SKU">@context.StockKeepingUnit.Name · @(context.StockKeepingUnit.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
-                                        <MudTd DataLabel="Количество">@FormatQuantity(context.Quantity)</MudTd>
-                                        <MudTd DataLabel="Вес">@WeightDisplay.Format(context.WeightKg)</MudTd>
-                                    </RowTemplate>
-                                    <NoRecordsContent><MudText Class="pa-3">Тележка пуста.</MudText></NoRecordsContent>
-                                </MudTable>
-                            </MudPaper>
-                        </MudItem>
-                    </MudGrid>
+                                </MudItem>
+                                <MudItem xs="12" sm="6" lg="2">
+                                    <MudNumericField T="decimal" @bind-Value="_putQuantity" Label="Количество" Min="0"
+                                                     Disabled="@(!CanPutAnything || InputsLocked)" HideSpinButtons="true" />
+                                </MudItem>
+                                <MudItem xs="6" lg="1">
+                                    <MudText Typo="Typo.caption">Вес</MudText>
+                                    <MudText Typo="Typo.body2">@WeightDisplay.Format(GetPutWeightKg())</MudText>
+                                </MudItem>
+                                <MudItem xs="6" lg="2">
+                                    <MudButton Color="Color.Success" Variant="Variant.Filled" Disabled="@(!CanPut || InputsLocked)"
+                                               OnClick="PutAsync">Разместить</MudButton>
+                                </MudItem>
+                            </MudGrid>
+                        </MudPaper>
+                        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+                            <MudText Typo="Typo.h6">Остаток в транзите</MudText>
+                            <MudTable Items="_transitBalances" Dense="true">
+                                <HeaderContent><MudTh>SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Вес</MudTh></HeaderContent>
+                                <RowTemplate>
+                                    <MudTd DataLabel="SKU">@context.Sku.Name · @(context.Sku.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
+                                    <MudTd DataLabel="Срок">@FormatExpiration(context.ExpirationDate)</MudTd>
+                                    <MudTd DataLabel="Количество">@FormatQuantity(context.AvailableQuantity)</MudTd>
+                                    <MudTd DataLabel="Вес">@WeightDisplay.Format(WeightCalculation.CalculateKg(context.AvailableQuantity, context.Sku))</MudTd>
+                                </RowTemplate>
+                                <NoRecordsContent><MudText>Транзит пуст.</MudText></NoRecordsContent>
+                            </MudTable>
+                        </MudPaper>
+                    </MudStack>
                 </MudTabPanel>
-                <MudTabPanel Text="Прямое перемещение">
-                    <MudGrid Class="pa-3">
-                        <MudItem xs="12" md="6" lg="4">
-                            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                                <MudText Typo="Typo.h6">Прямое перемещение</MudText>
-                                <MudStack Spacing="2" Class="mt-3">
-                                    <MudAutocomplete T="StorageLocation" Value="_directSource" ValueChanged="SetDirectSourceAsync" SearchFunc="SearchStorageLocationsAsync"
-                                                   ToStringFunc="StorageLocationDisplay.Format" Label="Из ячейки"
-                                                     Clearable="true" Margin="Margin.Dense"
-                                                     Disabled="@(!CanEdit || InputsLocked)" />
-                                    <MudAutocomplete T="StorageLocation" @bind-Value="_directDestination" SearchFunc="SearchStorageLocationsAsync"
-                                                   ToStringFunc="StorageLocationDisplay.Format" Label="В ячейку"
-                                                     Clearable="true" Margin="Margin.Dense"
-                                                     Disabled="@(!CanEdit || InputsLocked)" />
-                                    <MudSelect T="Guid?" @bind-Value="_directSkuId" Label="SKU"
-                                               Disabled="@(!CanEdit || InputsLocked || _directSource is null)" Clearable="true" Margin="Margin.Dense">
-                                        @foreach (var balance in _directSourceBalances)
-                                        {
-                                            <MudSelectItem T="Guid?" Value="@((Guid?)balance.StockKeepingUnit.Id)">
-                                                @balance.StockKeepingUnit.Name
-                                                <MudText Typo="Typo.caption"> Остаток: @FormatQuantity(balance.Quantity) @(balance.StockKeepingUnit.BaseUnitOfMeasure?.Description ?? "—") · вес: @WeightDisplay.Format(balance.WeightKg)</MudText>
-                                            </MudSelectItem>
-                                        }
-                                    </MudSelect>
-                                    <MudNumericField T="decimal" @bind-Value="_directQuantity" Label="Количество" Min="0" HideSpinButtons="true"
-                                                     Disabled="@(!CanEdit || InputsLocked)" Margin="Margin.Dense" />
-                                    <MudText Typo="Typo.caption">Вес: @WeightDisplay.Format(GetDirectWeightKg())</MudText>
-                                    <MudButton Color="Color.Info" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.SwapHoriz"
-                                               Disabled="@(!CanMoveDirect || InputsLocked)" OnClick="MoveDirectAsync">
-                                        Переместить
-                                    </MudButton>
-                                </MudStack>
-                            </MudPaper>
-                        </MudItem>
-                    </MudGrid>
-                </MudTabPanel>
+                <MudTabPanel Text="Прямое перемещение">@DirectForm</MudTabPanel>
             </MudTabs>
         }
         else
         {
-            <MudGrid>
-                <MudItem xs="12" md="6" lg="4">
-                    <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                        <MudText Typo="Typo.h6">Прямое перемещение</MudText>
-                        <MudStack Spacing="2" Class="mt-3">
-                            <MudAutocomplete T="StorageLocation" Value="_directSource" ValueChanged="SetDirectSourceAsync" SearchFunc="SearchStorageLocationsAsync"
-                                             ToStringFunc="StorageLocationDisplay.Format" Label="Из ячейки"
-                                             Clearable="true" Margin="Margin.Dense"
-                                             Disabled="@(!CanEdit || InputsLocked)" />
-                            <MudAutocomplete T="StorageLocation" @bind-Value="_directDestination" SearchFunc="SearchStorageLocationsAsync"
-                                             ToStringFunc="StorageLocationDisplay.Format" Label="В ячейку"
-                                             Clearable="true" Margin="Margin.Dense"
-                                             Disabled="@(!CanEdit || InputsLocked)" />
-                            <MudSelect T="Guid?" @bind-Value="_directSkuId" Label="SKU"
-                                       Disabled="@(!CanEdit || InputsLocked || _directSource is null)" Clearable="true" Margin="Margin.Dense">
-                                @foreach (var balance in _directSourceBalances)
-                                {
-                                    <MudSelectItem T="Guid?" Value="@((Guid?)balance.StockKeepingUnit.Id)">
-                                        @balance.StockKeepingUnit.Name
-                                        <MudText Typo="Typo.caption"> Остаток: @FormatQuantity(balance.Quantity) @(balance.StockKeepingUnit.BaseUnitOfMeasure?.Description ?? "—") · вес: @WeightDisplay.Format(balance.WeightKg)</MudText>
-                                    </MudSelectItem>
-                                }
-                            </MudSelect>
-                            <MudNumericField T="decimal" @bind-Value="_directQuantity" Label="Количество" Min="0" HideSpinButtons="true"
-                                             Disabled="@(!CanEdit || InputsLocked)" Margin="Margin.Dense" />
-                            <MudText Typo="Typo.caption">Вес: @WeightDisplay.Format(GetDirectWeightKg())</MudText>
-                            <MudButton Color="Color.Info" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.SwapHoriz"
-                                       Disabled="@(!CanMoveDirect || InputsLocked)" OnClick="MoveDirectAsync">
-                                Переместить
-                            </MudButton>
-                        </MudStack>
-                    </MudPaper>
-                </MudItem>
-            </MudGrid>
+            @DirectForm
         }
 
         <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-            <MudText Typo="Typo.h6" GutterBottom="true">История движений</MudText>
-            <MudTable Items="_movements" Dense="true" Hover="true" Striped="true">
+            <MudText Typo="Typo.h6">История движений</MudText>
+            <MudTable Items="_movements" Dense="true" Striped="true">
                 <HeaderContent>
-                    <MudTh>№</MudTh>
-                    <MudTh>Время</MudTh>
-                    <MudTh>Из ячейки</MudTh>
-                    <MudTh>В ячейку</MudTh>
-                    <MudTh>SKU</MudTh>
-                    <MudTh>Количество</MudTh>
-                    <MudTh>Вес</MudTh>
+                    <MudTh>№</MudTh><MudTh>Время</MudTh><MudTh>Исполнитель</MudTh><MudTh>Источник</MudTh><MudTh>Назначение</MudTh>
+                    <MudTh>SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Вес</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd DataLabel="№">@context.RecorderLineNumber</MudTd>
                     <MudTd DataLabel="Время">@FormatDateTimeOffset(context.PostedAtUtc)</MudTd>
-                    <MudTd DataLabel="Из ячейки">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
-                    <MudTd DataLabel="В ячейку">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
+                    <MudTd DataLabel="Исполнитель">@GetUserName(context.ConfirmedBy)</MudTd>
+                    <MudTd DataLabel="Источник">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
+                    <MudTd DataLabel="Назначение">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
                     <MudTd DataLabel="SKU">@context.StockKeepingUnit?.Name · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
+                    <MudTd DataLabel="Срок">@FormatExpiration(context.ExpirationDate)</MudTd>
                     <MudTd DataLabel="Количество">@FormatQuantity(context.Quantity)</MudTd>
                     <MudTd DataLabel="Вес">@WeightDisplay.Format(context.WeightKg)</MudTd>
                 </RowTemplate>
-                <NoRecordsContent><MudText Class="pa-3">Движений пока нет.</MudText></NoRecordsContent>
+                <NoRecordsContent><MudText>Движений пока нет.</MudText></NoRecordsContent>
             </MudTable>
         </MudPaper>
     }
 </MudStack>
+
+@code {
+    private RenderFragment DirectForm => @<MudPaper Class="pa-4" Elevation="0" Outlined="true">
+        <MudGrid Spacing="2" Class="align-end">
+            <MudItem xs="12" sm="6" lg="2">
+                <MudAutocomplete T="StorageLocation" Value="_directSource" ValueChanged="SetDirectSourceAsync"
+                    SearchFunc="SearchStorageLocationsAsync" ToStringFunc="StorageLocationDisplay.Format"
+                    Label="Из ячейки" Clearable="true" Disabled="@(!CanEdit || InputsLocked)" />
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="2">
+                <MudAutocomplete T="StorageLocation" @bind-Value="_directDestination" SearchFunc="SearchStorageLocationsAsync"
+                    ToStringFunc="StorageLocationDisplay.Format" Label="В ячейку" Clearable="true" Disabled="@(!CanEdit || InputsLocked)" />
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="3">
+                <MudSelect T="TransferStockGroup" @bind-Value="_directGroup" Label="SKU и срок" ToStringFunc="FormatGroup" Clearable="true"
+                           Disabled="@(!CanEdit || InputsLocked || _directSource is null)">
+                    @foreach (var group in _directSourceBalances)
+                    {
+                        <MudSelectItem T="TransferStockGroup" Value="@group">@FormatGroup(group)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="2">
+                <MudNumericField T="decimal" @bind-Value="_directQuantity" Label="Количество" Min="0"
+                                 Disabled="@(!CanEdit || InputsLocked)" HideSpinButtons="true" />
+            </MudItem>
+            <MudItem xs="6" lg="1">
+                <MudText Typo="Typo.caption">Вес</MudText>
+                <MudText Typo="Typo.body2">@WeightDisplay.Format(GetDirectWeightKg())</MudText>
+            </MudItem>
+            <MudItem xs="6" lg="2">
+                <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(!CanMoveDirect || InputsLocked)"
+                           OnClick="MoveDirectAsync">Переместить</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>;
+}

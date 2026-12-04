@@ -14,7 +14,8 @@ public enum InventoryPostingKind
     PickingIssue,
     Replenishment,
     StockCorrection,
-    InventoryCount
+    InventoryCount,
+    InventoryTransfer
 }
 
 public sealed record InventoryPostingState(
@@ -48,7 +49,8 @@ public static class PostInventoryMovement
         DateTimeOffset PostedAtUtc,
         Guid? PickingEntryId = null,
         Guid? ShortageId = null,
-        InventoryPostingOwner? CorrectionHoldOwner = null);
+        InventoryPostingOwner? CorrectionHoldOwner = null,
+        Guid? TransferTransitLocationId = null);
 
     public sealed class Handler(IInventoryPostingStore store)
     {
@@ -60,7 +62,7 @@ public static class PostInventoryMovement
                 return OperationError.Invalid("Для проведения нужно положительное количество движения.");
             var newStockOperation = command.Kind is InventoryPostingKind.PickingIssue
                 or InventoryPostingKind.Replenishment or InventoryPostingKind.StockCorrection
-                or InventoryPostingKind.InventoryCount;
+                or InventoryPostingKind.InventoryCount or InventoryPostingKind.InventoryTransfer;
             if (!newStockOperation && (movement.LicensePlateNumberId is null
                 || movement.RecorderType != RecorderType.ReceivingOrder))
                 return OperationError.Invalid("Для проведения приемки нужна ссылка на LPN.");
@@ -70,6 +72,7 @@ public static class PostInventoryMovement
                     InventoryPostingKind.PickingIssue => RecorderType.PickingAssembly,
                     InventoryPostingKind.Replenishment => RecorderType.ReplenishmentTask,
                     InventoryPostingKind.InventoryCount => RecorderType.InventoryCount,
+                    InventoryPostingKind.InventoryTransfer => RecorderType.InventoryTransfer,
                     _ => RecorderType.StockCorrection
                 })))
                 return OperationError.Invalid("Регистратор движения не соответствует складской операции.");
@@ -96,6 +99,7 @@ public static class PostInventoryMovement
                     InventoryPostingKind.Replenishment => sourceId is null || destinationId is null,
                     InventoryPostingKind.StockCorrection => false,
                     InventoryPostingKind.InventoryCount => (sourceId is null) == (destinationId is null),
+                    InventoryPostingKind.InventoryTransfer => sourceId is null || destinationId is null,
                     _ => true
                 })
                 return OperationError.Invalid("Направление движения не соответствует операции.");
@@ -167,6 +171,10 @@ public static class PostInventoryMovement
             if (command.Kind == InventoryPostingKind.InventoryCount
                 && state.Locations[(destinationId ?? sourceId)!.Value].Zone!.Type is not (ZoneType.Storage or ZoneType.Reserve))
                 return OperationError.Invalid("Инвентаризация проводится в Комплектации или Хранении.");
+            if (command.Kind == InventoryPostingKind.InventoryTransfer
+                && !IsValidTransferRoute(state.Locations[sourceId!.Value], state.Locations[destinationId!.Value],
+                    command.TransferTransitLocationId))
+                return OperationError.Invalid("Перемещение проводится между Комплектацией, Хранением и транзитом документа.");
             if (command.Kind is InventoryPostingKind.PickingIssue or InventoryPostingKind.Replenishment
                 && movement.ExpirationDate is DateOnly expiry
                 && expiry < DateOnly.FromDateTime(command.PostedAtUtc.UtcDateTime))
@@ -247,6 +255,15 @@ public static class PostInventoryMovement
             context.Stage(movement);
             return movement.Id;
         }
+
+        private static bool IsValidTransferRoute(StorageLocation source, StorageLocation destination, Guid? transitLocationId) =>
+            (source.Zone!.Type, destination.Zone!.Type) switch
+            {
+                (ZoneType.Storage or ZoneType.Reserve, ZoneType.Storage or ZoneType.Reserve) => true,
+                (ZoneType.Storage or ZoneType.Reserve, ZoneType.Transit) => destination.Id == transitLocationId,
+                (ZoneType.Transit, ZoneType.Storage or ZoneType.Reserve) => source.Id == transitLocationId,
+                _ => false
+            };
 
         private static OperationResult ApplySide(
             InventoryMovement movement,

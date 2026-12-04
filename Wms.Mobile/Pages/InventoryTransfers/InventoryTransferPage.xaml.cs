@@ -10,9 +10,11 @@ public partial class InventoryTransferPage : ContentPage
     private readonly MobileReferenceDataClient _referenceDataClient;
     private readonly MobileWarehouseSelection _warehouseSelection;
     private readonly IOperationalBarcodeScanner _scanner;
-    private bool _loaded;
+    private bool _warehousesLoaded;
+    private bool _busy;
     private Guid? _pendingCreateRequestId;
     private Guid? _pendingCreateWarehouseId;
+    private MobileInventoryTransferMode? _pendingCreateMode;
 
     public InventoryTransferPage(
         MobileInventoryTransferClient transferClient,
@@ -30,43 +32,18 @@ public partial class InventoryTransferPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_loaded)
-        {
-            await LoadTransfersAsync();
-            return;
-        }
-
-        _loaded = true;
-        await LoadWarehousesAsync();
+        await RefreshAsync();
     }
 
     private async Task LoadWarehousesAsync()
     {
-        SetBusy(true);
-        ErrorLabel.Text = string.Empty;
-
-        try
-        {
-            var warehouses = await _referenceDataClient.GetWarehousesAsync();
-            WarehousePicker.ItemsSource = warehouses.ToList();
-            var (index, warning) = _warehouseSelection.Resolve(warehouses);
-            if (index >= 0)
-                WarehousePicker.SelectedIndex = index;
-            if (warning is not null)
-                ErrorLabel.Text = warning;
-        }
-        catch (MobileApiException exception)
-        {
-            ErrorLabel.Text = exception.Message;
-        }
-        catch (HttpRequestException)
-        {
-            ErrorLabel.Text = "Сервер WMS недоступен.";
-        }
-        finally
-        {
-            SetBusy(false);
-        }
+        var warehouses = await _referenceDataClient.GetWarehousesAsync();
+        WarehousePicker.ItemsSource = warehouses.ToList();
+        var (index, warning) = _warehouseSelection.Resolve(warehouses);
+        WarehousePicker.SelectedIndex = index;
+        if (warning is not null)
+            ErrorLabel.Text = warning;
+        _warehousesLoaded = true;
     }
 
     private async void OnWarehouseChanged(object? sender, EventArgs e)
@@ -74,16 +51,31 @@ public partial class InventoryTransferPage : ContentPage
         if (WarehousePicker.SelectedItem is MobileWarehouseResponse warehouse)
             _warehouseSelection.Select(warehouse.Id);
 
-        await LoadTransfersAsync();
+        await RefreshAsync();
     }
 
-    private async void OnRefreshClicked(object? sender, EventArgs e)
+    private async void OnRefreshing(object? sender, EventArgs e)
     {
-        await LoadTransfersAsync();
+        try
+        {
+            await RefreshAsync();
+        }
+        finally
+        {
+            TransfersRefreshView.IsRefreshing = false;
+        }
     }
 
-    private async void OnCreateDirectClicked(object? sender, EventArgs e)
+    private async void OnCreateDirectClicked(object? sender, EventArgs e) =>
+        await OpenAsync(MobileInventoryTransferMode.Direct);
+
+    private async void OnOpenTransitClicked(object? sender, EventArgs e) =>
+        await OpenAsync(MobileInventoryTransferMode.Transit);
+
+    private async Task OpenAsync(MobileInventoryTransferMode mode)
     {
+        if (_busy || (_pendingCreateMode is { } pendingMode && pendingMode != mode))
+            return;
         if (WarehousePicker.SelectedItem is not MobileWarehouseResponse selectedWarehouse)
         {
             ErrorLabel.Text = "Выберите склад.";
@@ -93,6 +85,7 @@ public partial class InventoryTransferPage : ContentPage
         var warehouseId = _pendingCreateWarehouseId ?? selectedWarehouse.Id;
         _pendingCreateRequestId ??= Guid.NewGuid();
         _pendingCreateWarehouseId ??= warehouseId;
+        _pendingCreateMode ??= mode;
 
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
@@ -101,9 +94,8 @@ public partial class InventoryTransferPage : ContentPage
         {
             var transfer = await _transferClient.CreateAsync(
                 warehouseId,
-                _pendingCreateRequestId.Value);
+                _pendingCreateRequestId.Value, mode);
             ClearPendingCreate();
-            await LoadTransfersAsync();
             await OpenTransferAsync(transfer);
         }
         catch (MobileApiException exception)
@@ -113,9 +105,9 @@ public partial class InventoryTransferPage : ContentPage
         }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text =
-                "Ответ сервера не получен. Нажмите «Повторить создание».";
-            NewDirectTransferButton.Text = "Повторить";
+            ErrorLabel.Text = "Ответ сервера не получен. Нажмите «Повторить».";
+            var button = mode == MobileInventoryTransferMode.Direct ? NewDirectTransferButton : TransitButton;
+            button.Text = "Повторить";
         }
         finally
         {
@@ -123,43 +115,31 @@ public partial class InventoryTransferPage : ContentPage
         }
     }
 
-    private async void OnOpenTransitClicked(object? sender, EventArgs e)
+    private async Task RefreshAsync()
     {
-        if (WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
-        {
-            ErrorLabel.Text = "Выберите склад.";
+        if (_busy)
             return;
-        }
-
-        await Navigation.PushAsync(new TransitInventoryTransferStartPage(
-            _transferClient,
-            _referenceDataClient,
-            _scanner,
-            warehouse));
-    }
-
-    private async Task LoadTransfersAsync()
-    {
-        if (WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
-        {
-            TransfersView.ItemsSource = null;
-            return;
-        }
 
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
 
         try
         {
+            if (!_warehousesLoaded)
+                await LoadWarehousesAsync();
+            if (WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
+            {
+                TransfersView.ItemsSource = null;
+                return;
+            }
+
             var transfers = await _transferClient.GetListAsync(warehouse.Id);
             TransfersView.ItemsSource = transfers.Select(x => new TransferListItem(
                 x,
                 x.Number,
                 x.Date.ToString("dd.MM.yyyy"),
-                GetStatusText(x.Status),
-                x.TransitStorageLocation is null
-                    ? "Напрямую"
-                    : $"Транзит: {x.TransitStorageLocation.Address}"))
+                InventoryTransferDisplay.Status(x.Status),
+                x.Mode == MobileInventoryTransferMode.Direct ? "Напрямую" : "Через транзит"))
                 .ToList();
         }
         catch (MobileApiException exception)
@@ -180,30 +160,37 @@ public partial class InventoryTransferPage : ContentPage
 
     private void SetBusy(bool isBusy)
     {
-        ProgressIndicator.IsVisible = isBusy;
-        ProgressIndicator.IsRunning = isBusy;
+        _busy = isBusy;
+        ProgressIndicator.IsRunning = isBusy && !TransfersRefreshView.IsRefreshing;
+        ProgressIndicator.IsVisible = ProgressIndicator.IsRunning;
         WarehousePicker.IsEnabled = !isBusy && _pendingCreateRequestId is null;
-        RefreshButton.IsEnabled = !isBusy;
-        NewDirectTransferButton.IsEnabled = !isBusy;
-        TransitButton.IsEnabled = !isBusy;
+        NewDirectTransferButton.IsEnabled = !isBusy && _pendingCreateMode is null or MobileInventoryTransferMode.Direct;
+        TransitButton.IsEnabled = !isBusy && _pendingCreateMode is null or MobileInventoryTransferMode.Transit;
     }
 
     private void ClearPendingCreate()
     {
         _pendingCreateRequestId = null;
         _pendingCreateWarehouseId = null;
+        _pendingCreateMode = null;
         NewDirectTransferButton.Text = "Напрямую";
+        TransitButton.Text = "Через транзит";
     }
 
-    private async void OnTransferSelected(object? sender, SelectionChangedEventArgs e)
+    private async void OnTransferTapped(object? sender, TappedEventArgs e)
     {
-        if (e.CurrentSelection.FirstOrDefault() is not TransferListItem selected)
-        {
+        if (_busy || e.Parameter is not MobileInventoryTransferSummaryResponse transfer)
             return;
-        }
 
-        TransfersView.SelectedItem = null;
-        await OpenTransferAsync(selected.Transfer);
+        SetBusy(true);
+        try
+        {
+            await OpenTransferAsync(transfer);
+        }
+        finally
+        {
+            SetBusy(false);
+        }
     }
 
     private Task OpenTransferAsync(MobileInventoryTransferSummaryResponse transfer) =>
@@ -212,14 +199,6 @@ public partial class InventoryTransferPage : ContentPage
             _referenceDataClient,
             _scanner,
             transfer));
-
-    private static string GetStatusText(MobileInventoryTransferStatus status) => status switch
-    {
-        MobileInventoryTransferStatus.Draft => "Черновик",
-        MobileInventoryTransferStatus.InProgress => "В работе",
-        MobileInventoryTransferStatus.Completed => "Завершено",
-        _ => status.ToString()
-    };
 
     private sealed record TransferListItem(
         MobileInventoryTransferSummaryResponse Transfer,

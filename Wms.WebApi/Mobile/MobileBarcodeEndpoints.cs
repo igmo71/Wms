@@ -63,7 +63,7 @@ internal static class MobileBarcodeEndpoints
         }
 
         var location = result.Value!;
-        if (request.Context == MobileStorageLocationContext.PutawayDestination
+        if (request.Context is MobileStorageLocationContext.PutawayDestination or MobileStorageLocationContext.TransferCell
             && location.Zone.Type is not (ZoneType.Storage or ZoneType.Reserve))
         {
             return Problem(
@@ -149,7 +149,6 @@ internal static class MobileBarcodeEndpoints
         {
             MobileStorageLocationContext.AnyOperational => null,
             MobileStorageLocationContext.Storage => ZoneType.Storage,
-            MobileStorageLocationContext.Transit => ZoneType.Transit,
             MobileStorageLocationContext.Receiving => ZoneType.Receiving,
             MobileStorageLocationContext.Shipping => ZoneType.Shipping,
             MobileStorageLocationContext.Reserve => ZoneType.Reserve,
@@ -158,13 +157,13 @@ internal static class MobileBarcodeEndpoints
         };
 
         return context is MobileStorageLocationContext.AnyOperational
-            or MobileStorageLocationContext.PutawayDestination || zoneType is not null;
+            or MobileStorageLocationContext.PutawayDestination or MobileStorageLocationContext.TransferCell
+            || zoneType is not null;
     }
 
     private static MobileStorageLocationContext MapContext(ZoneType type) => type switch
     {
         ZoneType.Storage => MobileStorageLocationContext.Storage,
-        ZoneType.Transit => MobileStorageLocationContext.Transit,
         ZoneType.Receiving => MobileStorageLocationContext.Receiving,
         ZoneType.Shipping => MobileStorageLocationContext.Shipping,
         ZoneType.Reserve => MobileStorageLocationContext.Reserve,

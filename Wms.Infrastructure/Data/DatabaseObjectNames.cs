@@ -14,6 +14,9 @@ public static class DatabaseObjectNames
         "IX_StorageLocations_WarehouseId_Code";
     public const string ZonesWarehouseCodeIndex =
         "IX_Zones_WarehouseId_Code";
+    public const string ZonesTransitWarehouseIndex = "UX_Zones_TransitWarehouse";
+    public const string OperatorTransitLocationsPrimaryKey = "PK_OperatorTransitLocations";
+    public const string OperatorTransitLocationsStorageLocationIndex = "UX_OperatorTransitLocations_StorageLocationId";
     public const string InventoryBalancesBusinessKeyIndex =
         "UX_InventoryBalances_BusinessKey";
     public const string InventoryMovementsTransferLineIndex =

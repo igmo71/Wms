@@ -27,7 +27,7 @@
                        @bind-Value="_zoneType"
                        Label="Тип"
                        Required="true">
-                @foreach (var zoneType in Enum.GetValues<ZoneType>())
+                @foreach (var zoneType in Enum.GetValues<ZoneType>().Where(x => x != ZoneType.Transit))
                 {
                     <MudSelectItem T="ZoneType?" Value="zoneType">
                         @zoneType.GetDisplayName()

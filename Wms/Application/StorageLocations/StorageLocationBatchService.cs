@@ -6,6 +6,7 @@ using Wms.Application.Persistence;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Application.StorageLocations;
 
@@ -118,7 +119,7 @@ public sealed class StorageLocationBatchService(IDbContextFactory<ApplicationDbC
         if (!await db.Warehouses.AnyAsync(x => x.Id == range.WarehouseId && !x.DeletionMark, ct))
             return OperationError.Invalid("Склад недоступен.");
         if (!await db.Zones.AnyAsync(x => x.Id == range.ZoneId
-            && x.WarehouseId == range.WarehouseId && !x.DeletionMark, ct))
+            && x.WarehouseId == range.WarehouseId && !x.DeletionMark && x.Type != ZoneType.Transit, ct))
             return OperationError.Invalid("Выберите активную зону этого склада.");
 
         var rowFrom = Letter(range.RowFrom);

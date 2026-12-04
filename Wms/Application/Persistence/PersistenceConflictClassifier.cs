@@ -12,9 +12,6 @@ internal static class PersistenceConflictClassifier
     private static readonly OperationError BalanceConflict = OperationError.Conflict(
         "Остаток изменился. Обновите данные и повторите операцию.");
 
-    private static readonly OperationError TransferConflict = OperationError.Conflict(
-        "Перемещение изменилось. Обновите данные и повторите операцию.");
-
     private static readonly OperationError StorageLocationConflict = OperationError.Conflict(
         "Состояние ячейки изменилось. Обновите данные и повторите операцию.");
 
@@ -34,12 +31,6 @@ internal static class PersistenceConflictClassifier
             if (concurrencyException.Entries.Any(x => x.Entity is InventoryBalance))
             {
                 error = BalanceConflict;
-                return true;
-            }
-
-            if (concurrencyException.Entries.Any(x => x.Entity is InventoryTransfer))
-            {
-                error = TransferConflict;
                 return true;
             }
 
@@ -105,23 +96,6 @@ internal static class PersistenceConflictClassifier
                     StringComparison.Ordinal))
             {
                 error = BalanceConflict;
-                return true;
-            }
-
-            if (sqlException.Message.Contains(
-                    DatabaseObjectNames.InventoryMovementsTransferLineIndex,
-                    StringComparison.Ordinal))
-            {
-                error = TransferConflict;
-                return true;
-            }
-
-            if (sqlException.Message.Contains(
-                    DatabaseObjectNames.InventoryTransfersActiveTransitLocationIndex,
-                    StringComparison.Ordinal))
-            {
-                error = OperationError.Conflict(
-                    "Транзитная позиция уже назначена другому активному перемещению.");
                 return true;
             }
 

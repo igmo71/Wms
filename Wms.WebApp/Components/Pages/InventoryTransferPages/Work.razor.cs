@@ -1,11 +1,10 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Wms.Application.Authorization;
 using Wms.Application.Commands;
 using Wms.Application.Inventory.Transfers;
-using Wms.Application.StockKeepingUnits;
 using Wms.Application.StorageLocations;
-using Wms.Application.Users;
 using Wms.Application.Warehouses;
 using Wms.Common;
 using Wms.Domain;
@@ -17,9 +16,8 @@ public partial class Work
 {
     [Parameter] public Guid? Id { get; set; }
 
-    [Inject] private InventoryTransferQueryService InventoryTransferQueryService { get; set; } = null!;
-    [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
-    [Inject] private InventoryTransferCommandService InventoryTransferCommandService { get; set; } = null!;
+    [Inject] private TransferInventoryQueries Queries { get; set; } = null!;
+    [Inject] private TransferInventoryCommands Commands { get; set; } = null!;
     [Inject] private WarehouseService WarehouseService { get; set; } = null!;
     [Inject] private StorageLocationQueryService StorageLocationQueryService { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
@@ -27,21 +25,24 @@ public partial class Work
 
     private InventoryTransfer? _transfer;
     private Warehouse? _warehouse;
-    private StorageLocation? _transitStorageLocation;
-    private List<InventoryTransferTransitBalance> _transitBalances = [];
-    private List<InventoryMovement> _movements = [];
+    private bool _startWithTransit;
+    private string? _userId;
+    private bool _isOperator;
+    private Guid? _loadedId;
+    private IReadOnlyList<TransferStockGroup> _transitBalances = [];
+    private IReadOnlyList<InventoryMovement> _movements = [];
 
     private StorageLocation? _pickSource;
-    private List<InventoryTransferStorageLocationBalance> _pickSourceBalances = [];
-    private Guid? _pickSkuId;
+    private IReadOnlyList<TransferStockGroup> _pickSourceBalances = [];
+    private TransferStockGroup? _pickGroup;
     private decimal _pickQuantity;
-    private Guid? _putSkuId;
+    private TransferStockGroup? _putGroup;
     private StorageLocation? _putDestination;
     private decimal _putQuantity;
     private StorageLocation? _directSource;
-    private List<InventoryTransferStorageLocationBalance> _directSourceBalances = [];
+    private IReadOnlyList<TransferStockGroup> _directSourceBalances = [];
     private StorageLocation? _directDestination;
-    private Guid? _directSkuId;
+    private TransferStockGroup? _directGroup;
     private decimal _directQuantity;
 
     private bool _isLoading = true;
@@ -49,7 +50,6 @@ public partial class Work
     private PendingTransferOperation? _pendingOperation;
     private bool InputsLocked => _isSaving || _pendingOperation is not null;
     private bool _operationFailed;
-    private bool _noAvailableTransitStorageLocations;
     private string? _errorMessage;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
 
@@ -57,27 +57,52 @@ public partial class Work
         ? "Новое перемещение"
         : $"Перемещение №{_transfer.Number} от {_transfer.CreatedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm}";
     private bool IsStarted => _transfer is not null;
-    private bool HasTransit => _transitStorageLocation is not null;
-    private bool CanEdit => _transfer is not null && _transfer.Status != InventoryTransferStatus.Completed;
+    private bool HasTransit => _transfer?.TransitStorageLocationId is not null;
+    private bool CanEdit => _isOperator && _transfer is not null && _transfer.Status != InventoryTransferStatus.Completed
+        && (!HasTransit || _transfer.CreatedBy == _userId);
     private bool CanUseTransit => CanEdit && _transfer!.TransitStorageLocationId.HasValue;
     private bool CanPutAnything => CanUseTransit && _transitBalances.Count > 0;
-    private bool CanDelete => _transfer?.Status == InventoryTransferStatus.Draft;
-    private bool CanComplete => _transfer?.Status == InventoryTransferStatus.InProgress && _transitBalances.Count == 0;
-    private bool ShowComplete => _transfer is not null && _transfer.Status != InventoryTransferStatus.Completed;
+    private bool CanDelete => CanEdit && _transfer?.Status == InventoryTransferStatus.Draft;
+    private bool CanComplete => CanEdit && _transfer?.Status == InventoryTransferStatus.InProgress && _transitBalances.Count == 0;
+    private bool ShowComplete => CanEdit;
     private string CompleteTooltip => _transfer?.Status == InventoryTransferStatus.Draft
         ? "Сначала выполните хотя бы одно перемещение."
         : HasTransit && _transitBalances.Count > 0
-            ? "Чтобы завершить, освободите тележку."
+            ? "Чтобы завершить, полностью разгрузите транзит."
             : "Завершить перемещение.";
-    private bool CanPick => CanUseTransit && _pickSource is not null && _pickSkuId.HasValue && _pickQuantity > 0;
-    private bool CanPut => CanPutAnything && _putSkuId.HasValue && _putDestination is not null && _putQuantity > 0;
+    private bool CanPick => CanUseTransit && _pickSource is not null && CanMoveGroup(_pickGroup, _pickQuantity);
+    private bool CanPut => CanPutAnything && _putDestination is not null && CanMoveGroup(_putGroup, _putQuantity);
     private bool CanMoveDirect => CanEdit && _directSource is not null && _directDestination is not null
-        && _directSource.Id != _directDestination.Id && _directSkuId.HasValue && _directQuantity > 0;
+        && _directSource.Id != _directDestination.Id && CanMoveGroup(_directGroup, _directQuantity);
 
     protected override async Task OnParametersSetAsync()
     {
         if (_pendingOperation is { } pending && pending.PageId != Id)
             _pendingOperation = null;
+        if (_loadedId != Id)
+        {
+            _loadedId = Id;
+            _pickSource = null;
+            _pickGroup = null;
+            _pickQuantity = 0;
+            _pickSourceBalances = [];
+            _putDestination = null;
+            _putGroup = null;
+            _putQuantity = 0;
+            _directSource = null;
+            _directDestination = null;
+            _directGroup = null;
+            _directQuantity = 0;
+            _directSourceBalances = [];
+        }
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        _userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        _isOperator = principal.IsInRole(WarehousePermission.OperatorRole);
+        if (!_isOperator && Id is null)
+        {
+            NavigationManager.NavigateTo("inventory-transfers");
+            return;
+        }
         await ReloadAsync();
     }
 
@@ -87,32 +112,27 @@ public partial class Work
 
         if (Id is Guid id)
         {
-            _transfer = await InventoryTransferQueryService.GetAsync(id);
+            var result = _userId is null ? null : await Queries.GetDetailsAsync(id, _userId, allowManager: true);
+            var details = result?.Value;
+            _transfer = details?.Transfer;
             _warehouse = _transfer?.Warehouse;
-            _transitStorageLocation = _transfer?.TransitStorageLocation;
-            _movements = _transfer is null ? [] : await InventoryTransferQueryService.GetMovementsAsync(id);
-            _transitBalances = _transfer is null ? [] : await InventoryTransferQueryService.GetTransitBalancesAsync(id);
-            _userNames = _transfer is null
-                ? new Dictionary<string, string>()
-                : await ApplicationUserQueryService.GetUserNamesAsync([
-                    _transfer.CreatedBy,
-                    _transfer.StartedBy,
-                    _transfer.CompletedBy]);
-
-            if (_transfer?.Status == InventoryTransferStatus.Completed)
+            _movements = details?.Movements ?? [];
+            _transitBalances = details?.TransitBalances ?? [];
+            if (_transfer is not null && !CanEdit)
             {
                 NavigationManager.NavigateTo($"inventory-transfers/{id}");
                 return;
             }
-
-            if (_putSkuId.HasValue && _transitBalances.All(x => x.StockKeepingUnit.Id != _putSkuId.Value))
-                _putSkuId = null;
+            _userNames = details?.UserNames ?? new Dictionary<string, string>();
+            if (_putGroup is { } selected)
+                _putGroup = _transitBalances.FirstOrDefault(x => x.Sku.Id == selected.Sku.Id
+                    && x.ExpirationDate == selected.ExpirationDate);
         }
         else
         {
             _transfer = null;
             _warehouse = null;
-            _transitStorageLocation = null;
+            _startWithTransit = false;
             _movements = [];
             _transitBalances = [];
             _pickSourceBalances = [];
@@ -134,18 +154,6 @@ public partial class Work
         return result.Items;
     }
 
-    private async Task<IEnumerable<StorageLocation>> SearchTransitStorageLocationsAsync(string? searchText, CancellationToken ct)
-    {
-        if (_warehouse is null)
-            return [];
-
-        var items = await InventoryTransferQueryService.GetAvailableTransitStorageLocationsAsync(
-            _warehouse.Id, searchText, ct);
-
-        _noAvailableTransitStorageLocations = items.Count == 0 && string.IsNullOrWhiteSpace(searchText);
-        return items;
-    }
-
     private async Task<IEnumerable<StorageLocation>> SearchStorageLocationsAsync(string? searchText, CancellationToken ct)
     {
         if (_transfer is null)
@@ -155,7 +163,7 @@ public partial class Work
         {
             SearchString = searchText,
             WarehouseId = _transfer.WarehouseId,
-            ZoneType = ZoneType.Storage,
+            PhysicalTransferCells = true,
             ExcludeLocked = true,
             SortBy = "Name",
             Take = 10
@@ -166,42 +174,41 @@ public partial class Work
     private async Task SetPickSourceAsync(StorageLocation? location)
     {
         _pickSource = location;
-        _pickSkuId = null;
-        _pickSourceBalances = location is null
-            ? []
-            : await InventoryTransferQueryService.GetStorageLocationBalancesAsync(location.Id);
-    }
-
-    private async Task SetWarehouseAsync(Warehouse? warehouse)
-    {
-        _warehouse = warehouse;
-        _transitStorageLocation = null;
-        _noAvailableTransitStorageLocations = false;
-
-        if (warehouse is not null)
-        {
-            var transitStorageLocations = await InventoryTransferQueryService
-                .GetAvailableTransitStorageLocationsAsync(warehouse.Id, null);
-            _noAvailableTransitStorageLocations = transitStorageLocations.Count == 0;
-        }
+        _pickGroup = null;
+        _pickSourceBalances = [];
+        var groups = await ReadSourceAsync(location);
+        if (_pickSource?.Id == location?.Id)
+            _pickSourceBalances = groups;
     }
 
     private async Task SetDirectSourceAsync(StorageLocation? location)
     {
         _directSource = location;
-        _directSkuId = null;
-        _directSourceBalances = location is null
-            ? []
-            : await InventoryTransferQueryService.GetStorageLocationBalancesAsync(location.Id);
+        _directGroup = null;
+        _directSourceBalances = [];
+        var groups = await ReadSourceAsync(location);
+        if (_directSource?.Id == location?.Id)
+            _directSourceBalances = groups;
+    }
+
+    private async Task<IReadOnlyList<TransferStockGroup>> ReadSourceAsync(StorageLocation? location)
+    {
+        if (location is null || _transfer is null || _userId is null)
+            return [];
+        var result = await Queries.GetPhysicalSourceGroupsAsync(_transfer.Id, location.Id, _userId, limit: 200);
+        if (!result.IsSuccess)
+            SetError(result.Error!.Message);
+        return result.Value ?? [];
     }
 
     private Task StartAsync()
     {
-        if (InputsLocked || _warehouse is null)
+        if (!_isOperator || InputsLocked || _warehouse is null)
             return Task.CompletedTask;
-        var command = new CreateInventoryTransferCommand(_warehouse.Id, _transitStorageLocation?.Id);
-        return RunAsync("Создать перемещение",
-            context => InventoryTransferCommandService.CreateAsync(command, context),
+        var warehouseId = _warehouse.Id;
+        var useTransit = _startWithTransit;
+        return RunAsync("Открыть перемещение",
+            context => useTransit ? Commands.OpenTransitAsync(warehouseId, context) : Commands.CreateDirectAsync(warehouseId, context),
             transferId =>
             {
                 NavigationManager.NavigateTo($"inventory-transfers/{transferId}/work");
@@ -213,15 +220,14 @@ public partial class Work
     {
         if (InputsLocked || !CanPick)
             return Task.CompletedTask;
-        var command = new PickInventoryTransferCommand(_transfer!.Id, _pickSource!.Id, _pickSkuId!.Value, _pickQuantity);
-        return RunAsync("Отобрать на тележку",
-            context => InventoryTransferCommandService.PickAsync(command, context),
+        var command = new TransitTransferMovementCommand(_transfer!.Id, _pickSource!.Id, _pickGroup!.Sku.Id,
+            _pickGroup.ExpirationDate, _pickQuantity);
+        return RunAsync("Загрузить транзит",
+            context => Commands.LoadTransitAsync(command, context),
             async _ =>
             {
-                _pickSkuId = null;
                 _pickQuantity = 0;
-                _pickSourceBalances = await InventoryTransferQueryService.GetStorageLocationBalancesAsync(command.SourceStorageLocationId);
-                await ReloadAsync();
+                await RefreshStockAsync();
             });
     }
 
@@ -229,14 +235,15 @@ public partial class Work
     {
         if (InputsLocked || !CanPut)
             return Task.CompletedTask;
-        var command = new PutInventoryTransferCommand(_transfer!.Id, _putDestination!.Id, _putSkuId!.Value, _putQuantity);
-        return RunAsync("Разместить с тележки",
-            context => InventoryTransferCommandService.PutAsync(command, context),
+        var command = new TransitTransferMovementCommand(_transfer!.Id, _putDestination!.Id, _putGroup!.Sku.Id,
+            _putGroup.ExpirationDate, _putQuantity);
+        return RunAsync("Разместить из транзита",
+            context => Commands.UnloadTransitAsync(command, context),
             async _ =>
             {
                 _putDestination = null;
                 _putQuantity = 0;
-                await ReloadAsync();
+                await RefreshStockAsync();
             });
     }
 
@@ -244,17 +251,15 @@ public partial class Work
     {
         if (InputsLocked || !CanMoveDirect)
             return Task.CompletedTask;
-        var command = new MoveDirectInventoryTransferCommand(_transfer!.Id, _directSource!.Id,
-            _directDestination!.Id, _directSkuId!.Value, _directQuantity);
+        var command = new MoveDirectTransferCommand(_transfer!.Id, _directSource!.Id,
+            _directDestination!.Id, _directGroup!.Sku.Id, _directGroup.ExpirationDate, _directQuantity);
         return RunAsync("Выполнить прямое перемещение",
-            context => InventoryTransferCommandService.MoveDirectAsync(command, context),
+            context => Commands.MoveDirectAsync(command, context, allowTransitDocument: true),
             async _ =>
             {
                 _directDestination = null;
-                _directSkuId = null;
                 _directQuantity = 0;
-                _directSourceBalances = await InventoryTransferQueryService.GetStorageLocationBalancesAsync(command.SourceStorageLocationId);
-                await ReloadAsync();
+                await RefreshStockAsync();
             });
     }
 
@@ -264,7 +269,7 @@ public partial class Work
             return Task.CompletedTask;
         var transferId = _transfer!.Id;
         return RunAsync("Завершить перемещение",
-            context => InventoryTransferCommandService.CompleteAsync(transferId, context),
+            context => Commands.CompleteAsync(transferId, context),
             completedId =>
             {
                 NavigationManager.NavigateTo($"inventory-transfers/{completedId}");
@@ -278,12 +283,19 @@ public partial class Work
             return Task.CompletedTask;
         var transferId = _transfer!.Id;
         return RunAsync("Удалить черновик",
-            context => InventoryTransferCommandService.DeleteDraftAsync(transferId, context),
+            context => Commands.DeleteDraftAsync(transferId, context),
             _ =>
             {
                 NavigationManager.NavigateTo("inventory-transfers");
                 return Task.CompletedTask;
             });
+    }
+
+    private async Task RefreshStockAsync()
+    {
+        await ReloadAsync();
+        await SetPickSourceAsync(_pickSource);
+        await SetDirectSourceAsync(_directSource);
     }
 
     private async Task RunAsync(
@@ -380,6 +392,14 @@ public partial class Work
 
     private static string FormatQuantity(decimal value) => value.ToString("N3");
 
+    private static string FormatExpiration(DateOnly? date) => date?.ToString("dd.MM.yyyy") ?? "Неизвестен";
+
+    private static string FormatGroup(TransferStockGroup? group) => group is null ? string.Empty
+        : $"{group.Sku.Name} · {FormatExpiration(group.ExpirationDate)} · {FormatQuantity(group.AvailableQuantity)} {group.Sku.BaseUnitOfMeasure?.Description ?? "—"}";
+
+    private static bool CanMoveGroup(TransferStockGroup? group, decimal quantity) =>
+        group is not null && quantity > 0 && quantity <= group.AvailableQuantity;
+
     private string GetUserName(string? userId) => string.IsNullOrWhiteSpace(userId)
         ? "—"
         : _userNames.TryGetValue(userId, out var userName)
@@ -395,17 +415,17 @@ public partial class Work
         .All(x => x.Quantity == 0 || x.WeightKg.HasValue);
 
     private static bool IsPlacedInStorage(InventoryMovement movement) =>
-        movement.DestinationStorageLocation?.Zone?.Type == ZoneType.Storage;
+        movement.DestinationStorageLocation?.Zone?.Type is ZoneType.Storage or ZoneType.Reserve;
 
     private double? GetPickWeightKg() => WeightCalculation.CalculateKg(
         _pickQuantity,
-        _pickSourceBalances.FirstOrDefault(x => x.StockKeepingUnit.Id == _pickSkuId)?.StockKeepingUnit);
+        _pickGroup?.Sku);
 
     private double? GetPutWeightKg() => WeightCalculation.CalculateKg(
         _putQuantity,
-        _transitBalances.FirstOrDefault(x => x.StockKeepingUnit.Id == _putSkuId)?.StockKeepingUnit);
+        _putGroup?.Sku);
 
     private double? GetDirectWeightKg() => WeightCalculation.CalculateKg(
         _directQuantity,
-        _directSourceBalances.FirstOrDefault(x => x.StockKeepingUnit.Id == _directSkuId)?.StockKeepingUnit);
+        _directGroup?.Sku);
 }

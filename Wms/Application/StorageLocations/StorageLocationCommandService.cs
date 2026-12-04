@@ -4,6 +4,7 @@ using Wms.Application.StorageLocations;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Application.StorageLocations;
 
@@ -62,12 +63,15 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
         StorageLocation? location = await dbContext.StorageLocations
             .Include(x => x.ActiveLock)
+            .Include(x => x.Zone)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
         if (location is null)
         {
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
         }
 
+        if (location.Zone?.Type == ZoneType.Transit)
+            return OperationError.Invalid("Транзитная ячейка управляется системой.");
         if (!location.IsFolder && details.IsFolder && location.ActiveLock is not null)
         {
             return OperationError.Invalid("Заблокированную складскую позицию нельзя преобразовать в группу.");
@@ -98,12 +102,15 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
         StorageLocation? location = await dbContext.StorageLocations
             .Include(x => x.ActiveLock)
+            .Include(x => x.Zone)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
         if (location is null)
         {
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
         }
 
+        if (location.Zone?.Type == ZoneType.Transit)
+            return OperationError.Invalid("Транзитная ячейка управляется системой.");
         if (await dbContext.StorageLocations.AnyAsync(x => x.ParentId == id && !x.DeletionMark, ct))
         {
             return OperationError.Invalid("Сначала деактивируйте дочерние позиции.");
@@ -135,6 +142,8 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
         }
 
+        if (location.Zone?.Type == ZoneType.Transit)
+            return OperationError.Invalid("Транзитная ячейка управляется системой.");
         if (location.Warehouse is null
             || location.Warehouse.DeletionMark
             || (!location.IsFolder && (location.Zone is null || location.Zone.DeletionMark))
@@ -169,7 +178,7 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.Invalid("Для места хранения выберите функциональную зону.");
 
         if (zoneId is Guid selectedZoneId && !await dbContext.Zones.AnyAsync(
-            x => x.Id == selectedZoneId && x.WarehouseId == warehouseId && !x.DeletionMark,
+            x => x.Id == selectedZoneId && x.WarehouseId == warehouseId && !x.DeletionMark && x.Type != ZoneType.Transit,
             ct))
         {
             return OperationError.Invalid(

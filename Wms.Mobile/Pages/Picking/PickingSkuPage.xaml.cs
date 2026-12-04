@@ -171,7 +171,7 @@ public partial class PickingSkuPage : ContentPage
                     group.Sum(x => x.Quantity), 0, null))
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.SkuId).ToArray());
-        PickingTitle.Set(HeaderTitleLabel, SectionTitle, assembly.Number);
+        DocumentPageTitle.Set(HeaderTitleLabel, SectionTitle, assembly.Number);
         Title = $"{SectionTitle} · {assembly.Number}";
         EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0;
         SectionBar.SetShortageCount(shortageCount);

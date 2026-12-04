@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Wms.Common;
 using Wms.Data.Configurations;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Data;
 
@@ -35,7 +36,7 @@ public sealed class StockInformationQueryService(IDbContextFactory<ApplicationDb
             && !x.DeletionMark && !x.IsFolder && x.Zone != null && !x.Zone.DeletionMark
             && x.Zone.WarehouseId == warehouseId);
         var location = address.IsSuccess
-            ? await locations.Where(x => x.Code == address.Value)
+            ? await locations.Where(x => x.Code == address.Value && x.Zone!.Type != ZoneType.Transit)
                 .Select(x => new { x.Id, x.Code, x.Name }).SingleOrDefaultAsync(ct)
             : null;
 
@@ -80,9 +81,10 @@ public sealed class StockInformationQueryService(IDbContextFactory<ApplicationDb
             var rows = await (from balance in balances
                               join cell in locations on balance.StorageLocationId equals cell.Id
                               where balance.StockKeepingUnitId == sku.Id
-                              group balance by new { cell.Id, cell.Code, cell.Name } into stock
+                              group balance by new { cell.Id, cell.Code, cell.Name, Type = cell.Zone!.Type } into stock
                               orderby stock.Key.Code
-                              select new StockInformationRow(stock.Key.Code, stock.Key.Name, null,
+                              select new StockInformationRow(stock.Key.Type == ZoneType.Transit ? "Транзит" : stock.Key.Code,
+                                  stock.Key.Name, null,
                                   stock.Sum(x => x.Quantity))).ToArrayAsync(ct);
             skuResult = new StockInformationResult(sku.Code, sku.Name, sku.Unit,
                 rows.Select(row => row with { Code = StorageLocationAddress.Format(row.Code) }).ToArray());

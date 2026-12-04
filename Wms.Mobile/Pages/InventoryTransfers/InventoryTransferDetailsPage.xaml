@@ -2,144 +2,73 @@
     x:Class="Wms.Mobile.InventoryTransferDetailsPage"
     xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
     xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    Title="История перемещения">
+    Title="Перемещение">
 
-    <ScrollView>
-        <VerticalStackLayout Padding="24" Spacing="14">
-            <VerticalStackLayout Spacing="4">
-                <Label
-                    x:Name="TransferNumberLabel"
-                    FontAttributes="Bold"
-                    FontSize="18"
-                    MaxLines="1" />
-                <Label
-                    x:Name="TransferContextLabel"
-                    FontSize="16" />
-            </VerticalStackLayout>
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" MaxLines="1"
+               WidthRequest="240" HeightRequest="40" HorizontalOptions="Start"
+               LineBreakMode="TailTruncation" VerticalTextAlignment="Center" />
+    </Shell.TitleView>
+    <Grid Padding="12" RowDefinitions="Auto,*,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <Label x:Name="TransferStatusLabel" FontSize="13" MaxLines="1"
+                   MaximumWidthRequest="160" LineBreakMode="TailTruncation" />
+            <Label x:Name="OperatorLabel" Grid.Column="1" FontSize="13" Text="—"
+                   MaxLines="1" LineBreakMode="TailTruncation" HorizontalTextAlignment="End" />
+        </Grid>
+        <RefreshView x:Name="HistoryRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
+            <ScrollView>
+                <VerticalStackLayout Spacing="8">
+                    <VerticalStackLayout x:Name="TransitContentsSection" IsVisible="False" Spacing="5">
+                        <Label x:Name="TransitContentsTitleLabel" FontAttributes="Bold"
+                               Text="Содержимое транзитной ячейки" />
+                        <Label x:Name="EmptyTransitContentsLabel" FontSize="13"
+                               IsVisible="False" Text="Транзитная ячейка пуста." />
+                        <VerticalStackLayout x:Name="TransitBalancesLayout" Spacing="5" />
+                    </VerticalStackLayout>
 
-            <Border
-                x:Name="TransitLocationCard"
-                IsVisible="False"
-                Padding="14">
-                <VerticalStackLayout Spacing="4">
-                    <Label FontAttributes="Bold" Text="Транзитная ячейка" />
-                    <Label x:Name="TransitLocationLabel" FontSize="18" />
+                    <Label x:Name="MovementsTitleLabel" FontAttributes="Bold" Text="Движения" />
+                    <Label x:Name="EmptyHistoryLabel" FontSize="13" IsVisible="False"
+                           Text="В документе пока нет движений." />
+
+                    <VerticalStackLayout x:Name="MovementsLayout" Spacing="5">
+                        <BindableLayout.ItemTemplate>
+                            <DataTemplate>
+                                <Border Padding="9"
+                                        Stroke="{Binding BorderColor}"
+                                        StrokeThickness="{Binding BorderThickness}">
+                                    <VerticalStackLayout Spacing="3">
+                                        <Label Text="{Binding SkuName}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <Label Text="{Binding Route}" FontSize="13" />
+                                            <Label Grid.Column="1" Text="{Binding PostedAt}" FontSize="12"
+                                                   HorizontalTextAlignment="End" />
+                                        </Grid>
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <Label Text="{Binding Quantity}" FontAttributes="Bold" />
+                                            <Label Grid.Column="1" Text="{Binding Unit}" FontSize="13"
+                                                   HorizontalTextAlignment="End" VerticalTextAlignment="Center" />
+                                        </Grid>
+                                    </VerticalStackLayout>
+                                </Border>
+                            </DataTemplate>
+                        </BindableLayout.ItemTemplate>
+                    </VerticalStackLayout>
                 </VerticalStackLayout>
-            </Border>
-
-            <Grid
-                ColumnDefinitions="*,*"
-                RowDefinitions="Auto,Auto"
-                ColumnSpacing="10"
-                RowSpacing="10">
-                <Button
-                    x:Name="AddMovementButton"
-                    Clicked="OnAddMovementClicked"
-                    HeightRequest="56"
-                    Loaded="OnActionButtonLoaded"
-                    Text="Переместить" />
-                <Button
-                    x:Name="PutFromTransitButton"
-                    Grid.Column="1"
-                    Clicked="OnPutFromTransitClicked"
-                    HeightRequest="56"
-                    IsVisible="False"
-                    Loaded="OnActionButtonLoaded"
-                    Text="Из транзита" />
-                <Button
-                    x:Name="CompleteTransferButton"
-                    Grid.Row="1"
-                    Grid.Column="1"
-                    Clicked="OnCompleteTransferClicked"
-                    HeightRequest="56"
-                    Loaded="OnActionButtonLoaded"
-                    Text="Завершить" />
+            </ScrollView>
+        </RefreshView>
+        <VerticalStackLayout Grid.Row="2" Spacing="5">
+            <Label x:Name="ErrorLabel" TextColor="Red" FontSize="12" />
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
+                               IsRunning="False" IsVisible="False" />
+            <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="5">
+                <Button x:Name="AddMovementButton"
+                        Clicked="OnAddMovementClicked" Loaded="OnActionButtonLoaded" />
+                <Button x:Name="PutFromTransitButton" Grid.Column="1" Text="Из транзита" IsVisible="False"
+                        Clicked="OnPutFromTransitClicked" Loaded="OnActionButtonLoaded" />
+                <Button x:Name="CompleteTransferButton" Text="Завершить"
+                        Clicked="OnCompleteTransferClicked" Loaded="OnActionButtonLoaded" />
             </Grid>
-
-            <VerticalStackLayout Spacing="8">
-                <ActivityIndicator
-                    x:Name="ProgressIndicator"
-                    IsRunning="False"
-                    IsVisible="False" />
-                <Label
-                    x:Name="ErrorLabel"
-                    HorizontalTextAlignment="Center"
-                    TextColor="Red" />
-            </VerticalStackLayout>
-
-            <VerticalStackLayout
-                x:Name="TransitContentsSection"
-                IsVisible="False"
-                Spacing="8">
-                <Label
-                    x:Name="TransitContentsTitleLabel"
-                    FontAttributes="Bold"
-                    FontSize="20"
-                    Text="Содержимое транзитной ячейки" />
-                <Label
-                    x:Name="EmptyTransitContentsLabel"
-                    HorizontalTextAlignment="Center"
-                    IsVisible="False"
-                    Text="Транзитная ячейка пуста."
-                    TextColor="Gray" />
-                <VerticalStackLayout
-                    x:Name="TransitBalancesLayout"
-                    Spacing="8" />
-            </VerticalStackLayout>
-
-            <Grid ColumnDefinitions="*,Auto">
-                <Label
-                    x:Name="MovementsTitleLabel"
-                    FontAttributes="Bold"
-                    FontSize="20"
-                    Text="История движений" />
-                <Button
-                    Grid.Column="1"
-                    Clicked="OnRefreshClicked"
-                    Loaded="OnActionButtonLoaded"
-                    Padding="14,6"
-                    Text="Обновить" />
-            </Grid>
-
-            <Label
-                x:Name="EmptyHistoryLabel"
-                Margin="0,24,0,0"
-                HorizontalTextAlignment="Center"
-                IsVisible="False"
-                Text="В документе пока нет движений."
-                TextColor="Gray" />
-
-            <VerticalStackLayout
-                x:Name="MovementsLayout"
-                Margin="0,2,0,0"
-                Spacing="0">
-                <BindableLayout.ItemTemplate>
-                    <DataTemplate>
-                        <Border
-                            Margin="0,0,0,10"
-                            Padding="14"
-                            Stroke="{Binding BorderColor}"
-                            StrokeThickness="{Binding BorderThickness}">
-                            <VerticalStackLayout Spacing="6">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <Label
-                                        FontAttributes="Bold"
-                                        FontSize="18"
-                                        LineBreakMode="TailTruncation"
-                                        Text="{Binding SkuName}" />
-                                    <Label
-                                        Grid.Column="1"
-                                        Margin="8,0,0,0"
-                                        FontAttributes="Bold"
-                                        FontSize="18"
-                                        Text="{Binding Quantity}" />
-                                </Grid>
-                                <Label FontSize="16" Text="{Binding Route}" />
-                            </VerticalStackLayout>
-                        </Border>
-                    </DataTemplate>
-                </BindableLayout.ItemTemplate>
-            </VerticalStackLayout>
         </VerticalStackLayout>
-    </ScrollView>
+    </Grid>
 </ContentPage>

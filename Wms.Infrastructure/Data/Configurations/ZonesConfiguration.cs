@@ -1,6 +1,7 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Data.Configurations;
 
@@ -27,5 +28,9 @@ internal class ZonesConfiguration : IEntityTypeConfiguration<Zone>
             .UsePropertyAccessMode(PropertyAccessMode.Field);
 
         builder.HasIndex(x => new { x.WarehouseId, x.Code }).IsUnique();
+        builder.HasIndex(x => x.WarehouseId)
+            .IsUnique()
+            .HasDatabaseName(DatabaseObjectNames.ZonesTransitWarehouseIndex)
+            .HasFilter($"[Type] = {(int)ZoneType.Transit}");
     }
 }

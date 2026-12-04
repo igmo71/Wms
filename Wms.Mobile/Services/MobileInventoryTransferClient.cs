@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Json;
 using Wms.Contracts.Mobile.V1;
 
@@ -30,7 +29,7 @@ public sealed class MobileInventoryTransferClient
     public async Task<MobileInventoryTransferSummaryResponse> CreateAsync(
         Guid warehouseId,
         Guid clientRequestId,
-        Guid? transitStorageLocationId = null,
+        MobileInventoryTransferMode mode,
         CancellationToken ct = default)
     {
         using HttpResponseMessage response = await _transport.PostAsync(
@@ -38,30 +37,13 @@ public sealed class MobileInventoryTransferClient
             new MobileCreateInventoryTransferRequest(
                 clientRequestId,
                 warehouseId,
-                transitStorageLocationId),
+                mode),
             ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryTransferSummaryResponse>(
+        var result = await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryTransferReferenceResponse>(
             response,
             "Сервер вернул некорректное перемещение.",
             ct);
-    }
-
-    public async Task<MobileInventoryTransferSummaryResponse?> GetByTransitLocationAsync(
-        Guid transitStorageLocationId,
-        CancellationToken ct = default)
-    {
-        var route = $"{MobileApiRoutes.InventoryTransfers}/by-transit-location/"
-            + transitStorageLocationId.ToString("D");
-        using HttpResponseMessage response = await _transport.GetAsync(route, ct);
-        if (response.StatusCode == HttpStatusCode.NoContent)
-            return null;
-
-        return await response.Content
-            .ReadFromJsonAsync<MobileInventoryTransferSummaryResponse>(ct)
-            ?? throw new MobileApiException(
-                response.StatusCode,
-                "invalid_inventory_transfer_response",
-                "Сервер вернул некорректное перемещение.");
+        return (await GetAsync(result.TransferId, ct)).Transfer;
     }
 
     public async Task<MobileInventoryTransferDetailsResponse> GetAsync(
@@ -75,10 +57,10 @@ public sealed class MobileInventoryTransferClient
             ?? throw new MobileApiException(
                 response.StatusCode,
                 "invalid_inventory_transfer_details_response",
-                "Сервер вернул некорректную историю перемещения.");
+                "Сервер вернул некорректную карточку перемещения.");
     }
 
-    public async Task<MobileDirectTransferSkuResponse> ResolveDirectSkuAsync(
+    public async Task<IReadOnlyList<MobileDirectTransferSkuResponse>> ResolveDirectSkuAsync(
         Guid transferId,
         Guid sourceStorageLocationId,
         string barcode,
@@ -89,7 +71,7 @@ public sealed class MobileInventoryTransferClient
             route,
             new MobileResolveDirectTransferSkuRequest(barcode, sourceStorageLocationId),
             ct);
-        return await response.Content.ReadFromJsonAsync<MobileDirectTransferSkuResponse>(ct)
+        return await response.Content.ReadFromJsonAsync<List<MobileDirectTransferSkuResponse>>(ct)
             ?? throw new MobileApiException(
                 response.StatusCode,
                 "invalid_direct_transfer_sku_response",
@@ -114,7 +96,7 @@ public sealed class MobileInventoryTransferClient
                 "Сервер вернул некорректные результаты поиска товара.");
     }
 
-    public async Task<MobileDirectTransferSkuResponse> ResolveTransitSkuAsync(
+    public async Task<IReadOnlyList<MobileDirectTransferSkuResponse>> ResolveTransitSkuAsync(
         Guid transferId,
         string barcode,
         CancellationToken ct = default)
@@ -124,7 +106,7 @@ public sealed class MobileInventoryTransferClient
             route,
             new MobileResolveTransitTransferSkuRequest(barcode),
             ct);
-        return await response.Content.ReadFromJsonAsync<MobileDirectTransferSkuResponse>(ct)
+        return await response.Content.ReadFromJsonAsync<List<MobileDirectTransferSkuResponse>>(ct)
             ?? throw new MobileApiException(
                 response.StatusCode,
                 "invalid_transit_transfer_sku_response",
@@ -147,11 +129,12 @@ public sealed class MobileInventoryTransferClient
                 "Сервер вернул некорректные результаты поиска товара.");
     }
 
-    public async Task<MobileMoveDirectInventoryTransferResponse> MoveDirectAsync(
+    public async Task<MobileTransferMovementResult> MoveDirectAsync(
         Guid transferId,
         Guid sourceStorageLocationId,
         Guid destinationStorageLocationId,
         Guid stockKeepingUnitId,
+        DateOnly? expirationDate,
         decimal quantity,
         Guid clientRequestId,
         CancellationToken ct = default)
@@ -164,18 +147,20 @@ public sealed class MobileInventoryTransferClient
                 sourceStorageLocationId,
                 destinationStorageLocationId,
                 stockKeepingUnitId,
+                expirationDate,
                 quantity),
             ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileMoveDirectInventoryTransferResponse>(
+        return await MobileApiTransport.ReadCommandResponseAsync<MobileTransferMovementResult>(
             response,
             "Сервер вернул некорректный результат перемещения.",
             ct);
     }
 
-    public async Task<MobileTransitInventoryTransferMovementResponse> PickToTransitAsync(
+    public async Task<MobileTransferMovementResult> PickToTransitAsync(
         Guid transferId,
         Guid sourceStorageLocationId,
         Guid stockKeepingUnitId,
+        DateOnly? expirationDate,
         decimal quantity,
         Guid clientRequestId,
         CancellationToken ct = default)
@@ -187,18 +172,20 @@ public sealed class MobileInventoryTransferClient
                 clientRequestId,
                 sourceStorageLocationId,
                 stockKeepingUnitId,
+                expirationDate,
                 quantity),
             ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileTransitInventoryTransferMovementResponse>(
+        return await MobileApiTransport.ReadCommandResponseAsync<MobileTransferMovementResult>(
             response,
             "Сервер вернул некорректный результат перемещения в транзитную ячейку.",
             ct);
     }
 
-    public async Task<MobileTransitInventoryTransferMovementResponse> PutFromTransitAsync(
+    public async Task<MobileTransferMovementResult> PutFromTransitAsync(
         Guid transferId,
         Guid destinationStorageLocationId,
         Guid stockKeepingUnitId,
+        DateOnly? expirationDate,
         decimal quantity,
         Guid clientRequestId,
         CancellationToken ct = default)
@@ -210,15 +197,16 @@ public sealed class MobileInventoryTransferClient
                 clientRequestId,
                 destinationStorageLocationId,
                 stockKeepingUnitId,
+                expirationDate,
                 quantity),
             ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileTransitInventoryTransferMovementResponse>(
+        return await MobileApiTransport.ReadCommandResponseAsync<MobileTransferMovementResult>(
             response,
             "Сервер вернул некорректный результат перемещения из транзитной ячейки.",
             ct);
     }
 
-    public async Task<MobileCompleteInventoryTransferResponse> CompleteAsync(
+    public async Task<MobileInventoryTransferReferenceResponse> CompleteAsync(
         Guid transferId,
         Guid clientRequestId,
         CancellationToken ct = default)
@@ -228,7 +216,7 @@ public sealed class MobileInventoryTransferClient
             route,
             new MobileCompleteInventoryTransferRequest(clientRequestId),
             ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileCompleteInventoryTransferResponse>(
+        return await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryTransferReferenceResponse>(
             response,
             "Сервер вернул некорректный результат завершения перемещения.",
             ct);

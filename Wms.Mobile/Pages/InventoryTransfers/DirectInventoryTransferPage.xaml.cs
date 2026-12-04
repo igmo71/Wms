@@ -11,12 +11,12 @@ public partial class DirectInventoryTransferPage : ContentPage
     private readonly MobileReferenceDataClient _referenceDataClient;
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly MobileInventoryTransferSummaryResponse _transfer;
-    private readonly Action<MobileMoveDirectInventoryTransferResponse> _movementCompleted;
+    private readonly Action<MobileTransferMovementResult> _movementCompleted;
     private MobileStorageLocationResponse? _sourceLocation;
     private MobileDirectTransferSkuResponse? _sku;
     private decimal? _quantity;
     private MobileStorageLocationResponse? _destinationLocation;
-    private MobileMoveDirectInventoryTransferResponse? _confirmedMovement;
+    private MobileTransferMovementResult? _confirmedMovement;
     private Guid? _pendingMoveRequestId;
     private CancellationTokenSource? _skuSearchCancellation;
     private bool _scannerSubscribed;
@@ -28,7 +28,7 @@ public partial class DirectInventoryTransferPage : ContentPage
         MobileReferenceDataClient referenceDataClient,
         IOperationalBarcodeScanner scanner,
         MobileInventoryTransferSummaryResponse transfer,
-        Action<MobileMoveDirectInventoryTransferResponse> movementCompleted)
+        Action<MobileTransferMovementResult> movementCompleted)
     {
         InitializeComponent();
         _transferClient = transferClient;
@@ -38,8 +38,10 @@ public partial class DirectInventoryTransferPage : ContentPage
         _movementCompleted = movementCompleted;
         CameraScannerView.Configure(scanner);
 
-        TransferNumberLabel.Text = $"Перемещение {transfer.Number}";
-        TransferContextLabel.Text = $"Склад: {transfer.WarehouseName}\nСтатус: {GetStatusText(transfer.Status)}";
+        DocumentPageTitle.Set(HeaderTitleLabel, "Перемещение", transfer.Number);
+        Title = $"Перемещение · {transfer.Number}";
+        WarehouseLabel.Text = transfer.WarehouseName;
+        TransferStatusLabel.Text = InventoryTransferDisplay.Status(transfer.Status);
     }
 
     protected override void OnAppearing()
@@ -125,29 +127,30 @@ public partial class DirectInventoryTransferPage : ContentPage
                 _sourceLocation = await _referenceDataClient.ResolveStorageLocationAsync(
                     barcode,
                     _transfer.WarehouseId,
-                    MobileStorageLocationContext.Storage);
+                    MobileStorageLocationContext.TransferCell);
 
-                SourceLocationLabel.Text =
-                    $"{_sourceLocation.Address} · {_sourceLocation.Name}";
-                SourceCard.IsVisible = true;
+                ShowMovementSelection();
                 StepLabel.Text = "Товар";
                 InstructionLabel.Text = "Отсканируйте штрихкод товара.";
                 SkuSearchPrompt.IsVisible = true;
             }
             else if (_sku is null)
             {
-                var sku = await _transferClient.ResolveDirectSkuAsync(
+                var groups = await _transferClient.ResolveDirectSkuAsync(
                     _transfer.Id,
                     _sourceLocation.Id,
                     barcode);
-                ApplySku(sku);
+                if (groups.Count == 0)
+                    ErrorLabel.Text = "В исходной ячейке нет доступного остатка этого товара.";
+                else if (await InventoryTransferDisplay.SelectGroupAsync(this, groups) is { } sku)
+                    ApplySku(sku);
             }
             else
             {
                 var destinationLocation = await _referenceDataClient.ResolveStorageLocationAsync(
                     barcode,
                     _transfer.WarehouseId,
-                    MobileStorageLocationContext.Storage);
+                    MobileStorageLocationContext.TransferCell);
                 if (destinationLocation.Id == _sourceLocation.Id)
                 {
                     ErrorLabel.Text =
@@ -156,13 +159,10 @@ public partial class DirectInventoryTransferPage : ContentPage
                 }
 
                 _destinationLocation = destinationLocation;
-                DestinationLocationLabel.Text =
-                    $"{destinationLocation.Address} · {destinationLocation.Name}";
-                DestinationCard.IsVisible = true;
+                ShowMovementSelection();
                 StepLabel.Text = "Проверьте перемещение";
                 InstructionLabel.Text =
                     "До подтверждения складские остатки не изменены.";
-                ConfirmButton.IsVisible = true;
                 ConfirmButton.Unfocus();
             }
         }
@@ -286,27 +286,24 @@ public partial class DirectInventoryTransferPage : ContentPage
         SkuSearchStatusLabel.Text = string.Empty;
         foreach (var result in results)
         {
-            var unit = string.IsNullOrWhiteSpace(result.UnitOfMeasure)
-                ? " —"
-                : $" {result.UnitOfMeasure}";
             var resultLayout = new VerticalStackLayout { Spacing = 3 };
             resultLayout.Children.Add(new Label
             {
                 Text = result.Name,
-                FontSize = 17,
+                LineBreakMode = LineBreakMode.WordWrap,
                 FontAttributes = result.IsExactMatch
                     ? FontAttributes.Bold
                     : FontAttributes.None
             });
             resultLayout.Children.Add(new Label
             {
-                Text = $"Код: {result.Code} · Доступно: {result.AvailableQuantity:0.###}{unit}",
-                FontSize = 15
+                Text = $"{result.Code} · {InventoryTransferDisplay.Expiration(result.ExpirationDate)} · {result.AvailableQuantity:0.###} {InventoryTransferDisplay.Unit(result.UnitOfMeasure)}",
+                FontSize = 13
             });
 
             var resultBorder = new Border
             {
-                Padding = 12,
+                Padding = 9,
                 Content = resultLayout
             };
             var tapGesture = new TapGestureRecognizer();
@@ -331,6 +328,7 @@ public partial class DirectInventoryTransferPage : ContentPage
             result.Code,
             result.Name,
             result.UnitOfMeasure,
+            result.ExpirationDate,
             result.AvailableQuantity));
     }
 
@@ -345,14 +343,9 @@ public partial class DirectInventoryTransferPage : ContentPage
         _sku = sku;
         CloseSkuSearch(showPrompt: false);
 
-        var unit = string.IsNullOrWhiteSpace(sku.UnitOfMeasure)
-                ? " —"
-            : $" {sku.UnitOfMeasure}";
-        SkuLabel.Text = $"{sku.Name}\nКод: {sku.Code}";
         AvailableQuantityLabel.Text =
-            $"Доступно: {sku.AvailableQuantity:0.###}{unit}";
-        SkuCard.IsVisible = true;
-        QuantityPanel.IsVisible = true;
+            $"Доступно: {sku.AvailableQuantity:0.###} {InventoryTransferDisplay.Unit(sku.UnitOfMeasure)}";
+        ShowMovementSelection();
         StepLabel.Text = "Количество";
         InstructionLabel.Text = "Введите количество перемещения.";
     }
@@ -369,11 +362,7 @@ public partial class DirectInventoryTransferPage : ContentPage
         QuantityEntry.Text = string.Empty;
         QuantityErrorLabel.Text = string.Empty;
         ErrorLabel.Text = string.Empty;
-        SkuCard.IsVisible = false;
-        QuantityPanel.IsVisible = false;
-        SelectedQuantityLabel.IsVisible = false;
-        DestinationCard.IsVisible = false;
-        ConfirmButton.IsVisible = false;
+        ShowMovementSelection();
         ConfirmButton.Text = "Переместить";
         StepLabel.Text = "Товар";
         CloseSkuSearch(showPrompt: true);
@@ -405,6 +394,28 @@ public partial class DirectInventoryTransferPage : ContentPage
         SkuSearchIndicator.IsRunning = isBusy;
     }
 
+    private void ShowMovementSelection()
+    {
+        MovementCard.IsVisible = _sourceLocation is not null;
+        SkuLabel.IsVisible = _sku is not null;
+        ChangeSkuButton.IsVisible = _sku is not null;
+        QuantityPanel.IsVisible = _sku is not null && _quantity is null;
+        AcceptQuantityButton.IsVisible = QuantityPanel.IsVisible;
+        ConfirmButton.IsVisible = _destinationLocation is not null;
+        SelectedQuantityRow.IsVisible = _quantity is not null;
+
+        if (_sku is { } sku)
+        {
+            SkuLabel.Text = InventoryTransferDisplay.Sku(sku.Name, sku.Code, sku.ExpirationDate);
+            SelectedUnitLabel.Text = InventoryTransferDisplay.Unit(sku.UnitOfMeasure);
+        }
+
+        RouteLabel.Text = _destinationLocation is { } destination
+            ? $"{_sourceLocation?.Address} → {destination.Address}"
+            : _sourceLocation?.Address;
+        SelectedQuantityLabel.Text = _quantity?.ToString("0.###");
+    }
+
     private void SetBusy(bool isBusy)
     {
         _busy = isBusy;
@@ -420,7 +431,7 @@ public partial class DirectInventoryTransferPage : ContentPage
 
     private async void OnAcceptQuantityClicked(object? sender, EventArgs e)
     {
-        if (_sku is null)
+        if (_busy || _sku is null || _quantity is not null)
         {
             return;
         }
@@ -450,9 +461,7 @@ public partial class DirectInventoryTransferPage : ContentPage
         ErrorLabel.Text = string.Empty;
         QuantityErrorLabel.Text = string.Empty;
         QuantityEntry.Unfocus();
-        QuantityPanel.IsVisible = false;
-        SelectedQuantityLabel.Text = $"Количество: {quantity:0.###}";
-        SelectedQuantityLabel.IsVisible = true;
+        ShowMovementSelection();
         StepLabel.Text = "Ячейка назначения";
         InstructionLabel.Text = "Отсканируйте штрихкод ячейки назначения.";
         await UpdateCameraAsync();
@@ -479,6 +488,7 @@ public partial class DirectInventoryTransferPage : ContentPage
                 _sourceLocation.Id,
                 _destinationLocation.Id,
                 _sku.Id,
+                _sku.ExpirationDate,
                 quantity,
                 _pendingMoveRequestId.Value);
             _pendingMoveRequestId = null;
@@ -502,19 +512,11 @@ public partial class DirectInventoryTransferPage : ContentPage
         }
     }
 
-    private void OnConfirmButtonLoaded(object? sender, EventArgs e)
+    private void OnActionButtonLoaded(object? sender, EventArgs e)
     {
         if (sender is VisualElement element)
         {
             AndroidFocus.Suppress(element);
         }
     }
-
-    private static string GetStatusText(MobileInventoryTransferStatus status) => status switch
-    {
-        MobileInventoryTransferStatus.Draft => "Черновик",
-        MobileInventoryTransferStatus.InProgress => "В работе",
-        MobileInventoryTransferStatus.Completed => "Завершено",
-        _ => status.ToString()
-    };
 }

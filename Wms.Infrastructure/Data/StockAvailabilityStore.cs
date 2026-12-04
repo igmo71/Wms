@@ -340,7 +340,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
         Guid? locationId = null) =>
         ReadSkusAsync(db, warehouseId, [skuId], ct, locationId);
 
-    private static async Task<IReadOnlyList<StockAvailability>> ReadSkusAsync(
+    internal static async Task<IReadOnlyList<StockAvailability>> ReadSkusAsync(
         ApplicationDbContext db, Guid warehouseId, IReadOnlyCollection<Guid> stockKeepingUnitIds,
         CancellationToken ct, Guid? locationId = null)
     {

@@ -18,7 +18,7 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly MobileInventoryTransferSummaryResponse _transfer;
     private readonly TransitInventoryTransferMovementMode _mode;
-    private readonly Action<MobileTransitInventoryTransferMovementResponse> _completed;
+    private readonly Action<MobileTransferMovementResult> _completed;
     private MobileStorageLocationResponse? _storageLocation;
     private MobileDirectTransferSkuResponse? _sku;
     private decimal? _quantity;
@@ -35,7 +35,7 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         TransitInventoryTransferMovementMode mode,
         IReadOnlyList<MobileInventoryTransferSkuBalanceResponse> transitBalances,
         MobileInventoryTransferSkuBalanceResponse? selectedSku,
-        Action<MobileTransitInventoryTransferMovementResponse> completed)
+        Action<MobileTransferMovementResult> completed)
     {
         InitializeComponent();
         _transferClient = transferClient;
@@ -46,20 +46,18 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         _completed = completed;
         CameraScannerView.Configure(scanner);
 
-        var transitLocation = transfer.TransitStorageLocation
-            ?? throw new ArgumentException("У перемещения нет транзитной ячейки.", nameof(transfer));
-        TransferNumberLabel.Text = $"Перемещение {transfer.Number}";
-        TransitLocationLabel.Text = $"{transitLocation.Address} · {transitLocation.Name}";
+        DocumentPageTitle.Set(HeaderTitleLabel, "Перемещение", transfer.Number);
+        Title = $"Перемещение · {transfer.Number}";
+        WarehouseLabel.Text = transfer.WarehouseName;
+        TransferStatusLabel.Text = InventoryTransferDisplay.Status(transfer.Status);
 
         if (mode == TransitInventoryTransferMovementMode.Pick)
         {
-            Title = "В транзит";
             StepLabel.Text = "Исходная ячейка";
-            InstructionLabel.Text = "Отсканируйте штрихкод исходной ячейки.";
+            InstructionLabel.Text = "Отсканируйте ячейку, из которой загружаете товар в транзит.";
         }
         else
         {
-            Title = "Из транзита";
             ShowSkuStep();
             ShowTransitSkuChoices(transitBalances);
             if (selectedSku is not null)
@@ -155,30 +153,27 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
                 && _storageLocation is null)
             {
                 _storageLocation = await ResolveStorageLocationAsync(barcode);
-                ShowStorageLocation("Исходная ячейка", _storageLocation);
+                ShowMovementSelection();
                 ShowSkuStep();
             }
             else if (_sku is null)
             {
-                var sku = _mode == TransitInventoryTransferMovementMode.Pick
+                var groups = _mode == TransitInventoryTransferMovementMode.Pick
                     ? await _transferClient.ResolveDirectSkuAsync(
                         _transfer.Id,
                         _storageLocation!.Id,
                         barcode)
                     : await _transferClient.ResolveTransitSkuAsync(_transfer.Id, barcode);
-                if (sku.AvailableQuantity <= 0)
-                {
-                    ErrorLabel.Text = "В исходной ячейке этого товара нет.";
-                    return;
-                }
-
-                ApplySku(sku);
+                if (groups.Count == 0)
+                    ErrorLabel.Text = "В источнике нет доступного остатка этого товара.";
+                else if (await InventoryTransferDisplay.SelectGroupAsync(this, groups) is { } sku)
+                    ApplySku(sku);
             }
             else if (_mode == TransitInventoryTransferMovementMode.Put
                 && _storageLocation is null)
             {
                 _storageLocation = await ResolveStorageLocationAsync(barcode);
-                ShowStorageLocation("Ячейка назначения", _storageLocation);
+                ShowMovementSelection();
                 ShowReview();
             }
         }
@@ -201,16 +196,16 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         _referenceDataClient.ResolveStorageLocationAsync(
             barcode,
             _transfer.WarehouseId,
-            MobileStorageLocationContext.Storage);
+            MobileStorageLocationContext.TransferCell);
 
     private void ShowSkuStep()
     {
         StepLabel.Text = "Товар";
         InstructionLabel.Text = _mode == TransitInventoryTransferMovementMode.Put
-            ? "Отсканируйте товар или выберите его из содержимого."
+            ? "Отсканируйте товар или выберите его из содержимого транзита."
             : "Отсканируйте штрихкод товара.";
         SkuSearchPrompt.IsVisible = true;
-        TransitSkuChoicesPanel.IsVisible = _mode == TransitInventoryTransferMovementMode.Put
+        TransitSkuChoices.IsVisible = _mode == TransitInventoryTransferMovementMode.Put
             && TransitSkuChoices.Children.Count > 0;
     }
 
@@ -220,31 +215,41 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         TransitSkuChoices.Children.Clear();
         foreach (var balance in balances)
         {
-            var unit = string.IsNullOrWhiteSpace(balance.UnitOfMeasure)
-                ? " —"
-                : $" {balance.UnitOfMeasure}";
-            var layout = new Grid { ColumnSpacing = 8 };
-            layout.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
-            layout.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
-            var name = new Label { Text = balance.SkuName, FontSize = 17 };
-            var quantity = new Label
+            var layout = new VerticalStackLayout { Spacing = 3 };
+            var name = new Label
             {
-                Text = $"{balance.Quantity:0.###}{unit}",
+                Text = InventoryTransferDisplay.Sku(balance.SkuName, balance.SkuCode, balance.ExpirationDate),
                 FontAttributes = FontAttributes.Bold,
-                FontSize = 17
+                LineBreakMode = LineBreakMode.WordWrap
             };
-            Grid.SetColumn(quantity, 1);
+            var quantityRow = new Grid { ColumnSpacing = 8 };
+            quantityRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Auto));
+            quantityRow.ColumnDefinitions.Add(new ColumnDefinition(GridLength.Star));
+            quantityRow.Children.Add(new Label
+            {
+                Text = $"{balance.Quantity:0.###}",
+                FontAttributes = FontAttributes.Bold
+            });
+            var unit = new Label
+            {
+                Text = InventoryTransferDisplay.Unit(balance.UnitOfMeasure),
+                FontSize = 13,
+                HorizontalTextAlignment = TextAlignment.End,
+                VerticalTextAlignment = TextAlignment.Center
+            };
+            Grid.SetColumn(unit, 1);
+            quantityRow.Children.Add(unit);
             layout.Children.Add(name);
-            layout.Children.Add(quantity);
+            layout.Children.Add(quantityRow);
 
-            var card = new Border { Padding = 12, Content = layout };
+            var card = new Border { Padding = 9, Content = layout };
             var tap = new TapGestureRecognizer();
             tap.Tapped += (_, _) => ApplySku(ToSku(balance));
             card.GestureRecognizers.Add(tap);
             TransitSkuChoices.Children.Add(card);
         }
 
-        TransitSkuChoicesPanel.IsVisible = balances.Count > 0;
+        TransitSkuChoices.IsVisible = balances.Count > 0;
     }
 
     private static MobileDirectTransferSkuResponse ToSku(
@@ -253,6 +258,7 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         balance.SkuCode,
         balance.SkuName,
         balance.UnitOfMeasure,
+        balance.ExpirationDate,
         balance.Quantity);
 
     private void ApplySku(MobileDirectTransferSkuResponse sku)
@@ -271,22 +277,16 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         _sku = sku;
         CameraScannerView.Stop();
         CloseSkuSearch(showPrompt: false);
-        TransitSkuChoicesPanel.IsVisible = false;
-
-        var unit = string.IsNullOrWhiteSpace(sku.UnitOfMeasure)
-            ? " —"
-            : $" {sku.UnitOfMeasure}";
-        SkuLabel.Text = $"{sku.Name}\nКод: {sku.Code}";
-        AvailableQuantityLabel.Text = $"Доступно: {sku.AvailableQuantity:0.###}{unit}";
-        SkuCard.IsVisible = true;
-        QuantityPanel.IsVisible = true;
+        AvailableQuantityLabel.Text =
+            $"Доступно: {sku.AvailableQuantity:0.###} {InventoryTransferDisplay.Unit(sku.UnitOfMeasure)}";
+        ShowMovementSelection();
         StepLabel.Text = "Количество";
         InstructionLabel.Text = "Введите количество перемещения.";
     }
 
     private async void OnAcceptQuantityClicked(object? sender, EventArgs e)
     {
-        if (_sku is null)
+        if (_busy || _sku is null || _quantity is not null)
         {
             return;
         }
@@ -308,10 +308,9 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         }
 
         _quantity = quantity;
+        ErrorLabel.Text = string.Empty;
         QuantityEntry.Unfocus();
-        QuantityPanel.IsVisible = false;
-        SelectedQuantityLabel.Text = $"Количество: {quantity:0.###}";
-        SelectedQuantityLabel.IsVisible = true;
+        ShowMovementSelection();
 
         if (_mode == TransitInventoryTransferMovementMode.Pick)
         {
@@ -332,14 +331,13 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         ConfirmButton.Text = _mode == TransitInventoryTransferMovementMode.Pick
             ? "В транзит"
             : "Из транзита";
-        ConfirmButton.IsVisible = true;
         ConfirmButton.IsEnabled = !_busy;
         ConfirmButton.Unfocus();
     }
 
     private async void OnConfirmClicked(object? sender, EventArgs e)
     {
-        if (_storageLocation is null || _sku is null || _quantity is not decimal quantity)
+        if (_busy || _storageLocation is null || _sku is null || _quantity is not decimal quantity)
         {
             return;
         }
@@ -355,12 +353,14 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
                     _transfer.Id,
                     _storageLocation.Id,
                     _sku.Id,
+                    _sku.ExpirationDate,
                     quantity,
                     _pendingRequestId.Value)
                 : await _transferClient.PutFromTransitAsync(
                     _transfer.Id,
                     _storageLocation.Id,
                     _sku.Id,
+                    _sku.ExpirationDate,
                     quantity,
                     _pendingRequestId.Value);
             _pendingRequestId = null;
@@ -383,11 +383,28 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         }
     }
 
-    private void ShowStorageLocation(string title, MobileStorageLocationResponse location)
+    private void ShowMovementSelection()
     {
-        StorageLocationTitleLabel.Text = title;
-        StorageLocationLabel.Text = $"{location.Address} · {location.Name}";
-        StorageLocationCard.IsVisible = true;
+        MovementCard.IsVisible = _storageLocation is not null || _sku is not null;
+        SkuLabel.IsVisible = _sku is not null;
+        ChangeSkuButton.IsVisible = _sku is not null;
+        QuantityPanel.IsVisible = _sku is not null && _quantity is null;
+        AcceptQuantityButton.IsVisible = QuantityPanel.IsVisible;
+        ConfirmButton.IsVisible = _storageLocation is not null && _sku is not null && _quantity is not null;
+        SelectedQuantityRow.IsVisible = _quantity is not null;
+
+        if (_sku is { } sku)
+        {
+            SkuLabel.Text = InventoryTransferDisplay.Sku(sku.Name, sku.Code, sku.ExpirationDate);
+            SelectedUnitLabel.Text = InventoryTransferDisplay.Unit(sku.UnitOfMeasure);
+        }
+
+        RouteLabel.Text = _storageLocation is not { } location
+            ? "Транзит"
+            : _mode == TransitInventoryTransferMovementMode.Pick
+                ? $"{location.Address} → Транзит"
+                : $"Транзит → {location.Address}";
+        SelectedQuantityLabel.Text = _quantity?.ToString("0.###");
     }
 
     private void OnOpenSkuSearchTapped(object? sender, TappedEventArgs e)
@@ -399,7 +416,7 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
 
         SkuSearchPrompt.IsVisible = false;
         SkuSearchPanel.IsVisible = true;
-        TransitSkuChoicesPanel.IsVisible = false;
+        TransitSkuChoices.IsVisible = false;
         CameraScannerView.Stop();
         InstructionLabel.Text = "Введите наименование, код или штрихкод.";
         SkuSearchStatusLabel.Text = "Введите не менее двух символов.";
@@ -500,22 +517,19 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         SkuSearchStatusLabel.Text = string.Empty;
         foreach (var result in results)
         {
-            var unit = string.IsNullOrWhiteSpace(result.UnitOfMeasure)
-                ? " —"
-                : $" {result.UnitOfMeasure}";
             var layout = new VerticalStackLayout { Spacing = 3 };
             layout.Children.Add(new Label
             {
                 Text = result.Name,
-                FontSize = 17,
+                LineBreakMode = LineBreakMode.WordWrap,
                 FontAttributes = result.IsExactMatch ? FontAttributes.Bold : FontAttributes.None
             });
             layout.Children.Add(new Label
             {
-                Text = $"Код: {result.Code} · Доступно: {result.AvailableQuantity:0.###}{unit}",
-                FontSize = 15
+                Text = $"{result.Code} · {InventoryTransferDisplay.Expiration(result.ExpirationDate)} · {result.AvailableQuantity:0.###} {InventoryTransferDisplay.Unit(result.UnitOfMeasure)}",
+                FontSize = 13
             });
-            var card = new Border { Padding = 12, Content = layout };
+            var card = new Border { Padding = 9, Content = layout };
             var tap = new TapGestureRecognizer();
             tap.Tapped += async (_, _) => await SelectSearchResultAsync(result);
             card.GestureRecognizers.Add(tap);
@@ -537,6 +551,7 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
             result.Code,
             result.Name,
             result.UnitOfMeasure,
+            result.ExpirationDate,
             result.AvailableQuantity));
     }
 
@@ -548,18 +563,13 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         _sku = null;
         _quantity = null;
         if (_mode == TransitInventoryTransferMovementMode.Put)
-        {
             _storageLocation = null;
-            StorageLocationCard.IsVisible = false;
-        }
+
         QuantityEntry.Unfocus();
         QuantityEntry.Text = string.Empty;
         QuantityErrorLabel.Text = string.Empty;
         ErrorLabel.Text = string.Empty;
-        SkuCard.IsVisible = false;
-        QuantityPanel.IsVisible = false;
-        SelectedQuantityLabel.IsVisible = false;
-        ConfirmButton.IsVisible = false;
+        ShowMovementSelection();
         CloseSkuSearch(showPrompt: true);
         SetBusy(false);
         await UpdateCameraAsync();
@@ -574,10 +584,8 @@ public partial class TransitInventoryTransferMovementPage : ContentPage
         SkuSearchEntry.Text = string.Empty;
         SkuSearchResults.Children.Clear();
         SkuSearchPanel.IsVisible = false;
-        SkuSearchPrompt.IsVisible = showPrompt && _sku is null;
-        TransitSkuChoicesPanel.IsVisible = showPrompt
-            && _mode == TransitInventoryTransferMovementMode.Put
-            && TransitSkuChoices.Children.Count > 0;
+        SkuSearchPrompt.IsVisible = false;
+        TransitSkuChoices.IsVisible = false;
         if (showPrompt)
         {
             ShowSkuStep();

@@ -47,7 +47,8 @@ public sealed class WarehouseAuditEvent
         Guid? warehouseOpeningImportId = null,
         Guid? pickingAssemblyId = null,
         Guid? storageLocationId = null,
-        Guid? warehouseQueueTransitionId = null)
+        Guid? warehouseQueueTransitionId = null,
+        Guid? inventoryTransferId = null)
     {
         if (string.IsNullOrWhiteSpace(eventType) || eventType.Length > 100
             || occurredAtUtc == default)
@@ -59,11 +60,11 @@ public sealed class WarehouseAuditEvent
 
         Guid?[] affectedIds = [receivingOrderId, licensePlateNumberId,
             stockKeepingUnitId, receivingSourceDocumentId, warehouseOpeningImportId,
-            pickingAssemblyId, storageLocationId, warehouseQueueTransitionId];
+            pickingAssemblyId, storageLocationId, warehouseQueueTransitionId, inventoryTransferId];
         if (affectedIds.All(x => x is null) || affectedIds.Any(x => x == Guid.Empty))
             return OperationError.Invalid("Событие должно ссылаться на затронутый объект.");
 
-        if (!IsCompactObject(beforeValuesJson) || !IsCompactObject(afterValuesJson))
+        if (!IsCompactObject(beforeValuesJson) || !IsCompactObject(afterValuesJson, inventoryTransferId))
             return OperationError.Invalid("Измененные значения должны быть компактными JSON-объектами.");
 
         var movements = movementIds?.ToArray() ?? [];
@@ -107,17 +108,21 @@ public sealed class WarehouseAuditEvent
     private static bool HasDistinctIds(Guid[] ids) =>
         ids.All(x => x != Guid.Empty) && ids.Distinct().Count() == ids.Length;
 
-    private static bool IsCompactObject(string? json)
+    private static bool IsCompactObject(string? json, Guid? inventoryTransferId = null)
     {
         if (json is null)
-            return true;
+            return inventoryTransferId is null;
         if (json.Length is 0 or > 4000)
             return false;
 
         try
         {
             using var document = JsonDocument.Parse(json);
-            return document.RootElement.ValueKind == JsonValueKind.Object;
+            var root = document.RootElement;
+            return root.ValueKind == JsonValueKind.Object
+                && (inventoryTransferId is null || root.TryGetProperty("InventoryTransferId", out var transferId)
+                    && transferId.ValueKind == JsonValueKind.String && transferId.TryGetGuid(out var id)
+                    && id == inventoryTransferId);
         }
         catch (JsonException)
         {

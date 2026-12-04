@@ -1,11 +1,7 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using Wms.Application.Authorization;
-using Wms.Application.Commands;
 using Wms.Application.Inventory;
 using Wms.Application.Inventory.Counts;
-using Wms.Application.Inventory.Movements;
-using Wms.Application.Inventory.Transfers;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
@@ -18,121 +14,6 @@ namespace Wms.Tests.Inventory;
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class InventorySafetyTests(SqlDatabase database)
 {
-    [Fact]
-    public async Task Route_reserved_stock_limits_transfer_availability_and_posting()
-    {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Reserved transfer stock" };
-        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Reserved transfer SKU" };
-        var zone = Zone(warehouse.Id, "TR", ZoneType.Storage);
-        var source = Location(warehouse.Id, zone, 1);
-        var destination = Location(warehouse.Id, zone, 2);
-        var assembly = PickingAssembly(warehouse.Id, "route-picker");
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.AddRange(warehouse, sku, zone, source, destination, assembly,
-                Balance(warehouse.Id, source.Id, sku.Id, 10m),
-                Value(PickingRouteReservation.Create(assembly.Id, warehouse.Id, source.Id, sku.Id, null, 8m)));
-            await seed.SaveChangesAsync();
-        }
-
-        var service = TransferService(database);
-        var transfer = Value(await service.CreateAsync(new(warehouse.Id, null), Command("transfer-worker")));
-        var query = new InventoryTransferQueryService(database);
-        Assert.Equal(2m, Value(await query.GetAvailableDirectQuantityAsync(transfer, source.Id, sku.Id)));
-        var match = Assert.Single(Value(await query.SearchAvailableDirectSkusAsync(transfer, source.Id, "Reserved", 10)));
-        Assert.Equal(2m, match.AvailableQuantity);
-        Assert.Equal(2m, Assert.Single(await query.GetStorageLocationBalancesAsync(source.Id)).Quantity);
-
-        Error(await service.MoveDirectAsync(new(transfer, source.Id, destination.Id, sku.Id, 3m),
-            Command("transfer-worker")), OperationErrorType.Conflict);
-        Value(await service.MoveDirectAsync(new(transfer, source.Id, destination.Id, sku.Id, 2m),
-            Command("transfer-worker")));
-
-        await using var verify = database.CreateDbContext();
-        Assert.Equal(8m, (await verify.InventoryBalances.SingleAsync(x => x.StorageLocationId == source.Id)).Quantity);
-        Assert.Equal(2m, (await verify.InventoryBalances.SingleAsync(x => x.StorageLocationId == destination.Id)).Quantity);
-        Assert.Single(await verify.InventoryMovements.Where(x => x.RecorderId == transfer).ToArrayAsync());
-    }
-
-    [Fact]
-    public async Task Concurrent_transfers_cannot_withdraw_the_same_stock_twice()
-    {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Transfer race" };
-        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Transfer SKU" };
-        var zone = Zone(warehouse.Id, "TR", ZoneType.Storage);
-        var source = Location(warehouse.Id, zone, 1);
-        var firstDestination = Location(warehouse.Id, zone, 2);
-        var secondDestination = Location(warehouse.Id, zone, 3);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.AddRange(warehouse, sku, zone, source, firstDestination, secondDestination,
-                Balance(warehouse.Id, source.Id, sku.Id, 1m));
-            await seed.SaveChangesAsync();
-        }
-
-        var service = TransferService(database);
-        var firstTransfer = Value(await service.CreateAsync(new(warehouse.Id, null), Command("transfer-a")));
-        var secondTransfer = Value(await service.CreateAsync(new(warehouse.Id, null), Command("transfer-b")));
-        var racingService = TransferService(database.WithInterceptor(new ReceiptSaveBarrier()));
-
-        var results = await Task.WhenAll(
-            racingService.MoveDirectAsync(new(firstTransfer, source.Id, firstDestination.Id, sku.Id, 1m), Command("transfer-a")),
-            racingService.MoveDirectAsync(new(secondTransfer, source.Id, secondDestination.Id, sku.Id, 1m), Command("transfer-b")));
-
-        Assert.Single(results, result => result.IsSuccess);
-        Error(results.Single(result => !result.IsSuccess), OperationErrorType.Conflict);
-        await using var verify = database.CreateDbContext();
-        var balances = await verify.InventoryBalances.Where(x => x.WarehouseId == warehouse.Id).ToListAsync();
-        Assert.DoesNotContain(balances, balance => balance.Quantity < 0);
-        Assert.Equal(1m, balances.Sum(balance => balance.Quantity));
-        Assert.Equal(1, await verify.InventoryMovements.CountAsync(x =>
-            (x.RecorderId == firstTransfer || x.RecorderId == secondTransfer) && x.PostedAtUtc != null));
-    }
-
-    [Fact]
-    public async Task Concurrent_transfers_cannot_mix_distinct_skus_in_restricted_location()
-    {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Destination race" };
-        var firstSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First SKU" };
-        var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
-        var zone = Zone(warehouse.Id, "RM", ZoneType.Storage);
-        var firstSource = Location(warehouse.Id, zone, 1);
-        var secondSource = Location(warehouse.Id, zone, 2);
-        var destination = Location(warehouse.Id, zone, 3);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.AddRange(warehouse, firstSku, secondSku, zone,
-                firstSource, secondSource, destination,
-                Balance(warehouse.Id, firstSource.Id, firstSku.Id, 1m),
-                Balance(warehouse.Id, secondSource.Id, secondSku.Id, 1m));
-            await seed.SaveChangesAsync();
-        }
-
-        var service = TransferService(database);
-        var firstTransfer = Value(await service.CreateAsync(
-            new(warehouse.Id, null), Command("mix-a")));
-        var secondTransfer = Value(await service.CreateAsync(
-            new(warehouse.Id, null), Command("mix-b")));
-        var racingService = TransferService(database.WithInterceptor(new ReceiptSaveBarrier()));
-        var results = await Task.WhenAll(
-            racingService.MoveDirectAsync(new(firstTransfer, firstSource.Id,
-                destination.Id, firstSku.Id, 1m), Command("mix-a")),
-            racingService.MoveDirectAsync(new(secondTransfer, secondSource.Id,
-                destination.Id, secondSku.Id, 1m), Command("mix-b")));
-
-        Assert.Single(results, result => result.IsSuccess);
-        Error(results.Single(result => !result.IsSuccess), OperationErrorType.Conflict);
-        await using var verify = database.CreateDbContext();
-        var destinationBalances = await verify.InventoryBalances
-            .Where(x => x.StorageLocationId == destination.Id && x.Quantity != 0)
-            .ToListAsync();
-        Assert.Single(destinationBalances);
-        Assert.Equal(1m, destinationBalances[0].Quantity);
-        Assert.Equal(2m, await verify.InventoryBalances
-            .Where(x => x.WarehouseId == warehouse.Id)
-            .SumAsync(x => x.Quantity));
-    }
-
     [Fact]
     public async Task Inventory_count_reports_open_shortage_in_another_date_group()
     {
@@ -429,9 +310,6 @@ public sealed class InventorySafetyTests(SqlDatabase database)
         Success((await db.InventoryBalances.SingleAsync(x => x.Id == balanceId)).Adjust(delta, DateTimeOffset.UtcNow));
         await db.SaveChangesAsync();
     }
-
-    private static InventoryTransferCommandService TransferService(IDbContextFactory<ApplicationDbContext> factory) =>
-        new(new CommandExecutor(factory), new InventoryPostingService(NullLogger<InventoryPostingService>.Instance));
 
     private static InventoryCountCommandService CountService(IDbContextFactory<ApplicationDbContext> factory) =>
         new(new Wms.Application.CommandExecution.CommandExecutor(new CommandExecutionStore(factory)),

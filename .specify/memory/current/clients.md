@@ -50,6 +50,21 @@ can activate a focused UI action after the Intent scan has already navigated.
 Scanner-driven pages ignore queued scan callbacks from a previous period of
 page activity, including after leaving and returning to the same live page.
 
+### Mobile document screens
+
+The navigation title next to Back shows the workflow name on the main screen,
+usually its document list. The document and its working pages add the document
+number to that title. A short heading inside the page can identify a step when
+the content alone does not make it clear. Picking and inventory transfer
+use a left-aligned navigation title. Where the screen shows both status and
+operator, the first row places status on the left and the operator's name on
+the right. The name uses the space that remains after the status.
+
+Work lists scroll between the header and the fixed action area. A busy
+indicator sits above the actions, and a swipe refresh uses the native spinner.
+The inventory transfer card labels the action that opens a new step
+«+ Движение». «Переместить» confirms the selected quantity and route.
+
 ## Web label printing
 
 LPN and storage location labels open in a separate preview tab. The tab closes
@@ -76,12 +91,40 @@ A Web Manager can change the cell's SKU-mixing
 permission from «Инвентаризация» by choosing the warehouse and cell. See the
 [count rules](other-workflows.md#inventory-count).
 
+## Inventory transfer
+
+On TSD, «Напрямую» opens a direct document and «Через транзит» opens the
+operator's current transit for the selected warehouse. The operator scans
+physical addresses and SKU barcodes, or selects a SKU group from search or
+transit contents. When a scanned SKU has several available expiration groups,
+the operator selects the group before entering quantity. Changing a selection
+retains the physical source or the transit context. An uncertain confirmation
+keeps its selection and request ID so the operator can retry it.
+
+Tap anywhere on an active TSD document card to open «Перемещение · номер».
+The document operator is the creator, as in the Web «Оператор» column.
+The document and its list use the [shared layout](#mobile-document-screens).
+An operation card shows the full SKU name and expiration, the route, and the
+quantity with the base unit description. The direct, transit loading and
+transit unloading screens retain «Перемещение · номер» and show warehouse
+and status below it. Transit confirmations show «Транзит» on the automatic
+side of the route.
+
+Web shows the operator, mode, movement history and, for an open complex
+document, the current transit contents by group. Web also offers a direct
+movement within the operator's complex document. Each movement form uses
+one row on desktop for source, destination, SKU and expiration, quantity,
+calculated weight and confirmation. Transit forms show «Транзит» in the
+automatic source or destination field. Other operators' documents open
+in the Manager's read-only details. See the
+[transfer rules](other-workflows.md#intra-warehouse-transfer) for completion.
+
 ## Mobile stock information
 
 The TSD home screen opens «Информация» with the shared warehouse selection.
 The screen accepts a scan from the embedded scanner or camera. A cell barcode
 shows its SKUs with quantities and base units. An SKU barcode shows its cell
-addresses with quantities and one base unit for the SKU. Both lists show
+addresses and transit with quantities and one base unit for the SKU. Both lists show
 [accounting balances](inventory.md#stock-information) in the selected warehouse.
 When the same value identifies a cell and one SKU, the operator chooses which
 result to view. A value assigned to multiple SKUs reports ambiguity. A matching
@@ -355,16 +398,12 @@ Scanning a cell on the current route
 opens the first matching step's fact page with the cell automatically checked;
 quantity and any whole-pallet action still require confirmation. An unmatched
 scan stays on the route with an explanation. The route supports the device
-scanner and camera. SKU, route and 1C documents use the short «Отбор · номер»
-navigation title. The shortages title is «Недостачи · номер». The active bottom
-button identifies the section. The title uses a left-aligned, bounded MAUI
-Shell.TitleView to keep the whole heading visible. Picking pages label an active assembly
+scanner and camera. SKU, route and 1C documents use «Отбор · номер»
+in the [shared layout](#mobile-document-screens). The shortages title is
+«Недостачи · номер». The active bottom button identifies the section.
+Picking pages label an active assembly
 «В работе» and one awaiting the 1C transition «Запрос в 1С КОтбору».
-Status and responsible worker share one line where
-applicable. The worker receives the remaining width after a bounded status
-label. The SKU section omits its redundant heading. Picking
-sections and the assembly queue use animated operation indicators, while
-swipe refresh retains the native RefreshView spinner.
+The SKU section omits its redundant heading.
 The SKU card opens stock by cell through its info button. Its compact action row
 places information and replenishment on the left and confirmed facts on the right.
 Each fact retains its original cell address, quantity, expiration date when known,

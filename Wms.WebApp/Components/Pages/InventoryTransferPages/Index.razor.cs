@@ -1,5 +1,8 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
+using Wms.Application.Authorization;
 using Wms.Application.Inventory.Transfers;
 using Wms.Application.Users;
 using Wms.Application.Warehouses;
@@ -11,30 +14,47 @@ namespace Wms.WebApp.Components.Pages.InventoryTransferPages;
 
 public partial class Index
 {
-    [Inject] private InventoryTransferQueryService InventoryTransferQueryService { get; set; } = null!;
+    [Inject] private TransferInventoryQueries Queries { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
     [Inject] private WarehouseService WarehouseService { get; set; } = null!;
 
     private MudDataGrid<InventoryTransfer> _dataGrid = null!;
     private string? _searchString;
+    private string? _operatorSearch;
+    private string? _errorMessage;
+    private string? _userId;
+    private bool _canOperate;
     private DateTime? _dateFrom;
     private DateTime? _dateTo;
     private Warehouse? _warehouse;
     private InventoryTransferStatus? _status;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
 
-    private static string GetTransferHref(InventoryTransfer transfer) => transfer.Status == InventoryTransferStatus.Completed
-        ? $"inventory-transfers/{transfer.Id}"
-        : $"inventory-transfers/{transfer.Id}/work";
+    protected override async Task OnInitializedAsync()
+    {
+        var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
+        _userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        _canOperate = principal.IsInRole(WarehousePermission.OperatorRole);
+    }
+
+    private string GetTransferHref(InventoryTransfer transfer) => _canOperate
+        && transfer.Status != InventoryTransferStatus.Completed
+        && (transfer.TransitStorageLocationId is null || transfer.CreatedBy == _userId)
+        ? $"inventory-transfers/{transfer.Id}/work" : $"inventory-transfers/{transfer.Id}";
 
     private async Task<GridData<InventoryTransfer>> LoadServerDataAsync(
         GridState<InventoryTransfer> state,
         CancellationToken ct)
     {
         var sortDefinition = state.SortDefinitions.FirstOrDefault();
-        var result = await InventoryTransferQueryService.ListAsync(new InventoryTransferListQuery
+        if (_userId is null)
+            return new GridData<InventoryTransfer> { Items = [], TotalItems = 0 };
+
+        var result = await Queries.ListAsync(new TransferInventoryListQuery
         {
             SearchString = _searchString,
+            OperatorSearch = _operatorSearch,
             DateFrom = _dateFrom,
             DateTo = _dateTo,
             WarehouseId = _warehouse?.Id,
@@ -43,15 +63,19 @@ public partial class Index
             SortDescending = sortDefinition?.Descending ?? true,
             Skip = state.Page * state.PageSize,
             Take = state.PageSize
-        }, ct);
+        }, _userId, ct, allowManager: true);
+        _errorMessage = result.Error?.Message;
+        if (!result.IsSuccess)
+            return new GridData<InventoryTransfer> { Items = [], TotalItems = 0 };
 
+        var list = result.Value!;
         _userNames = await ApplicationUserQueryService.GetUserNamesAsync(
-            result.Items.Select(x => x.CompletedBy), ct);
+            list.Items.SelectMany(x => new[] { x.CreatedBy, x.CompletedBy }), ct);
 
         return new GridData<InventoryTransfer>
         {
-            Items = result.Items,
-            TotalItems = result.TotalItems
+            Items = list.Items,
+            TotalItems = list.TotalItems
         };
     }
 
@@ -64,6 +88,12 @@ public partial class Index
     private Task OnSearchChangedAsync(string searchString)
     {
         _searchString = searchString;
+        return _dataGrid.ReloadServerData();
+    }
+
+    private Task OnOperatorChangedAsync(string search)
+    {
+        _operatorSearch = search;
         return _dataGrid.ReloadServerData();
     }
 

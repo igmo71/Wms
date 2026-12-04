@@ -1,4 +1,5 @@
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.WebApp;
 
@@ -11,7 +12,7 @@ internal static class StorageLocationDisplay
             return string.Empty;
         }
 
-        return location.DisplayAddress;
+        return location.Zone?.Type == ZoneType.Transit ? location.Name : location.DisplayAddress;
     }
 
     public static string FormatOrDash(StorageLocation? location) =>

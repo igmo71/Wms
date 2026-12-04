@@ -29,6 +29,10 @@ including posting with differences. Manual cell stock correction requires
 `Operator` on TSD and either `Operator` or `Manager` in Web. Web count documents are visible to
 `Operator` and `Manager`. The [cell mixing permission](inventory.md) requires
 `Manager` at execution. Zone and cell topology require `Administrator`.
+Inventory transfer commands require `Operator`. For a complex transfer only
+its assigned operator can post movements, complete the document or delete its
+draft. Mobile limits complex transfer lists, detail and group lookup to that
+operator. Web Managers can review another operator's complex transfers.
 The Web [stock reconciliation report](clients.md#stock-reconciliation-report)
 requires explicit `Manager` membership at the page and when reading balances.
 The cutover topology confirmation command

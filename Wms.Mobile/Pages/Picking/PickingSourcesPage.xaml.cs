@@ -125,7 +125,7 @@ public partial class PickingSourcesPage : ContentPage
     {
         _assembly = assembly;
         SectionBar.SetShortageCount(null);
-        PickingTitle.Set(HeaderTitleLabel, "Отбор", assembly?.Number);
+        DocumentPageTitle.Set(HeaderTitleLabel, "Отбор", assembly?.Number);
         Title = assembly is null ? "Отбор" : $"Отбор · {assembly.Number}";
         StatusLabel.Text = assembly is null ? "Документы 1С ещё не добавлены."
             : assembly.Status switch

@@ -46,7 +46,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             .FirstOrDefaultAsync(x => x.Id == id, ct);
         if (selected is null)
             return OperationError.NotFound("Складская позиция не найдена.");
-        if (selected.DeletionMark || selected.Warehouse?.DeletionMark != false)
+        if (selected.DeletionMark || selected.Warehouse?.DeletionMark != false || selected.Zone?.Type == ZoneType.Transit)
             return OperationError.Invalid("Складская позиция недоступна для печати.");
 
         if (!batch)
@@ -60,7 +60,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             return OperationError.Invalid("Для печати набора выберите папку.");
         var codes = await db.StorageLocations.AsNoTracking()
             .Where(x => x.ParentId == id && !x.DeletionMark && !x.IsFolder
-                && x.Zone != null && !x.Zone.DeletionMark)
+                && x.Zone != null && !x.Zone.DeletionMark && x.Zone.Type != ZoneType.Transit)
             .OrderBy(x => x.Code)
             .Select(x => x.Code)
             .ToListAsync(ct);
@@ -89,6 +89,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             .Include(x => x.Zone)
             .Include(x => x.ActiveLock)
             .Where(x => x.Code == code
+                && (x.Zone == null || x.Zone.Type != ZoneType.Transit)
                 && (expectedWarehouseId == null || x.WarehouseId == expectedWarehouseId))
             .Take(2)
             .ToListAsync(ct);
@@ -148,7 +149,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             .Include(x => x.Warehouse)
             .Include(x => x.Zone)
             .Include(x => x.ActiveLock)
-            .Where(x => x.WarehouseId == warehouseId);
+            .Where(x => x.WarehouseId == warehouseId && (x.Zone == null || x.Zone.Type != ZoneType.Transit));
 
         if (!includeDeleted)
         {
@@ -198,6 +199,11 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
         {
             locations = locations.Where(x => x.Zone!.Type == zoneType);
         }
+
+        if (query.PhysicalTransferCells)
+            locations = locations.Where(x => !x.IsFolder && !x.DeletionMark && !x.Warehouse!.DeletionMark
+                && x.Zone != null && !x.Zone.DeletionMark && x.Zone.WarehouseId == x.WarehouseId
+                && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve));
 
         if (!string.IsNullOrWhiteSpace(query.SearchString))
         {

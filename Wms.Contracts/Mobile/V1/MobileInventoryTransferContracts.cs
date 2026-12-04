@@ -1,4 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace Wms.Contracts.Mobile.V1;
+
+[JsonConverter(typeof(JsonStringEnumConverter<MobileInventoryTransferMode>))]
+public enum MobileInventoryTransferMode { Direct, Transit }
 
 public enum MobileInventoryTransferStatus
 {
@@ -16,7 +21,7 @@ public sealed record MobileInventoryTransferSummaryResponse(
     MobileInventoryTransferStatus Status,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset? UpdatedAtUtc,
-    MobileStorageLocationResponse? TransitStorageLocation);
+    MobileInventoryTransferMode Mode);
 
 public sealed record MobileInventoryTransferMovementResponse(
     Guid MovementId,
@@ -24,26 +29,32 @@ public sealed record MobileInventoryTransferMovementResponse(
     string SkuCode,
     string SkuName,
     string? UnitOfMeasure,
+    DateOnly? ExpirationDate,
     decimal Quantity,
     MobileInventoryMovementLocationResponse Source,
-    MobileInventoryMovementLocationResponse Destination);
+    MobileInventoryMovementLocationResponse Destination,
+    DateTimeOffset PostedAtUtc);
 
 public sealed record MobileInventoryTransferDetailsResponse(
     MobileInventoryTransferSummaryResponse Transfer,
     IReadOnlyList<MobileInventoryTransferMovementResponse> Movements,
-    IReadOnlyList<MobileInventoryTransferSkuBalanceResponse> TransitBalances);
+    IReadOnlyList<MobileInventoryTransferSkuBalanceResponse> TransitBalances,
+    string? OperatorDisplayName = null);
 
 public sealed record MobileInventoryTransferSkuBalanceResponse(
     Guid StockKeepingUnitId,
     string SkuCode,
     string SkuName,
     string? UnitOfMeasure,
+    DateOnly? ExpirationDate,
     decimal Quantity);
 
 public sealed record MobileCreateInventoryTransferRequest(
     Guid ClientRequestId,
     Guid WarehouseId,
-    Guid? TransitStorageLocationId = null);
+    [property: JsonRequired] MobileInventoryTransferMode Mode);
+
+public sealed record MobileInventoryTransferReferenceResponse(Guid TransferId);
 
 public sealed record MobileResolveDirectTransferSkuRequest(
     string Barcode,
@@ -54,6 +65,7 @@ public sealed record MobileDirectTransferSkuResponse(
     string Code,
     string Name,
     string? UnitOfMeasure,
+    DateOnly? ExpirationDate,
     decimal AvailableQuantity);
 
 public sealed record MobileDirectTransferSkuSearchResponse(
@@ -61,6 +73,7 @@ public sealed record MobileDirectTransferSkuSearchResponse(
     string Code,
     string Name,
     string? UnitOfMeasure,
+    DateOnly? ExpirationDate,
     decimal AvailableQuantity,
     bool IsExactMatch);
 
@@ -70,24 +83,26 @@ public sealed record MobilePickToTransitRequest(
     Guid ClientRequestId,
     Guid SourceStorageLocationId,
     Guid StockKeepingUnitId,
+    [property: JsonRequired] DateOnly? ExpirationDate,
     decimal Quantity);
 
 public sealed record MobilePutFromTransitRequest(
     Guid ClientRequestId,
     Guid DestinationStorageLocationId,
     Guid StockKeepingUnitId,
+    [property: JsonRequired] DateOnly? ExpirationDate,
     decimal Quantity);
 
-public sealed record MobileTransitInventoryTransferMovementResponse(
+public sealed record MobileTransferMovementResult(
     Guid MovementId,
-    Guid TransferId,
-    MobileInventoryTransferStatus TransferStatus);
+    Guid TransferId);
 
 public sealed record MobileMoveDirectInventoryTransferRequest(
     Guid ClientRequestId,
     Guid SourceStorageLocationId,
     Guid DestinationStorageLocationId,
     Guid StockKeepingUnitId,
+    [property: JsonRequired] DateOnly? ExpirationDate,
     decimal Quantity);
 
 public sealed record MobileInventoryMovementLocationResponse(
@@ -95,24 +110,5 @@ public sealed record MobileInventoryMovementLocationResponse(
     string Address,
     string Name);
 
-public sealed record MobileMoveDirectInventoryTransferResponse(
-    Guid MovementId,
-    Guid TransferId,
-    int LineNumber,
-    Guid StockKeepingUnitId,
-    string SkuCode,
-    string SkuName,
-    string? UnitOfMeasure,
-    decimal Quantity,
-    MobileInventoryMovementLocationResponse Source,
-    MobileInventoryMovementLocationResponse Destination,
-    DateTimeOffset PostedAtUtc,
-    MobileInventoryTransferStatus TransferStatus);
-
 public sealed record MobileCompleteInventoryTransferRequest(Guid ClientRequestId);
-
-public sealed record MobileCompleteInventoryTransferResponse(
-    Guid TransferId,
-    MobileInventoryTransferStatus Status,
-    DateTimeOffset CompletedAtUtc);
 
