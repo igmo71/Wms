@@ -119,7 +119,7 @@ internal static class PickingSourceRules
             .OrderByDescending(x => x.AvailableForRoute(assembly.Id) > 0)
             .FirstOrDefault();
         if (group is null)
-            return OperationError.Conflict("В выбранной ячейке и группе срока нет доступного товара.");
+            return OperationError.Conflict("В выбранной ячейке нет доступного товара.");
         var assigned = group.AvailableForRoute(assembly.Id);
         var firstDate = eligible.First(x => assigned == 0 || x.AvailableForRoute(assembly.Id) > 0)
             .Group.ExpirationDate;
