@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Wms.Application.Authorization;
@@ -589,8 +590,8 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
         await isolated.InitializeAsync();
         try
         {
-            var service = LpnService(isolated);
-            var firstBatch = Value(await service.IssueAsync(1, Command("lpn-cleanup")));
+            var issuer = LpnIssuer(isolated);
+            var firstBatch = Value(await issuer.ExecuteAsync(1, Command("lpn-cleanup")));
             string lastCode;
             await using (var firstRead = isolated.CreateDbContext())
                 lastCode = await firstRead.LicensePlateNumbers.Where(x => x.BatchId == firstBatch).Select(x => x.Code).SingleAsync();
@@ -601,7 +602,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
                 await using (var cleanup = isolated.CreateDbContext())
                     await cleanup.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(fullScriptPath));
 
-                var nextBatch = Value(await service.IssueAsync(1, Command("lpn-cleanup")));
+                var nextBatch = Value(await issuer.ExecuteAsync(1, Command("lpn-cleanup")));
                 await using var nextRead = isolated.CreateDbContext();
                 var nextCode = await nextRead.LicensePlateNumbers.Where(x => x.BatchId == nextBatch).Select(x => x.Code).SingleAsync();
                 Assert.True(string.CompareOrdinal(nextCode, lastCode) > 0);
@@ -650,7 +651,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             var operationalReceipt = new CommandReceipt
             {
                 UserId = userId,
-                CommandType = "lpn-label.issue-batch",
+                CommandType = IssueLicensePlateNumberBatch.CommandType,
                 RequestId = Guid.NewGuid(),
                 RequestHash = new string('C', 64),
                 ResultResourceId = Guid.NewGuid(),
@@ -723,21 +724,38 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
     public async Task Concurrent_lpn_issuance_is_unique_and_duplicate_request_is_once_only()
     {
         var duplicateContext = Command("lpn-race");
-        var duplicateService = LpnService(database.WithInterceptor(new ReceiptSaveBarrier()));
+        var duplicateIssuer = LpnIssuer(database.WithInterceptor(new ReceiptSaveBarrier()));
         var duplicate = await Task.WhenAll(
-            duplicateService.IssueAsync(20, duplicateContext),
-            duplicateService.IssueAsync(20, duplicateContext));
+            duplicateIssuer.ExecuteAsync(20, duplicateContext),
+            duplicateIssuer.ExecuteAsync(20, duplicateContext));
 
-        Assert.Equal(Value(duplicate[0]), Value(duplicate[1]));
+        var duplicateBatchId = Value(duplicate[0]);
+        Assert.Equal(duplicateBatchId, Value(duplicate[1]));
+        Error(await duplicateIssuer.ExecuteAsync(21, duplicateContext), OperationErrorType.Conflict);
 
-        var independentService = LpnService(database.WithInterceptor(new ReceiptSaveBarrier()));
+        var independentIssuer = LpnIssuer(database.WithInterceptor(new ReceiptSaveBarrier()));
         var independent = await Task.WhenAll(
-            independentService.IssueAsync(40, Command("lpn-independent-a")),
-            independentService.IssueAsync(40, Command("lpn-independent-b")));
+            independentIssuer.ExecuteAsync(40, Command("lpn-independent-a")),
+            independentIssuer.ExecuteAsync(40, Command("lpn-independent-b")));
 
         Assert.NotEqual(Value(independent[0]), Value(independent[1]));
         await using var verify = database.CreateDbContext();
-        Assert.Equal(20, await verify.LicensePlateNumbers.CountAsync(x => x.BatchId == Value(duplicate[0])));
+        Assert.Equal(20, await verify.LicensePlateNumbers.CountAsync(x => x.BatchId == duplicateBatchId));
+        var receipt = await verify.CommandReceipts.SingleAsync(x =>
+            x.UserId == duplicateContext.UserId
+            && x.CommandType == IssueLicensePlateNumberBatch.CommandType
+            && x.RequestId == duplicateContext.RequestId);
+        Assert.Equal(duplicateBatchId, receipt.ResultResourceId);
+        var audit = await verify.WarehouseAuditEvents.SingleAsync(x =>
+            x.CommandUserId == receipt.UserId && x.CommandType == receipt.CommandType && x.RequestId == receipt.RequestId);
+        Assert.Equal(IssueLicensePlateNumberBatch.IssuedEventType, audit.EventType);
+        Assert.Equal(duplicateContext.UserId, audit.ActorUserId);
+        Assert.True(await verify.LicensePlateNumbers.AnyAsync(x =>
+            x.BatchId == duplicateBatchId && x.Id == audit.LicensePlateNumberId));
+        using var auditValues = JsonDocument.Parse(audit.AfterValuesJson!);
+        Assert.Equal(duplicateBatchId, auditValues.RootElement.GetProperty("BatchId").GetGuid());
+        Assert.Equal(20, auditValues.RootElement.GetProperty("Quantity").GetInt32());
+
         var independentIds = independent.Select(Value).ToArray();
         var codes = await verify.LicensePlateNumbers
             .Where(x => independentIds.Contains(x.BatchId))
@@ -747,8 +765,8 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
         Assert.Equal(codes.Count, codes.Distinct().Count());
     }
 
-    private static LicensePlateNumberService LpnService(IDbContextFactory<ApplicationDbContext> factory) =>
-        new(new CommandExecutor(factory), factory);
+    private static IssueLicensePlateNumberBatch LpnIssuer(IDbContextFactory<ApplicationDbContext> factory) =>
+        new(new NewCommandExecutor(new CommandExecutionStore(factory)), TimeProvider.System);
 
     private sealed record NewCloseState(
         Guid WarehouseId, Guid OrderId, Guid LocationId, Guid SkuId, Guid LpnId);

@@ -1,26 +1,10 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using Wms.Application.Commands;
-using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 
-namespace Wms.Application.LicensePlateNumbers;
+namespace Wms.Data;
 
-public sealed class LicensePlateNumberService(CommandExecutor executor, IDbContextFactory<ApplicationDbContext> factory)
+public sealed class LicensePlateNumberQueries(IDbContextFactory<ApplicationDbContext> factory)
 {
-    public Task<OperationResult<Guid>> IssueAsync(int quantity, CommandContext context, CancellationToken ct = default) =>
-        executor.ExecuteAsync("lpn-label.issue-batch", context.RequestId,
-            CommandExecutor.ComputeHash(quantity.ToString(CultureInfo.InvariantCulture)), context.UserId,
-            (db, _) =>
-            {
-                var result = LicensePlateNumberBatch.Issue(quantity, context.UserId, DateTimeOffset.UtcNow);
-                if (!result.IsSuccess)
-                    return Task.FromResult<OperationResult<Guid>>(result.Error!);
-                db.LicensePlateNumberBatches.Add(result.Value!);
-                return Task.FromResult<OperationResult<Guid>>(result.Value!.Id);
-            }, ct);
-
     public async Task<(IReadOnlyList<LicensePlateNumber> Items, int Total)> ListAsync(string? search, int skip, int take, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
@@ -33,7 +17,6 @@ public sealed class LicensePlateNumberService(CommandExecutor executor, IDbConte
         return (items, total);
     }
 
-    // Printing only reads issued values; it never allocates numbers or changes availability.
     public async Task<IReadOnlyList<LicensePlateNumber>> GetForPrintAsync(Guid id, bool batch, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);

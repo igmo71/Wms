@@ -2,7 +2,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Wms.Application.DeliveryDirections;
 using Wms.Application.Individuals;
-using Wms.Application.Commands;
 using Wms.Application.OrganizationalUnits;
 using Wms.Application.Parties;
 using Wms.Application.Partners;
@@ -20,8 +19,6 @@ public static class DependencyInjection
     {
         services.AddScoped<DeliveryDirectionService>();
         services.AddScoped<IndividualService>();
-        services.AddScoped<CommandExecutor>();
-        services.AddScoped<Wms.Application.LicensePlateNumbers.LicensePlateNumberService>();
         services.AddScoped<OrganizationalUnitService>();
         services.AddScoped<PartyQueryService>();
         services.AddScoped<PartnerService>();

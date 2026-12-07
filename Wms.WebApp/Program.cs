@@ -115,7 +115,7 @@ public class Program
 
         app.MapStaticAssets();
         app.MapGet("/lpn-labels/print/{id:guid}", async (Guid id, bool? batch,
-            Wms.Application.LicensePlateNumbers.LicensePlateNumberService labels, HttpContext context, CancellationToken ct) =>
+            LicensePlateNumberQueries labels, HttpContext context, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             var items = await labels.GetForPrintAsync(id, batch == true, ct);

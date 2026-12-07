@@ -11,7 +11,8 @@ namespace Wms.WebApp.Components.Pages.LicensePlateNumberPages;
 
 public partial class Index
 {
-    [Inject] private LicensePlateNumberService Labels { get; set; } = null!;
+    [Inject] private IssueLicensePlateNumberBatch IssueBatch { get; set; } = null!;
+    [Inject] private LicensePlateNumberQueries Labels { get; set; } = null!;
     [Inject] private ApplicationUserQueryService Users { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
@@ -61,7 +62,7 @@ public partial class Index
         _issuedBatch = null;
         try
         {
-            var result = await Labels.IssueAsync(attempt.Quantity, attempt.Context);
+            var result = await IssueBatch.ExecuteAsync(attempt.Quantity, attempt.Context);
             _pending = null;
             if (result.IsSuccess) _issuedBatch = result.Value;
             else _error = result.Error!.Message;

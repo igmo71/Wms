@@ -8,7 +8,7 @@ conventions. Project-wide principles live in the
 
 | Project | Current responsibility |
 |---|---|
-| `Wms` | Temporary legacy catalog writes, label issuance and 1C integration services pending replacement. Consumes Application contracts and Infrastructure persistence. |
+| `Wms` | Temporary legacy catalog writes and 1C integration services pending replacement. Consumes Application contracts and Infrastructure persistence. |
 | `Wms.Domain` | Extracted domain entities, transitions and shared value/result types; no WMS project dependencies. |
 | `Wms.Application` | Command execution, receiving, outbound, transfer and inventory-count use cases, shared stock availability and dated posting. References Domain. |
 | `Wms.Infrastructure` | EF Core context, configurations, Identity data types and existing migrations; references Application. |
@@ -339,12 +339,10 @@ from committing after a newer one.
 Mobile barcode additions and Web local removals use the same lock through
 their command receipt and audit save.
 
-One legacy operation normally has one explicit save boundary. New commands use
-the Application command executor and its Infrastructure store: receipt lookup
-precedes the operation, and one EF save commits staged business state, audit
-events, and receipt. The legacy executor remains for existing callers until
-their replacement. The two executors have distinct namespaces.
-The new inventory posting handler locks the affected location rows in stable
+Commands using the Application executor and its Infrastructure store look up
+the receipt before the operation. One EF save commits staged business state,
+audit events, and the receipt.
+The inventory posting handler locks the affected location rows in stable
 order and loads tracked four-dimensional balances, reservations and shortages
 through the Infrastructure store bound to that command session. It stages the
 movement, balance changes and turnovers for the executor's single commit.
@@ -366,14 +364,13 @@ shared posting handler then locks both locations. A read of live transit stock
 holds the document stable until stock has been read so a completed document
 cannot pick up quantities from a subsequent use of the same location.
 
-LPN issuance still uses the legacy application command executor.
-The executor owns receipt lookup before mutable validation and external access,
-replay, winning receipt recovery after competing commits, and atomic final save
-of business state plus receipt. Callers supply `CommandContext` with request
-and user ids. A successful replay returns the recorded resource id without
-repeating business effects, synchronization or outbound calls.
+LPN issuance uses the Application command executor. It stages the batch and
+its labels and records one issuance audit event with the command receipt.
+The audit references one label and records the batch ID and quantity.
+SQL Server assigns the label codes on save. Web list and print requests
+read those codes through Infrastructure.
 
-The new executor also handles a concurrent copy that reaches an expected rejection
+The executor also handles a concurrent copy that reaches an expected rejection
 after the winning copy changed the stock. It disposes its session before looking
 up the winning receipt, and returns that recorded result when the request hash
 matches. Recognized stock conflicts raised during the command operation follow

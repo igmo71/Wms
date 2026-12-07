@@ -6,6 +6,7 @@ using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Application.Inventory.Counts;
 using Wms.Application.Inventory.Transfers;
+using Wms.Application.LicensePlateNumbers;
 using Wms.Application.OpeningImports;
 using Wms.Application.Picking;
 using Wms.Application.Receiving;
@@ -63,6 +64,8 @@ public static class DependencyInjection
         services.AddScoped<WarehouseQueueReasonCatalog>();
         services.AddScoped<ICommandExecutionStore, CommandExecutionStore>();
         services.AddScoped<CommandExecutor>();
+        services.AddScoped<IssueLicensePlateNumberBatch>();
+        services.AddScoped<LicensePlateNumberQueries>();
         services.AddScoped<OpeningImportStore>();
         services.AddScoped<IOpeningTopologyStateStore>(sp => sp.GetRequiredService<OpeningImportStore>());
         services.AddScoped<IOpeningTopologyStore>(sp => sp.GetRequiredService<OpeningImportStore>());
