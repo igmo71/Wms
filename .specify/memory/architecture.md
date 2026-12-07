@@ -8,7 +8,7 @@ conventions. Project-wide principles live in the
 
 | Project | Current responsibility |
 |---|---|
-| `Wms` | Temporary legacy catalog writes, user administration, label issuance and 1C integration services pending replacement. Consumes Application contracts and Infrastructure persistence. |
+| `Wms` | Temporary legacy catalog writes, label issuance and 1C integration services pending replacement. Consumes Application contracts and Infrastructure persistence. |
 | `Wms.Domain` | Extracted domain entities, transitions and shared value/result types; no WMS project dependencies. |
 | `Wms.Application` | Command execution, receiving, outbound, transfer and inventory-count use cases, shared stock availability and dated posting. References Domain. |
 | `Wms.Infrastructure` | EF Core context, configurations, Identity data types and existing migrations; references Application. |
@@ -43,6 +43,9 @@ Web inventory balance, movement, and turnover lists and the employee
 performance report use Infrastructure queries and Application read contracts.
 Web topology administration, manual location holds, and address printing use
 Infrastructure services with Application topology contracts.
+Web user administration uses an Infrastructure service and Application
+contracts. Identity writes resolve UserManager and the EF context in the
+same scope so they share the transaction.
 
 ## Feature branches
 

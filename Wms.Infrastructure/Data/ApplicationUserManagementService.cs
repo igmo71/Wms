@@ -2,10 +2,10 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using System.Data;
+using Wms.Application.Users;
 using Wms.Common;
-using Wms.Data;
 
-namespace Wms.Application.Users;
+namespace Wms.Data;
 
 public sealed class ApplicationUserManagementService(
     IDbContextFactory<ApplicationDbContext> dbContextFactory,

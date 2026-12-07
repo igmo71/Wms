@@ -58,8 +58,8 @@
 проверить бейдж, права и склад пользователя, проверить защиту последнего
 активного администратора в конкурентном сценарии.
 
-- [ ] T016 [US4] Перенести список, создание и изменение записей из `Wms/Application/Users/ApplicationUserManagementService.cs` и `Wms/Application/Users/ApplicationUserManagementModels.cs`. Операции Identity в `Wms.Infrastructure/Data/` должны сохранить общий scoped-контекст, сериализуемую транзакцию и блокировку проверки последнего активного администратора, проверку необязательного склада по умолчанию и атомарность ролей, состояния доступа и метки сессии.
-- [ ] T017 [US4] Переключить `Wms.WebApp/Components/Pages/UserPages/Index.razor.cs`, `Wms.WebApp/Components/Pages/UserPages/UserDialog.razor.cs`, DI в `Wms.WebApp/Program.cs` и `Wms.Tests/Identity/UserRoleSafetyTests.cs` на перенесённые операции. Проверить подключение печати бейджа и права Administrator, удалить заменённую регистрацию и файлы управления пользователями из `Wms/Application/Users/`.
+- [X] T016 [US4] Перенести список, создание и изменение записей из `Wms/Application/Users/ApplicationUserManagementService.cs` и `Wms/Application/Users/ApplicationUserManagementModels.cs`. Операции Identity в `Wms.Infrastructure/Data/` должны сохранить общий scoped-контекст, сериализуемую транзакцию и блокировку проверки последнего активного администратора, проверку необязательного склада по умолчанию и атомарность ролей, состояния доступа и метки сессии.
+- [X] T017 [US4] Переключить `Wms.WebApp/Components/Pages/UserPages/Index.razor.cs`, `Wms.WebApp/Components/Pages/UserPages/UserDialog.razor.cs`, DI в `Wms.WebApp/Program.cs` и `Wms.Tests/Identity/UserRoleSafetyTests.cs` на перенесённые операции. Проверить подключение печати бейджа и права Administrator, удалить заменённую регистрацию и файлы управления пользователями из `Wms/Application/Users/`.
 - [ ] T018 [US4] Передать разработчику проверку «Пользователи» из `specs/023-retire-legacy-wms/quickstart.md` и фильтр `UserRoleSafetyTests`. Сверить профиль, смену доступа, склад на ТСД, бейдж и результаты тестов конкурентного изменения ролей и метки сессии.
 
 ## Этап 6. US3 — выпуск и повторная печать LPN (P1)
