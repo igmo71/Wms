@@ -5,7 +5,7 @@ using Wms.Application.Authorization;
 using MudBlazor;
 using Wms.Application.SkuBarcodes;
 using Wms.Domain.Enums;
-using Wms.Integration.OneS.Services;
+using Wms.Integration.OneS;
 
 namespace Wms.WebApp.Components.Pages.SkuBarcodePages;
 
@@ -17,7 +17,7 @@ public partial class Index
 
     [Inject] private ListSkuBarcodes BarcodeList { get; set; } = null!;
     [Inject] private RemoveLocalSkuBarcode RemoveBarcode { get; set; } = null!;
-    [Inject] private InformationRegister_ШтрихкодыНоменклатуры_Service CatalogImportService { get; set; } = null!;
+    [Inject] private ImportOneCSkuBarcodes CatalogImportService { get; set; } = null!;
     private MudDataGrid<SkuBarcodeListRow> _dataGrid = null!;
     private string? _searchString;
     private bool _includeDeleted;

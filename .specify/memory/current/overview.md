@@ -54,5 +54,5 @@ is the imported 1C source projection.
 
 The detailed stock rules are in [inventory](inventory.md), source and exchange
 rules in [integration](integration.md), and workplaces in [clients](clients.md).
-The legacy `Wms` project still hosts unrelated processes while they are being
-replaced; its remaining boundary is described in [architecture](../architecture.md).
+WebApp and WebApi share the catalog import workflows described in
+[1C integration](integration.md#catalogs-and-receiving-sources).

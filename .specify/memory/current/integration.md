@@ -20,16 +20,44 @@ to 1C.
 ## Catalogs and receiving sources
 
 Manual catalog imports are available from the WebApp catalog lists and the
-`GET /api/1c/.../import` endpoints. Their role rule is owned by
-[identity.md](identity.md); notification endpoints and background imports
-remain the automatic integration path. SKU imports preserve the WMS-owned
+`GET /api/1c/.../import` endpoints. The access rule is in
+[identity.md](identity.md). The API returns `200 OK` after a successful import
+and `502 Bad Gateway` with the expected import error when one occurs. The
+resources are delivery directions (`Catalog_ЗоныДоставки_Endpoints`), SKUs
+(`Catalog_Номенклатура`), partners (`Catalog_Партнеры`), warehouses
+(`Catalog_Склады`), organizational units (`Catalog_СтруктураПредприятия`),
+individuals (`Catalog_ФизическиеЛица`), units
+(`Catalog_УпаковкиЕдиницыИзмерения`) and SKU barcodes
+(`InformationRegister_ШтрихкодыНоменклатуры`). The 1C HTTP client uses the
+`OneCClient` section for its address and credentials.
+
+Each resource also has a `POST /api/1c/{resource}/notify` endpoint. Receiving
+and shipping use the same path pattern with
+`Document_ПриходныйОрдерНаТовары` and `Document_РасходныйОрдерНаТовары`.
+The 1C extension configures the destination URLs in its settings and calls
+WebApi through the integration network. The request body contains a string
+`Ref_Key`. The barcode endpoint takes an array of these objects and queues
+one synchronization per SKU key. `200 OK` acknowledges enqueueing in the
+current WebApi process. Each instance has one background reader and each
+notification has its own dependency scope. The worker applies
+`WmsSettings:ImportDelay` in seconds before synchronizing receiving or
+shipping orders. It logs failures with the notification type and key. To retry
+a failed notification or one lost when WebApi stops, 1C sends it again.
+
+Full partner and SKU imports read and save batches. SKU imports first update
+units of measure. Enabled weight and volume are converted to kg and m³ using
+the imported units. Invalid values remain unknown and are logged. Full SKU
+import also reports counts of invalid weights and volumes. Warehouse imports
+update the operational revisions of its locations in the same save when the
+warehouse's activity changes. SKU imports preserve the WMS-owned
 expiration-tracking flag described in [receiving.md](receiving.md).
 Single-item and batch SKU imports store the 1C `Артикул` attribute separately
 from `Code`. A blank article number clears the stored value.
 
 The SKU barcode register has a separate import rule. Both single-SKU
-notifications and full imports read the complete requested 1C set before
-changing stored barcodes, then reconcile that set in one database transaction.
+notifications and full imports read the complete requested 1C set in one
+response before changing stored barcodes, then reconcile that set in one
+database transaction.
 Existing barcode rows are treated as 1C-owned. A 1C-owned pair absent from a
 successful source response is removed; a WMS-owned pair absent from 1C remains.
 When 1C supplies the same SKU and barcode as a WMS-owned pair, that pair becomes

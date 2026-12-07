@@ -33,21 +33,22 @@ public sealed class ExpirationTrackingTests(SqlDatabase database)
         Assert.Equal(skuId, Value(await tracking.ExecuteAsync(request)));
         Assert.Equal(skuId, Value(await tracking.ExecuteAsync(request)));
 
-        var import = new StockKeepingUnitService(database);
-        await import.CreateOrUpdateAsync(new StockKeepingUnit
+        var import = new StockKeepingUnitCatalogStore(database);
+        Assert.True((await import.SaveAsync([new StockKeepingUnit
         {
-            Id = skuId, Name = "Single import", Code = "S1"
-        });
-        await import.CreateOrUpdateBatchAsync([new StockKeepingUnit
+            Id = skuId, Name = "Single import", Code = "S1", ArticleNumber = "A1"
+        }], default)).IsSuccess);
+        Assert.True((await import.SaveAsync([new StockKeepingUnit
         {
             Id = skuId, Name = "Batch import", Code = "S2"
-        }]);
+        }], default)).IsSuccess);
 
         await using var verify = database.CreateDbContext();
         var sku = await verify.StockKeepingUnits.SingleAsync(x => x.Id == skuId);
         Assert.True(sku.TracksExpirationDate);
         Assert.Equal("Batch import", sku.Name);
         Assert.Equal("S2", sku.Code);
+        Assert.Null(sku.ArticleNumber);
         Assert.Equal(1, await verify.WarehouseAuditEvents.CountAsync(x =>
             x.StockKeepingUnitId == skuId
             && x.EventType == SetExpirationTracking.ChangedEventType));

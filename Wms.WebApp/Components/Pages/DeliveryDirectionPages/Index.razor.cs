@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Wms.Application.Authorization;
 using Wms.Data;
 using Wms.Domain;
-using Wms.Integration.OneS.Services;
+using Wms.Application.Catalogs;
 
 namespace Wms.WebApp.Components.Pages.DeliveryDirectionPages;
 
@@ -14,7 +14,7 @@ public partial class Index
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
     [Inject] private DeliveryDirectionQueries DeliveryDirectionQueries { get; set; } = null!;
-    [Inject] private Catalog_ЗоныДоставки_Service CatalogImportService { get; set; } = null!;
+    [Inject] private ImportCatalog<DeliveryDirection> CatalogImportService { get; set; } = null!;
     private List<DeliveryDirection> _items = [];
     private bool _includeDeleted;
     private bool _isLoading = true;

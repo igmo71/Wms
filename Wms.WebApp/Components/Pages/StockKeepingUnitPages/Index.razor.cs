@@ -7,7 +7,6 @@ using Wms.Application.StockKeepingUnits;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
-using Wms.Integration.OneS.Services;
 
 namespace Wms.WebApp.Components.Pages.StockKeepingUnitPages;
 
@@ -19,7 +18,7 @@ public partial class Index
     [Inject] private StockKeepingUnitQueries StockKeepingUnitQueries { get; set; } = null!;
     [Inject] private SetExpirationTracking ExpirationTracking { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
-    [Inject] private Catalog_Номенклатура_Service CatalogImportService { get; set; } = null!;
+    [Inject] private ImportStockKeepingUnits CatalogImportService { get; set; } = null!;
     private MudDataGrid<StockKeepingUnit> _dataGrid = null!;
     private string? _searchString;
     private bool _includeDeleted;

@@ -1,9 +1,14 @@
+using System.Net;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Wms.Application.SkuBarcodes;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
+using Wms.Integration;
+using Wms.Integration.OneS;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
 
@@ -38,10 +43,31 @@ public sealed class SkuBarcodeSynchronizationTests(SqlDatabase database)
 
         var store = new SkuBarcodeStore(database);
         var synchronize = new SynchronizeSkuBarcodes(store, store);
+        using var source = new BarcodeResponseHandler();
+        var services = new ServiceCollection();
+        services.AddSingleton(synchronize);
+        services.AddOneCCatalogImports(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?>
+            {
+                ["OneCClient:BaseAddress"] = "https://1c.example.test/odata/",
+                ["OneCClient:Username"] = "test",
+                ["OneCClient:Password"] = "test"
+            }).Build());
+        services.AddHttpClient("OneCClient").ConfigurePrimaryHttpMessageHandler(() => source);
+        using var provider = services.BuildServiceProvider(validateScopes: true);
+        using var scope = provider.CreateScope();
+        var import = scope.ServiceProvider.GetRequiredService<ImportOneCSkuBarcodes>();
 
-        Success(await synchronize.ExecuteAsync(firstSkuId, Snapshot()));
-        Success(await synchronize.ExecuteAsync(null,
-            Snapshot(new SkuBarcodeSourceItem(secondSkuId, "IMPORTED-1"))));
+        source.Json = """{"value":[]}""";
+        Success(await import.ImportAsync(firstSkuId.ToString("D")));
+        source.Json = $$"""{"value":[{"Номенклатура_Key":"{{secondSkuId:D}}","Штрихкод":"IMPORTED-1"}]}""";
+        Success(await import.ImportListAsync());
+        source.Json = """{"value":null}""";
+        Error(await import.ImportListAsync(), OperationErrorType.Failure);
+        Assert.Equal(3, source.RequestUris.Count);
+        Assert.Contains(firstSkuId.ToString("D"), source.RequestUris[0].Query);
+        Assert.DoesNotContain("$filter", source.RequestUris[1].Query);
+        Assert.All(source.RequestUris, uri => Assert.DoesNotContain("$skip", uri.Query));
         var rows = await LoadRowsAsync();
         Assert.Equal(2, rows.Length);
         Assert.Equal(SkuBarcodeSource.Wms,
@@ -93,4 +119,20 @@ public sealed class SkuBarcodeSynchronizationTests(SqlDatabase database)
         params SkuBarcodeSourceItem[] items) =>
         _ => Task.FromResult(OperationResult<IReadOnlyList<SkuBarcodeSourceItem>>
             .Success(items));
+
+    private sealed class BarcodeResponseHandler : HttpMessageHandler
+    {
+        public string Json { get; set; } = string.Empty;
+        public List<Uri> RequestUris { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestUris.Add(request.RequestUri!);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(Json)
+            });
+        }
+    }
 }

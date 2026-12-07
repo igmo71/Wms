@@ -4,12 +4,11 @@ using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Identity;
 using Serilog;
 using SerilogTracing;
-using Wms.Application;
 using Wms.Contracts.Mobile.V1;
 using Wms.Data;
 using Wms.Integration;
-using Wms.Integration.OneS.Endpoints;
 using Wms.WebApi.Mobile;
+using Wms.WebApi.OneC;
 
 namespace Wms.WebApi;
 
@@ -67,12 +66,10 @@ public class Program
                 MobileAuthorization.PickingWorkerPolicy,
                 policy => policy.RequireRole(ApplicationRoles.Operator));
 
-        // Existing service registrations remain in the legacy Wms assembly until their replacement.
-        builder.Services.AddIntegrationServices(builder.Configuration);
+        builder.Services.AddOneCCatalogImports(builder.Configuration);
         builder.Services.AddReceivingSourceReader(builder.Configuration);
         builder.Services.AddShippingSourceReader(builder.Configuration);
-        builder.Services.AddApplicationServices(builder.Configuration);
-        builder.Services.AddNotificationServices();
+        builder.Services.AddOneCNotifications(builder.Configuration);
 
         var app = builder.Build();
 

@@ -6,9 +6,8 @@ WebApp uses ASP.NET Core Identity with three independent roles. `Operator`
 performs ordinary warehouse operations; `Manager` makes receiving control
 decisions and handles exceptions; `Administrator` manages configuration and
 users. Combined duties require explicit membership in each relevant role.
-Legacy warehouse workflows still allow some operations with `Administrator`,
-pending their replacement. New receiving manager actions require
-explicit `Manager` membership, including for an administrator. Mobile
+Receiving manager actions require explicit `Manager` membership, including
+for an administrator. Mobile
 receiving and putaway require `Operator`; approving a Mobile manager exception
 also requires `Manager`. Adding a SKU barcode through Mobile also requires
 participation in the current receiving cycle. Web receiving is readable to
@@ -16,7 +15,7 @@ either role. A Web `Manager` can change order sources, complete a cycle, close a
 LPN, correct or delete a closed LPN, delete an unplaced receiving order,
 and reopen an order without `Operator`.
 An `Operator` with `Manager` may edit, clear, or cancel another user's open LPN
-in Mobile. `Administrator` alone grants none of the new receiving commands.
+in Mobile.
 Imported catalog lists are visible to `Manager` and `Administrator`; manual
 synchronization from WebApp or the catalog import API requires `Manager` at
 execution. Removing a local barcode association on the Web barcode page also

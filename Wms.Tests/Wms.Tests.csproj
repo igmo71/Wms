@@ -14,7 +14,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Wms\Wms.csproj" />
     <ProjectReference Include="..\Wms.Infrastructure\Wms.Infrastructure.csproj" />
     <ProjectReference Include="..\Wms.Integration\Wms.Integration.csproj" />
     <ProjectReference Include="..\Wms.Contracts\Wms.Contracts.csproj" />

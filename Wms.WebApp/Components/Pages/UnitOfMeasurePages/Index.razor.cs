@@ -6,7 +6,7 @@ using MudBlazor;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
-using Wms.Integration.OneS.Services;
+using Wms.Application.Catalogs;
 
 namespace Wms.WebApp.Components.Pages.UnitOfMeasurePages;
 
@@ -16,7 +16,7 @@ public partial class Index
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
     [Inject] private UnitOfMeasureQueries UnitOfMeasureQueries { get; set; } = null!;
-    [Inject] private Catalog_УпаковкиЕдиницыИзмерения_Service CatalogImportService { get; set; } = null!;
+    [Inject] private ImportCatalog<UnitOfMeasure> CatalogImportService { get; set; } = null!;
     private MudDataGrid<UnitOfMeasure> _dataGrid = null!;
     private string? _searchString;
     private bool _includeDeleted;

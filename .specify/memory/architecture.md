@@ -8,30 +8,24 @@ conventions. Project-wide principles live in the
 
 | Project | Current responsibility |
 |---|---|
-| `Wms` | Temporary legacy catalog writes and 1C integration services pending replacement. Consumes Application contracts and Infrastructure persistence. |
 | `Wms.Domain` | Extracted domain entities, transitions and shared value/result types; no WMS project dependencies. |
-| `Wms.Application` | Command execution, receiving, outbound, transfer and inventory-count use cases, shared stock availability and dated posting. References Domain. |
-| `Wms.Infrastructure` | EF Core context, configurations, Identity data types and existing migrations; references Application. |
-| `Wms.Integration` | Receiving and shipping source HTTP readers, OData parsers and cutover XLSX reader; references Application. |
+| `Wms.Application` | Command execution, catalog imports, receiving, outbound, transfer and inventory-count use cases, shared stock availability and dated posting. References Domain. |
+| `Wms.Infrastructure` | EF Core context, configurations, catalog writes, Identity data types and migrations. References Application. |
+| `Wms.Integration` | 1C HTTP readers, OData mapping, notification processing and cutover XLSX reading. References Application. |
 | `Wms.Contracts` | Shared transport contracts. |
 | `Wms.WebApi` | Authenticated Mobile API and 1C integration endpoints. |
 | `Wms.WebApp` | Manager and warehouse Web interface. |
 | `Wms.Mobile` | Android operator workflows. |
 | `Wms.Tests` | Risk-based automated checks. |
 
-The core project references point inward: Application references Domain;
-Infrastructure and Integration reference Application. The legacy `Wms` project
-also references Domain, Application, and Infrastructure. Core projects do not
-reference `Wms`; WebApi and WebApp still reference it for remaining legacy
-responsibilities. Each delivered replacement removes its obsolete legacy code,
-registrations and callers. The final replacement also removes the `Wms`
-project and its host references. Development replacement does not require a legacy-operation
-transition or compatibility workflow.
-WebApi and WebApp compose Application, Infrastructure, Integration, and the
-remaining legacy services. Infrastructure supplies the shared EF context and
+The core project references point inward. Application references Domain.
+Infrastructure and Integration reference Application. WebApi and WebApp
+compose Application, Infrastructure and Integration.
+Infrastructure supplies the shared EF context and
 command execution store and resolves role membership from Identity during
-command execution. Integration registers the receiving source reader in both
-hosts. Mobile consumes `Wms.Contracts`.
+command execution. Both hosts register the catalog imports and receiving and
+shipping readers. WebApi owns the 1C HTTP routes and registers the notification
+worker. Mobile consumes `Wms.Contracts`.
 
 WebApi and WebApp each declare the Serilog packages used by their host
 configuration. WebApi also declares its HTTP and SQL instrumentation packages.
@@ -83,8 +77,8 @@ UI or HTTP endpoint
        -> application-owned port when the use case crosses into 1C
 
 1C notification endpoint
-  -> Integration.OneS adapter (protocol parsing and delay)
-  -> application synchronization use case
+  -> Integration.OneS queue and background worker
+  -> application import or synchronization use case
 ```
 
 The application layer owns orchestration and save boundaries. Domain code owns
@@ -291,13 +285,15 @@ Inventory facts have controlled creation and immutable posted history.
 
 ### Persistence and integration
 
-EF configuration describes persistence, not business policy. The single
-`ApplicationDbContext` and its existing migration chain belong to
-`Wms.Infrastructure`; their `Wms.Data` namespaces remain stable during this
-project move. Legacy application services still use that context directly.
+EF configuration describes the persistence mapping. The single
+`ApplicationDbContext` and its migration chain belong to `Wms.Infrastructure`
+under the `Wms.Data` namespace.
 `Integration.OneS` owns OData DTOs, metadata names, protocol statuses,
-notification parsing, and HTTP mechanics. Its implementations use 1C names;
-application ports use WMS terminology.
+notification dispatch and HTTP mechanics. Its implementations use 1C names.
+Application ports use WMS terminology. The catalog HTTP client shares
+`OneCClient` configuration with the other 1C readers and traces source reads.
+Application coordinates catalog imports and their batches through source and
+store ports. Infrastructure applies the imported fields and persists them.
 `OneSDocumentWriter` sends PATCH and `/Post` for receiving and shipping orders.
 The writer records the HTTP status when received and exposes the updated
 document, status and flags from readable PATCH bodies. The shipping adapter
@@ -331,7 +327,7 @@ confirmation audit links to the saved target through the transition.
 The employee report filters confirmed store transitions in the database and
 reads the accepted rows from those targets. It combines them with the existing
 address-picking report data before applying the shared ordering and paging.
-The legacy 1C SKU barcode adapter passes a complete source read to the
+The 1C SKU barcode adapter passes a complete source read to the
 Application barcode synchronization use case. Infrastructure coordinates
 barcode mutations across hosts with a database session lock and reconciles one
 source scope atomically. This also prevents an older overlapping import read
@@ -427,7 +423,7 @@ successful check time, so a concurrent 1C refresh invalidates the close before
 its movement, audit and command receipt are committed.
 Only recognized concurrency failures and named constraint violations become
 business conflicts. Other persistence failures remain exceptions.
-Infrastructure classifies conflicts for topology and the remaining legacy
+Infrastructure classifies conflicts for topology and imported warehouse
 saves. Its command store classifies stock write conflicts before the
 Application executor maps them to command conflicts. Application has no EF
 dependency.

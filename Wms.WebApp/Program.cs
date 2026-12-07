@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
 using MudBlazor.Services;
 using Serilog;
-using Wms.Application;
 using Wms.Application.Authorization;
 using Wms.Application.OpeningImports;
 using Wms.Application.Reports;
@@ -75,8 +74,7 @@ public class Program
         builder.Services.AddScoped<ValidateWarehouseQueueCompletion>();
         builder.Services.AddScoped<WarehouseQueueOrderExchange>();
         builder.Services.AddScoped<IWarehouseQueueOrderSource, WarehouseQueueOrderSource>();
-        // Existing service registrations remain in the legacy Wms assembly until their replacement.
-        builder.Services.AddIntegrationServices(builder.Configuration);
+        builder.Services.AddOneCCatalogImports(builder.Configuration);
         builder.Services.AddReceivingSourceReader(builder.Configuration);
         builder.Services.AddShippingSourceReader(builder.Configuration);
         builder.Services.AddOneCStockBalanceReader(builder.Configuration);
@@ -89,7 +87,6 @@ public class Program
         builder.Services.AddScoped<PreviewOpeningStock>();
         builder.Services.AddScoped<PostOpeningStock>();
         builder.Services.AddScoped<ConfirmOpeningStock>();
-        builder.Services.AddApplicationServices(builder.Configuration);
 
         var app = builder.Build();
 

@@ -6,7 +6,7 @@ using MudBlazor;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
-using Wms.Integration.OneS.Services;
+using Wms.Application.Catalogs;
 
 namespace Wms.WebApp.Components.Pages.WarehousePages;
 
@@ -19,7 +19,7 @@ public partial class Index
     private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     [Inject]
-    private Catalog_Склады_Service CatalogImportService { get; set; } = null!;
+    private ImportCatalog<Warehouse> CatalogImportService { get; set; } = null!;
 
     private MudDataGrid<Warehouse> _dataGrid = null!;
     private string? _searchString;

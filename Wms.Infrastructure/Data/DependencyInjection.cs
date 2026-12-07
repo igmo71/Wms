@@ -2,6 +2,7 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Wms.Application.Authorization;
+using Wms.Application.Catalogs;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Application.Inventory.Counts;
@@ -15,6 +16,7 @@ using Wms.Application.Reports;
 using Wms.Application.SkuBarcodes;
 using Wms.Application.StockKeepingUnits;
 using Wms.Application.WarehouseQueues;
+using Wms.Domain;
 
 namespace Wms.Data;
 
@@ -51,6 +53,13 @@ public static class DependencyInjection
         services.AddScoped<StorageLocationQueryService>();
         services.AddScoped<UnitOfMeasureQueries>();
         services.AddScoped<WarehouseQueries>();
+        services.AddScoped<ICatalogStore<DeliveryDirection>, CatalogStore>();
+        services.AddScoped<ICatalogStore<Individual>, CatalogStore>();
+        services.AddScoped<ICatalogStore<OrganizationalUnit>, CatalogStore>();
+        services.AddScoped<ICatalogStore<Partner>, CatalogStore>();
+        services.AddScoped<ICatalogStore<StockKeepingUnit>, StockKeepingUnitCatalogStore>();
+        services.AddScoped<ICatalogStore<UnitOfMeasure>, CatalogStore>();
+        services.AddScoped<ICatalogStore<Warehouse>, WarehouseCatalogStore>();
         services.AddScoped<ZoneCommandService>();
         services.AddScoped<ZoneQueryService>();
         services.AddScoped<IWarehousePermissionStore, WarehousePermissionStore>();

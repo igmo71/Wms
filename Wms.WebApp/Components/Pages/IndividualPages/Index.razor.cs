@@ -6,7 +6,7 @@ using MudBlazor;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
-using Wms.Integration.OneS.Services;
+using Wms.Application.Catalogs;
 
 namespace Wms.WebApp.Components.Pages.IndividualPages;
 
@@ -16,7 +16,7 @@ public partial class Index
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
     [Inject] private IndividualQueries IndividualQueries { get; set; } = null!;
-    [Inject] private Catalog_ФизическиеЛица_Service CatalogImportService { get; set; } = null!;
+    [Inject] private ImportCatalog<Individual> CatalogImportService { get; set; } = null!;
 
     private MudDataGrid<Individual> _dataGrid = null!;
     private string? _searchString;
