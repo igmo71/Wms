@@ -257,7 +257,8 @@ The Web «Отгрузка» group contains «Документы 1С» and «Р�
 for Operator and Manager. The first page searches imported shipping orders by 1C number and
 shows their stored source lines, warehouse, receiver, latest check and
 active WMS assembly link when that assembly is accessible to the user. The
-«Очередь / Статус» column shows the queue icon and name above the 1C status.
+«Ордер WMS» column shows a dash when the document has no active assembly link.
+The «Очередь / Статус» column shows the queue icon and name above the 1C status.
 The assembly detail links back to each source document. The source page reads the
 last saved WMS projection, not live 1C;
 an unsuccessful check leaves the saved lines visible with its error. The second
