@@ -93,3 +93,34 @@ The processing interval runs from confirmed store start to confirmed
 completion in the same cycle. A cycle that starts in 1C has an unknown interval.
 Each report row links to the current card for that 1C order. Older rows retain
 the fact of their own cycle. The card applies the queue's warehouse access rules.
+
+## Employee motivation report
+
+The Web «Отчет по мотивации» follows the employee-performance report's
+access rules, including Operators and Managers. It has one row per employee
+and filters by calendar period, warehouse and employee. A selectable default
+warehouse from the signed-in user's profile initializes the filter on a fresh
+open. An explicit selection or an explicitly cleared filter survives a trip
+to the breakdown. A clear filter combines work across the available warehouses.
+
+The report counts one receipt per closed LPN and assigns it to the person who
+closed it. The breakdown also identifies the person who opened the LPN.
+Annulled receipts are excluded on refresh. Full placement counts once for the
+person who confirmed the final part. A direct transfer, a posted unload from
+personal transit and a posted replenishment each count at destination. Loading
+personal transit and closing its document do not count as destination work.
+
+Picking facts enter the report after WMS closes the assembly. An ordinary or
+weight pick counts once per employee, assembly, source cell and SKU at the
+first confirmation that still has positive quantity after returns. A pallet
+counts once per evidenced hold with surviving positive facts and is assigned
+to the last confirming employee in that hold. A posted inventory count is
+classified as empty when all physical counts are zero, regardless of the
+initial accounting balance.
+
+The operation total adds the eight count columns. Picking weight sums each
+positive fact once at its own confirmation time, using the current SKU unit
+weight and marking incomplete totals. Refreshing recalculates past periods.
+Breakdowns preserve the applied filters, link to related documents within their
+existing access rules and list related shipping orders without repeating picked
+weight per order.

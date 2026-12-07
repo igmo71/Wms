@@ -141,7 +141,7 @@ public sealed class InventoryTransferQueryStore(IDbContextFactory<ApplicationDbC
         TransferViewer viewer) => Visible(db, db.InventoryTransfers.FromSqlInterpolated(
             $"SELECT * FROM [InventoryTransfers] WITH (UPDLOCK, HOLDLOCK) WHERE [Id] = {transferId}").AsNoTracking(), viewer);
 
-    private static IQueryable<InventoryTransfer> Visible(ApplicationDbContext db, IQueryable<InventoryTransfer> transfers,
+    internal static IQueryable<InventoryTransfer> Visible(ApplicationDbContext db, IQueryable<InventoryTransfer> transfers,
         TransferViewer viewer) => viewer.CanReadOtherOperators ? transfers : transfers.Where(x =>
         x.TransitStorageLocationId == null || x.CreatedBy == viewer.UserId && db.OperatorTransitLocations.Any(assignment =>
             assignment.WarehouseId == x.WarehouseId && assignment.UserId == viewer.UserId

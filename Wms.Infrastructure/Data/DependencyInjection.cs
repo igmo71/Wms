@@ -161,6 +161,7 @@ public static class DependencyInjection
         services.AddScoped<IExpirationTrackingStore, ExpirationTrackingStore>();
         services.AddScoped<SetExpirationTracking>();
         services.AddScoped<IUndatedExpirationStockStore, UndatedExpirationStockStore>();
+        services.AddScoped<IEmployeeMotivationReportStore, EmployeeMotivationReportStore>();
         services.AddScoped<GetUndatedExpirationStock>();
         services.AddSingleton(TimeProvider.System);
 

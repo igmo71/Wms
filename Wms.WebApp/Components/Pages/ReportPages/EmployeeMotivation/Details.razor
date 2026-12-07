@@ -1,0 +1,87 @@
+@page "/reports/employee-motivation/{UserId}"
+@using Microsoft.AspNetCore.Authorization
+@using Wms.Application.Reports
+@attribute [Authorize]
+
+<PageTitle>Расшифровка отчёта по мотивации</PageTitle>
+
+<MudLink Href="@BackHref">К сводке</MudLink>
+<MudText Typo="Typo.h5" Class="mt-2 mb-2">@Title</MudText>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+}
+else if (_details is { } details)
+{
+    <MudText Class="mb-3">@details.User.Name · @PeriodLabel · @(_warehouse?.Name ?? "Все склады")</MudText>
+    <MudSimpleTable Dense="true" Hover="true" Striped="true">
+        <thead>
+            <tr>
+                <th scope="col">Дата и время</th><th scope="col">Склад</th><th scope="col">Документ</th>
+                <th scope="col">Факт</th><th scope="col">@(_metric == EmployeeMotivationMetric.PickingKg ? "Вес" : "Операций")</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in details.Items)
+            {
+                <tr>
+                    <td>@DateLabel(row.OccurredAtUtc)</td>
+                    <td>@row.Warehouse</td>
+                    <td>
+                        @if (row.Document is { } document)
+                        {
+                            <MudLink Href="@DocumentHref(document, row.Reference)">@DocumentLabel(document)</MudLink>
+                            @if (row.Reference is not null && document.Kind != EmployeeMotivationDocumentKind.Replenishment)
+                            {
+                                <div>@row.Reference</div>
+                            }
+                        }
+                        else
+                        {
+                            <span>Документ недоступен</span>
+                        }
+                        @foreach (var order in row.ShippingOrders)
+                        {
+                            <div><MudLink Href="@($"/shipping-sources?document={order.Id:D}")">РО @(order.Number ?? order.Id.ToString())</MudLink></div>
+                        }
+                    </td>
+                    <td>
+                        @if (_metric == EmployeeMotivationMetric.Receiving && row.Document is not null)
+                        {
+                            <div>Открыл LPN: @(row.StartedBy ?? "—")</div>
+                            <div>Закрыл LPN: @row.CompletedBy</div>
+                        }
+                        @foreach (var fact in row.Facts)
+                        {
+                            <div>@FactLabel(fact)</div>
+                        }
+                    </td>
+                    <td>@ValueLabel(row.Count, row.KnownWeightKg, row.IsWeightComplete)</td>
+                </tr>
+            }
+            @if (details.TotalItems == 0)
+            {
+                <tr><td colspan="5">За выбранный период операций нет.</td></tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <th scope="row" colspan="4">Итого</th>
+                <td><strong>@ValueLabel(details.Totals.Total, details.Totals.KnownWeightKg, details.Totals.IsWeightComplete)</strong></td>
+            </tr>
+        </tfoot>
+    </MudSimpleTable>
+    @if (details.TotalItems > PageSize)
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mt-2">
+            <MudButton Disabled="@(_page == 0)" OnClick="PreviousPageAsync">Назад</MudButton>
+            <MudText>Страница @(_page + 1) из @PageCount</MudText>
+            <MudButton Disabled="@(_page + 1 >= PageCount)" OnClick="NextPageAsync">Далее</MudButton>
+        </MudStack>
+    }
+}

@@ -1,0 +1,108 @@
+@page "/reports/employee-motivation"
+@using Microsoft.AspNetCore.Authorization
+@using Wms.Application.Reports
+@attribute [Authorize]
+
+<PageTitle>Отчет по мотивации</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Отчет по мотивации</MudText>
+
+<MudPaper Class="pa-3 mb-4" Elevation="1">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3">
+            <MudDatePicker Label="Период с" Date="_from" DateChanged="ChangeFromAsync" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudDatePicker Label="Период по" Date="_to" DateChanged="ChangeToAsync" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudAutocomplete T="EmployeeMotivationWarehouse" Label="Склад" Value="_warehouse"
+                             ValueChanged="ChangeWarehouseAsync" SearchFunc="SearchWarehousesAsync"
+                             ToStringFunc="item => item?.Name ?? string.Empty" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudAutocomplete T="EmployeeMotivationUser" Label="Сотрудник" Value="_employee"
+                             ValueChanged="ChangeEmployeeAsync" SearchFunc="SearchUsersAsync"
+                             ToStringFunc="EmployeeMotivationNavigation.UserLabel" Clearable="true" />
+        </MudItem>
+    </MudGrid>
+    <MudButton Class="mt-3" Variant="Variant.Filled" Color="Color.Primary" Disabled="@_loading"
+               OnClick="@(() => LoadAsync(resetPage: true))">Сформировать</MudButton>
+</MudPaper>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+}
+else if (_summary is { } summary)
+{
+    @if (summary.Totals.HasIncompletePickingHistory)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-2">Часть отборов не вошла в счётчики: по истории не удалось определить палетную операцию.</MudAlert>
+    }
+    <MudSimpleTable Dense="true" Striped="true" Hover="true">
+        <thead>
+            <tr>
+                @foreach (var column in EmployeeMotivationNavigation.Columns)
+                {
+                    <th scope="col" aria-sort="@SortState(column.Sort)">
+                        <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="@(() => ChangeSortAsync(column.Sort))">
+                            @column.Title
+                            @if (_sort == column.Sort)
+                            {
+                                <span aria-hidden="true">@(_descending ? " ↓" : " ↑")</span>
+                            }
+                        </MudButton>
+                    </th>
+                }
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in summary.Items)
+            {
+                <tr @key="row.User.Id">
+                    @foreach (var column in EmployeeMotivationNavigation.Columns)
+                    {
+                        @if (column.Sort == EmployeeMotivationSort.User)
+                        {
+                            <th scope="row" title="@EmployeeMotivationNavigation.UserLabel(row.User)">@row.User.Name</th>
+                        }
+                        else if (column.Metric is { } metric && CanOpen(row.Totals, metric))
+                        {
+                            <td><MudLink Href="@DetailsHref(row.User.Id, metric)">@Display(row.Totals, metric)</MudLink></td>
+                        }
+                        else
+                        {
+                            <td>@Display(row.Totals, column.Metric)</td>
+                        }
+                    }
+                </tr>
+            }
+            @if (summary.TotalItems == 0)
+            {
+                <tr><td colspan="11">За выбранный период операций нет.</td></tr>
+            }
+        </tbody>
+        <tfoot>
+            <tr>
+                <th scope="row">Итого</th>
+                @foreach (var column in EmployeeMotivationNavigation.Columns.Skip(1))
+                {
+                    <td><strong>@Display(summary.Totals, column.Metric)</strong></td>
+                }
+            </tr>
+        </tfoot>
+    </MudSimpleTable>
+    @if (summary.TotalItems > PageSize)
+    {
+        <MudStack Row="true" AlignItems="AlignItems.Center" Class="mt-2">
+            <MudButton Disabled="@(_page == 0)" OnClick="PreviousPageAsync">Назад</MudButton>
+            <MudText>Страница @(_page + 1) из @PageCount</MudText>
+            <MudButton Disabled="@(_page + 1 >= PageCount)" OnClick="NextPageAsync">Далее</MudButton>
+        </MudStack>
+    }
+}

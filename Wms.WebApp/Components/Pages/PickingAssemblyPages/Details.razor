@@ -317,7 +317,7 @@ else
                     <MudTh>SKU</MudTh><MudTh>Статус</MudTh><MudTh>Заказано</MudTh><MudTh>Перемещено</MudTh><MudTh>Время заказа</MudTh>
                 </HeaderContent>
                 <RowTemplate>
-                    <MudTd>
+                    <MudTd id="@($"replenishment-{context.Id:D}")">
                         @(context.SkuName ?? context.StockKeepingUnitId.ToString())
                         @if (context.Transfers.Count > 0)
                         {

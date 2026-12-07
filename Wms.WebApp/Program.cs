@@ -83,6 +83,7 @@ public class Program
         builder.Services.AddOneCStockBalanceReader(builder.Configuration);
         builder.Services.AddScoped<IStockReconciliationStore, StockReconciliationStore>();
         builder.Services.AddScoped<GetStockReconciliation>();
+        builder.Services.AddScoped<GetEmployeeMotivationReport>();
         builder.Services.AddOpeningExportReader();
         builder.Services.AddScoped<PreviewOpeningTopology>();
         builder.Services.AddScoped<ConfirmOpeningTopology>();
