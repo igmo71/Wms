@@ -3,6 +3,7 @@ using MudBlazor;
 using Wms.Application.StorageLocations;
 using Wms.Application.Zones;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 
 namespace Wms.WebApp.Components.Pages.StorageLocationPages;

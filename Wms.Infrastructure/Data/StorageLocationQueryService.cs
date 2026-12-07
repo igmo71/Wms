@@ -1,10 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.StorageLocations;
+namespace Wms.Data;
 
 public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {

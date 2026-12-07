@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Wms.Application.Zones;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 
-namespace Wms.Application.Zones;
+namespace Wms.Data;
 
 public class ZoneQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {

@@ -124,7 +124,7 @@ public class Program
                 : Results.Content(Printing.LicensePlateNumberPrintDocument.Render(items), "text/html; charset=utf-8");
         }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator, ApplicationRoles.Administrator));
         app.MapGet("/storage-locations/print/{id:guid}", async Task<IResult> (Guid id, bool? batch,
-            Wms.Application.StorageLocations.StorageLocationQueryService locations,
+            StorageLocationQueryService locations,
             HttpContext context, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";

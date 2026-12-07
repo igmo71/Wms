@@ -8,10 +8,8 @@ using Wms.Application.Parties;
 using Wms.Application.Partners;
 using Wms.Application.SkuBarcodes;
 using Wms.Application.StockKeepingUnits;
-using Wms.Application.StorageLocations;
 using Wms.Application.UnitsOfMeasure;
 using Wms.Application.Warehouses;
-using Wms.Application.Zones;
 using Wms.Common;
 
 namespace Wms.Application;
@@ -28,14 +26,8 @@ public static class DependencyInjection
         services.AddScoped<PartyQueryService>();
         services.AddScoped<PartnerService>();
         services.AddScoped<StockKeepingUnitService>();
-        services.AddScoped<StorageLocationCommandService>();
-        services.AddScoped<StorageLocationBatchService>();
-        services.AddScoped<StorageLocationLockCommandService>();
-        services.AddScoped<StorageLocationQueryService>();
         services.AddScoped<UnitOfMeasureService>();
         services.AddScoped<WarehouseService>();
-        services.AddScoped<ZoneCommandService>();
-        services.AddScoped<ZoneQueryService>();
 
         services.Configure<WmsSettings>(configuration.GetSection(nameof(WmsSettings)));
 

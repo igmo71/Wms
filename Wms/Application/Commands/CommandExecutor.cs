@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Wms.Application.Persistence;
 using Wms.Common;
 using Wms.Data;
 

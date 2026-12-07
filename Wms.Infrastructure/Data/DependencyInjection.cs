@@ -43,9 +43,15 @@ public static class DependencyInjection
         services.AddScoped<OrganizationalUnitQueries>();
         services.AddScoped<PartnerQueries>();
         services.AddScoped<StockKeepingUnitQueries>();
+        services.AddScoped<StorageLocationBatchService>();
+        services.AddScoped<StorageLocationCommandService>();
+        services.AddScoped<StorageLocationLockCommandService>();
         services.AddScoped<StorageLocationLookup>();
+        services.AddScoped<StorageLocationQueryService>();
         services.AddScoped<UnitOfMeasureQueries>();
         services.AddScoped<WarehouseQueries>();
+        services.AddScoped<ZoneCommandService>();
+        services.AddScoped<ZoneQueryService>();
         services.AddScoped<IWarehousePermissionStore, WarehousePermissionStore>();
         services.AddScoped<IWarehouseAdministratorPermissionStore, WarehousePermissionStore>();
         services.AddScoped<WarehousePermission>();

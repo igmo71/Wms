@@ -1,13 +1,12 @@
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.Persistence;
+namespace Wms.Data;
 
-internal static class PersistenceConflictClassifier
+public static class PersistenceConflictClassifier
 {
     private static readonly OperationError BalanceConflict = OperationError.Conflict(
         "Остаток изменился. Обновите данные и повторите операцию.");

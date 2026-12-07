@@ -1,11 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using Wms.Application.Persistence;
+using Wms.Application.StorageLocations;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.StorageLocations;
+namespace Wms.Data;
 
 public sealed class StorageLocationLockCommandService(
     IDbContextFactory<ApplicationDbContext> dbContextFactory)
@@ -56,7 +55,7 @@ public sealed class StorageLocationLockCommandService(
 
         location.AdvanceOperationalRevision();
         dbContext.StorageLocationLocks.Add(lockResult.Value!);
-        return await SaveChangesAsync(dbContext, ct);
+        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
     }
 
     public async Task<OperationResult> UnlockManualAsync(
@@ -91,30 +90,11 @@ public sealed class StorageLocationLockCommandService(
         if (location.ActiveLock.OwnerType != StorageLocationLockOwnerType.Manual)
         {
             return OperationError.Conflict(
-                $"Ячейка {GetAddress(location)} заблокирована документом и освобождается только его завершением или отменой.");
+                $"Ячейка {StorageLocationAvailability.GetAddress(location)} заблокирована документом и освобождается только его завершением или отменой.");
         }
 
         location.AdvanceOperationalRevision();
         dbContext.StorageLocationLocks.Remove(location.ActiveLock);
-        return await SaveChangesAsync(dbContext, ct);
+        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
     }
-
-    private static async Task<OperationResult> SaveChangesAsync(
-        ApplicationDbContext dbContext,
-        CancellationToken ct)
-    {
-        try
-        {
-            await dbContext.SaveChangesAsync(ct);
-            return OperationResult.Success();
-        }
-        catch (DbUpdateException exception)
-            when (PersistenceConflictClassifier.TryClassify(exception, out var error))
-        {
-            return error;
-        }
-    }
-
-    private static string GetAddress(StorageLocation location) =>
-        StorageLocationAvailability.GetAddress(location);
 }

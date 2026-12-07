@@ -1,10 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using Wms.Common;
-using Wms.Data;
 
-namespace Wms.Application.Persistence;
+namespace Wms.Data;
 
-internal static class ApplicationPersistence
+public static class ApplicationPersistence
 {
     public static async Task<OperationResult> SaveChangesAsync(
         ApplicationDbContext dbContext,

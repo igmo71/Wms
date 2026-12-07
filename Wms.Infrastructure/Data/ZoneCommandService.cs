@@ -1,12 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using Wms.Application.Persistence;
 using Wms.Application.Zones;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.Zones;
+namespace Wms.Data;
 
 public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {

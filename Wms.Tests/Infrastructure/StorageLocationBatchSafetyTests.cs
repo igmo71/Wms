@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.StorageLocations;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 using static Wms.Tests.Infrastructure.TestSupport;

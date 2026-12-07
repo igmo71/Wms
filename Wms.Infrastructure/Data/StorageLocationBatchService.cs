@@ -2,37 +2,12 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.EntityFrameworkCore;
-using Wms.Application.Persistence;
+using Wms.Application.StorageLocations;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.StorageLocations;
-
-public sealed record StorageLocationRange(
-    Guid WarehouseId,
-    Guid ZoneId,
-    Guid ParentId,
-    int RoomFrom,
-    int RoomTo,
-    string RowFrom,
-    string RowTo,
-    int SectionFrom,
-    int SectionTo,
-    string CellFrom,
-    string CellTo,
-    int LevelFrom,
-    int LevelTo);
-
-public sealed record StorageLocationBatchPreview(
-    string Signature,
-    IReadOnlyList<string> Codes,
-    IReadOnlyList<string> Conflicts)
-{
-    public int Count => Codes.Count;
-    public bool CanCreate => Codes.Count > 0 && Conflicts.Count == 0;
-}
+namespace Wms.Data;
 
 public sealed class StorageLocationBatchService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {

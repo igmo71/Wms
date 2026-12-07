@@ -8,7 +8,7 @@ conventions. Project-wide principles live in the
 
 | Project | Current responsibility |
 |---|---|
-| `Wms` | Temporary legacy catalog, topology, reporting, label issuance and notification services pending replacement. Consumes Application contracts and Infrastructure persistence. |
+| `Wms` | Temporary legacy catalog writes, user administration, label issuance and 1C integration services pending replacement. Consumes Application contracts and Infrastructure persistence. |
 | `Wms.Domain` | Extracted domain entities, transitions and shared value/result types; no WMS project dependencies. |
 | `Wms.Application` | Command execution, receiving, outbound, transfer and inventory-count use cases, shared stock availability and dated posting. References Domain. |
 | `Wms.Infrastructure` | EF Core context, configurations, Identity data types and existing migrations; references Application. |
@@ -41,6 +41,8 @@ location searches use EF query services registered by Infrastructure.
 Location lookup criteria belong to Application.
 Web inventory balance, movement, and turnover lists and the employee
 performance report use Infrastructure queries and Application read contracts.
+Web topology administration, manual location holds, and address printing use
+Infrastructure services with Application topology contracts.
 
 ## Feature branches
 
@@ -424,10 +426,10 @@ Receiving close also conditionally writes the loaded source version and last
 successful check time, so a concurrent 1C refresh invalidates the close before
 its movement, audit and command receipt are committed.
 Only recognized concurrency failures and named constraint violations become
-business conflicts; other persistence failures remain exceptions. Their shared
-legacy classification belongs under `Wms.Application.Persistence`. The new
-Infrastructure command store classifies stock write conflicts before the
-Application executor maps them to command conflicts; Application has no EF
+business conflicts. Other persistence failures remain exceptions.
+Infrastructure classifies conflicts for topology and the remaining legacy
+saves. Its command store classifies stock write conflicts before the
+Application executor maps them to command conflicts. Application has no EF
 dependency.
 
 ## Commands, validation, and outcomes
