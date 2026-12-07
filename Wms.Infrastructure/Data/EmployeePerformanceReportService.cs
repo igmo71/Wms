@@ -1,13 +1,13 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Wms.Application.Reports.EmployeePerformance;
 using Wms.Application.WarehouseQueues;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.Reports.EmployeePerformance;
+namespace Wms.Data;
 
 public sealed class EmployeePerformanceReportService(
     IDbContextFactory<ApplicationDbContext> dbContextFactory)

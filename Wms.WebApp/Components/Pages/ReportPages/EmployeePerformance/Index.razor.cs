@@ -1,7 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Wms.Application.Reports.EmployeePerformance;
-using Wms.Application.Users;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;

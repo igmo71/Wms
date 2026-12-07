@@ -35,7 +35,11 @@ public static class DependencyInjection
         services.AddDatabaseDeveloperPageExceptionFilter();
         services.AddScoped<ApplicationUserQueryService>();
         services.AddScoped<DeliveryDirectionQueries>();
+        services.AddScoped<EmployeePerformanceReportService>();
         services.AddScoped<IndividualQueries>();
+        services.AddScoped<InventoryBalanceQueryService>();
+        services.AddScoped<InventoryMovementQueryService>();
+        services.AddScoped<InventoryTurnoverQueryService>();
         services.AddScoped<OrganizationalUnitQueries>();
         services.AddScoped<PartnerQueries>();
         services.AddScoped<StockKeepingUnitQueries>();

@@ -2,14 +2,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Wms.Application.DeliveryDirections;
 using Wms.Application.Individuals;
-using Wms.Application.Inventory.Balances;
-using Wms.Application.Inventory.Movements;
-using Wms.Application.Inventory.Turnovers;
 using Wms.Application.Commands;
 using Wms.Application.OrganizationalUnits;
 using Wms.Application.Parties;
 using Wms.Application.Partners;
-using Wms.Application.Reports.EmployeePerformance;
 using Wms.Application.SkuBarcodes;
 using Wms.Application.StockKeepingUnits;
 using Wms.Application.StorageLocations;
@@ -25,11 +21,7 @@ public static class DependencyInjection
     public static IServiceCollection AddApplicationServices(this IServiceCollection services, IConfiguration configuration)
     {
         services.AddScoped<DeliveryDirectionService>();
-        services.AddScoped<EmployeePerformanceReportService>();
         services.AddScoped<IndividualService>();
-        services.AddScoped<InventoryBalanceQueryService>();
-        services.AddScoped<InventoryMovementQueryService>();
-        services.AddScoped<InventoryTurnoverQueryService>();
         services.AddScoped<CommandExecutor>();
         services.AddScoped<Wms.Application.LicensePlateNumbers.LicensePlateNumberService>();
         services.AddScoped<OrganizationalUnitService>();

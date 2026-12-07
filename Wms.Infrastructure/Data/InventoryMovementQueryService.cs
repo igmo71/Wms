@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Wms.Application.Inventory.Movements;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.Inventory.Movements;
+namespace Wms.Data;
 
 public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {

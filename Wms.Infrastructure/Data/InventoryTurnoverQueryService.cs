@@ -1,10 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Wms.Application.Inventory.Turnovers;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Application.Inventory.Turnovers;
+namespace Wms.Data;
 
 public class InventoryTurnoverQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {

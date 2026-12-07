@@ -1,9 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Wms.Application.Inventory.Balances;
 using Wms.Common;
-using Wms.Data;
 using Wms.Domain;
 
-namespace Wms.Application.Inventory.Balances;
+namespace Wms.Data;
 
 public class InventoryBalanceQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {

@@ -39,6 +39,8 @@ configuration. WebApi also declares its HTTP and SQL instrumentation packages.
 The Web and Mobile API catalog reads, user name lookups, and operational
 location searches use EF query services registered by Infrastructure.
 Location lookup criteria belong to Application.
+Web inventory balance, movement, and turnover lists and the employee
+performance report use Infrastructure queries and Application read contracts.
 
 ## Feature branches
 
