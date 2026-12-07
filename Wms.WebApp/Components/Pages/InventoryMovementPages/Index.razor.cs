@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Wms.Application.Inventory.Movements;
-using Wms.Application.StockKeepingUnits;
 using Wms.Application.StorageLocations;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
@@ -13,9 +12,9 @@ namespace Wms.WebApp.Components.Pages.InventoryMovementPages;
 public partial class Index
 {
     [Inject] private InventoryMovementQueryService InventoryMovementQueryService { get; set; } = null!;
-    [Inject] private WarehouseService WarehouseService { get; set; } = null!;
-    [Inject] private StorageLocationQueryService StorageLocationQueryService { get; set; } = null!;
-    [Inject] private StockKeepingUnitService StockKeepingUnitService { get; set; } = null!;
+    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
+    [Inject] private StorageLocationLookup StorageLocationLookup { get; set; } = null!;
+    [Inject] private StockKeepingUnitQueries StockKeepingUnitQueries { get; set; } = null!;
 
     private MudDataGrid<InventoryMovementListItem> _dataGrid = null!;
     private DateTime? _dateFrom = DateTime.Today;
@@ -53,13 +52,13 @@ public partial class Index
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery { SearchString = searchText, SortBy = "Name", Take = 10 }, ct);
+        var result = await WarehouseQueries.ListAsync(new ListQuery { SearchString = searchText, SortBy = "Name", Take = 10 }, ct);
         return result.Items;
     }
 
     private async Task<IEnumerable<StorageLocation>> SearchStorageLocationsAsync(string? searchText, CancellationToken ct)
     {
-        var result = await StorageLocationQueryService.ListAsync(new StorageLocationListQuery
+        var result = await StorageLocationLookup.ListAsync(new StorageLocationListQuery
         {
             SearchString = searchText,
             WarehouseId = _warehouse?.Id,
@@ -71,7 +70,7 @@ public partial class Index
 
     private async Task<IEnumerable<StockKeepingUnit>> SearchStockKeepingUnitsAsync(string? searchText, CancellationToken ct)
     {
-        var result = await StockKeepingUnitService.ListAsync(new ListQuery { SearchString = searchText, SortBy = "Name", Take = 10 }, ct);
+        var result = await StockKeepingUnitQueries.ListAsync(new ListQuery { SearchString = searchText, SortBy = "Name", Take = 10 }, ct);
         return result.Items;
     }
 

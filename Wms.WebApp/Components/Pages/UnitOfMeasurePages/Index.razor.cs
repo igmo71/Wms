@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Wms.Application.Authorization;
 using MudBlazor;
-using Wms.Application.UnitsOfMeasure;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Integration.OneS.Services;
 
@@ -15,7 +15,7 @@ public partial class Index
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
-    [Inject] private UnitOfMeasureService UnitOfMeasureService { get; set; } = null!;
+    [Inject] private UnitOfMeasureQueries UnitOfMeasureQueries { get; set; } = null!;
     [Inject] private Catalog_УпаковкиЕдиницыИзмерения_Service CatalogImportService { get; set; } = null!;
     private MudDataGrid<UnitOfMeasure> _dataGrid = null!;
     private string? _searchString;
@@ -27,7 +27,7 @@ public partial class Index
     private async Task<GridData<UnitOfMeasure>> LoadServerDataAsync(GridState<UnitOfMeasure> state, CancellationToken ct)
     {
         var sort = state.SortDefinitions.FirstOrDefault();
-        var result = await UnitOfMeasureService.ListAsync(new ListQuery { SearchString = _searchString, ExcludeDeleted = !_includeDeleted, SortBy = sort?.SortBy, SortDescending = sort?.Descending ?? false, Skip = state.Page * state.PageSize, Take = state.PageSize }, ct);
+        var result = await UnitOfMeasureQueries.ListAsync(new ListQuery { SearchString = _searchString, ExcludeDeleted = !_includeDeleted, SortBy = sort?.SortBy, SortDescending = sort?.Descending ?? false, Skip = state.Page * state.PageSize, Take = state.PageSize }, ct);
         return new GridData<UnitOfMeasure> { Items = result.Items, TotalItems = result.TotalItems };
     }
     private Task OnSearchChangedAsync(string? value) { _searchString = value; return _dataGrid.ReloadServerData(); }

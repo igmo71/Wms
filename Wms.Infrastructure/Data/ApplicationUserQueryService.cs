@@ -1,9 +1,8 @@
 using Microsoft.EntityFrameworkCore;
-using Wms.Data;
 
-namespace Wms.Application.Users;
+namespace Wms.Data;
 
-public class ApplicationUserQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
+public sealed class ApplicationUserQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {
     public async Task<IReadOnlyDictionary<string, string>> GetUserNamesAsync(
         IEnumerable<string?> userIds,

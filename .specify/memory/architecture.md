@@ -36,6 +36,9 @@ hosts. Mobile consumes `Wms.Contracts`.
 WebApi and WebApp each declare the Serilog packages used by their host
 configuration. WebApi also declares its HTTP and SQL instrumentation packages.
 `Wms.Tests` references Infrastructure directly for database-backed tests.
+The Web and Mobile API catalog reads, user name lookups, and operational
+location searches use EF query services registered by Infrastructure.
+Location lookup criteria belong to Application.
 
 ## Feature branches
 

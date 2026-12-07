@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using Wms.Application.Commands;
 using Wms.Application.LicensePlateNumbers;
-using Wms.Application.Users;
+using Wms.Data;
 using Wms.Domain;
 
 namespace Wms.WebApp.Components.Pages.LicensePlateNumberPages;

@@ -1,7 +1,6 @@
 using System.Security.Claims;
 using Wms.Application.Receiving;
 using Wms.Application.SkuBarcodes;
-using Wms.Application.Users;
 using Wms.Common;
 using Wms.Contracts.Mobile.V1;
 using Wms.Data;

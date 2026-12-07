@@ -4,9 +4,8 @@ using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using Wms.Application.Authorization;
 using Wms.Application.Inventory.Transfers;
-using Wms.Application.Users;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
@@ -17,7 +16,7 @@ public partial class Index
     [Inject] private TransferInventoryQueries Queries { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
-    [Inject] private WarehouseService WarehouseService { get; set; } = null!;
+    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     private MudDataGrid<InventoryTransfer> _dataGrid = null!;
     private string? _searchString;
@@ -111,7 +110,7 @@ public partial class Index
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

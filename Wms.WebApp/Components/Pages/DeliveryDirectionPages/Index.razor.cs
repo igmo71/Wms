@@ -2,7 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Wms.Application.Authorization;
-using Wms.Application.DeliveryDirections;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Integration.OneS.Services;
 
@@ -13,7 +13,7 @@ public partial class Index
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
-    [Inject] private DeliveryDirectionService DeliveryDirectionService { get; set; } = null!;
+    [Inject] private DeliveryDirectionQueries DeliveryDirectionQueries { get; set; } = null!;
     [Inject] private Catalog_ЗоныДоставки_Service CatalogImportService { get; set; } = null!;
     private List<DeliveryDirection> _items = [];
     private bool _includeDeleted;
@@ -32,7 +32,7 @@ public partial class Index
     private async Task LoadAsync()
     {
         _isLoading = true;
-        try { _items = await DeliveryDirectionService.ListTreeAsync(_includeDeleted); }
+        try { _items = await DeliveryDirectionQueries.ListTreeAsync(_includeDeleted); }
         finally { _isLoading = false; }
     }
     private async Task OnIncludeDeletedChangedAsync(bool value) { _includeDeleted = value; await LoadAsync(); }

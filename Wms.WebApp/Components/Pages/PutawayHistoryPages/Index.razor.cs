@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Wms.Application.Receiving;
-using Wms.Application.Users;
+using Wms.Data;
 
 namespace Wms.WebApp.Components.Pages.PutawayHistoryPages;
 

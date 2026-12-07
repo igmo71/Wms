@@ -1,10 +1,9 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Wms.Application.Inventory.Balances;
-using Wms.Application.StockKeepingUnits;
 using Wms.Application.StorageLocations;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 
 namespace Wms.WebApp.Components.Pages.InventoryBalancePages;
@@ -15,13 +14,13 @@ public partial class Index
     private InventoryBalanceQueryService InventoryBalanceQueryService { get; set; } = null!;
 
     [Inject]
-    private WarehouseService WarehouseService { get; set; } = null!;
+    private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     [Inject]
-    private StorageLocationQueryService StorageLocationQueryService { get; set; } = null!;
+    private StorageLocationLookup StorageLocationLookup { get; set; } = null!;
 
     [Inject]
-    private StockKeepingUnitService StockKeepingUnitService { get; set; } = null!;
+    private StockKeepingUnitQueries StockKeepingUnitQueries { get; set; } = null!;
 
     private MudDataGrid<InventoryBalance> _dataGrid = null!;
     private string? _searchString;
@@ -57,7 +56,7 @@ public partial class Index
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",
@@ -69,7 +68,7 @@ public partial class Index
 
     private async Task<IEnumerable<StorageLocation>> SearchStorageLocationsAsync(string? searchText, CancellationToken ct)
     {
-        var result = await StorageLocationQueryService.ListAsync(new StorageLocationListQuery
+        var result = await StorageLocationLookup.ListAsync(new StorageLocationListQuery
         {
             SearchString = searchText,
             WarehouseId = _warehouse?.Id,
@@ -82,7 +81,7 @@ public partial class Index
 
     private async Task<IEnumerable<StockKeepingUnit>> SearchStockKeepingUnitsAsync(string? searchText, CancellationToken ct)
     {
-        var result = await StockKeepingUnitService.ListAsync(new ListQuery
+        var result = await StockKeepingUnitQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

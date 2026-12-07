@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Wms.Application.Authorization;
 using MudBlazor;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Integration.OneS.Services;
 
@@ -16,7 +16,7 @@ public partial class Index
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
     [Inject]
-    private WarehouseService WarehouseService { get; set; } = null!;
+    private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     [Inject]
     private Catalog_Склады_Service CatalogImportService { get; set; } = null!;
@@ -44,7 +44,7 @@ public partial class Index
             Take = state.PageSize
         };
 
-        var result = await WarehouseService.ListAsync(query, cancellationToken);
+        var result = await WarehouseQueries.ListAsync(query, cancellationToken);
 
         return new GridData<Warehouse>
         {

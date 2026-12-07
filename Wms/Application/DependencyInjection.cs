@@ -14,7 +14,6 @@ using Wms.Application.SkuBarcodes;
 using Wms.Application.StockKeepingUnits;
 using Wms.Application.StorageLocations;
 using Wms.Application.UnitsOfMeasure;
-using Wms.Application.Users;
 using Wms.Application.Warehouses;
 using Wms.Application.Zones;
 using Wms.Common;
@@ -25,7 +24,6 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddApplicationServices(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddScoped<ApplicationUserQueryService>();
         services.AddScoped<DeliveryDirectionService>();
         services.AddScoped<EmployeePerformanceReportService>();
         services.AddScoped<IndividualService>();

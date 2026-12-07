@@ -1,7 +1,6 @@
-using Wms.Application.StockKeepingUnits;
-using Wms.Application.StorageLocations;
 using Wms.Common;
 using Wms.Contracts.Mobile.V1;
+using Wms.Data;
 using Wms.Domain.Enums;
 
 namespace Wms.WebApi.Mobile;
@@ -40,7 +39,7 @@ internal static class MobileBarcodeEndpoints
 
     private static async Task<IResult> ResolveStorageLocationAsync(
         MobileResolveStorageLocationRequest request,
-        StorageLocationQueryService queryService,
+        StorageLocationLookup queryService,
         CancellationToken ct)
     {
         if (!TryMapZoneType(request.Context, out var expectedZoneType))
@@ -85,7 +84,7 @@ internal static class MobileBarcodeEndpoints
 
     private static async Task<IResult> ResolveSkuAsync(
         MobileResolveSkuRequest request,
-        StockKeepingUnitService skuService,
+        StockKeepingUnitQueries skuService,
         CancellationToken ct)
     {
         var result = await skuService.ResolveByBarcodeAsync(request.Barcode, ct);
@@ -105,7 +104,7 @@ internal static class MobileBarcodeEndpoints
     private static async Task<IResult> FindReceivingLocationsAsync(
         Guid warehouseId,
         string? search,
-        StorageLocationQueryService queryService,
+        StorageLocationLookup queryService,
         CancellationToken ct)
     {
         if (warehouseId == Guid.Empty || search?.Length > 100)

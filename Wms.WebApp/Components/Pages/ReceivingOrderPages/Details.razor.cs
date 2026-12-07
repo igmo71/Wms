@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using Wms.Application.Receiving;
-using Wms.Application.Users;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain.Enums;

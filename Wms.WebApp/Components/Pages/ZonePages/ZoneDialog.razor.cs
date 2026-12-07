@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
-using Wms.Application.Warehouses;
 using Wms.Application.Zones;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
@@ -20,7 +20,7 @@ public partial class ZoneDialog
     private ZoneCommandService ZoneCommandService { get; set; } = null!;
 
     [Inject]
-    private WarehouseService WarehouseService { get; set; } = null!;
+    private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     private Warehouse? _warehouse;
     private ZoneType? _zoneType;
@@ -39,7 +39,7 @@ public partial class ZoneDialog
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

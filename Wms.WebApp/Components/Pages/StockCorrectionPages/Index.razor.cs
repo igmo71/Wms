@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using Wms.Application.Inventory;
-using Wms.Application.Warehouses;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
@@ -17,7 +16,7 @@ public partial class Index
     [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
     [Inject] private StockAvailabilityStore StockAvailability { get; set; } = null!;
-    [Inject] private WarehouseService WarehouseService { get; set; } = null!;
+    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     private Warehouse? _warehouse;
     private StorageLocation? _location;
@@ -36,7 +35,7 @@ public partial class Index
     private DateOnly? Expiration => _expiration is DateTime date ? DateOnly.FromDateTime(date) : null;
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct) =>
-        (await WarehouseService.ListAsync(new ListQuery
+        (await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             ExcludeDeleted = true,

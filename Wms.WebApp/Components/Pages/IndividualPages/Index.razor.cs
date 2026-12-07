@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Wms.Application.Authorization;
 using MudBlazor;
-using Wms.Application.Individuals;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Integration.OneS.Services;
 
@@ -15,7 +15,7 @@ public partial class Index
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
-    [Inject] private IndividualService IndividualService { get; set; } = null!;
+    [Inject] private IndividualQueries IndividualQueries { get; set; } = null!;
     [Inject] private Catalog_ФизическиеЛица_Service CatalogImportService { get; set; } = null!;
 
     private MudDataGrid<Individual> _dataGrid = null!;
@@ -31,7 +31,7 @@ public partial class Index
         CancellationToken ct)
     {
         var sort = state.SortDefinitions.FirstOrDefault();
-        var result = await IndividualService.ListAsync(new ListQuery
+        var result = await IndividualQueries.ListAsync(new ListQuery
         {
             SearchString = _searchString,
             ExcludeDeleted = !_includeDeleted,

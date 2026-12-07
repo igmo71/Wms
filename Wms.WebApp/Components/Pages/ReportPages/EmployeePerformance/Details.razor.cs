@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Wms.Application.Reports.EmployeePerformance;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 
 namespace Wms.WebApp.Components.Pages.ReportPages.EmployeePerformance;
@@ -15,7 +15,7 @@ public partial class Details
     [SupplyParameterFromQuery] public DateTime? DateTo { get; set; }
 
     [Inject] private EmployeePerformanceReportService ReportService { get; set; } = null!;
-    [Inject] private WarehouseService WarehouseService { get; set; } = null!;
+    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     private MudDataGrid<EmployeePerformanceDocumentItem> _dataGrid = null!;
     private string _userName = string.Empty;
@@ -34,7 +34,7 @@ public partial class Details
         _dateTo = DateTo ?? monthStart.AddMonths(1).AddDays(-1);
         _userName = await ReportService.GetUserNameAsync(UserId);
         _warehouse = WarehouseId is Guid warehouseId
-            ? await WarehouseService.GetAsync(warehouseId)
+            ? await WarehouseQueries.GetAsync(warehouseId)
             : null;
         _parametersInitialized = true;
     }
@@ -69,7 +69,7 @@ public partial class Details
         string? searchText,
         CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

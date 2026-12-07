@@ -5,6 +5,7 @@ using Wms.Application.Authorization;
 using MudBlazor;
 using Wms.Application.StockKeepingUnits;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Integration.OneS.Services;
 
@@ -15,7 +16,7 @@ public partial class Index
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
-    [Inject] private StockKeepingUnitService StockKeepingUnitService { get; set; } = null!;
+    [Inject] private StockKeepingUnitQueries StockKeepingUnitQueries { get; set; } = null!;
     [Inject] private SetExpirationTracking ExpirationTracking { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
     [Inject] private Catalog_Номенклатура_Service CatalogImportService { get; set; } = null!;
@@ -116,7 +117,7 @@ public partial class Index
     private async Task<GridData<StockKeepingUnit>> LoadServerDataAsync(GridState<StockKeepingUnit> state, CancellationToken ct)
     {
         var sort = state.SortDefinitions.FirstOrDefault();
-        var result = await StockKeepingUnitService.ListAsync(new ListQuery { SearchString = _searchString, ExcludeDeleted = !_includeDeleted, SortBy = sort?.SortBy, SortDescending = sort?.Descending ?? false, Skip = state.Page * state.PageSize, Take = state.PageSize }, ct);
+        var result = await StockKeepingUnitQueries.ListAsync(new ListQuery { SearchString = _searchString, ExcludeDeleted = !_includeDeleted, SortBy = sort?.SortBy, SortDescending = sort?.Descending ?? false, Skip = state.Page * state.PageSize, Take = state.PageSize }, ct);
         return new GridData<StockKeepingUnit> { Items = result.Items, TotalItems = result.TotalItems };
     }
 

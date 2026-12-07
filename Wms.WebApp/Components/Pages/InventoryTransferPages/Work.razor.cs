@@ -5,8 +5,8 @@ using Wms.Application.Authorization;
 using Wms.Application.Commands;
 using Wms.Application.Inventory.Transfers;
 using Wms.Application.StorageLocations;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
@@ -18,8 +18,8 @@ public partial class Work
 
     [Inject] private TransferInventoryQueries Queries { get; set; } = null!;
     [Inject] private TransferInventoryCommands Commands { get; set; } = null!;
-    [Inject] private WarehouseService WarehouseService { get; set; } = null!;
-    [Inject] private StorageLocationQueryService StorageLocationQueryService { get; set; } = null!;
+    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
+    [Inject] private StorageLocationLookup StorageLocationLookup { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private NavigationManager NavigationManager { get; set; } = null!;
 
@@ -145,7 +145,7 @@ public partial class Work
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",
@@ -159,7 +159,7 @@ public partial class Work
         if (_transfer is null)
             return [];
 
-        var result = await StorageLocationQueryService.ListAsync(new StorageLocationListQuery
+        var result = await StorageLocationLookup.ListAsync(new StorageLocationListQuery
         {
             SearchString = searchText,
             WarehouseId = _transfer.WarehouseId,

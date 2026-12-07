@@ -1,10 +1,9 @@
 using System.Security.Claims;
 using Wms.Application.Commands;
 using Wms.Application.Inventory.Transfers;
-using Wms.Application.StockKeepingUnits;
-using Wms.Application.Warehouses;
 using Wms.Common;
 using Wms.Contracts.Mobile.V1;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
@@ -38,7 +37,7 @@ internal static class MobileInventoryTransferEndpoints
         return endpoints;
     }
 
-    private static async Task<IResult> ListWarehousesAsync(WarehouseService warehouses, CancellationToken ct)
+    private static async Task<IResult> ListWarehousesAsync(WarehouseQueries warehouses, CancellationToken ct)
     {
         var list = await warehouses.ListAsync(new ListQuery { ExcludeDeleted = true, SortBy = "Name", Take = int.MaxValue }, ct);
         return TypedResults.Ok(list.Items.Select(x => new MobileWarehouseResponse(x.Id, x.Name ?? string.Empty)).ToArray());
@@ -99,15 +98,15 @@ internal static class MobileInventoryTransferEndpoints
     }
 
     private static Task<IResult> ResolvePhysicalSkuAsync(Guid id, MobileResolveDirectTransferSkuRequest request,
-        ClaimsPrincipal principal, StockKeepingUnitService skus, TransferInventoryQueries queries, CancellationToken ct) =>
+        ClaimsPrincipal principal, StockKeepingUnitQueries skus, TransferInventoryQueries queries, CancellationToken ct) =>
         ResolveSkuAsync(id, request.SourceStorageLocationId, request.Barcode, principal, skus, queries, ct);
 
     private static Task<IResult> ResolveTransitSkuAsync(Guid id, MobileResolveTransitTransferSkuRequest request,
-        ClaimsPrincipal principal, StockKeepingUnitService skus, TransferInventoryQueries queries, CancellationToken ct) =>
+        ClaimsPrincipal principal, StockKeepingUnitQueries skus, TransferInventoryQueries queries, CancellationToken ct) =>
         ResolveSkuAsync(id, null, request.Barcode, principal, skus, queries, ct);
 
     private static async Task<IResult> ResolveSkuAsync(Guid id, Guid? locationId, string barcode,
-        ClaimsPrincipal principal, StockKeepingUnitService skus, TransferInventoryQueries queries, CancellationToken ct)
+        ClaimsPrincipal principal, StockKeepingUnitQueries skus, TransferInventoryQueries queries, CancellationToken ct)
     {
         var userId = UserId(principal);
         if (userId is null)

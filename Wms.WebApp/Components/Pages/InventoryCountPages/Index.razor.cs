@@ -4,8 +4,6 @@ using MudBlazor;
 using System.Security.Claims;
 using Wms.Application.Inventory.Counts;
 using Wms.Application.Commands;
-using Wms.Application.Users;
-using Wms.Application.Warehouses;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
@@ -18,7 +16,7 @@ public partial class Index
     [Inject] private StockAvailabilityStore StockAvailability { get; set; } = null!;
     [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
     [Inject] private InventoryCountCommandService InventoryCountCommandService { get; set; } = null!;
-    [Inject] private WarehouseService WarehouseService { get; set; } = null!;
+    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
     [Inject] private NavigationManager NavigationManager { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
@@ -65,7 +63,7 @@ public partial class Index
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Components;
 using MudBlazor;
 using Wms.Application.Reports;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 
 namespace Wms.WebApp.Components.Pages.ReportPages.UndatedExpirationStock;
@@ -10,7 +10,7 @@ namespace Wms.WebApp.Components.Pages.ReportPages.UndatedExpirationStock;
 public partial class Index
 {
     [Inject] private GetUndatedExpirationStock Report { get; set; } = null!;
-    [Inject] private WarehouseService Warehouses { get; set; } = null!;
+    [Inject] private WarehouseQueries Warehouses { get; set; } = null!;
 
     private MudDataGrid<UndatedExpirationStockRow> _dataGrid = null!;
     private Warehouse? _warehouse;

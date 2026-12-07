@@ -33,6 +33,15 @@ public static class DependencyInjection
         });
 
         services.AddDatabaseDeveloperPageExceptionFilter();
+        services.AddScoped<ApplicationUserQueryService>();
+        services.AddScoped<DeliveryDirectionQueries>();
+        services.AddScoped<IndividualQueries>();
+        services.AddScoped<OrganizationalUnitQueries>();
+        services.AddScoped<PartnerQueries>();
+        services.AddScoped<StockKeepingUnitQueries>();
+        services.AddScoped<StorageLocationLookup>();
+        services.AddScoped<UnitOfMeasureQueries>();
+        services.AddScoped<WarehouseQueries>();
         services.AddScoped<IWarehousePermissionStore, WarehousePermissionStore>();
         services.AddScoped<IWarehouseAdministratorPermissionStore, WarehousePermissionStore>();
         services.AddScoped<WarehousePermission>();

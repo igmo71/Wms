@@ -3,7 +3,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using Wms.Application.Users;
-using Wms.Application.Warehouses;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
@@ -22,7 +21,7 @@ public partial class UserDialog
     private ApplicationUserManagementService UserManagementService { get; set; } = null!;
 
     [Inject]
-    private WarehouseService WarehouseService { get; set; } = null!;
+    private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
     [Inject]
     private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
@@ -58,7 +57,7 @@ public partial class UserDialog
 
         try
         {
-            var result = await WarehouseService.ListAsync(new ListQuery
+            var result = await WarehouseQueries.ListAsync(new ListQuery
             {
                 SortBy = "Name",
                 Take = int.MaxValue

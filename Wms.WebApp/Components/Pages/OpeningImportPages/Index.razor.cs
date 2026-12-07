@@ -5,8 +5,8 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
 using Wms.Application.OpeningImports;
-using Wms.Application.Warehouses;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 using Wms.Integration.OneS;
@@ -17,7 +17,7 @@ public partial class Index
 {
     private const int PageSize = 20;
 
-    [Inject] private WarehouseService WarehouseService { get; set; } = null!;
+    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
     [Inject] private PreviewOpeningTopology PreviewService { get; set; } = null!;
     [Inject] private ConfirmOpeningTopology ConfirmService { get; set; } = null!;
     [Inject] private PreviewOpeningStock StockPreviewService { get; set; } = null!;
@@ -98,7 +98,7 @@ public partial class Index
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseService.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

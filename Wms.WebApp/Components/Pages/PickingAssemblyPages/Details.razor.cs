@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using Wms.Application.Picking;
 using Wms.Application.Replenishment;
-using Wms.Application.Users;
+using Wms.Data;
 using Wms.Domain.Enums;
 
 namespace Wms.WebApp.Components.Pages.PickingAssemblyPages;

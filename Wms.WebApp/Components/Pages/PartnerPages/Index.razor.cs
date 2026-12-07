@@ -3,8 +3,8 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Wms.Application.Authorization;
 using MudBlazor;
-using Wms.Application.Partners;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Integration.OneS.Services;
 
@@ -15,7 +15,7 @@ public partial class Index
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private WarehousePermission PermissionService { get; set; } = null!;
 
-    [Inject] private PartnerService PartnerService { get; set; } = null!;
+    [Inject] private PartnerQueries PartnerQueries { get; set; } = null!;
     [Inject] private Catalog_Партнеры_Service CatalogImportService { get; set; } = null!;
 
     private MudDataGrid<Partner> _dataGrid = null!;
@@ -29,7 +29,7 @@ public partial class Index
     private async Task<GridData<Partner>> LoadServerDataAsync(GridState<Partner> state, CancellationToken ct)
     {
         var sort = state.SortDefinitions.FirstOrDefault();
-        var result = await PartnerService.ListAsync(new ListQuery
+        var result = await PartnerQueries.ListAsync(new ListQuery
         {
             SearchString = _searchString,
             ExcludeDeleted = !_includeDeleted,

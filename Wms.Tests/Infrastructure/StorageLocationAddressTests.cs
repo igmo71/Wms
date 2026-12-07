@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.StorageLocations;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 using static Wms.Tests.Infrastructure.TestSupport;
@@ -56,7 +57,7 @@ public sealed class StorageLocationAddressTests(SqlDatabase database)
             Details = details
         }));
 
-        var queryService = new StorageLocationQueryService(database);
+        var queryService = new StorageLocationLookup(database);
         Assert.Equal(first.Id, Value(await queryService.ResolveBarcodeAsync(
             "1Q01E3", warehouse.Id, ZoneType.Storage)).Id);
         Error(await queryService.ResolveBarcodeAsync("1Q01E3", null, ZoneType.Storage),
