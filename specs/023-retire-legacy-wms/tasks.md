@@ -19,9 +19,9 @@
 
 ## Этап 1. Зависимости хостов и тестов
 
-- [ ] T001 [P] Объявить прямые зависимости Serilog, чтения конфигурации, Console, Seq и настроенного обогащения логов в `Wms.WebApp/Wms.WebApp.csproj`. Сверить используемые расширения и параметры с `Wms.WebApp/Program.cs` и `Wms.WebApp/appsettings.json`.
-- [ ] T002 [P] Объявить прямые зависимости Serilog, настроенных выводов, обогащения и трассировки HTTP и SqlClient в `Wms.WebApi/Wms.WebApi.csproj`. Сверить их с `Wms.WebApi/Program.cs` и `Wms.WebApi/appsettings.json`.
-- [ ] T003 [P] Добавить прямую ссылку на Infrastructure в `Wms.Tests/Wms.Tests.csproj`. Сохранить возможность выполнять существующие тесты на общей EF-модели.
+- [X] T001 [P] Объявить прямые зависимости Serilog, чтения конфигурации, Console, Seq и настроенного обогащения логов в `Wms.WebApp/Wms.WebApp.csproj`. Сверить используемые расширения и параметры с `Wms.WebApp/Program.cs` и `Wms.WebApp/appsettings.json`.
+- [X] T002 [P] Объявить прямые зависимости Serilog, настроенных выводов, обогащения и трассировки HTTP и SqlClient в `Wms.WebApi/Wms.WebApi.csproj`. Сверить их с `Wms.WebApi/Program.cs` и `Wms.WebApi/appsettings.json`.
+- [X] T003 [P] Добавить прямую ссылку на Infrastructure в `Wms.Tests/Wms.Tests.csproj`. Сохранить возможность выполнять существующие тесты на общей EF-модели.
 
 ## Этап 2. Общие запросы для Web, ТСД и печати
 

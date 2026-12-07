@@ -33,6 +33,10 @@ command execution store and resolves role membership from Identity during
 command execution. Integration registers the receiving source reader in both
 hosts. Mobile consumes `Wms.Contracts`.
 
+WebApi and WebApp each declare the Serilog packages used by their host
+configuration. WebApi also declares its HTTP and SQL instrumentation packages.
+`Wms.Tests` references Infrastructure directly for database-backed tests.
+
 ## Feature branches
 
 By default, create a Git branch when creating a new feature specification.

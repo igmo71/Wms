@@ -16,12 +16,12 @@ public sealed class StorageLocationAddressTests(SqlDatabase database)
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Address test" };
         var otherWarehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Other address test" };
         var storageZone = Zone(warehouse.Id, "ST", ZoneType.Storage);
-        var transitZone = Zone(warehouse.Id, "TR", ZoneType.Transit);
+        var reserveZone = Zone(warehouse.Id, "RS", ZoneType.Reserve);
         var otherZone = Zone(otherWarehouse.Id, "ST", ZoneType.Storage);
         await using (var seed = database.CreateDbContext())
         {
             seed.Warehouses.AddRange(warehouse, otherWarehouse);
-            seed.Zones.AddRange(storageZone, transitZone, otherZone);
+            seed.Zones.AddRange(storageZone, reserveZone, otherZone);
             await seed.SaveChangesAsync();
         }
 
@@ -40,7 +40,7 @@ public sealed class StorageLocationAddressTests(SqlDatabase database)
         var duplicate = await commandService.CreateAsync(new CreateStorageLocationCommand
         {
             WarehouseId = warehouse.Id,
-            ZoneId = transitZone.Id,
+            ZoneId = reserveZone.Id,
             ParentId = null,
             Code = "1Q01E3",
             Details = details
