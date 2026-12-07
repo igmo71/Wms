@@ -105,9 +105,12 @@ On TSD, «Напрямую» opens a direct document and «Через транз
 operator's current transit for the selected warehouse. The operator scans
 physical addresses and SKU barcodes, or selects a SKU group from search or
 transit contents. When a scanned SKU has several available expiration groups,
-the operator selects the group before entering quantity. Changing a selection
-retains the physical source or the transit context. An uncertain confirmation
-keeps its selection and request ID so the operator can retry it.
+the operator selects the group before entering quantity. For a direct movement,
+the quantity field starts with the available balance of the selected group in
+the source cell. The operator can edit it before continuing to the destination
+scan. Changing a selection retains the physical source or the transit context.
+An uncertain confirmation keeps its selection and request ID so the operator
+can retry it.
 
 Tap anywhere on an active TSD document card to open «Перемещение · номер».
 The document operator is the creator, as in the Web «Оператор» column.

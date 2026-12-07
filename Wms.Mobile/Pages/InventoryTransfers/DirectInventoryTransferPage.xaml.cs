@@ -344,9 +344,10 @@ public partial class DirectInventoryTransferPage : ContentPage
 
         AvailableQuantityLabel.Text =
             $"Доступно: {sku.AvailableQuantity:0.###} {InventoryTransferDisplay.Unit(sku.UnitOfMeasure)}";
+        QuantityEntry.Text = sku.AvailableQuantity.ToString("0.###", CultureInfo.CurrentCulture);
         ShowMovementSelection();
         StepLabel.Text = "Количество";
-        InstructionLabel.Text = "Введите количество перемещения.";
+        InstructionLabel.Text = "Проверьте количество и при необходимости измените его.";
     }
 
     private async void OnChangeSkuClicked(object? sender, EventArgs e)
