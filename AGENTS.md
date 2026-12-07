@@ -42,6 +42,8 @@ explicitly requests it.
   specification and branch instead of rewriting completed history. Small follow-ups may be
   resolved in their issue and reflected in current documentation when built.
 - Treat one implementation increment as one task and leave a concise handoff.
+- The user authorizes local Git commits within the scope of the task without
+  additional confirmation in all Codex chats for Wms.
 - Minimize tool calls. Read only required file sections, batch independent reads,
   keep command output bounded, and do not expand verification after sufficient
   evidence is available.
