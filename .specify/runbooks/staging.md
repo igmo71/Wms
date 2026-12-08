@@ -14,10 +14,63 @@ WebApp and standalone Mobile use HTTPS through Caddy.
 | test | WebApi | `8306` | `8316` |
 | test | WebApp | `8307` | `8317` |
 
-The Mobile Release build uses `https://vm-xms-dev:8316/`.
-Warehouse Wi-Fi must supply the `dobroga.local` DNS search domain so Android
-resolves the single-label host `vm-xms-dev`. Without it, Mobile cannot reach
-Caddy even when the same DNS server addresses are configured.
+The Mobile Release build uses `https://api.test.wms.dobroga.ru/`.
+Warehouse Wi-Fi must resolve that full name in corporate DNS. Earlier APKs use
+`https://vm-xms-dev:8316/` and need the `dobroga.local` DNS search domain.
+
+## HTTPS pilot for test
+
+The test override adds `https://test.wms.dobroga.ru` and
+`https://api.test.wms.dobroga.ru` to the shared Caddy instance. Caddy issues
+certificates for both names from the internal CA in `wms-caddy-data`. The
+new API address serves Mobile V1. Test 1C continues to use its existing
+integration endpoint during the pilot.
+
+On the Windows Docker host, copy `Caddyfile`, `caddy-test.caddy`, and
+`docker-compose-caddy-test.yml` to the deployment directory (`C:\Deploy\WMS`
+on this host). Confirm that the existing test containers use the intended test
+database and 1C instance. From the deployment directory, start them if they are
+stopped and validate the combined proxy configuration.
+
+```powershell
+docker compose --env-file test.env -f docker-compose.yml start
+$caddyCompose = @('-f', 'docker-compose-caddy.yml', '-f', 'docker-compose-caddy-test.yml')
+docker compose @caddyCompose config --quiet
+docker compose @caddyCompose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+When Caddy reports `Valid configuration`, apply the override on the Docker host
+from the same PowerShell session.
+
+```powershell
+docker compose @caddyCompose up -d caddy
+```
+
+Docker recreates the shared Caddy container to publish TCP `443` on `192.168.1.55`.
+Allow for a brief interruption on the existing HTTPS ports.
+
+On a workstation that trusts the existing Caddy root, sign in at
+`https://test.wms.dobroga.ru`. Probe the API without credentials and expect
+`HTTP 401`.
+
+```powershell
+$testMeUrl = 'https://api.test.wms.dobroga.ru/api/mobile/v1/me'
+curl.exe -sS -o NUL -w 'HTTP %{http_code}\n' $testMeUrl
+```
+
+If Windows `curl.exe` reports Schannel error `CRYPT_E_NO_REVOCATION_CHECK`,
+retry the probe with the following command. The option tolerates unavailable
+revocation information and keeps certificate trust and hostname checks.
+
+```powershell
+curl.exe --ssl-revoke-best-effort -sS -o NUL -w 'HTTP %{http_code}\n' $testMeUrl
+```
+
+For device acceptance, [install the Release APK](#5-mobile). Verify that the
+existing test 1C exchange still works through its configured HTTP endpoint.
+
+To roll back the proxy, run `docker compose -f docker-compose-caddy.yml up -d caddy`.
+Compose reapplies the original port mappings with the existing named volumes.
 
 ## First deployment
 
@@ -140,7 +193,9 @@ Expected containers are `wms-webapi-dev`, `wms-webapp-dev`,
 
 ### 4. Caddy and client trust
 
-Start Caddy and inspect startup logs:
+Use the [test override](#https-pilot-for-test) when deploying the HTTPS endpoint
+used by the current Mobile Release APK. For the original port-based topology,
+start Caddy and inspect startup logs:
 
 ```powershell
 docker compose -f docker-compose-caddy.yml up -d
@@ -173,9 +228,10 @@ adb devices
 adb push .\scripts\wms-caddy-root.crt /sdcard/Download/wms-caddy-root.crt
 ```
 
-The Mobile network policy trusts user-installed roots only for `vm-xms-dev`.
-Caddy's `default_sni vm-xms-dev` is required for the verified Urovo Android 9
-client, which does not send SNI for this single-label host.
+The Mobile network policy trusts user-installed roots for the exact hostnames
+`api.test.wms.dobroga.ru` and `vm-xms-dev`. Keep Caddy's `default_sni vm-xms-dev`
+during the pilot for older APKs on the Urovo Android 9 devices that omit SNI for
+the single-label host.
 
 ### 5. Mobile
 
@@ -183,7 +239,7 @@ Before installation, the device browser must reach the following URL without a
 certificate warning and receive `401 Unauthorized`:
 
 ```text
-https://vm-xms-dev:8316/api/mobile/v1/me
+https://api.test.wms.dobroga.ru/api/mobile/v1/me
 ```
 
 Build and install the standalone ARM64 APK:
@@ -203,9 +259,10 @@ adb shell pm clear ru.igmo.wms.mobile
 
 ## Verification
 
-1. Open `https://vm-xms-dev:8217` and `https://vm-xms-dev:8317` without
-   certificate warnings.
-2. Disconnect USB, sign in to Mobile over warehouse Wi-Fi, scan a known SKU in
+1. Open `https://test.wms.dobroga.ru` without a certificate warning.
+2. Disconnect USB and run **Проверить подключение** on the test device over
+   warehouse Wi-Fi. Confirm that the reported host is `api.test.wms.dobroga.ru`
+   and the unauthenticated probe returns `401`. Sign in, scan a known SKU in
    diagnostics, and open an operational queue or document.
 3. Confirm that the path is Mobile → Wi-Fi/DNS → Caddy → test WebApi → test
    database.
@@ -261,7 +318,8 @@ When Mobile cannot reach WMS, check in this order:
 4. `wms-webapi-test` and `wms-caddy` are running on `xms-network`.
 5. `docker logs wms-caddy --since 10m` shows the request.
 6. The installed package is the Release ARM64 artifact above.
-7. If Caddy logs an empty TLS `ServerName`, retain `default_sni vm-xms-dev`.
+7. For older APKs using `vm-xms-dev`, check Caddy's `default_sni` if its TLS
+   logs report an empty `ServerName`.
 
 Clearing application data is not a network diagnostic.
 

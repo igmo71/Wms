@@ -1,0 +1,11 @@
+services:
+  caddy:
+    ports:
+      - "192.168.1.55:443:443"
+    volumes:
+      - type: bind
+        source: ./caddy-test.caddy
+        target: /etc/caddy/sites/test.caddy
+        read_only: true
+        bind:
+          create_host_path: false

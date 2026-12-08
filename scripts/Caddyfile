@@ -22,3 +22,5 @@ https://vm-xms-dev:8317 {
 	tls internal
 	reverse_proxy wms-webapp-test:8080
 }
+
+import sites/*.caddy

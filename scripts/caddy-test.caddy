@@ -1,0 +1,16 @@
+https://test.wms.dobroga.ru {
+	tls internal
+	reverse_proxy wms-webapp-test:8080
+}
+
+https://api.test.wms.dobroga.ru {
+	tls internal
+
+	handle /api/mobile/v1/* {
+		reverse_proxy wms-webapi-test:8080
+	}
+
+	handle {
+		respond 404
+	}
+}

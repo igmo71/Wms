@@ -1,6 +1,6 @@
 {
   "DebugBaseAddress": "https://localhost:7249/",
-  "StandaloneBaseAddress": "https://vm-xms-dev:8316/",
+  "StandaloneBaseAddress": "https://api.test.wms.dobroga.ru/",
   "EnablePerformanceDiagnostics": false,
   "ShowDiagnostics": false
 }

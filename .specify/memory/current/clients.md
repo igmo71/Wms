@@ -758,7 +758,10 @@ shown independently of this setting.
 ## Mobile input
 
 The API address is packaged per build configuration and is not editable by the
-operator.
+operator. The standalone Release APK targets the test API over HTTPS. Android
+accepts user-installed CA certificates only for the exact internal API hosts
+listed in its network security configuration. See the [staging runbook](../../runbooks/staging.md#https-pilot-for-test)
+for test connectivity and device setup.
 
 Mobile text fields open the keyboard only on an explicit tap; scans, search and
 quantity steps do not focus them automatically. Completing input or tapping

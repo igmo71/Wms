@@ -7,6 +7,7 @@
     </base-config>
     <domain-config cleartextTrafficPermitted="false">
         <domain includeSubdomains="false">vm-xms-dev</domain>
+        <domain includeSubdomains="false">api.test.wms.dobroga.ru</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />
