@@ -402,6 +402,8 @@ Schema correction then requires a new migration. Replacing history is permitted
 only for an explicit pre-production baseline reset of every affected database.
 The EF Core SQL Server provider uses compatibility level 120 for the reported
 SQL Server 12.x deployment; SQL-dependent integration tests use the same level.
+Infrastructure references the SQL Server driver directly. WebApi, WebApp and
+the database tests receive the same driver version through Infrastructure.
 EF migrations are created and applied with EF commands; generated files are
 reviewed, not edited manually. Migrations must avoid syntax introduced after
 SQL Server 2014.
