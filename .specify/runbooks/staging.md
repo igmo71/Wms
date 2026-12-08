@@ -119,7 +119,8 @@ describe the import checks and stored protocol.
 ### 3. Publish and start applications
 
 Publish both container images with one tag. The script generates a timestamp tag
-unless `-Tag` is supplied:
+unless `-Tag` is supplied. Each image uses a fresh temporary publish directory so
+dependency files in earlier builds cannot carry over.
 
 ```powershell
 .\scripts\publish.ps1
