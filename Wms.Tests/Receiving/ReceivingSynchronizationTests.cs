@@ -1,5 +1,10 @@
+using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
@@ -8,6 +13,7 @@ using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
+using Wms.Integration;
 using Wms.Integration.OneS;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
@@ -120,28 +126,65 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
         var lastGoodVersion = Value(await synchronize.ExecuteAsync(firstKey)).Id;
         await AssertCurrentPlanAsync(3m);
 
-        reader.FailKey = firstKey;
-        Assert.False((await synchronize.ExecuteAsync(firstKey)).IsSuccess);
-        await AssertCurrentPlanAsync(3m);
-        await using (var failedCheck = database.CreateDbContext())
+        const string notificationType = "Document_ПриходныйОрдерНаТовары";
+        var firstRef = firstKey.ToString("D");
+        var secondRef = secondKey.ToString("D");
+        responses[firstKey] = Source(firstKey, 4);
+        using var source = new NotificationSource(firstRef, responses[firstKey], secondRef, responses[secondKey]);
+        using var httpClient = new HttpClient(source) { BaseAddress = new Uri("https://1c.example.test/odata/") };
+        var log = new NotificationErrorLog();
+        var services = new ServiceCollection()
+            .AddLogging(logging => logging.AddProvider(log))
+            .AddScoped(_ => new SynchronizeReceivingSource(new ReceivingSourceReader(httpClient), parser,
+                new ReceivingSourceStore(database, parser), TimeProvider.System))
+            .AddOneCNotifications(new ConfigurationBuilder().Build());
+        await using var provider = services.BuildServiceProvider(validateScopes: true);
+        var worker = provider.GetRequiredService<IHostedService>();
+        var queue = provider.GetRequiredService<NotifyChannel>();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var ct = deadline.Token;
+
+        await worker.StartAsync(ct);
+        try
         {
-            var failedSource = await failedCheck.ReceivingSourceDocuments
-                .SingleAsync(x => x.RefKey == firstKey);
-            Assert.Equal("1С недоступна.", failedSource.LastAttemptError);
-            Assert.Equal(lastGoodVersion, failedSource.LastSuccessfulVersionId);
+            await queue.EnqueueAsync(notificationType, firstRef, ct);
+            var error = await log.Error.Task.WaitAsync(ct);
+            Assert.Equal(notificationType, error["Type"]);
+            Assert.Equal(firstRef, error["RefKey"]);
+            Assert.Contains("HTTP 503", Assert.IsType<string>(error["Error"]));
+            Assert.Equal(1, source.FirstOrderRequests);
+            await AssertCurrentPlanAsync(3m);
+            await using (var failedCheck = database.CreateDbContext())
+            {
+                var failedSource = await failedCheck.ReceivingSourceDocuments
+                    .SingleAsync(x => x.RefKey == firstKey, ct);
+                Assert.Contains("HTTP 503", failedSource.LastAttemptError);
+                Assert.Equal(lastGoodVersion, failedSource.LastSuccessfulVersionId);
+            }
+
+            await queue.EnqueueAsync(notificationType, firstRef, ct);
+            // The single reader starts this next order only after completing the retry.
+            await queue.EnqueueAsync(notificationType, secondRef, ct);
+            await source.NextOrderStarted.Task.WaitAsync(ct);
+            Assert.Equal(2, source.FirstOrderRequests);
+            await AssertCurrentPlanAsync(7m);
         }
-        reader.FailKey = null;
-        var currentVersion = Value(await synchronize.ExecuteAsync(firstKey)).Id;
+        finally
+        {
+            await worker.StopAsync(CancellationToken.None);
+        }
+
+        await using var verify = database.CreateDbContext();
+        var storedSource = await verify.ReceivingSourceDocuments.AsNoTracking().SingleAsync(x => x.RefKey == firstKey);
+        var currentVersion = Assert.IsType<Guid>(storedSource.LastSuccessfulVersionId);
+        Assert.NotEqual(lastGoodVersion, currentVersion);
+        Assert.Null(storedSource.LastAttemptError);
         Assert.Equal(currentVersion, Value(await synchronize.ExecuteAsync(firstKey)).Id);
         Assert.Equal(5m, Value(await close.ExecuteAsync(closeRequest)).UsedPlan);
 
-        await using var verify = database.CreateDbContext();
-        var source = await verify.ReceivingSourceDocuments.SingleAsync(x => x.RefKey == firstKey);
-        Assert.Equal(currentVersion, source.LastSuccessfulVersionId);
-        Assert.Null(source.LastAttemptError);
         var item = await verify.ReceivingOrderItems.SingleAsync(x =>
             x.ReceivingOrderId == orderId && x.StockKeepingUnitId == skuId);
-        Assert.Equal(3m, item.CurrentPlanQuantity);
+        Assert.Equal(7m, item.CurrentPlanQuantity);
         Assert.Equal(1m, item.FactQuantity);
         var cycle = await verify.ReceivingCycles.Include(x => x.SourceVersions)
             .SingleAsync(x => x.ReceivingOrderId == orderId);
@@ -213,12 +256,51 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
     private sealed class MutableSourceReader(IReadOnlyDictionary<Guid, string> responses)
         : IReceivingSourceReader
     {
-        public Guid? FailKey { get; set; }
-
         public Task<OperationResult<ReceivingSourceRead>> ReadAsync(Guid refKey,
             CancellationToken ct) => Task.FromResult<OperationResult<ReceivingSourceRead>>(
-            FailKey == refKey ? OperationError.Failure("1С недоступна.")
-                : new ReceivingSourceRead(refKey, responses[refKey]));
+            new ReceivingSourceRead(refKey, responses[refKey]));
+    }
+
+    private sealed class NotificationSource(string firstRef, string firstBody, string secondRef, string secondBody)
+        : HttpMessageHandler
+    {
+        private int firstOrderRequests;
+        public int FirstOrderRequests => Volatile.Read(ref firstOrderRequests);
+        public TaskCompletionSource NextOrderStarted { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var query = request.RequestUri!.Query;
+            if (query.Contains(firstRef, StringComparison.Ordinal))
+            {
+                return Task.FromResult(Interlocked.Increment(ref firstOrderRequests) == 1
+                    ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                    : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(firstBody) });
+            }
+
+            Assert.Contains(secondRef, query);
+            NextOrderStarted.TrySetResult();
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(secondBody) });
+        }
+    }
+
+    private sealed class NotificationErrorLog : ILoggerProvider, ILogger
+    {
+        public TaskCompletionSource<IReadOnlyDictionary<string, object?>> Error { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ILogger CreateLogger(string categoryName) => this;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Error;
+        public void Dispose() { }
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state,
+            Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel) && state is IReadOnlyList<KeyValuePair<string, object?>> fields)
+                Error.TrySetResult(fields.ToDictionary(field => field.Key, field => field.Value));
+        }
     }
 
     private sealed class ManagerPermission : IWarehousePermissionStore
