@@ -6,6 +6,7 @@ services:
     container_name: wms-caddy
     restart: unless-stopped
     ports:
+      - "192.168.1.55:443:443"
       - "8216:8216"
       - "8217:8217"
       - "8316:8316"

@@ -1,6 +1,4 @@
 {
-  "DebugBaseAddress": "https://localhost:7249/",
-  "StandaloneBaseAddress": "https://api.test.wms.dobroga.ru/",
   "EnablePerformanceDiagnostics": false,
   "ShowDiagnostics": false
 }

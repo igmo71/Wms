@@ -1,9 +1,12 @@
 # WMS standalone staging
 
+English · [Русский](staging.ru.md)
+
 This runbook covers independent `dev` and `test` deployments on `vm-xms-dev`.
 They use separate databases, ports, and application containers, and share one
-Caddy instance with a persistent internal CA. 1C currently uses HTTP WebApi;
-WebApp and standalone Mobile use HTTPS through Caddy.
+Caddy instance with a persistent internal CA. WebApp and standalone Mobile use
+HTTPS through Caddy. Each 1C environment can use its HTTPS API hostname after
+the [notification check](#test-1c-over-https).
 
 ## Topology
 
@@ -14,40 +17,43 @@ WebApp and standalone Mobile use HTTPS through Caddy.
 | test | WebApi | `8306` | `8316` |
 | test | WebApp | `8307` | `8317` |
 
-The Mobile Release build uses `https://api.test.wms.dobroga.ru/`.
-Warehouse Wi-Fi must resolve that full name in corporate DNS. Earlier APKs use
-`https://vm-xms-dev:8316/` and need the `dobroga.local` DNS search domain.
+Mobile Dev and Test use their respective API hostnames over `443`. Warehouse
+Wi-Fi must resolve those full names in corporate DNS. The previous port-based
+APKs use `https://vm-xms-dev:8316/` and need the `dobroga.local` search domain.
 
-## HTTPS pilot for test
+<a name="https-pilot-for-test"></a>
+## HTTPS through Caddy
 
-The test override adds `https://test.wms.dobroga.ru` and
-`https://api.test.wms.dobroga.ru` to the shared Caddy instance. Caddy issues
-certificates for both names from the internal CA in `wms-caddy-data`. The
-new API address serves Mobile V1. Test 1C continues to use its existing
-integration endpoint during the pilot.
+One `Caddyfile` defines the existing port-based addresses and HTTPS hostnames
+for both environments. The WebApps use `https://dev.wms.dobroga.ru` and
+`https://test.wms.dobroga.ru`. The API hosts
+`https://api.dev.wms.dobroga.ru` and `https://api.test.wms.dobroga.ru` serve
+Mobile V1 and authenticate 1C notifications with separate accounts. Caddy
+uses the internal CA in `wms-caddy-data`.
 
-On the Windows Docker host, copy `Caddyfile`, `caddy-test.caddy`, and
-`docker-compose-caddy-test.yml` to the deployment directory (`C:\Deploy\WMS`
-on this host). Confirm that the existing test containers use the intended test
-database and 1C instance. From the deployment directory, start them if they are
-stopped and validate the combined proxy configuration.
+On the Windows Docker host, keep a copy of the running deployment's proxy
+files for rollback. Copy the new `Caddyfile` and
+`docker-compose-caddy.yml` to `C:\Deploy\WMS`. Confirm that the Dev and Test
+containers use their intended databases and 1C instances. From the deployment
+directory, start existing containers if stopped and validate Caddy.
 
 ```powershell
+docker compose --env-file dev.env -f docker-compose.yml start
 docker compose --env-file test.env -f docker-compose.yml start
-$caddyCompose = @('-f', 'docker-compose-caddy.yml', '-f', 'docker-compose-caddy-test.yml')
-docker compose @caddyCompose config --quiet
-docker compose @caddyCompose run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+docker compose -f docker-compose-caddy.yml config --quiet
+docker compose -f docker-compose-caddy.yml run --rm --no-deps caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
 ```
 
-When Caddy reports `Valid configuration`, apply the override on the Docker host
-from the same PowerShell session.
+When Caddy reports `Valid configuration`, apply the proxy configuration
+on the Docker host.
 
 ```powershell
-docker compose @caddyCompose up -d caddy
+docker compose -f docker-compose-caddy.yml up -d caddy
 ```
 
-Docker recreates the shared Caddy container to publish TCP `443` on `192.168.1.55`.
-Allow for a brief interruption on the existing HTTPS ports.
+Compose publishes TCP `443` on `192.168.1.55` alongside the existing HTTPS
+ports. The first update from the split configuration recreates Caddy and
+causes a brief interruption. It reuses the CA and account volumes.
 
 On a workstation that trusts the existing Caddy root, sign in at
 `https://test.wms.dobroga.ru`. Probe the API without credentials and expect
@@ -66,11 +72,121 @@ revocation information and keeps certificate trust and hostname checks.
 curl.exe --ssl-revoke-best-effort -sS -o NUL -w 'HTTP %{http_code}\n' $testMeUrl
 ```
 
-For device acceptance, [install the Release APK](#5-mobile). Verify that the
-existing test 1C exchange still works through its configured HTTP endpoint.
+For device acceptance, [install the Release APK](#5-mobile).
 
-To roll back the proxy, run `docker compose -f docker-compose-caddy.yml up -d caddy`.
-Compose reapplies the original port mappings with the existing named volumes.
+To roll back the proxy, restore the previous deployment's proxy files and run
+the Compose command that started that version. Keep the existing named volumes.
+
+<a name="dev-mobile-api-over-https"></a>
+### Dev WebApp and Mobile API over HTTPS
+
+After the [proxy deployment](#https-pilot-for-test), update routes by copying
+`Caddyfile` to `C:\Deploy\WMS`. Confirm that `wms-webapi-dev` is running and
+validate the mounted configuration before reloading the shared proxy.
+
+```powershell
+docker exec wms-caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+if ($LASTEXITCODE -ne 0) { throw 'Caddy validation failed' }
+docker exec wms-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+```
+
+Sign in at `https://dev.wms.dobroga.ru`. Check that
+`https://api.dev.wms.dobroga.ru/api/mobile/v1/me` and the corresponding Test
+URL both return `401` without a token.
+
+<a name="test-1c-over-https"></a>
+### 1C over HTTPS in Dev and Test
+
+After the [proxy deployment](#https-pilot-for-test), set up the account on the
+Windows Docker host. Caddy keeps separate accounts for the two environments.
+
+| Environment | Integration node | HTTPS server | Login | HTTP rollback port |
+| --- | --- | --- | --- | --- |
+| Dev | `wms-dev` | `api.dev.wms.dobroga.ru` | `wms-dev-onec` | `8206` |
+| Test | `wms-test` | `api.test.wms.dobroga.ru` | `wms-test-onec` | `8306` |
+
+#### 1. Select the environment
+
+Run the commands on the Windows Docker host in one PowerShell session.
+Select `dev` or `test` once. The commands derive the login, Caddy account
+directory, and API URL from that value.
+
+```powershell
+$wmsOneCEnvironment = ([string](Read-Host 'Environment (dev or test)')).Trim().ToLowerInvariant()
+if ($wmsOneCEnvironment -notin @('dev', 'test')) { throw 'Choose dev or test' }
+
+$wmsOneCUser = "wms-$wmsOneCEnvironment-onec"
+$wmsOneCAccountDirectory = "/config/$wmsOneCUser"
+$wmsOneCApi = "https://api.$wmsOneCEnvironment.wms.dobroga.ru"
+```
+
+#### 2. Generate a bcrypt hash of the password
+
+Choose a new password for the 1C integration node in the selected environment.
+For a password rotation, keep the previous password until verification is
+complete. Run this command by itself and enter the new password at the Caddy
+prompt. Input is hidden. If Caddy prompts for confirmation, enter it again.
+
+```powershell
+docker exec -it wms-caddy caddy hash-password --algorithm bcrypt
+```
+
+The command computes and prints a bcrypt hash beginning with `$2a$`. Copy the
+hash and run the next command by itself. Paste the hash when prompted with
+**Paste the bcrypt hash from Caddy**.
+
+```powershell
+$wmsOneCHash = Read-Host 'Paste the bcrypt hash from Caddy'
+```
+
+#### 3. Save the hash and reload Caddy
+
+Save the hash for the selected environment's login in the `wms-caddy-config`
+volume. The commands write the account file, validate the configuration,
+and reload Caddy.
+
+```powershell
+if ($wmsOneCHash -notmatch '^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$') { throw 'Expected a bcrypt hash' }
+
+"$wmsOneCUser $wmsOneCHash" | docker exec -i wms-caddy sh -c "umask 077; mkdir -p $wmsOneCAccountDirectory && cat > $wmsOneCAccountDirectory/account.tmp && mv $wmsOneCAccountDirectory/account.tmp $wmsOneCAccountDirectory/account.caddy"
+if ($LASTEXITCODE -ne 0) { throw 'Could not save the Caddy account' }
+
+docker exec wms-caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+if ($LASTEXITCODE -ne 0) { throw 'Caddy validation failed' }
+
+docker exec wms-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+if ($LASTEXITCODE -ne 0) { throw 'Caddy reload failed' }
+```
+
+Check authentication with HTTPS requests to the probe resource. Expect `401` from the
+first request. For the second request, `curl.exe` prompts for the original
+password from step 2. With valid credentials, expect `404` from WebApi.
+WebApi has no `auth-check` handler, so the probe sends no document notification.
+
+```powershell
+$wmsOneCProbe = "$wmsOneCApi/api/1c/auth-check/notify"
+curl.exe --ssl-revoke-best-effort -sS -o NUL -w 'HTTP %{http_code}\n' -X POST $wmsOneCProbe
+curl.exe --ssl-revoke-best-effort -sS -o NUL -w 'HTTP %{http_code}\n' --user $wmsOneCUser -X POST $wmsOneCProbe
+```
+
+#### 4. Configure the 1C node and verify delivery
+
+Open the integration node for the selected environment. Use the HTTPS server
+and login from the same row, set the port to `443`, and enable HTTPS. In the
+**Пароль** field, enter the original password from step 2 and choose
+**«Записать и закрыть»**. Send a test notification. Confirm `200 OK` for the
+`POST` in the Caddy log and verify that the document updated in the
+corresponding WMS environment.
+
+```powershell
+docker logs --since 5m wms-caddy 2>&1 | Select-String '/api/1c/'
+```
+
+If the initial HTTPS cutover fails, restore `vm-xms-dev` and the HTTP port
+from the table in the selected node, disable HTTPS, and clear the login
+and password fields. If verification fails after password rotation,
+repeat steps 2 and 3 with the previous password and restore it in the
+**Пароль** field of the same node.
 
 ## First deployment
 
@@ -193,12 +309,9 @@ Expected containers are `wms-webapi-dev`, `wms-webapp-dev`,
 
 ### 4. Caddy and client trust
 
-Use the [test override](#https-pilot-for-test) when deploying the HTTPS endpoint
-used by the current Mobile Release APK. For the original port-based topology,
-start Caddy and inspect startup logs:
+[Deploy Caddy](#https-pilot-for-test), then inspect its startup logs.
 
 ```powershell
-docker compose -f docker-compose-caddy.yml up -d
 docker compose -f docker-compose-caddy.yml logs caddy
 ```
 
@@ -228,44 +341,57 @@ adb devices
 adb push .\scripts\wms-caddy-root.crt /sdcard/Download/wms-caddy-root.crt
 ```
 
-The Mobile network policy trusts user-installed roots for the exact hostnames
-`api.test.wms.dobroga.ru` and `vm-xms-dev`. Keep Caddy's `default_sni vm-xms-dev`
-during the pilot for older APKs on the Urovo Android 9 devices that omit SNI for
-the single-label host.
+The Mobile network policy trusts user-installed roots for the exact Dev and
+Test API hostnames. The Prod hostname uses the Android system trust store.
+Keep Caddy's `default_sni vm-xms-dev` for older APKs on Urovo Android 9 devices
+that omit SNI for the single-label host.
 
 ### 5. Mobile
 
-Before installation, the device browser must reach the following URL without a
-certificate warning and receive `401 Unauthorized`:
+Choose the build profile with `WmsMobileEnvironment`. Debug defaults to
+`local` and Release defaults to `test`.
 
-```text
-https://api.test.wms.dobroga.ru/api/mobile/v1/me
-```
+| Profile | Launcher name | Android package | API URL |
+| --- | --- | --- | --- |
+| `local` | WMS Local | `ru.igmo.wms.mobile.local` | `https://localhost:7249/` |
+| `dev` | WMS Dev | `ru.igmo.wms.mobile.dev` | `https://api.dev.wms.dobroga.ru/` |
+| `test` | WMS Test | `ru.igmo.wms.mobile.test` | `https://api.test.wms.dobroga.ru/` |
+| `prod` | WMS | `ru.igmo.wms.mobile` | `https://api.wms.dobroga.ru/` |
 
-Build and install the standalone ARM64 APK:
+The staging Compose stack serves Dev and Test. Prepare the Prod endpoint,
+system-trusted TLS chain, and release signing before distributing the Prod APK.
 
-```powershell
-dotnet publish .\Wms.Mobile\Wms.Mobile.csproj -f net10.0-android -c Release -r android-arm64
-adb install -r .\Wms.Mobile\bin\Release\net10.0-android\android-arm64\publish\ru.igmo.wms.mobile-Signed.apk
-```
-
-`adb install -r` preserves application data. Use the following only when a
-clean local state is explicitly required; it clears the saved session and app
-data, not the installed CA:
+From the worktree root, publish the Dev and Test ARM64 APKs to separate
+artifact directories.
 
 ```powershell
-adb shell pm clear ru.igmo.wms.mobile
+dotnet publish .\Wms.Mobile\Wms.Mobile.csproj -f net10.0-android -c Release -r android-arm64 -p:WmsMobileEnvironment=dev -p:AndroidPackageFormats=apk --artifacts-path .\artifacts\mobile-dev
+dotnet publish .\Wms.Mobile\Wms.Mobile.csproj -f net10.0-android -c Release -r android-arm64 -p:WmsMobileEnvironment=test -p:AndroidPackageFormats=apk --artifacts-path .\artifacts\mobile-test
 ```
+
+After successful publication, install the signed APKs for the profiles to
+be tested.
+
+```powershell
+adb install -r .\artifacts\mobile-dev\publish\Wms.Mobile\release_android-arm64\ru.igmo.wms.mobile.dev-Signed.apk
+adb install -r .\artifacts\mobile-test\publish\Wms.Mobile\release_android-arm64\ru.igmo.wms.mobile.test-Signed.apk
+```
+
+Each package has its own app data and sign-in session. Sign in again on the
+first installation of the new Test APK. After verifying it, remove the old
+pilot APK with package `ru.igmo.wms.mobile` from devices that will receive Prod.
+Removal clears the old app's local data. An update with `adb install -r`
+preserves app data for the same package and signing key.
 
 ## Verification
 
 1. Open `https://test.wms.dobroga.ru` without a certificate warning.
-2. Disconnect USB and run **Проверить подключение** on the test device over
-   warehouse Wi-Fi. Confirm that the reported host is `api.test.wms.dobroga.ru`
-   and the unauthenticated probe returns `401`. Sign in, scan a known SKU in
-   diagnostics, and open an operational queue or document.
-3. Confirm that the path is Mobile → Wi-Fi/DNS → Caddy → test WebApi → test
-   database.
+2. On warehouse Wi-Fi with USB disconnected, open each installed APK. Verify
+   the environment label on the sign-in screen and on an operational page.
+   In **Проверить подключение**, check the environment, its API hostname and
+   the expected HTTP `401` on the unauthenticated probe.
+3. Sign in separately, scan a known SKU in diagnostics and open an operational
+   queue or document from the corresponding Dev or Test database.
 
 ## Warehouse release rehearsal
 
@@ -315,9 +441,11 @@ When Mobile cannot reach WMS, check in this order:
 2. The device browser receives `401` from the Mobile `/me` URL without a
    certificate warning.
 3. The root appears in Android's user-installed CA list.
-4. `wms-webapi-test` and `wms-caddy` are running on `xms-network`.
-5. `docker logs wms-caddy --since 10m` shows the request.
-6. The installed package is the Release ARM64 artifact above.
+4. The selected environment's WebApi and `wms-caddy` are running on
+   `xms-network`.
+5. Check Caddy logs for proxy or TLS errors, then check the corresponding WebApi
+   log for the request.
+6. The installed ARM64 package matches the intended Dev or Test profile.
 7. For older APKs using `vm-xms-dev`, check Caddy's `default_sni` if its TLS
    logs report an empty `ServerName`.
 

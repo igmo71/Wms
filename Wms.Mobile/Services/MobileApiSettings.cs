@@ -3,29 +3,17 @@ using System.Text.Json;
 
 namespace Wms.Mobile.Services;
 
-internal sealed record MobileApiSettings(
-    string DebugBaseAddress,
-    string StandaloneBaseAddress)
+internal sealed record MobileApiSettings
 {
     public bool EnablePerformanceDiagnostics { get; init; }
     public bool ShowDiagnostics { get; init; }
-
-    public string BaseAddress
-    {
-        get
-        {
-#if DEBUG
-            return DebugBaseAddress;
-#else
-            return StandaloneBaseAddress;
-#endif
-        }
-    }
+    public string BaseAddress { get; private init; } = string.Empty;
+    public string EnvironmentLabel { get; private init; } = string.Empty;
 
     public static MobileApiSettings Load()
     {
-        using var stream = Assembly.GetExecutingAssembly()
-            .GetManifestResourceStream("Wms.Mobile.mobile-api.json")
+        var assembly = typeof(MobileApiSettings).Assembly;
+        using var stream = assembly.GetManifestResourceStream("Wms.Mobile.mobile-api.json")
             ?? throw new InvalidOperationException("Конфигурация mobile-api.json не найдена.");
         var settings = JsonSerializer.Deserialize<MobileApiSettings>(stream);
 
@@ -35,18 +23,18 @@ internal sealed record MobileApiSettings(
                 "Конфигурация Resources/Raw/mobile-api.json некорректна.");
         }
 
+        var metadata = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().ToArray();
         return settings with
         {
-            DebugBaseAddress = NormalizeHttpsAddress(
-                settings.DebugBaseAddress,
-                nameof(DebugBaseAddress)),
-            StandaloneBaseAddress = NormalizeHttpsAddress(
-                settings.StandaloneBaseAddress,
-                nameof(StandaloneBaseAddress))
+            BaseAddress = NormalizeHttpsAddress(metadata
+                .FirstOrDefault(attribute => attribute.Key == "WmsMobileApiBaseAddress")?.Value),
+            EnvironmentLabel = metadata
+                .FirstOrDefault(attribute => attribute.Key == "WmsMobileEnvironmentLabel")?.Value
+                ?? throw new InvalidOperationException("Метка среды WMS Mobile не задана при сборке.")
         };
     }
 
-    private static string NormalizeHttpsAddress(string value, string propertyName)
+    private static string NormalizeHttpsAddress(string? value)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri)
             || uri.Scheme != Uri.UriSchemeHttps
@@ -57,7 +45,7 @@ internal sealed record MobileApiSettings(
             || uri.AbsolutePath is not ("" or "/"))
         {
             throw new InvalidOperationException(
-                $"Resources/Raw/mobile-api.json должен содержать абсолютный HTTPS {propertyName} без пути и параметров.");
+                "Адрес API в профиле WMS Mobile должен быть абсолютным HTTPS-адресом без пути и параметров.");
         }
 
         return new UriBuilder(uri)

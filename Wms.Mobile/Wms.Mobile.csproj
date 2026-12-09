@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
 	<PropertyGroup>
 		<TargetFramework>net10.0-android</TargetFramework>
@@ -12,8 +12,8 @@
 
 		<MauiXamlInflator>SourceGen</MauiXamlInflator>
 
-		<ApplicationTitle>Wms.Mobile</ApplicationTitle>
-		<ApplicationId>ru.igmo.wms.mobile</ApplicationId>
+		<WmsMobileEnvironment Condition="'$(WmsMobileEnvironment)' == '' and '$(Configuration)' == 'Debug'">local</WmsMobileEnvironment>
+		<WmsMobileEnvironment Condition="'$(WmsMobileEnvironment)' == ''">test</WmsMobileEnvironment>
 
 		<ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
 		<ApplicationVersion>1</ApplicationVersion>
@@ -21,10 +21,55 @@
 		<SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
 	</PropertyGroup>
 
-	<ItemGroup>
-		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#512BD4" />
+	<Choose>
+		<When Condition="'$(WmsMobileEnvironment)' == 'local'">
+			<PropertyGroup>
+				<ApplicationTitle>WMS Local</ApplicationTitle>
+				<ApplicationId>ru.igmo.wms.mobile.local</ApplicationId>
+				<WmsMobileApiBaseAddress>https://localhost:7249/</WmsMobileApiBaseAddress>
+				<WmsMobileEnvironmentLabel>LOCAL</WmsMobileEnvironmentLabel>
+			</PropertyGroup>
+		</When>
+		<When Condition="'$(WmsMobileEnvironment)' == 'dev'">
+			<PropertyGroup>
+				<ApplicationTitle>WMS Dev</ApplicationTitle>
+				<ApplicationId>ru.igmo.wms.mobile.dev</ApplicationId>
+				<WmsMobileApiBaseAddress>https://api.dev.wms.dobroga.ru/</WmsMobileApiBaseAddress>
+				<WmsMobileEnvironmentLabel>DEV</WmsMobileEnvironmentLabel>
+			</PropertyGroup>
+		</When>
+		<When Condition="'$(WmsMobileEnvironment)' == 'test'">
+			<PropertyGroup>
+				<ApplicationTitle>WMS Test</ApplicationTitle>
+				<ApplicationId>ru.igmo.wms.mobile.test</ApplicationId>
+				<WmsMobileApiBaseAddress>https://api.test.wms.dobroga.ru/</WmsMobileApiBaseAddress>
+				<WmsMobileEnvironmentLabel>TEST</WmsMobileEnvironmentLabel>
+			</PropertyGroup>
+		</When>
+		<When Condition="'$(WmsMobileEnvironment)' == 'prod'">
+			<PropertyGroup>
+				<ApplicationTitle>WMS</ApplicationTitle>
+				<ApplicationId>ru.igmo.wms.mobile</ApplicationId>
+				<WmsMobileApiBaseAddress>https://api.wms.dobroga.ru/</WmsMobileApiBaseAddress>
+				<WmsMobileEnvironmentLabel>РАБОЧАЯ СРЕДА</WmsMobileEnvironmentLabel>
+			</PropertyGroup>
+		</When>
+	</Choose>
 
-		<MauiSplashScreen Include="Resources\Splash\splash.svg" Color="#512BD4" BaseSize="128,128" />
+	<ItemGroup>
+		<AssemblyMetadata Include="WmsMobileApiBaseAddress" Value="$(WmsMobileApiBaseAddress)" />
+		<AssemblyMetadata Include="WmsMobileEnvironmentLabel" Value="$(WmsMobileEnvironmentLabel)" />
+	</ItemGroup>
+
+	<Target Name="ValidateWmsMobileEnvironment" BeforeTargets="PrepareForBuild"
+	        Condition="'$(WmsMobileApiBaseAddress)' == ''">
+		<Error Text="WmsMobileEnvironment must be local, dev, test, or prod." />
+	</Target>
+
+	<ItemGroup>
+		<MauiIcon Include="Resources\AppIcon\appicon.svg" ForegroundFile="Resources\AppIcon\appiconfg.svg" Color="#FFFFFF" />
+
+		<MauiSplashScreen Include="Resources\AppIcon\appiconfg.svg" Color="#FFFFFF" BaseSize="128,128" />
 
 		<MauiImage Include="Resources\Images\*" />		
 		<MauiFont Include="Resources\Fonts\*" />
