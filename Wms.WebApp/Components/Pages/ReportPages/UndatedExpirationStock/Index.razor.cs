@@ -11,9 +11,17 @@ public partial class Index
 {
     [Inject] private GetUndatedExpirationStock Report { get; set; } = null!;
     [Inject] private WarehouseQueries Warehouses { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<UndatedExpirationStockRow> _dataGrid = null!;
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouseInitialized = true;
+    }
 
     private async Task<GridData<UndatedExpirationStockRow>> LoadServerDataAsync(
         GridState<UndatedExpirationStockRow> state, CancellationToken ct)

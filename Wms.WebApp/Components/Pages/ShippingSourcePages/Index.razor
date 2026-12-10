@@ -3,11 +3,11 @@
 @using Wms.Application.Picking
 @using Wms.Common
 
-<PageTitle>Документы 1С для отгрузки</PageTitle>
+<PageTitle>1С - Расходный ордер на товары</PageTitle>
 
 <MudStack Spacing="3">
     <MudStack Row="true" AlignItems="AlignItems.Center">
-        <MudText Typo="Typo.h5">Документы 1С для отгрузки</MudText>
+        <MudText Typo="Typo.h5">1С - Расходный ордер на товары</MudText>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" Disabled="_busy" OnClick="ReloadAsync">Обновить</MudButton>
     </MudStack>
@@ -49,7 +49,7 @@
                                         <MudText Typo="Typo.body2">@context.Queue.GetDisplayName()</MudText>
                                     </MudStack>
                                     <div>
-                                        <MudText Inline="true" Typo="Typo.body2">@context.Status.GetDisplayName()</MudText>
+                                        <MudText Inline="true" Typo="Typo.body2"><DocumentStatusText Status="@context.Status" /></MudText>
                                         @if (!context.Posted || context.DeletionMark)
                                         {
                                             <MudText Inline="true" Typo="Typo.caption" Color="Color.Warning"> · @(context.DeletionMark ? "Помечен удалённым" : "Не проведён")</MudText>
@@ -60,7 +60,7 @@
                             <MudTd DataLabel="Сверка">
                                 @if (context.LastCheckError is not null)
                                 {
-                                    <MudText Color="Color.Error">Ошибка</MudText>
+                                    <DocumentStatusText Status="@context.Status" Text="Ошибка" HasError="true" />
                                 }
                                 else
                                 {
@@ -96,8 +96,7 @@
             <MudPaper Class="pa-4">
                 @if (ActiveSource is { } source)
                 {
-                    <MudText Typo="Typo.h6">РО 1С @(source.Number ?? source.Id.ToString())</MudText>
-                    <MudText Typo="Typo.caption">Состав по последней сохранённой синхронизации.</MudText>
+                    <MudText Typo="Typo.h6">@(source.Number ?? "—")</MudText>
                     @if (source.LastCheckError is not null)
                     {
                         <MudAlert Severity="Severity.Warning" Class="mt-2">@source.LastCheckError</MudAlert>

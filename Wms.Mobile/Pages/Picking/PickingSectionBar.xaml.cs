@@ -36,7 +36,7 @@ public partial class PickingSectionBar : ContentView
     private static void SetButton(Button button, bool selected, bool enabled, string name)
     {
         button.IsEnabled = enabled && !selected;
-        button.Opacity = enabled || selected ? 1 : 0.5;
+        button.Opacity = button.IsEnabled ? 1 : 0.65;
         button.BorderWidth = selected ? 2 : 0;
         SemanticProperties.SetDescription(button, Describe(name, selected));
     }

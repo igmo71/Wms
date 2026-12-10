@@ -2,11 +2,11 @@
 @attribute [Authorize(Roles = "Operator,Manager")]
 @using Wms.Application.Receiving
 
-<PageTitle>Документы 1С для приёмки</PageTitle>
+<PageTitle>1С - Приходный ордер на товары</PageTitle>
 
 <MudStack Spacing="3">
     <MudStack Row="true" AlignItems="AlignItems.Center">
-        <MudText Typo="Typo.h5">Документы 1С для приёмки</MudText>
+        <MudText Typo="Typo.h5">1С - Приходный ордер на товары</MudText>
         <MudSpacer />
         <MudButton Variant="Variant.Outlined" OnClick="ReloadAsync" Disabled="_busy">Обновить</MudButton>
     </MudStack>
@@ -131,6 +131,7 @@
             }
             else if (ActiveSource is { } source)
             {
+                <MudText Typo="Typo.h6">@(source.Number ?? "—")</MudText>
                 @if (source.VersionId is null)
                 {
                     <MudText>Документ ещё не сверен с 1С.</MudText>
@@ -143,20 +144,23 @@
                 {
                     <MudTable T="ReceivingSourceLineView" Items="SortedSourceLines(source)" Dense="true" Elevation="0" RowsPerPage="15">
                         <HeaderContent>
+                            <MudTh></MudTh>
                             <MudTh>№</MudTh>
                             <MudTh>SKU</MudTh>
                             <MudTh>Количество 1С</MudTh>
                         </HeaderContent>
                         <RowTemplate>
-                            <MudTd DataLabel="№">@context.LineNumber</MudTd>
-                            <MudTd DataLabel="SKU">
-                                <MudText>@SourceSkuName(source, context)</MudText>
+                            <MudTd>
                                 @if (source.WarehouseId is Guid warehouseId
                                     && context.StockKeepingUnitId is Guid skuId)
                                 {
                                     <SkuInfoButton WarehouseId="warehouseId" SkuId="skuId"
                                                    SkuName="@SourceSkuName(source, context)" />
                                 }
+                            </MudTd>
+                            <MudTd DataLabel="№">@context.LineNumber</MudTd>
+                            <MudTd DataLabel="SKU">
+                                <MudText>@SourceSkuName(source, context)</MudText>
                                 @if (context.Error is not null)
                                 {
                                     <MudText Typo="Typo.caption" Color="Color.Error">@context.Error</MudText>

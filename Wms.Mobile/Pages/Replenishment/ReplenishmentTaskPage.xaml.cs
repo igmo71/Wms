@@ -96,13 +96,17 @@ public partial class ReplenishmentTaskPage : ContentPage
         if (_task is null) return;
         var cycle = ActiveCycle;
         SkuLabel.Text = _task.SkuName ?? _task.SkuId.ToString();
-        ProgressLabel.Text = $"Проведено {_task.TransferredQuantity:0.###} из "
+        var progress = $"Проведено {_task.TransferredQuantity:0.###} из "
             + $"{_task.OrderedQuantity:0.###}; осталось {Remaining:0.###}";
+        var match = _task.TransferredQuantity > 0 && _task.TransferredQuantity == _task.OrderedQuantity;
+        ProgressLabel.FormattedText = match
+            ? DocumentStatusSymbols.ForSku(_task.OrderedQuantity, _task.TransferredQuantity).Format(progress)
+            : new FormattedString { Spans = { new Span { Text = progress } } };
         TaskProgressBar.IsVisible = _task.OrderedQuantity > 0;
         TaskProgressBar.Progress = _task.OrderedQuantity > 0
             ? Math.Clamp((double)_task.TransferredQuantity / (double)_task.OrderedQuantity, 0, 1)
             : 0;
-        StatusLabel.Text = _task.Status switch
+        var statusText = _task.Status switch
         {
             MobileReplenishmentTaskStatus.Completed => "Задание завершено",
             MobileReplenishmentTaskStatus.Cancelled => "Задание отменено",
@@ -110,6 +114,7 @@ public partial class ReplenishmentTaskPage : ContentPage
             _ when _task.Cycles.Count > 0 => "Нужен следующий поддон",
             _ => "Ожидается снятие поддона"
         };
+        StatusLabel.FormattedText = DocumentStatusSymbols.ForReplenishment(_task.Status).Format(statusText);
         var canStart = cycle is null && Remaining > 0 && CanOperate
             && _task.Status is MobileReplenishmentTaskStatus.Ordered or MobileReplenishmentTaskStatus.InProgress;
         var reserveCode = cycle?.SourceCode ?? _task.RecommendedSourceCode;
@@ -301,6 +306,7 @@ public partial class ReplenishmentTaskPage : ContentPage
         _busy = busy;
         var canSelectAddress = !busy && !_process.HasPendingCommand && CanOperate;
         ReserveAddressButton.IsEnabled = DestinationAddressButton.IsEnabled = canSelectAddress;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         RetryButton.IsVisible = !busy && _process.HasPendingCommand;
         if (RetryButton.IsVisible) RetryButton.Text = $"Повторить: {_process.PendingLabel}";

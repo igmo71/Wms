@@ -288,6 +288,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         RetryButton.IsVisible = _pending is not null;
         RetryButton.IsEnabled = !busy;

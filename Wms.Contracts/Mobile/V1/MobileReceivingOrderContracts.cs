@@ -65,7 +65,10 @@ public sealed record MobileReceivingWorkLpnResponse(
 
 public sealed record MobileReceivingOrderQueueResponse(
     Guid Id, string Number, DateTimeOffset CreatedAtUtc,
-    Guid WarehouseId, MobileReceivingOrderStatus Status);
+    Guid WarehouseId, MobileReceivingOrderStatus Status)
+{
+    public IReadOnlyList<string?> SourceNumbers { get; init; } = [];
+}
 
 public sealed record MobileReceivingWorkOrderResponse(
     Guid Id, string Number, DateTimeOffset CreatedAtUtc,
@@ -93,7 +96,7 @@ public sealed record MobileReceivingAttachSourceRequest(Guid ClientRequestId, st
 public sealed record MobileReceivingLinkedSourceResponse(
     Guid RefKey, string? Number, string? Date, string? Sender,
     string? SenderType, string? WarehouseOperation, string? BusinessOperation,
-    string? BasisDocument, string? BasisDocumentType)
+    int? LineCount)
 {
     public string? SenderName { get; init; }
     public string? LastAttemptError { get; init; }

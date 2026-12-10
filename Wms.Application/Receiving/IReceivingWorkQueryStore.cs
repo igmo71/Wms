@@ -102,13 +102,16 @@ public sealed record ReceivingWorkOrderView(
 
 public sealed record ReceivingWorkOrderQueueView(
     Guid Id, string Number, DateTimeOffset CreatedAtUtc,
-    Guid WarehouseId, ReceivingOrderStatus Status);
+    Guid WarehouseId, ReceivingOrderStatus Status, IReadOnlyList<Guid> SourceRefKeys);
 
 public sealed record ReceivingWorkOrderListView(
     Guid Id, string Number, DateTimeOffset CreatedAtUtc,
     Guid WarehouseId, string? WarehouseName, ReceivingOrderStatus Status,
-    int SourceCount, int CurrentItemCount, int CurrentDiscrepancyCount,
-    bool HasNewDiscrepancyAfterCompletion);
+    IReadOnlyList<Guid> SourceRefKeys, int CurrentItemCount, int CurrentDiscrepancyCount,
+    bool HasNewDiscrepancyAfterCompletion)
+{
+    public int SourceCount => SourceRefKeys.Count;
+}
 
 public sealed record ReceivingPutawayRecommendationView(
     Guid StorageLocationId, string Address, string Name,

@@ -22,6 +22,7 @@ public partial class Work
     [Inject] private StorageLocationLookup StorageLocationLookup { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private NavigationManager NavigationManager { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private InventoryTransfer? _transfer;
     private Warehouse? _warehouse;
@@ -29,6 +30,7 @@ public partial class Work
     private string? _userId;
     private bool _isOperator;
     private Guid? _loadedId;
+    private bool _parametersInitialized;
     private IReadOnlyList<TransferStockGroup> _transitBalances = [];
     private IReadOnlyList<InventoryMovement> _movements = [];
 
@@ -79,8 +81,11 @@ public partial class Work
     {
         if (_pendingOperation is { } pending && pending.PageId != Id)
             _pendingOperation = null;
-        if (_loadedId != Id)
+        if (!_parametersInitialized || _loadedId != Id)
         {
+            _parametersInitialized = true;
+            if (Id is null)
+                _warehouse = await CurrentUserWarehouse.ReadAsync();
             _loadedId = Id;
             _pickSource = null;
             _pickGroup = null;
@@ -131,7 +136,6 @@ public partial class Work
         else
         {
             _transfer = null;
-            _warehouse = null;
             _startWithTransit = false;
             _movements = [];
             _transitBalances = [];

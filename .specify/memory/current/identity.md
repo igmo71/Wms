@@ -62,6 +62,12 @@ selects a sole available warehouse. If the assigned warehouse is unavailable,
 Mobile requires an explicit choice. LPN putaway continues to use the LPN's
 warehouse.
 
+On Web pages with a warehouse selector, the initial selection comes from the
+user's active default warehouse when it is available in that page's options.
+A warehouse supplied by a link or by an opened record takes precedence. Manual
+selection, including clearing to all warehouses where supported, belongs to
+the page. Without an available default, the page uses its usual initial state.
+
 Web warehouse queues require `Operator`. An assigned default warehouse scopes
 access to that warehouse and requires an active warehouse with a configured
 queue mode. An account without an assignment can use the read-only overview

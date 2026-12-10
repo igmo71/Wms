@@ -15,6 +15,7 @@ public partial class Index
 
     [Inject] private EmployeePerformanceReportService ReportService { get; set; } = null!;
     [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<EmployeePerformanceSummaryItem> _dataGrid = null!;
     private Warehouse? _warehouse;
@@ -31,16 +32,17 @@ public partial class Index
         if (_parametersInitialized)
             return;
 
-        _parametersInitialized = true;
         _warehouse = WarehouseId is Guid warehouseId
             ? await WarehouseQueries.GetAsync(warehouseId)
-            : null;
+            : await CurrentUserWarehouse.ReadAsync();
 
         if (DateFrom is not null)
             _dateFrom = DateFrom;
 
         if (DateTo is not null)
             _dateTo = DateTo;
+
+        _parametersInitialized = true;
     }
 
     private async Task<GridData<EmployeePerformanceSummaryItem>> LoadServerDataAsync(

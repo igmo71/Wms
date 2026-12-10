@@ -82,11 +82,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
     {
         _order = order;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
-        var status = ReceivingStatusSymbols.ForOrder(order.Status);
-        StatusIcon.Text = status.Glyph;
-        StatusIcon.TextColor = status.TextColor;
-        StatusIcon.FontAttributes = status.GlyphFontAttributes;
-        SemanticProperties.SetDescription(StatusIcon, $"Статус ордера: {status.Description}");
+        StatusLabel.FormattedText = DocumentStatusSymbols.ForOrder(order.Status).Format();
         LocationLabel.Text = order.ReceivingLocationId is Guid id
             ? $"Место приёмки: {order.ReceivingLocationAddress ?? id.ToString()}"
             : "Место не выбрано";
@@ -106,7 +102,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
             .ThenBy(x => x.Code, StringComparer.OrdinalIgnoreCase)
             .Select(x =>
             {
-                var lpnStatus = ReceivingStatusSymbols.ForLpn(x.Status);
+                var lpnStatus = DocumentStatusSymbols.ForLpn(x.Status);
                 var item = x.Items.SingleOrDefault();
                 var orderItem = item is null ? null
                     : order.Items.FirstOrDefault(y => y.SkuId == item.SkuId);
@@ -119,8 +115,8 @@ public partial class ReceivingOrderLpnListPage : ContentPage
                         : item.SkuName ?? item.SkuCode ?? item.SkuId.ToString(),
                     item is null ? string.Empty : $"План: {Format(plan)} {unit}",
                     item is null ? string.Empty
-                        : $"Факт: {ReceivingStatusSymbols.FactText(plan, fact)}",
-                    ReceivingStatusSymbols.FactColor(plan, fact),
+                        : $"Факт: {DocumentStatusSymbols.FactText(plan, fact)}",
+                    DocumentStatusSymbols.FactColor(plan, fact),
                     item is null ? string.Empty : $"В LPN: {item.Quantity:0.###}",
                     item is null ? string.Empty
                         : $"Срок: {item.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан"}",
@@ -133,7 +129,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
                     plan is decimal expected && fact == expected,
                     plan is decimal planned && fact is decimal actual && planned != actual,
                     item is null ? string.Empty
-                        : ReceivingStatusSymbols.FactDescription(plan, fact));
+                        : DocumentStatusSymbols.FactDescription(plan, fact));
             }).ToArray();
         OnPropertyChanged(nameof(LpnRows));
         UpdateRecovery();
@@ -243,13 +239,9 @@ public partial class ReceivingOrderLpnListPage : ContentPage
             "Завершить", "Отмена")) return;
         if (_busy || _process.HasPendingCommand
             || _order is not { MayCompleteOrder: true } current || HasOpenLpn(current)) return;
-        var completed = false;
-        await ExecuteAsync(async () =>
-        {
-            Apply(await _process.CompleteOrderAsync(current.Id));
-            completed = true;
-        });
-        if (completed) await ReturnToSkuListAsync();
+        await ExecuteAsync(async () => Apply(await _process.CompleteOrderAsync(current.Id)));
+        if (_order?.Status == MobileReceivingOrderStatus.Received)
+            await Navigation.PopAsync();
     }
 
     private async void OnLpnTapped(object? sender, TappedEventArgs e)
@@ -334,7 +326,8 @@ public partial class ReceivingOrderLpnListPage : ContentPage
         }
         catch (HttpRequestException) { ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду."; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
-        if (succeeded && completing) await ReturnToSkuListAsync();
+        if (succeeded && completing && _order?.Status == MobileReceivingOrderStatus.Received)
+            await Navigation.PopAsync();
         else if (succeeded && openedId is Guid id) await OpenLpnPageAsync(id);
         else if (succeeded && addingSku && _pendingSkuId is Guid skuId)
         {
@@ -366,6 +359,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         UpdateRecovery();
     }
@@ -392,7 +386,7 @@ public sealed record ReceivingWorkLpnRow(Guid Id, string Code,
     string FactDescription)
 {
     public FontAttributes StatusFontAttributes =>
-        ReceivingStatusSymbols.FontForGlyph(StatusGlyph);
+        DocumentStatusSymbols.FontForGlyph(StatusGlyph);
     public bool CanOpen => IsEditable || IsClosed;
     public bool IsReadOnly => !CanOpen;
     public string OpenHint => IsClosed ? "Нажмите, чтобы посмотреть LPN"

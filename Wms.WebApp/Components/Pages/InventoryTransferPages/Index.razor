@@ -6,6 +6,12 @@
 
 <PageTitle>Перемещения</PageTitle>
 
+@if (!_warehouseInitialized)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
     <MudText Typo="Typo.h5">Перемещения</MudText>
     <MudSpacer />
@@ -90,7 +96,7 @@
         <PropertyColumn Property="x => x.Date" Title="Дата" Format="dd.MM.yyyy" Sortable="true" />
         <PropertyColumn Property="x => x.Warehouse!.Name" Title="Склад" Sortable="true" />
         <PropertyColumn Property="x => x.Status" Title="Статус" Sortable="true">
-            <CellTemplate><MudChip T="string" Size="Size.Small" Color="@context.Item.Status.GetChipColor()">@context.Item.Status.GetDisplayName()</MudChip></CellTemplate>
+            <CellTemplate><DocumentStatusText Status="@context.Item.Status" /></CellTemplate>
         </PropertyColumn>
         <TemplateColumn Title="Режим" Sortable="false">
             <CellTemplate>@(context.Item.TransitStorageLocationId is null ? "Напрямую" : "Через транзит")</CellTemplate>

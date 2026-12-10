@@ -22,6 +22,9 @@ public partial class Index
     [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
     [Inject] private IDialogService DialogService { get; set; } = null!;
 
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
+
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
     private StorageLocation? _selectedLocation;
     private IReadOnlyList<StorageLocation> _locations = [];
@@ -36,6 +39,12 @@ public partial class Index
     private string _lockReason = string.Empty;
     private string? _errorMessage;
     private IReadOnlyDictionary<string, string> _lockUserNames = new Dictionary<string, string>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await OnWarehouseChangedAsync(await CurrentUserWarehouse.ReadAsync());
+        _warehouseInitialized = true;
+    }
 
     private string CoordinatesText => _selectedLocation is null
         ? "—"

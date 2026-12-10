@@ -45,7 +45,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         _creating = false;
         _order = order;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
-        SectionHeadingLabel.Text = "Документы 1С";
+        StatusLabel.FormattedText = DocumentStatusSymbols.ForOrder(order.Status).Format();
         _process = process;
         _newSourceRefKey = null;
         _useSuppliedOrderOnNextAppearance = true;
@@ -58,7 +58,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         _initialSourceRefKey = initialSourceRefKey;
         _order = null;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", null);
-        SectionHeadingLabel.Text = "Новый ордер";
+        StatusLabel.Text = "Новый ордер";
         _newSourceRefKey = null;
         _useSuppliedOrderOnNextAppearance = false;
         ShowEmptyState();
@@ -153,7 +153,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
             .ThenBy(source => source.RefKey)
             .Select(source =>
             {
-                var check = ReceivingStatusSymbols.ForDocumentCheck(source.LastAttemptError is not null);
+                var check = DocumentStatusSymbols.ForDocumentCheck(source.LastAttemptError is not null);
                 return new ReceivingSourceCompactRow(source.RefKey,
                     $"{source.Number ?? source.RefKey.ToString()} · {SourceDate(source.Date)}",
                     $"{source.SenderName ?? source.Sender ?? "—"} · {source.WarehouseOperation ?? "—"}",
@@ -303,8 +303,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
             source.SenderName ?? source.Sender ?? "—",
             source.WarehouseOperation ?? "—",
             $"Хозяйственная операция: {source.BusinessOperation ?? "—"}",
-            $"Основание: {source.BasisDocument ?? "—"}",
-            $"Ref_Key: {source.RefKey}",
+            $"Количество строк: {source.LineCount?.ToString() ?? "—"}",
             source.LastAttemptError is null ? string.Empty
                 : $"Ошибка сверки: {source.LastAttemptError}"
         }), "Закрыть");
@@ -383,16 +382,9 @@ public partial class ReceivingOrderSourcesPage : ContentPage
     private void UpdateRecovery()
     {
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", _order?.Number);
-        SectionHeadingLabel.Text = _order is null ? "Новый ордер" : "Документы 1С";
-        OrderStatusIcon.IsVisible = _order is not null;
-        if (_order is not null)
-        {
-            var status = ReceivingStatusSymbols.ForOrder(_order.Status);
-            OrderStatusIcon.Text = status.Glyph;
-            OrderStatusIcon.TextColor = status.TextColor;
-            OrderStatusIcon.FontAttributes = status.GlyphFontAttributes;
-            SemanticProperties.SetDescription(OrderStatusIcon, $"Статус ордера: {status.Description}");
-        }
+        StatusLabel.FormattedText = _order is null
+            ? new FormattedString { Spans = { new Span { Text = "Новый ордер" } } }
+            : DocumentStatusSymbols.ForOrder(_order.Status).Format();
         JoinButton.Text = _order?.Status == MobileReceivingOrderStatus.ReadyForReceiving
             ? "Начать" : "Присоединиться";
         RetryButton.IsVisible = HasPendingCommand;
@@ -421,6 +413,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         UpdateRecovery();
     }

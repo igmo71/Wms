@@ -144,6 +144,7 @@ public partial class LicensePlateNumberPutawayDetailsPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         NextLpnButton.IsEnabled = !busy;
         NavigationPage.SetHasBackButton(this, !busy);

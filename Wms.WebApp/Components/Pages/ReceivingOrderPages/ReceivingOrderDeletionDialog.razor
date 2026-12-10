@@ -26,7 +26,7 @@
                         <HeaderContent><MudTh>LPN</MudTh><MudTh>Текущий статус</MudTh></HeaderContent>
                         <RowTemplate>
                             <MudTd DataLabel="LPN">@context.Code</MudTd>
-                            <MudTd DataLabel="Текущий статус"><ReceivingStatusText Status="@context.Status" /></MudTd>
+                            <MudTd DataLabel="Текущий статус"><DocumentStatusText Status="@context.Status" /></MudTd>
                         </RowTemplate>
                     </MudTable>
                 }

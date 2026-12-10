@@ -74,7 +74,7 @@
             <MudGrid Spacing="2">
                 <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Склад</MudText><MudText>@_warehouse?.Name</MudText></MudItem>
                 <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Режим</MudText><MudText>@(HasTransit ? "Через транзит" : "Напрямую")</MudText></MudItem>
-                <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Статус</MudText><MudText>@_transfer!.Status.GetDisplayName()</MudText></MudItem>
+                <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Статус</MudText><MudText><DocumentStatusText Status="@(_transfer!.Status)" /></MudText></MudItem>
                 <MudItem xs="12" sm="3"><MudText Typo="Typo.caption">Вес размещённого</MudText><MudText>@WeightDisplay.FormatTotal(KnownPlacedWeightKg, IsPlacedWeightComplete)</MudText></MudItem>
             </MudGrid>
             <MudDivider Class="my-3" />

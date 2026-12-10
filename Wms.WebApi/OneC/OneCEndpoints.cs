@@ -34,7 +34,7 @@ internal static class OneCEndpoints
         MapDocumentNotification(root, "Document_РасходныйОрдерНаТовары");
 
         var barcodeGroup = root.MapGroup($"/{barcodes}").WithTags(barcodes);
-        MapImport<ImportOneCSkuBarcodes>(barcodeGroup, (import, ct) => import.ImportListAsync(ct));
+        MapImport<ImportOneCSkuBarcodes>(barcodeGroup, async (import, ct) => await import.ImportListAsync(ct));
         barcodeGroup.MapPost("/notify", async (
             [FromServices] NotifyChannel queue, [FromBody] NotifyRequest[] requests, CancellationToken ct) =>
         {

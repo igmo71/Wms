@@ -183,11 +183,8 @@ public partial class InventoryTransferDetailsPage : ContentPage
                 _transfer.Id,
                 _pendingCompleteRequestId.Value);
             _pendingCompleteRequestId = null;
-            await DisplayAlertAsync(
-                "Документ завершён",
-                $"Перемещение {_transfer.Number} успешно завершено.",
-                "К списку");
-            await Navigation.PopAsync();
+            if (Navigation.NavigationStack.LastOrDefault() == this)
+                await Navigation.PopAsync();
         }
         catch (MobileApiException exception)
         {
@@ -235,7 +232,7 @@ public partial class InventoryTransferDetailsPage : ContentPage
 
     private void ShowTransferHeader()
     {
-        TransferStatusLabel.Text = InventoryTransferDisplay.Status(_transfer.Status);
+        TransferStatusLabel.FormattedText = DocumentStatusSymbols.ForTransfer(_transfer.Status).Format();
 
         var hasTransit = _transfer.Mode == MobileInventoryTransferMode.Transit;
         TransitContentsSection.IsVisible = hasTransit && _transfer.Status != MobileInventoryTransferStatus.Completed;

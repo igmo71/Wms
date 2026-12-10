@@ -15,7 +15,6 @@
                             IsVisible="False" IsEnabled="False" Clicked="OnCameraClicked"
                             HeightRequest="42" />
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
-                    <Label FontAttributes="Bold" Text="Приходные ордера" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding OrderRows, Source={x:Reference Page}}" Spacing="5">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReceivingWorkOrderRow">
@@ -23,13 +22,11 @@
                                     <Border.GestureRecognizers>
                                         <TapGestureRecognizer CommandParameter="{Binding Id}" Tapped="OnOrderTapped" />
                                     </Border.GestureRecognizers>
-                                    <VerticalStackLayout>
-                                        <HorizontalStackLayout Spacing="7">
-                                            <Label Text="{Binding Number}" FontAttributes="Bold" />
-                                            <Label Text="{Binding StatusGlyph}" TextColor="{Binding StatusColor}" FontAttributes="{Binding StatusFontAttributes}" FontSize="17"
-                                                   VerticalTextAlignment="Center"
-                                                   SemanticProperties.Description="{Binding StatusDescription}" />
-                                        </HorizontalStackLayout>
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label FormattedText="{Binding Heading}" FontAttributes="Bold"
+                                               MaxLines="1" LineBreakMode="TailTruncation" />
+                                        <Label Text="{Binding DocumentsText}" IsVisible="{Binding HasDocuments}"
+                                               FontSize="12" LineBreakMode="WordWrap" />
                                         <Label Text="{Binding CreatedAtText}" FontSize="12" />
                                     </VerticalStackLayout>
                                 </Border>
@@ -40,7 +37,7 @@
             </ScrollView>
         </RefreshView>
         <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
-            <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="CreateButton" Text="Создать ордер"
                     Clicked="OnCreateClicked" HeightRequest="46" IsEnabled="False" />

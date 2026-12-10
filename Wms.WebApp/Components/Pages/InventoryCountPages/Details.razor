@@ -80,9 +80,7 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
                 </MudItem>
                 <MudItem xs="12" sm="4">
                     <MudText Typo="Typo.caption">Статус</MudText>
-                    <MudChip T="string" Size="Size.Small" Color="@count.Status.GetChipColor()">
-                        @count.Status.GetDisplayName()
-                    </MudChip>
+                    <DocumentStatusText Status="@count.Status" />
                 </MudItem>
             </MudGrid>
             <MudDivider Class="my-3" />

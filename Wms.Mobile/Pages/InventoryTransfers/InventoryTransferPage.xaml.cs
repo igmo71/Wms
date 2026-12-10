@@ -138,7 +138,7 @@ public partial class InventoryTransferPage : ContentPage
                 x,
                 x.Number,
                 x.Date.ToString("dd.MM.yyyy"),
-                InventoryTransferDisplay.Status(x.Status),
+                DocumentStatusSymbols.ForTransfer(x.Status).Format(),
                 x.Mode == MobileInventoryTransferMode.Direct ? "Напрямую" : "Через транзит"))
                 .ToList();
         }
@@ -204,6 +204,6 @@ public partial class InventoryTransferPage : ContentPage
         MobileInventoryTransferSummaryResponse Transfer,
         string Number,
         string Date,
-        string Status,
+        FormattedString Status,
         string Context);
 }

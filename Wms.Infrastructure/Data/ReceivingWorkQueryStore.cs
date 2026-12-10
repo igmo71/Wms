@@ -95,7 +95,9 @@ public sealed class ReceivingWorkQueryStore(
                 && x.Status != ReceivingOrderStatus.Deleted)
             .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new ReceivingWorkOrderQueueView(
-                x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId, x.Status))
+                x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId, x.Status,
+                x.SourceLinks.Where(link => link.DetachedAtUtc == null && link.ReceivingSourceDocument != null)
+                    .Select(link => link.ReceivingSourceDocument!.RefKey).ToArray()))
             .ToArrayAsync(ct);
     }
 
@@ -109,19 +111,14 @@ public sealed class ReceivingWorkQueryStore(
             .Select(x => new
             {
                 x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId, x.Status,
-                WarehouseName = x.Warehouse == null ? null : x.Warehouse.Name
+                WarehouseName = x.Warehouse == null ? null : x.Warehouse.Name,
+                SourceRefKeys = x.SourceLinks
+                    .Where(link => link.DetachedAtUtc == null && link.ReceivingSourceDocument != null)
+                    .Select(link => link.ReceivingSourceDocument!.RefKey).ToArray()
             })
             .ToListAsync(ct);
         if (orders.Count == 0)
             return [];
-
-        var sourceCounts = await db.ReceivingOrderSourceLinks.AsNoTracking()
-            .Where(x => x.DetachedAtUtc == null
-                && x.ReceivingSourceDocument != null
-                && (warehouseId == null || x.ReceivingOrder!.WarehouseId == warehouseId))
-            .GroupBy(x => x.ReceivingOrderId)
-            .Select(x => new { OrderId = x.Key, Count = x.Count() })
-            .ToDictionaryAsync(x => x.OrderId, x => x.Count, ct);
 
         var items = await db.ReceivingOrderItems.AsNoTracking()
             .Where(x => warehouseId == null || x.ReceivingOrder!.WarehouseId == warehouseId)
@@ -186,7 +183,7 @@ public sealed class ReceivingWorkQueryStore(
 
             return new ReceivingWorkOrderListView(order.Id, order.Number,
                 order.CreatedAtUtc, order.WarehouseId, order.WarehouseName,
-                order.Status, sourceCounts.GetValueOrDefault(order.Id),
+                order.Status, order.SourceRefKeys,
                 currentItems.Length, discrepancies.Length, hasNewDiscrepancy);
         }).ToArray();
     }

@@ -6,6 +6,12 @@
 
 <PageTitle>Инвентаризации</PageTitle>
 
+@if (!_warehouseInitialized)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
     <MudText Typo="Typo.h5">Инвентаризации</MudText>
     <MudSpacer />
@@ -79,7 +85,7 @@
             <CellTemplate>@GetLocationText(context.Item.StorageLocation)</CellTemplate>
         </TemplateColumn>
         <PropertyColumn Property="x => x.Status" Title="Статус">
-            <CellTemplate><MudChip T="string" Size="Size.Small" Color="@context.Item.Status.GetChipColor()">@context.Item.Status.GetDisplayName()</MudChip></CellTemplate>
+            <CellTemplate><DocumentStatusText Status="@context.Item.Status" /></CellTemplate>
         </PropertyColumn>
         <TemplateColumn Title="Провёл" Sortable="false"><CellTemplate>@GetUserName(context.Item.PostedBy)</CellTemplate></TemplateColumn>
         <PropertyColumn Property="x => x.PostedAtUtc" Title="Проведено" Format="dd.MM.yyyy HH:mm" Sortable="true" />

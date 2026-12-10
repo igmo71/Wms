@@ -7,6 +7,12 @@
 
 <PageTitle>Переход со старой WMS</PageTitle>
 
+@if (!_warehouseInitialized)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4 mb-6">
     <MudText Typo="Typo.h5" Class="mb-2">Переход со старой WMS</MudText>
     <MudText Class="mb-4">Загрузите топологию и начальные остатки отдельными этапами. Для остатков можно выбрать другую выгрузку XLSX с адресами загруженной топологии.</MudText>

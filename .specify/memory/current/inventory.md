@@ -354,6 +354,8 @@ rows are retained and support historical-location suggestions.
 The Web balance list shows one row per warehouse, location, SKU and expiration
 date, with an explicit "Не указан" for a balance without a date. Different dates
 remain separate even after the SKU's expiration-tracking flag is turned off.
+The Web movement and turnover lists show the receiving order's WMS number
+in «Основание» and support filtering that history by the same number.
 The separate Web report for undated expiration stock lists current nonzero
 balances without a date for SKUs whose local expiration flag is now enabled.
 It shows warehouse, location, SKU and signed quantity, including negative

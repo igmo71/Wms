@@ -6,6 +6,11 @@ public sealed record SkuBarcodeSourceItem(Guid SkuId, string? Value);
 
 public sealed record SkuBarcodePair(Guid SkuId, string Value);
 
+public sealed record SkuBarcodeSynchronizationResult(int Added, int Removed, int Promoted)
+{
+    public bool HasChanges => Added != 0 || Removed != 0 || Promoted != 0;
+}
+
 public interface ISkuBarcodeMutationLock
 {
     Task<IAsyncDisposable> AcquireAsync(CancellationToken ct);
@@ -13,7 +18,7 @@ public interface ISkuBarcodeMutationLock
 
 public interface ISkuBarcodeSynchronizationStore
 {
-    Task ReconcileAsync(Guid? skuId, IReadOnlyCollection<SkuBarcodePair> sourcePairs,
+    Task<SkuBarcodeSynchronizationResult> ReconcileAsync(Guid? skuId, IReadOnlyCollection<SkuBarcodePair> sourcePairs,
         CancellationToken ct);
 }
 
@@ -21,7 +26,7 @@ public sealed class SynchronizeSkuBarcodes(
     ISkuBarcodeMutationLock mutationLock,
     ISkuBarcodeSynchronizationStore store)
 {
-    public async Task<OperationResult> ExecuteAsync(
+    public async Task<OperationResult<SkuBarcodeSynchronizationResult>> ExecuteAsync(
         Guid? skuId,
         Func<CancellationToken, Task<OperationResult<IReadOnlyList<SkuBarcodeSourceItem>>>> readSource,
         CancellationToken ct = default)
@@ -49,7 +54,6 @@ public sealed class SynchronizeSkuBarcodes(
             pairs.Add(new SkuBarcodePair(item.SkuId, value));
         }
 
-        await store.ReconcileAsync(skuId, pairs, ct);
-        return OperationResult.Success();
+        return await store.ReconcileAsync(skuId, pairs, ct);
     }
 }

@@ -23,6 +23,7 @@
                         <Label x:Name="ProgressLabel" Grid.Column="1" Style="{StaticResource WorkflowCaption}"
                                HorizontalTextAlignment="End" VerticalTextAlignment="Center" />
                     </Grid>
+                    <Label x:Name="CountStatusLabel" Style="{StaticResource WorkflowCaption}" />
                     <ProgressBar x:Name="CountProgressBar" HeightRequest="6" IsVisible="False"
                                  AutomationProperties.ExcludedWithChildren="True" />
 

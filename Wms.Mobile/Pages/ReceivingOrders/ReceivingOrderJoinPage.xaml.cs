@@ -105,7 +105,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
             var result = await _reference.FindReceivingLocationsAsync(
                 _order.WarehouseId, LocationSearch.Text);
             LocationRows = result.Locations.Select(x => new ReceivingWorkLocationRow(
-                x.Id, $"{x.Address} · {x.Name}")).ToArray();
+                x.Id, x.Address)).ToArray();
             OnPropertyChanged(nameof(LocationRows));
             ErrorLabel.Text = string.Empty;
         }
@@ -214,6 +214,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         UpdateRecovery();
     }

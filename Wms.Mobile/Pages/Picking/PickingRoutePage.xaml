@@ -67,6 +67,7 @@
                                                                SemanticProperties.Description="Есть товар с истёкшим сроком годности" />
                                                     </HorizontalStackLayout>
                                                     <Label Text="{Binding FactText}" FontFamily="OpenSansSemibold"
+                                                           TextColor="{Binding FactColor}" SemanticProperties.Description="{Binding FactDescription}"
                                                            HorizontalTextAlignment="End" MaxLines="1" LineBreakMode="NoWrap" />
                                                 </VerticalStackLayout>
                                             </Grid>

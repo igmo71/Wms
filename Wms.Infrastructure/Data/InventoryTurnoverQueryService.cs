@@ -92,7 +92,7 @@ public class InventoryTurnoverQueryService(IDbContextFactory<ApplicationDbContex
                 RecorderNumber = turnover.InventoryMovement?.RecorderType switch
                 {
                     RecorderType.ReceivingOrder when turnover.InventoryMovement.RecorderId is Guid recorderId
-                        && receivingOrders.TryGetValue(recorderId, out var order) => order.Id.ToString(),
+                        && receivingOrders.TryGetValue(recorderId, out var order) => order.Number,
                     RecorderType.ShippingOrder when turnover.InventoryMovement.RecorderId is Guid recorderId
                         && shippingOrders.TryGetValue(recorderId, out var order) => order.Number,
                     RecorderType.PickingAssembly when turnover.InventoryMovement.RecorderId is Guid recorderId
@@ -147,8 +147,9 @@ public class InventoryTurnoverQueryService(IDbContextFactory<ApplicationDbContex
         if (!string.IsNullOrWhiteSpace(listQuery.DocumentSearchString))
         {
             var searchString = listQuery.DocumentSearchString;
-            Guid[] receivingOrderIds = Guid.TryParse(searchString, out var receivingOrderId)
-                ? [receivingOrderId] : [];
+            var receivingOrderIds = await dbContext.ReceivingOrders
+                .Where(x => x.Number.Contains(searchString))
+                .Select(x => x.Id).ToArrayAsync(ct);
             var shippingOrderIds = await dbContext.ShippingOrders
                 .Where(x => x.Number!.Contains(searchString))
                 .Select(x => x.Id)

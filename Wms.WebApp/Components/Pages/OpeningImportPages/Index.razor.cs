@@ -26,6 +26,9 @@ public partial class Index
     [Inject] private IOpeningMixedStockViolationStore MixedStockViolationStore { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
 
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
+
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
     private byte[]? _workbook;
     private string? _sourceName;
@@ -53,6 +56,12 @@ public partial class Index
     private int _stockRowPage = 1;
     private int _stockIssuePage = 1;
     private int _stockTotalPage = 1;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await OnWarehouseChangedAsync(await CurrentUserWarehouse.ReadAsync());
+        _warehouseInitialized = true;
+    }
 
     private bool ConfirmDisabled => _busy || _loadingSavedResult || _plan is not { CanConfirm: true }
         || (_plan.Counts.ExcludedRows > 0 || _plan.Counts.CorrectedRows > 0) && !_acknowledged;

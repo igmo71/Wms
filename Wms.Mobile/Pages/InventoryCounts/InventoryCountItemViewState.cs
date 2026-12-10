@@ -43,7 +43,13 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
     public string RouteReservedQuantityText => Format(RouteReservedQuantity);
     public string ConfirmedPickQuantityText => Format(ConfirmedPickQuantity);
     public string ExpectedPhysicalQuantityText => Format(ExpectedPhysicalQuantity);
-    public string CountedQuantityText => Format(CountedQuantity);
+    private bool FactMatches => CountedQuantity.HasValue && CountedQuantity == ExpectedPhysicalQuantity;
+    public string CountedQuantityText => FactMatches ? $"✓ {Format(CountedQuantity)}" : Format(CountedQuantity);
+    public string CountedQuantityDescription => FactMatches
+        ? $"Факт {Format(CountedQuantity)}, совпадает с ожидаемым количеством на полке"
+        : $"Факт {Format(CountedQuantity)}";
+    public Color CountedQuantityColor => DocumentStatusSymbols.ColorFor(
+        FactMatches ? DocumentStatusTone.Success : DocumentStatusTone.Neutral);
     public string DifferenceQuantityText => Format(DifferenceQuantity);
     public bool HasAccentText => !string.IsNullOrEmpty(AccentText);
     public bool ShowActions => CanEdit && !IsEditing;

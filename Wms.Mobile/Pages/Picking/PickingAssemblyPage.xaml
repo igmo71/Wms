@@ -26,7 +26,7 @@
                                                               Tapped="OnAssemblyTapped" />
                                     </Border.GestureRecognizers>
                                     <VerticalStackLayout Spacing="2">
-                                        <Label Text="{Binding Number}" FontAttributes="Bold"
+                                        <Label FormattedText="{Binding Heading}" FontAttributes="Bold"
                                                MaxLines="1" LineBreakMode="TailTruncation" />
                                         <FlexLayout Wrap="Wrap" IsVisible="{Binding HasDocuments}"
                                                     BindableLayout.ItemsSource="{Binding Sources}">

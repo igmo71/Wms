@@ -123,7 +123,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             return;
         }
         CodeLabel.Text = lpn.Code;
-        var status = ReceivingStatusSymbols.ForLpn(lpn.Status);
+        var status = DocumentStatusSymbols.ForLpn(lpn.Status);
         StatusIcon.Text = status.Glyph;
         StatusIcon.TextColor = status.TextColor;
         StatusIcon.FontAttributes = status.GlyphFontAttributes;
@@ -171,10 +171,10 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         SkuNameLabel.Text = sku.SkuName ?? sku.SkuCode ?? sku.SkuId.ToString();
         SkuCodeLabel.Text = sku.SkuCode;
         PlanLabel.Text = Format(sku.PlanQuantity);
-        FactLabel.Text = ReceivingStatusSymbols.FactText(sku.PlanQuantity, sku.FactQuantity);
-        FactLabel.TextColor = ReceivingStatusSymbols.FactColor(sku.PlanQuantity, sku.FactQuantity);
+        FactLabel.Text = DocumentStatusSymbols.FactText(sku.PlanQuantity, sku.FactQuantity);
+        FactLabel.TextColor = DocumentStatusSymbols.FactColor(sku.PlanQuantity, sku.FactQuantity);
         SemanticProperties.SetDescription(FactLabel,
-            ReceivingStatusSymbols.FactDescription(sku.PlanQuantity, sku.FactQuantity));
+            DocumentStatusSymbols.FactDescription(sku.PlanQuantity, sku.FactQuantity));
         CurrentLabel.Text = item is null ? "нет" : Format(item.Quantity);
         UnitLabel.Text = sku.UnitOfMeasure ?? "—";
         QuantityEntry.Text = item?.Quantity.ToString("0.###", CultureInfo.InvariantCulture);
@@ -371,9 +371,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             ? $" {unitOfMeasure}" : string.Empty;
         var currentPlan = inOrder ? plan : null;
         return new ReceivingSkuChoiceRow(skuId, name, details,
-            $"{Format(currentPlan)}{unit}", ReceivingStatusSymbols.FactText(currentPlan, fact),
-            ReceivingStatusSymbols.FactDescription(currentPlan, fact),
-            ReceivingStatusSymbols.FactColor(currentPlan, fact), inOrder,
+            $"{Format(currentPlan)}{unit}", DocumentStatusSymbols.FactText(currentPlan, fact),
+            DocumentStatusSymbols.FactDescription(currentPlan, fact),
+            DocumentStatusSymbols.FactColor(currentPlan, fact), inOrder,
             fact is null,
             inOrder && currentPlan is decimal expected && fact == expected,
             inOrder && currentPlan is decimal planned && fact is decimal actual && planned != actual);
@@ -625,6 +625,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         UpdateRecovery();
     }

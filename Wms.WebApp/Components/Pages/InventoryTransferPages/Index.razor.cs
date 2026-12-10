@@ -17,6 +17,7 @@ public partial class Index
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
     [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<InventoryTransfer> _dataGrid = null!;
     private string? _searchString;
@@ -27,6 +28,7 @@ public partial class Index
     private DateTime? _dateFrom;
     private DateTime? _dateTo;
     private Warehouse? _warehouse;
+    private bool _warehouseInitialized;
     private InventoryTransferStatus? _status;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
 
@@ -35,6 +37,8 @@ public partial class Index
         var principal = (await AuthenticationStateProvider.GetAuthenticationStateAsync()).User;
         _userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         _canOperate = principal.IsInRole(WarehousePermission.OperatorRole);
+        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouseInitialized = true;
     }
 
     private string GetTransferHref(InventoryTransfer transfer) => _canOperate

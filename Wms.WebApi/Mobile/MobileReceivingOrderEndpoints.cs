@@ -114,7 +114,7 @@ internal static class MobileReceivingOrderEndpoints
 
     private static async Task<IResult> GetOrdersAsync(
         Guid warehouseId, ClaimsPrincipal principal,
-        IReceivingWorkQueryStore orders,
+        IReceivingWorkQueryStore orders, GetReceivingSources sources,
         CancellationToken ct)
     {
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -123,10 +123,16 @@ internal static class MobileReceivingOrderEndpoints
         if (warehouseId == Guid.Empty)
             return MobileEndpointResults.CommandProblem(OperationError.Invalid("Выберите склад."));
         var results = await orders.ListQueueAsync(warehouseId, ct);
+        var sourceNumbers = await sources.GetNumbersAsync(results.SelectMany(x => x.SourceRefKeys), ct);
         return TypedResults.Ok<IReadOnlyList<MobileReceivingOrderQueueResponse>>(
             results.Select(x => new MobileReceivingOrderQueueResponse(
-                x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId,
-                (MobileReceivingOrderStatus)x.Status)).ToArray());
+                x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId, (MobileReceivingOrderStatus)x.Status)
+            {
+                SourceNumbers = x.SourceRefKeys.Select(key => sourceNumbers.GetValueOrDefault(key))
+                    .OrderBy(number => string.IsNullOrWhiteSpace(number))
+                    .ThenBy(number => number, StringComparer.OrdinalIgnoreCase)
+                    .ToArray()
+            }).ToArray());
     }
 
     private static async Task<IResult> GetOrderAsync(
@@ -161,7 +167,7 @@ internal static class MobileReceivingOrderEndpoints
             linked.Select(x => new MobileReceivingLinkedSourceResponse(
                 x.RefKey, x.Number, x.Date, x.Sender, x.SenderType,
                 x.WarehouseOperation, x.BusinessOperation,
-                x.BasisDocument, x.BasisDocumentType)
+                x.LineCount)
             {
                 SenderName = x.SenderName,
                 LastAttemptError = x.LastAttemptError

@@ -96,7 +96,7 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
                 RecorderNumber = movement.RecorderType switch
                 {
                     Domain.Enums.RecorderType.ReceivingOrder when movement.RecorderId is Guid recorderId
-                        && receivingOrders.TryGetValue(recorderId, out var order) => order.Id.ToString(),
+                        && receivingOrders.TryGetValue(recorderId, out var order) => order.Number,
                     Domain.Enums.RecorderType.ShippingOrder when movement.RecorderId is Guid recorderId
                         && shippingOrders.TryGetValue(recorderId, out var order) => order.Number,
                     RecorderType.PickingAssembly when movement.RecorderId is Guid recorderId
@@ -156,8 +156,9 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
         if (!string.IsNullOrWhiteSpace(listQuery.DocumentSearchString))
         {
             var searchString = listQuery.DocumentSearchString;
-            Guid[] receivingOrderIds = Guid.TryParse(searchString, out var receivingOrderId)
-                ? [receivingOrderId] : [];
+            var receivingOrderIds = await dbContext.ReceivingOrders
+                .Where(x => x.Number.Contains(searchString))
+                .Select(x => x.Id).ToArrayAsync(ct);
             var shippingOrderIds = await dbContext.ShippingOrders
                 .Where(x => x.Number!.Contains(searchString))
                 .Select(x => x.Id)

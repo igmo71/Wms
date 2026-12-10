@@ -43,6 +43,16 @@ public partial class Index
         finally { _busy = false; }
     }
 
+    private static string OrderRowStyle(PickingAssemblyListItem order, int _) => order switch
+    {
+        { Status: PickingAssemblyStatus.Cancelled } => string.Empty,
+        { HasWarning: true } => "background-color: var(--mud-palette-warning-hover);",
+        { Status: PickingAssemblyStatus.Closed } => "background-color: var(--mud-palette-success-hover);",
+        { Status: PickingAssemblyStatus.Preparing or PickingAssemblyStatus.InProgress
+            or PickingAssemblyStatus.CancellationPending } => "background-color: var(--mud-palette-warning-hover);",
+        _ => string.Empty
+    };
+
     internal static string StatusText(PickingAssemblyStatus status) => status switch
     {
         PickingAssemblyStatus.Draft => "Черновик",

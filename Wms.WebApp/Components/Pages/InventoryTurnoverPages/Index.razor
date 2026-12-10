@@ -6,6 +6,12 @@
 
 <PageTitle>Обороты</PageTitle>
 
+@if (!_warehouseInitialized)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
     <MudText Typo="Typo.h5">Обороты</MudText>
 </MudStack>

@@ -456,6 +456,11 @@ programming failures remain exceptions and are handled at the outer boundary.
 
 ## Client organization
 
+Web reads the active default warehouse through `CurrentUserWarehouse` and
+`WarehouseQueries`. Each page keeps its own selection. Web
+`DocumentStatusText` and Mobile `DocumentStatusSymbols` own status presentation
+for their clients.
+
 MAUI pages are grouped by operator workflow. Scanner adapters, feature HTTP
 clients, session handling, and platform helpers remain technical components.
 The Mobile project is the source of truth for build profiles. It embeds the API

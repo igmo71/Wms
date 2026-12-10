@@ -94,7 +94,7 @@ public partial class PickingAssemblyPage : ContentPage
         {
             var items = await _client.ListAsync(warehouse.Id);
             AssemblyRows = items.Select(x => new PickingAssemblyQueueRow(
-                x.Id, $"{x.Number} · {StatusText(x.Status)}",
+                x.Id, x.Number, x.Status,
                 x.Sources.Select(source => new PickingAssemblyQueueSourceRow(
                     string.IsNullOrWhiteSpace(source.Number) ? "без номера" : source.Number,
                     source.Queue)).ToArray(),
@@ -238,21 +238,14 @@ public partial class PickingAssemblyPage : ContentPage
         return true;
     }
 
-    private static string StatusText(MobilePickingAssemblyStatus status) => status switch
-    {
-        MobilePickingAssemblyStatus.Draft => "Черновик",
-        MobilePickingAssemblyStatus.Preparing => "Подготовка",
-        MobilePickingAssemblyStatus.InProgress => "В работе",
-        MobilePickingAssemblyStatus.Closed => "Закрыта",
-        MobilePickingAssemblyStatus.CancellationPending => "Отменяется",
-        _ => "Отменена"
-    };
 }
 
 public sealed record PickingAssemblyQueueRow(
-    Guid Id, string Number, IReadOnlyList<PickingAssemblyQueueSourceRow> Sources,
-    string? WarningText)
+    Guid Id, string Number, MobilePickingAssemblyStatus Status,
+    IReadOnlyList<PickingAssemblyQueueSourceRow> Sources, string? WarningText)
 {
+    public FormattedString Heading => DocumentStatusSymbols.ForPicking(Status).FormatHeading(Number);
+
     public bool HasDocuments => Sources.Count > 0;
     public bool HasWarning => WarningText is not null;
 }

@@ -22,19 +22,23 @@ public partial class ZoneDialog
     [Inject]
     private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
+
     private Warehouse? _warehouse;
+    private bool _warehouseInitialized;
     private ZoneType? _zoneType;
     private string _code = string.Empty;
     private string _name = string.Empty;
     private bool _isSaving;
     private string? _errorMessage;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
-        _warehouse = Zone?.Warehouse;
+        _warehouse = Zone is null ? await CurrentUserWarehouse.ReadAsync() : Zone.Warehouse;
         _zoneType = Zone?.Type;
         _code = Zone?.Code ?? string.Empty;
         _name = Zone?.Name ?? string.Empty;
+        _warehouseInitialized = true;
     }
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)

@@ -95,10 +95,10 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
         SkuNameLabel.Text = item.SkuName ?? item.SkuId.ToString();
         SkuCodeLabel.Text = item.SkuCode;
         PlanLabel.Text = item.PlanQuantity?.ToString("0.###") ?? "?";
-        FactLabel.Text = ReceivingStatusSymbols.FactText(item.PlanQuantity, item.FactQuantity);
-        FactLabel.TextColor = ReceivingStatusSymbols.FactColor(item.PlanQuantity, item.FactQuantity);
+        FactLabel.Text = DocumentStatusSymbols.FactText(item.PlanQuantity, item.FactQuantity);
+        FactLabel.TextColor = DocumentStatusSymbols.FactColor(item.PlanQuantity, item.FactQuantity);
         SemanticProperties.SetDescription(FactLabel,
-            ReceivingStatusSymbols.FactDescription(item.PlanQuantity, item.FactQuantity));
+            DocumentStatusSymbols.FactDescription(item.PlanQuantity, item.FactQuantity));
         UnitLabel.Text = item.UnitOfMeasure ?? "—";
         LpnRows = order.Lpns.Where(x => x.Status is not
                 (MobileLicensePlateNumberStatus.Cancelled or MobileLicensePlateNumberStatus.Deleted))
@@ -106,7 +106,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
                 .Where(x => x.Item is not null)
                 .Select(x =>
                 {
-                    var status = ReceivingStatusSymbols.ForLpn(x.Lpn.Status);
+                    var status = DocumentStatusSymbols.ForLpn(x.Lpn.Status);
                     return new ReceivingOrderSkuLpnRow(x.Lpn.Id, x.Lpn.Code,
                         status.Glyph, $"Статус LPN: {status.Description}", status.TextColor,
                         $"Ответственный: {x.Lpn.ResponsibleUserName ?? "Имя не указано"}",
@@ -240,6 +240,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         UpdateRecovery();
     }
@@ -274,7 +275,7 @@ public sealed record ReceivingOrderSkuLpnRow(Guid LicensePlateNumberId,
     string ResponsibleUserName, string QuantityText, bool IsEditable, bool IsClosed)
 {
     public FontAttributes StatusFontAttributes =>
-        ReceivingStatusSymbols.FontForGlyph(StatusGlyph);
+        DocumentStatusSymbols.FontForGlyph(StatusGlyph);
     public bool CanOpen => IsEditable || IsClosed;
     public bool IsReadOnly => !CanOpen;
 }

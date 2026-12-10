@@ -135,7 +135,10 @@ public partial class Index
 
             await _dataGrid.ReloadServerData();
             _importSucceeded = true;
-            _importMessage = "Штрихкоды успешно обновлены из 1С.";
+            var changes = result.Value!;
+            _importMessage = changes.HasChanges
+                ? $"Сверено с 1С. Добавлено: {changes.Added}, удалено: {changes.Removed}, передано под управление 1С: {changes.Promoted}."
+                : "Сверено с 1С. Изменений нет.";
         }
         catch
         {

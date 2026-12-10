@@ -37,8 +37,7 @@
             </ScrollView>
         </RefreshView>
         <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
-            <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
-                     HeightRequest="3" IsVisible="False" />
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
         </VerticalStackLayout>
     </Grid>

@@ -88,13 +88,9 @@ public partial class ReceivingOrderPage : ContentPage
         try
         {
             var orders = await _orders.GetOrdersAsync(warehouse.Id);
-            OrderRows = orders.Select(x =>
-            {
-                var status = ReceivingStatusSymbols.ForOrder(x.Status);
-                return new ReceivingWorkOrderRow(x.Id, x.Number,
-                    $"Создан: {x.CreatedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm:ss}",
-                    status.Glyph, $"Статус ордера: {status.Description}", status.TextColor);
-            }).ToArray();
+            OrderRows = orders.Select(x => new ReceivingWorkOrderRow(x.Id, x.Number,
+                $"Создан: {x.CreatedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm:ss}", x.Status, x.SourceNumbers))
+                .ToArray();
             OnPropertyChanged(nameof(OrderRows));
             ErrorLabel.Text = string.Empty;
         }
@@ -196,6 +192,7 @@ public partial class ReceivingOrderPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         CreateButton.IsEnabled = !busy && Warehouse is not null;
         CameraButton.IsEnabled = !busy && Warehouse is not null;
@@ -205,9 +202,11 @@ public partial class ReceivingOrderPage : ContentPage
 }
 
 public sealed record ReceivingWorkOrderRow(
-    Guid Id, string Number, string CreatedAtText,
-    string StatusGlyph, string StatusDescription, Color StatusColor)
+    Guid Id, string Number, string CreatedAtText, MobileReceivingOrderStatus Status,
+    IReadOnlyList<string?> SourceNumbers)
 {
-    public FontAttributes StatusFontAttributes =>
-        ReceivingStatusSymbols.FontForGlyph(StatusGlyph);
+    public FormattedString Heading => DocumentStatusSymbols.ForOrder(Status).FormatHeading(Number);
+    public bool HasDocuments => SourceNumbers.Count > 0;
+    public string DocumentsText => string.Join(", ",
+        SourceNumbers.Select(number => string.IsNullOrWhiteSpace(number) ? "без номера" : number));
 }

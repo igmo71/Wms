@@ -102,6 +102,7 @@ public partial class ReplenishmentQueuePage : ContentPage
     private void SetBusy(bool busy)
     {
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         WarehousePicker.IsEnabled = !busy;
     }
@@ -126,10 +127,7 @@ public sealed record ReplenishmentQueueRow(Guid Id, string AssemblyNumber, strin
         + $" из {Ordered.ToString("0.###", CultureInfo.CurrentCulture)}";
     public string SourceAddress => Source ?? "выбрать по скану";
     public string DestinationAddress => Destination ?? "выбрать по скану";
-    public string StateText => Status switch
-    {
-        MobileReplenishmentTaskStatus.InProgress => "В работе",
-        _ => "Ожидает начала"
-    };
+    public FormattedString State => DocumentStatusSymbols.ForReplenishment(Status)
+        .Format(Status == MobileReplenishmentTaskStatus.Ordered ? "Ожидает начала" : null);
     public string? OperatorText => Status == MobileReplenishmentTaskStatus.InProgress ? AssigneeDisplayName : null;
 }

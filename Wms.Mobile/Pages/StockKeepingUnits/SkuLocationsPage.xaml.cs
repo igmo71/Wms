@@ -49,6 +49,7 @@ public partial class SkuLocationsPage : ContentPage
     {
         if (_busy || _warehouseId == Guid.Empty || _skuId == Guid.Empty) return;
         _busy = true;
+        ProgressIndicator.IsRunning = true;
         ProgressIndicator.IsVisible = true;
         ErrorLabel.Text = string.Empty;
         try
@@ -76,7 +77,11 @@ public partial class SkuLocationsPage : ContentPage
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException) { ErrorLabel.Text = "Не удалось загрузить остатки SKU."; }
-        finally { _busy = false; ProgressIndicator.IsVisible = false; }
+        finally
+        {
+            _busy = false;
+            ProgressIndicator.IsRunning = ProgressIndicator.IsVisible = false;
+        }
     }
 }
 

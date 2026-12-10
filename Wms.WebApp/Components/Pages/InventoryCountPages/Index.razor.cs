@@ -20,17 +20,26 @@ public partial class Index
     [Inject] private NavigationManager NavigationManager { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<InventoryCount> _dataGrid = null!;
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
     private StorageLocation? _storageLocation;
     private bool _isCreating;
     private (StartInventoryCountCommand Command, CommandContext Context)? _pendingStart;
     private (Guid LocationId, bool Allowed, CommandContext Context)? _pendingMixing;
-    private bool InputsLocked => _isCreating || _pendingStart is not null || _pendingMixing is not null;
+
     private bool _createFailed;
     private string? _errorMessage;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
+    private bool InputsLocked => _isCreating || _pendingStart is not null || _pendingMixing is not null;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouseInitialized = true;
+    }
 
     private async Task<GridData<InventoryCount>> LoadServerDataAsync(
         GridState<InventoryCount> state,

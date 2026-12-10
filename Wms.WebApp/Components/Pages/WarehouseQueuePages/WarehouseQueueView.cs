@@ -90,11 +90,12 @@ internal static class WarehouseQueueView
         _ => status
     };
 
-    internal static Color StatusColor(string? status) => status switch
+    internal static WarehouseQueueTab? StatusTab(string? status) => status switch
     {
-        "ВРаботе" or "КОтбору" => Color.Warning,
-        "Принят" or "Отгружен" => Color.Success,
-        _ => Color.Primary
+        "КПоступлению" or "Подготовлен" or "КПроверке" or "КОтгрузке" => WarehouseQueueTab.Initial,
+        "ВРаботе" or "КОтбору" or "ВПроцессеПроверки" or "Проверен" => WarehouseQueueTab.Working,
+        "Принят" or "Отгружен" => WarehouseQueueTab.Completed,
+        _ => null
     };
 
     internal static IReadOnlyList<QueueColumn> QueueColumns(WarehouseQueueOrderKind kind) =>

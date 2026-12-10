@@ -454,6 +454,7 @@ public partial class InventoryCountDetailsPage : ContentPage
         _details = details;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Пересчёт", details.Count.Number);
         LocationLabel.Text = details.Count.StorageLocation.Address;
+        CountStatusLabel.FormattedText = DocumentStatusSymbols.ForInventoryCount(details.Count.Status).Format();
         CountNotice.IsVisible = IsDraft;
         ConfirmedPickNotice.IsVisible = details.Items.Any(item => item.ConfirmedPickQuantity > 0);
         ProgressLabel.Text = $"Пересчитано {details.Count.CountedItems} из {details.Count.TotalItems}";

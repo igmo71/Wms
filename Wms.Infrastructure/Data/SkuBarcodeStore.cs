@@ -41,7 +41,7 @@ public sealed class SkuBarcodeStore(IDbContextFactory<ApplicationDbContext> cont
         }
     }
 
-    public async Task ReconcileAsync(Guid? skuId,
+    public async Task<SkuBarcodeSynchronizationResult> ReconcileAsync(Guid? skuId,
         IReadOnlyCollection<SkuBarcodePair> sourcePairs, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
@@ -58,18 +58,29 @@ public sealed class SkuBarcodeStore(IDbContextFactory<ApplicationDbContext> cont
         var incoming = sourcePairs.Distinct(keyComparer).ToArray();
         var incomingKeys = incoming.ToHashSet(keyComparer);
 
+        var added = 0;
+        var removed = 0;
+        var promoted = 0;
+
         foreach (var existing in current)
         {
             if (existing.Source == SkuBarcodeSource.OneC
                 && !incomingKeys.Contains(new SkuBarcodePair(existing.SkuId, existing.Value!)))
+            {
                 db.SkuBarcodes.Remove(existing);
+                removed++;
+            }
         }
 
         foreach (var pair in incoming)
         {
             if (byPair.TryGetValue(pair, out var existing))
             {
-                existing.Source = SkuBarcodeSource.OneC;
+                if (existing.Source != SkuBarcodeSource.OneC)
+                {
+                    existing.Source = SkuBarcodeSource.OneC;
+                    promoted++;
+                }
             }
             else
             {
@@ -79,11 +90,13 @@ public sealed class SkuBarcodeStore(IDbContextFactory<ApplicationDbContext> cont
                     Value = pair.Value,
                     Source = SkuBarcodeSource.OneC
                 });
+                added++;
             }
         }
 
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
+        return new SkuBarcodeSynchronizationResult(added, removed, promoted);
     }
 
     public Task<ReceivingOrder?> LoadOrderAsync(ICommandExecutionContext session,

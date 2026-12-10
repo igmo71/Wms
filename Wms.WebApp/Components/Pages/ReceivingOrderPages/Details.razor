@@ -25,7 +25,7 @@ else
             <MudPaper Outlined="true" Class="pa-2 my-2">
                 <MudGrid Spacing="2">
                     <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.subtitle2">@(_order.WarehouseName ?? _order.WarehouseId.ToString())</MudText></MudItem>
-                    <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.subtitle2"><ReceivingStatusText Status="@_order.Status" /></MudText></MudItem>
+                    <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.subtitle2"><DocumentStatusText Status="@_order.Status" /></MudText></MudItem>
                     <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.subtitle2">Место приёмки: @(_order.ReceivingLocationAddress ?? _order.ReceivingLocationId?.ToString() ?? "не выбрано")</MudText></MudItem>
                     <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.subtitle2">Приёмка: @_order.ActiveCycleNumber</MudText></MudItem>
                 </MudGrid>
@@ -112,7 +112,7 @@ else
                             }
                         </MudTd>
                         <MudTd DataLabel="Статус">
-                            <ReceivingStatusText Status="@context.Status" />
+                            <DocumentStatusText Status="@context.Status" />
                             @if (context.DeletedAtUtc is { } deletedAt)
                             {
                                 <MudText Typo="Typo.caption">@deletedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @UserName(context.DeletedBy)</MudText>

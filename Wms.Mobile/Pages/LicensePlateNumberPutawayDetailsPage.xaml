@@ -48,7 +48,7 @@
             </VerticalStackLayout>
         </ScrollView>
         <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
-            <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="NextLpnButton" Text="Следующий LPN" Clicked="OnNextLpnClicked" IsVisible="False" />
         </VerticalStackLayout>

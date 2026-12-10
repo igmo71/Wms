@@ -63,9 +63,9 @@
             <MudStack Spacing="3">
                 <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
                     <h1 class="mud-typography mud-typography-h5">@heading</h1>
-                    <MudChip T="string" Size="Size.Small" Color="@WarehouseQueueView.StatusColor(details.Order.Status)" Variant="Variant.Outlined">
-                        @WarehouseQueueView.StatusLabel(details.Order.Status)
-                    </MudChip>
+                    <DocumentStatusText Status="@WarehouseQueueView.StatusTab(details.Order.Status)"
+                                        Text="@WarehouseQueueView.StatusLabel(details.Order.Status)"
+                                        HasError="@(details.Order.Status == "ТребуетсяОбработка")" />
                 </MudStack>
                 <MudGrid Spacing="2">
                     <MudItem xs="6" md="3">

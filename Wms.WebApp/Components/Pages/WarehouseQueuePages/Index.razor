@@ -154,9 +154,9 @@
                                 </div>
                                 @if (!string.IsNullOrWhiteSpace(order.Comment))
                                 {
-                                    <span class="queue-card-field queue-board-muted" title="Комментарий">
+                                    <span class="queue-card-field queue-board-muted" title="@order.Comment">
                                         <MudIcon Icon="@Icons.Material.Filled.Comment" Size="Size.Small" />
-                                        <span>@order.Comment</span>
+                                        <span class="queue-order-comment">@order.Comment</span>
                                     </span>
                                 }
                             </a>

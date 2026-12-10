@@ -8,10 +8,7 @@
         <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" Text="Приёмка" />
     </Shell.TitleView>
     <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
-        <HorizontalStackLayout Spacing="8">
-            <Label x:Name="OrderStatusIcon" FontSize="21" VerticalTextAlignment="Center" IsVisible="False" />
-            <Label x:Name="SectionHeadingLabel" Style="{StaticResource WorkflowHeading}" Text="Новый ордер" />
-        </HorizontalStackLayout>
+        <Label x:Name="StatusLabel" Style="{StaticResource WorkflowHeading}" />
         <RefreshView x:Name="SourcesRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
                 <VerticalStackLayout Style="{StaticResource WorkflowContent}">
@@ -56,17 +53,16 @@
             </ScrollView>
         </RefreshView>
         <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
-            <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
-                     HeightRequest="3" IsVisible="False" />
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду"
                     IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="JoinButton" Text="Начать"
                     IsVisible="False" Clicked="OnJoinClicked" />
-            <Grid x:Name="SectionsGrid" ColumnDefinitions="*,*" ColumnSpacing="5"
-                  IsVisible="False">
+            <Grid x:Name="SectionsGrid" ColumnDefinitions="*,*,*" ColumnSpacing="5" IsVisible="False">
                 <Button x:Name="SkuButton" Text="SKU" Clicked="OnSkuClicked" />
                 <Button x:Name="LpnsButton" Grid.Column="1" Text="LPN" Clicked="OnLpnsClicked" />
+                <Button Text="1С" Grid.Column="2" IsEnabled="False" SemanticProperties.Description="Текущий раздел: Документы 1С" />
             </Grid>
         </VerticalStackLayout>
     </Grid>

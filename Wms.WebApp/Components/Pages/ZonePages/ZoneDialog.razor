@@ -12,6 +12,7 @@
                              ToStringFunc="warehouse => warehouse?.Name ?? string.Empty"
                              Label="Склад"
                              Required="true"
+                             Disabled="@(!_warehouseInitialized)"
                              Clearable="true" />
             <MudTextField T="string"
                           @bind-Value="_code"

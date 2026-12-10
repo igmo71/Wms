@@ -27,7 +27,7 @@ else
     <MudStack Spacing="3">
         <MudText Typo="Typo.h5" Style="display: flex; gap: 2rem; white-space: nowrap; overflow-x: auto;">
             <span>Ордер № @_assembly.Number от @_assembly.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
-            <span>@Index.StatusText(_assembly.Status)</span>
+            <DocumentStatusText Status="@_assembly.Status" Text="@Index.StatusText(_assembly.Status)" />
             <span>@_assembly.ResponsibleDisplayName</span>
         </MudText>
         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
@@ -157,10 +157,10 @@ else
                         </MudTd>
                         <MudTd><MudLink Href="@($"shipping-sources?document={source.SourceRefKey}")">@(source.Number ?? source.SourceRefKey.ToString())</MudLink></MudTd>
                         <MudTd>
-                            @source.Status.GetDisplayName()
+                            <DocumentStatusText Status="@source.Status" />
                             @if (_assembly.Status == PickingAssemblyStatus.Closed)
                             {
-                                <MudText Typo="Typo.caption" Style="display: block;">@ExchangeText(source.ExchangeStage)</MudText>
+                                <MudText Typo="Typo.caption" Style="display: block;"><DocumentStatusText Status="@source.ExchangeStage" Text="@ExchangeText(source.ExchangeStage)" HasError="@(source.ExchangeError is not null)" /></MudText>
                             }
                         </MudTd>
                         <MudTd>@(source.ReceiverName ?? source.ReceiverId?.ToString() ?? "—")</MudTd>
@@ -327,7 +327,7 @@ else
                                            aria-label="Проведённые шаги подпитки" aria-expanded="@(expanded ? "true" : "false")" />
                         }
                     </MudTd>
-                    <MudTd>@ReplenishmentStatusText(context.Status)</MudTd>
+                    <MudTd><DocumentStatusText Status="@context.Status" Text="@ReplenishmentStatusText(context.Status)" /></MudTd>
                     <MudTd>@context.OrderedQuantity.ToString("0.###")</MudTd>
                     <MudTd>@context.TransferredQuantity.ToString("0.###")</MudTd>
                     <MudTd>@context.OrderedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>

@@ -62,6 +62,7 @@ public class Program
 
         // The shared EF context lives in Wms.Infrastructure; new use cases use this registration.
         builder.Services.AddApplicationDbContext(builder.Configuration);
+        builder.Services.AddScoped<CurrentUserWarehouse>();
         var queueWarehouseModes = builder.Configuration.GetSection("WarehouseQueues:Warehouses")
             .Get<Dictionary<string, WarehouseQueueMode>>() ?? [];
         builder.Services.AddSingleton<IReadOnlyDictionary<Guid, WarehouseQueueMode>>(

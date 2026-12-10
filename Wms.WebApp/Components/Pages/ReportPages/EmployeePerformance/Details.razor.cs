@@ -16,6 +16,7 @@ public partial class Details
 
     [Inject] private EmployeePerformanceReportService ReportService { get; set; } = null!;
     [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<EmployeePerformanceDocumentItem> _dataGrid = null!;
     private string _userName = string.Empty;
@@ -35,7 +36,7 @@ public partial class Details
         _userName = await ReportService.GetUserNameAsync(UserId);
         _warehouse = WarehouseId is Guid warehouseId
             ? await WarehouseQueries.GetAsync(warehouseId)
-            : null;
+            : await CurrentUserWarehouse.ReadAsync();
         _parametersInitialized = true;
     }
 

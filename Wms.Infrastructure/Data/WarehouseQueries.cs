@@ -6,6 +6,16 @@ namespace Wms.Data;
 
 public sealed class WarehouseQueries(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {
+    public async Task<Warehouse?> GetDefaultAsync(string userId, CancellationToken ct = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
+        return await dbContext.Users.AsNoTracking()
+            .Where(user => user.Id == userId && user.DefaultWarehouse != null
+                && !user.DefaultWarehouse.DeletionMark)
+            .Select(user => user.DefaultWarehouse)
+            .SingleOrDefaultAsync(ct);
+    }
+
     public async Task<Warehouse?> GetAsync(Guid id, CancellationToken ct = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);

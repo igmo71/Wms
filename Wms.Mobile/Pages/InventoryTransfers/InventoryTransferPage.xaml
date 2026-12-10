@@ -22,7 +22,7 @@
                             <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                                   ColumnSpacing="8" RowSpacing="2">
                                 <Label Text="{Binding Number}" FontAttributes="Bold" />
-                                <Label Grid.Column="1" Text="{Binding Status}" FontSize="13"
+                                <Label Grid.Column="1" FormattedText="{Binding Status}" FontSize="13"
                                        HorizontalTextAlignment="End" />
                                 <Label Grid.Row="1" Text="{Binding Context}" FontSize="12" />
                                 <Label Grid.Row="1" Grid.Column="1" Text="{Binding Date}" FontSize="12"

@@ -7,6 +7,12 @@
 
 <PageTitle>Остатки без срока годности</PageTitle>
 
+@if (!_warehouseInitialized)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
 <MudText Typo="Typo.h5" Class="mb-4">Остатки без срока годности</MudText>
 <MudAlert Severity="Severity.Info" Class="mb-4">
     SKU с включённым учётом срока и ненулевым остатком без даты. Отрицательные остатки также показаны.

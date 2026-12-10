@@ -1,0 +1,52 @@
+@using Wms.Application.WarehouseQueues
+@using Wms.Common
+@using Wms.Domain.Enums
+
+<span>
+    @if (Presentation.Glyph.Length > 0)
+    {
+        <span aria-hidden="true" style="@GlyphStyle">@Presentation.Glyph</span>
+    }
+    @(Text ?? Status?.GetDisplayName())
+</span>
+
+@code {
+    [Parameter, EditorRequired] public Enum? Status { get; set; }
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public bool HasError { get; set; }
+
+    private (string Glyph, string Color, bool Bold) Presentation => HasError
+        ? ("⚠", "var(--mud-palette-error)", false)
+        : Status switch
+        {
+            ReceivingOrderStatus.ReadyForReceiving or LicensePlateNumberStatus.Available
+                or PickingAssemblyStatus.Draft or ShippingOrderStatus.Prepared
+                or ShippingOrderStatus.ReadyForPicking or ShippingOrderStatus.ReadyForVerification
+                or ShippingOrderStatus.ReadyForShipment or InventoryCountStatus.Draft
+                or InventoryTransferStatus.Draft or ReplenishmentTaskStatus.Ordered
+                or WarehouseQueueTab.Initial
+                => ("◇", "var(--mud-palette-info)", true),
+            ReceivingOrderStatus.InReceiving or LicensePlateNumberStatus.Open
+                or PickingAssemblyStatus.Preparing or PickingAssemblyStatus.InProgress
+                or PickingAssemblyStatus.CancellationPending or ShippingOrderStatus.InVerification
+                or ShippingOrderStatus.Verified or InventoryTransferStatus.InProgress
+                or ReplenishmentTaskStatus.InProgress or WarehouseQueueTab.Working
+                or ShippingExchangeStage.PendingPatch or ShippingExchangeStage.PatchConfirmed
+                => ("○", "var(--mud-palette-warning)", true),
+            ReceivingOrderStatus.Received or LicensePlateNumberStatus.Closed
+                or PickingAssemblyStatus.Closed or ShippingOrderStatus.Shipped
+                or InventoryCountStatus.Posted or InventoryTransferStatus.Completed
+                or ReplenishmentTaskStatus.Completed or ShippingExchangeStage.PostConfirmed
+                or WarehouseQueueTab.Completed
+                => ("✓", "var(--mud-palette-success)", false),
+            LicensePlateNumberStatus.Cancelled or PickingAssemblyStatus.Cancelled
+                or ReplenishmentTaskStatus.Cancelled => ("⊘", "var(--mud-palette-error)", true),
+            ShippingExchangeStage.NeedsReview => ("⚠", "var(--mud-palette-error)", false),
+            ReceivingOrderStatus.Deleted or LicensePlateNumberStatus.Deleted
+                => ("×", "var(--mud-palette-error)", false),
+            _ => (string.Empty, string.Empty, false)
+        };
+
+    private string GlyphStyle =>
+        $"color: {Presentation.Color}; font-weight: {(Presentation.Bold ? 700 : 400)}; margin-right: .35em;";
+}

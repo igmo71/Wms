@@ -29,6 +29,7 @@
                        MaxLines="1" LineBreakMode="TailTruncation"
                        HorizontalTextAlignment="End" />
             </Grid>
+            <Label x:Name="ExchangeLabel" FontSize="13" IsVisible="False" />
         </VerticalStackLayout>
         <RefreshView x:Name="SkuRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
@@ -74,7 +75,8 @@
                                                                SemanticProperties.Description="Есть товар с истёкшим сроком годности" />
                                                     </HorizontalStackLayout>
                                                 </HorizontalStackLayout>
-                                                <Label Text="{Binding FactText}" TextColor="#202124"
+                                                <Label Text="{Binding FactText}" TextColor="{Binding FactColor}"
+                                                       SemanticProperties.Description="{Binding FactDescription}"
                                                        FontFamily="OpenSansSemibold"
                                                        HorizontalTextAlignment="End" />
                                             </VerticalStackLayout>

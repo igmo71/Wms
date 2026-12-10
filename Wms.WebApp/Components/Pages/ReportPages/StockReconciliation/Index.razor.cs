@@ -10,11 +10,13 @@ public partial class Index : IDisposable
     [Inject] private GetStockReconciliation Report { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private readonly CancellationTokenSource _lifetime = new();
     private StockReconciliationSnapshot? _report;
     private IReadOnlyList<StockReconciliationRow> _visibleRows = [];
     private Guid? _warehouseId;
+    private bool _warehouseInitialized;
     private string? _search;
     private bool _showAll;
     private bool _loading;
@@ -45,6 +47,11 @@ public partial class Index : IDisposable
             }
 
             var report = result.Value!;
+            if (!_warehouseInitialized)
+            {
+                _warehouseId = (await CurrentUserWarehouse.ReadAsync(ct))?.Id;
+                _warehouseInitialized = true;
+            }
             _report = report with
             {
                 Warehouses = report.Warehouses.OrderBy(warehouse => warehouse.Name, StringComparer.CurrentCultureIgnoreCase)

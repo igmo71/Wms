@@ -21,12 +21,20 @@ public partial class Index
 
     [Inject]
     private StockKeepingUnitQueries StockKeepingUnitQueries { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<InventoryBalance> _dataGrid = null!;
     private string? _searchString;
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
     private StorageLocation? _storageLocation;
     private StockKeepingUnit? _stockKeepingUnit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouseInitialized = true;
+    }
 
     private async Task<GridData<InventoryBalance>> LoadServerDataAsync(
         GridState<InventoryBalance> state,

@@ -122,12 +122,13 @@
 
 .queue-order-card {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0.35rem;
     padding: 0.75rem;
     overflow-wrap: anywhere;
     color: var(--mud-palette-text-primary);
     background: var(--mud-palette-surface);
-    border: 1px solid var(--mud-palette-lines-default);
+    border: 2px solid var(--mud-palette-lines-default);
     border-radius: var(--mud-default-borderradius, 4px);
 }
 
@@ -138,4 +139,11 @@
 .queue-order-card:focus-visible {
     outline: 2px solid var(--mud-palette-primary);
     outline-offset: 2px;
+}
+
+.queue-order-comment {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }

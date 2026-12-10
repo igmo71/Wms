@@ -16,14 +16,6 @@ internal static class InventoryTransferDisplay
         return $"{title} · {Expiration(expirationDate)}";
     }
 
-    public static string Status(MobileInventoryTransferStatus status) => status switch
-    {
-        MobileInventoryTransferStatus.Draft => "Черновик",
-        MobileInventoryTransferStatus.InProgress => "В работе",
-        MobileInventoryTransferStatus.Completed => "Завершено",
-        _ => status.ToString()
-    };
-
     public static async Task<MobileDirectTransferSkuResponse?> SelectGroupAsync(Page page,
         IReadOnlyList<MobileDirectTransferSkuResponse> groups)
     {

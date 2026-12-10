@@ -15,14 +15,22 @@ public partial class Index
     [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
     [Inject] private StorageLocationLookup StorageLocationLookup { get; set; } = null!;
     [Inject] private StockKeepingUnitQueries StockKeepingUnitQueries { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<InventoryTurnoverListItem> _dataGrid = null!;
     private DateTime? _dateFrom = DateTime.Today;
     private DateTime? _dateTo = DateTime.Today;
     private string? _documentSearchString;
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
     private StorageLocation? _storageLocation;
     private StockKeepingUnit? _stockKeepingUnit;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouseInitialized = true;
+    }
 
     private async Task<GridData<InventoryTurnoverListItem>> LoadServerDataAsync(
         GridState<InventoryTurnoverListItem> state,

@@ -18,6 +18,9 @@ public partial class Index
     [Inject] private StockAvailabilityStore StockAvailability { get; set; } = null!;
     [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
 
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
+
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
     private StorageLocation? _location;
     private CellStockAvailability? _cell;
@@ -30,6 +33,12 @@ public partial class Index
     private string? _error;
     private string? _loadError;
     private string? _status;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouseInitialized = true;
+    }
 
     private bool InputsLocked => _busy || _pending is not null;
     private DateOnly? Expiration => _expiration is DateTime date ? DateOnly.FromDateTime(date) : null;

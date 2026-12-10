@@ -6,6 +6,12 @@
 
 <PageTitle>Производительность сотрудников</PageTitle>
 
+@if (!_parametersInitialized)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
 <MudText Typo="Typo.h5" Class="mb-4">Производительность сотрудников</MudText>
 
 <MudPaper Class="pa-3 mb-4" Elevation="1">

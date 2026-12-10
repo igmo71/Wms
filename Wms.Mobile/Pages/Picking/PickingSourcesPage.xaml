@@ -40,7 +40,7 @@
                                                 <Label Grid.Column="1" Text="{Binding QueueText}" FontSize="12"
                                                        VerticalTextAlignment="Center" />
                                             </Grid>
-                                            <Label Text="{Binding StatusText}" FontSize="12" />
+                                            <Label FormattedText="{Binding Status}" FontSize="12" />
                                             <Label Text="{Binding ErrorText}" TextColor="DarkOrange"
                                                    FontSize="12" IsVisible="{Binding HasError}" />
                                         </VerticalStackLayout>

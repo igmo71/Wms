@@ -59,7 +59,7 @@
                                         </Grid>
                                         <Label Text="{Binding ProgressText}" FontSize="13" />
                                         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                            <Label Text="{Binding StateText}" Style="{StaticResource WorkflowCaption}" />
+                                            <Label FormattedText="{Binding State}" Style="{StaticResource WorkflowCaption}" />
                                             <Label Grid.Column="1" Text="{Binding OperatorText}" Style="{StaticResource WorkflowCaption}"
                                                    MaxLines="1" LineBreakMode="TailTruncation" HorizontalTextAlignment="End" />
                                         </Grid>
@@ -73,8 +73,7 @@
             </ScrollView>
         </RefreshView>
         <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">
-            <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}"
-                     HeightRequest="3" IsVisible="False" />
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
         </VerticalStackLayout>
     </Grid>

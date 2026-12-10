@@ -126,32 +126,14 @@ public partial class PickingSourcesPage : ContentPage
         _assembly = assembly;
         SectionBar.SetShortageCount(null);
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly?.Number);
-        StatusLabel.Text = assembly is null ? "Документы 1С ещё не добавлены."
-            : assembly.Status switch
-            {
-                MobilePickingAssemblyStatus.Draft => "Черновик",
-                MobilePickingAssemblyStatus.Preparing => "Запрос в 1С КОтбору",
-                MobilePickingAssemblyStatus.InProgress => "В работе",
-                MobilePickingAssemblyStatus.Closed => "Сборка закрыта",
-                MobilePickingAssemblyStatus.CancellationPending => "Отменяется",
-                MobilePickingAssemblyStatus.Cancelled => "Отменена",
-                _ => "Неизвестный статус"
-            };
+        StatusLabel.FormattedText = assembly is null
+            ? new FormattedString { Spans = { new Span { Text = "Документы 1С ещё не добавлены." } } }
+            : DocumentStatusSymbols.ForPicking(assembly.Status).Format();
         OwnerLabel.Text = assembly?.ResponsibleDisplayName ?? string.Empty;
         var closed = assembly?.Status == MobilePickingAssemblyStatus.Closed;
         SourceRows = assembly?.Sources.Select(x => new PickingSourceRow(
             x.SourceRefKey, x.Number ?? x.SourceRefKey.ToString(), x.Queue,
-            closed
-                ? x.ExchangeStage switch
-                {
-                    MobileShippingExchangeStage.PostConfirmed => "Обмен подтверждён",
-                    MobileShippingExchangeStage.PatchConfirmed => "Ожидается проведение в 1С",
-                    MobileShippingExchangeStage.NeedsReview => "Требуется решение руководителя",
-                    _ => "Ожидается запись в 1С"
-                }
-                : x.StartConfirmedAtUtc is not null ? "КОтбору подтверждено"
-                    : x.LastStartAttemptAtUtc is not null ? "Переход не подтверждён"
-                    : x.Status,
+            DocumentStatusSymbols.ForShippingSource(x, closed).Format(),
             closed ? x.ExchangeError : x.LastStartError ?? x.LastCheckError,
             assembly.Status == MobilePickingAssemblyStatus.Draft && IsOwner)).ToArray() ?? [];
         OnPropertyChanged(nameof(SourceRows));
@@ -340,7 +322,7 @@ public partial class PickingSourcesPage : ContentPage
 }
 
 public sealed record PickingSourceRow(Guid SourceRefKey, string NumberText,
-    MobileShippingOrderQueue Queue, string StatusText, string? ErrorText, bool CanDetach)
+    MobileShippingOrderQueue Queue, FormattedString Status, string? ErrorText, bool CanDetach)
 {
     public string QueueIcon => Queue.GetIcon();
     public string QueueText => Queue.GetDisplayText();

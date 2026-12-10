@@ -50,6 +50,22 @@ can activate a focused UI action after the Intent scan has already navigated.
 Scanner-driven pages ignore queued scan callbacks from a previous period of
 page activity, including after leaving and returning to the same live page.
 
+### Document status and quantity comparisons
+
+Operational document lists and details in Web and Mobile use status symbols
+alongside the workflow's status text when space allows. Compact lists can place
+the symbol next to the number with a screen-reader description. The blue «◇»
+means waiting, amber «○» means in progress, and green «✓» means completed.
+Red «⚠» signals a failed check or exchange that needs attention, «⊘» a
+cancellation, and «×» a deletion. Outlined symbols use bold weight for legibility.
+Shipping keeps the assembly status and its 1C exchange status distinct.
+
+A green «✓» beside a recorded fact marks a match with the workflow's target.
+Receiving uses the active plan, picking the assembly plan, and inventory
+counting the expected physical shelf quantity. A recorded zero can match, and
+an empty fact is distinct from a recorded zero. Receiving also shows «≠» for
+a checked difference and «?» for an unchecked fact.
+
 ### Mobile document screens
 
 The navigation title next to Back shows the workflow name on the main screen,
@@ -60,10 +76,18 @@ left-aligned. Where the screen shows both status and
 operator, the first row places status on the left and the operator's name on
 the right. The name uses the space that remains after the status.
 
-Work lists scroll above the fixed action area. Busy indicators and operation
-errors appear by those actions. Swipe refresh uses the native spinner. Camera
+Work lists scroll above the fixed action area. Document sections occupy fixed
+positions in the lower navigation bar. The current section is visible and
+disabled, and the document number and status identify the open document.
+Pending or unavailable work can disable other sections too. When an action
+takes time, a native activity spinner appears by the actions with any operation
+error. Swipe refresh uses its own native spinner. Camera
 actions use a barcode icon with a text label. SKU availability actions use the
 same information icon in receiving, putaway and picking.
+
+When the server confirms the final action and the operator has no next step
+in the document, Mobile goes straight back to the refreshed work list.
+The workflow can still ask for confirmation before submitting the action.
 
 Receiving shows progress by the number of current SKU lines with recorded fact.
 Inventory counting shows counted lines out of the total. Replenishment shows
@@ -119,7 +143,8 @@ An operation card shows the full SKU name and expiration, the route, and the
 quantity with the base unit description. The direct, transit loading and
 transit unloading screens retain «Перемещение · номер» and show warehouse
 and status below it. Transit confirmations show «Транзит» on the automatic
-side of the route.
+side of the route. Confirmed document completion returns to the active
+transfer list for the selected warehouse, including after a retry.
 
 Web shows the operator, mode, movement history and, for an open complex
 document, the current transit contents by group. Web also offers a direct
@@ -181,6 +206,13 @@ Filters and paging use the loaded result. See the
 [comparison rules](inventory.md#stock-reconciliation) and
 [access rules](identity.md#identity-and-access).
 
+## Web 1C document lists
+
+The receiving and shipping 1C lists use «1С - Приходный ордер на товары» and
+«1С - Расходный ордер на товары» as their page titles. The selected document's
+composition shows its number as the heading and places the SKU availability
+action in the first column where a SKU and warehouse are known.
+
 ## Web warehouse queues
 
 «Складские очереди» opens the receiving and shipping boards within the
@@ -197,12 +229,14 @@ an icon, a count and independent vertical scrolling. Empty columns keep their
 width. Narrow screens scroll the board horizontally. Search matches order number.
 The open board reloads its saved projection about every five seconds, preserving the
 selected kind, tab, search and warehouse filter.
-Board cards show the line count, weight and any 1C comment. Weight uses the
-stored plan in active source statuses and the stored fact in the final status.
+Outlined board cards show the line count, weight and any 1C comment.
+A board comment occupies one line with an ellipsis when needed. Its tooltip and
+the opened order show the full text. Weight uses the stored plan in active
+source statuses and the stored fact in the final status.
 
 Selecting a card opens a separate page with the saved order header and product
 rows, including the SKU article number, quantities, unit and weight. The header
-pairs the number and date with a status chip and displays the total weight
+pairs the number and date with the status symbol and text and displays the total weight
 after the queue type.
 «К очередям» returns to the same selection and
 search. See [source reads](integration.md#warehouse-queue-source-reads).
@@ -253,8 +287,12 @@ the default list. The «Показать помеченные удалённым
 
 ## Web picking assemblies
 
-The Web «Отгрузка» group contains «Документы 1С» and «Расходные ордера WMS»
-for Operator and Manager. The first page searches imported shipping orders by 1C number and
+The Web «Отгрузка» group contains «Документы 1С» and «Ордера WMS»
+for Operator and Manager. «Расходные ордера WMS» searches by the WMS
+number or a linked 1C shipping order number. Completed rows are green
+when the 1C exchange is confirmed. Active work and rows requiring attention
+are amber. Cancelled rows and drafts without warnings use the default
+background. The 1C document page searches imported shipping orders by number and
 shows their stored source lines, warehouse, receiver, latest check and
 active WMS assembly link when that assembly is accessible to the user. The
 «Ордер WMS» column shows a dash when the document has no active assembly link.
@@ -531,22 +569,20 @@ the order, and later scans attach documents. Scanning on the queue opens a
 linked order or creates one from a free document. A scan of an already linked
 document on the empty creation screen offers to open its order. Back before the
 first scan creates nothing; afterward the order remains in the queue. The queue
-accepts the device scanner or camera fallback without loading free documents, shows the
-WMS number, status symbol and local creation time, and reads full detail only
-when an order is opened.
-The SKU, LPN and document screens show the order number with the same status
-symbol; the SKU and LPN screens show «Место приёмки:» and its address on the
-next line, or «Место не выбрано» until a location is selected. They omit
-creation time and warehouse from the compact heading. An existing order has
-separate SKU, LPN, and document screens headed «Приёмка › SKU»,
-«Приёмка › LPN», and «Приёмка › Документы 1С». Each screen offers only the two
-other sections as buttons, in SKU, LPN, 1C order. Sections use the same default
-transition and replace the current section in the navigation stack; Back returns
-to the queue, while a detail page returns to its originating section. A shared
-join screen is reachable from all three sections and returns to the origin. Its
-entry reads «Начать» for a ready order or «Присоединиться» for one in progress;
-location selection appears only when starting a cycle. Pending commands block
-navigation until explicit retry.
+accepts the device scanner or camera fallback without loading free documents.
+Each card shows the WMS number with its status symbol and text, the linked 1C
+document numbers from the latest saved versions, and the local creation time.
+The queue reads full details when the operator opens an order.
+The SKU, LPN and 1C document screens of an existing order show its number and
+status. The SKU and LPN screens show «Место приёмки:» and its address, or
+«Место не выбрано» until a location is selected. The lower bar shows SKU, LPN
+and 1C in that order. Section switches replace the current page in the stack.
+Back returns to the queue, while a detail page returns to its originating
+section. A shared join screen is reachable from all three sections and returns
+to the origin. Its entry reads «Начать» for a ready order or «Присоединиться»
+for one in progress. Location selection appears only when starting a cycle and
+lists each location by address. Pending commands block navigation until
+explicit retry.
 
 The SKU and LPN lists accept LPN and SKU scans through the device scanner or
 camera. A closed LPN in the order opens read-only without joining the cycle;
@@ -600,18 +636,9 @@ shows Save, Close, and Cancel. Both the order list and catalog results sort by
 displayed name and show right-aligned plan and fact. Known matches use a soft
 green card background, checked differences a soft yellow one, and unchecked or
 unknown-plan candidates a neutral background.
-The receiving status vocabulary is shared across lists and details: «◇» means
-ready order or available LPN; «○» means order in progress or open LPN; «✓»
-means received order, closed LPN, or matched SKU; «≠» means a checked SKU
-difference; «?» means unchecked fact; «⚠» means a failed 1C document check;
-«⊘» means cancelled LPN and «×» deleted LPN. Waiting and unchecked states
-use blue, active states amber, completed and matched states green, and
-cancelled, deleted, failed checks and SKU differences red in both themes.
-The outlined «◇», «○» and «⊘» use bold font weight for legibility.
-Web receiving order and LPN statuses show the same colored symbols before their text.
-Each status symbol has its full meaning in an accessible description. Order and LPN symbols sit beside their
-numbers; SKU comparison symbols sit beside fact quantities; the document
-warning sits beside its number.
+On Mobile lists the order and LPN symbols sit beside their numbers, and a
+document check warning sits beside the 1C number. See the
+[shared status rules](#document-status-and-quantity-comparisons).
 An open LPN opens one editor from its list or a SKU distribution. An empty LPN
 starts with the current order SKU list; a populated one shows its saved quantity.
 A closed LPN opens read-only, without edit actions or a SKU scanning hint.
@@ -631,8 +658,9 @@ The document screen shows «Новый ордер» before creation and the WMS 
 after the first scan. Documents within an order sort by 1C number ascending,
 with missing numbers last. Each document row
 shows number and date, then sender name and warehouse operation, with no field
-labels; a tap reveals other source details and any latest check error. A failed
-check marks its row with a warning symbol. The newest attached document is
+labels. A tap reveals the source details, the line count from the last saved
+1C document, and any latest check error. An unavailable line count appears as
+a dash. A failed check marks its row with a warning symbol. The newest attached document is
 highlighted gray. A sender mismatch shows an error without leaving the screen.
 A cross detaches a document before the first posted LPN. Before the first scan,
 section navigation is hidden; afterward it appears without a «Готово» action.
@@ -652,14 +680,16 @@ and the filtered order SKU list appears again. A closed LPN has no cross.
 
 A current-cycle Operator can complete an order from the SKU or
 LPN list when no LPN remains open. Mobile confirms the decision, retains the
-command ID for uncertain retry and shows the completed order's SKU list on
-success, including after a confirmed retry.
+command ID for uncertain retry. A confirmed completion, including after a
+retry, returns to the refreshed active receiving queue for the same warehouse.
 
 ## Web receiving
 
 The Web menu group «Приёмка» opens separate 1C documents and WMS orders pages.
-`/receiving-orders` lists only WMS orders by their own numbers and actual
-creation times, including deleted orders. `/receiving-sources` lists both free
+`/receiving-orders` lists WMS orders with their own numbers and actual
+creation times, including deleted orders. Search matches the WMS number
+or a linked 1C receiving order number from the latest saved version.
+`/receiving-sources` lists both free
 and linked 1C documents by 1C number ascending, with missing numbers last,
 and shows their WMS order
 link. A direct link to a document brings it to the top of the filtered list.
@@ -736,7 +766,9 @@ shows its source and duplicate status. A Manager can confirm removal of a
 WMS-owned association; 1C-owned rows have no removal control. A stale
 confirmation for a removed or promoted row produces a refreshed list and an
 error message. An uncertain
-removal retains its request ID for explicit retry.
+removal retains its request ID for explicit retry. The full import reports
+whether the source reconciliation changed any associations. When there are
+changes, it displays counts of added, removed and promoted associations.
 
 ## Mobile home screen
 

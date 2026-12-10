@@ -98,11 +98,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
     {
         _order = order;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
-        var status = ReceivingStatusSymbols.ForOrder(order.Status);
-        StatusIcon.Text = status.Glyph;
-        StatusIcon.TextColor = status.TextColor;
-        StatusIcon.FontAttributes = status.GlyphFontAttributes;
-        SemanticProperties.SetDescription(StatusIcon, $"Статус ордера: {status.Description}");
+        StatusLabel.FormattedText = DocumentStatusSymbols.ForOrder(order.Status).Format();
         LocationLabel.Text = order.ReceivingLocationId is Guid id
             ? $"Место приёмки: {order.ReceivingLocationAddress ?? id.ToString()}"
             : "Место не выбрано";
@@ -135,9 +131,9 @@ public partial class ReceivingOrderSkuPage : ContentPage
                 var unit = string.IsNullOrWhiteSpace(item.UnitOfMeasure) ? "—" : item.UnitOfMeasure;
                 return new ReceivingWorkItemRow(item.SkuId, DisplayName(item),
                     $"{Format(item.PlanQuantity)} {unit}",
-                    ReceivingStatusSymbols.FactText(item.PlanQuantity, item.FactQuantity),
-                    ReceivingStatusSymbols.FactDescription(item.PlanQuantity, item.FactQuantity),
-                    ReceivingStatusSymbols.FactColor(item.PlanQuantity, item.FactQuantity),
+                    DocumentStatusSymbols.FactText(item.PlanQuantity, item.FactQuantity),
+                    DocumentStatusSymbols.FactDescription(item.PlanQuantity, item.FactQuantity),
+                    DocumentStatusSymbols.FactColor(item.PlanQuantity, item.FactQuantity),
                     order.IsParticipant && !activeLpn && item.FactQuantity is null,
                     item.FactQuantity is null, matched, different,
                     order.IsParticipant && order.Status == MobileReceivingOrderStatus.InReceiving,
@@ -270,6 +266,8 @@ public partial class ReceivingOrderSkuPage : ContentPage
         if (_busy || _process.HasPendingCommand
             || _order is not { MayCompleteOrder: true } current || HasOpenLpn(current)) return;
         await ExecuteAsync(async () => Apply(await _process.CompleteOrderAsync(current.Id)));
+        if (_order?.Status == MobileReceivingOrderStatus.Received)
+            await Navigation.PopAsync();
     }
 
     private async void OnZeroClicked(object? sender, EventArgs e)
@@ -406,6 +404,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
         if (_busy || !_process.HasPendingCommand) return;
         SetBusy(true);
         Guid? openedId = null;
+        var completing = _process.PendingLabel == "Завершить ордер";
         var addingSku = _process.PendingLabel == "Добавить SKU";
         var addingBarcode = _process.PendingLabel == "Добавить штрихкод";
         var succeeded = false;
@@ -424,7 +423,9 @@ public partial class ReceivingOrderSkuPage : ContentPage
         }
         catch (HttpRequestException) { ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду."; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
-        if (succeeded && openedId is Guid id) await OpenLpnPageAsync(id);
+        if (succeeded && completing && _order?.Status == MobileReceivingOrderStatus.Received)
+            await Navigation.PopAsync();
+        else if (succeeded && openedId is Guid id) await OpenLpnPageAsync(id);
         else if (succeeded && addingSku && _pendingSkuId is Guid skuId)
         {
             _pendingSkuId = null;
@@ -471,6 +472,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
+        ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         UpdateRecovery();
     }

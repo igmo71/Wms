@@ -9,10 +9,7 @@
     </Shell.TitleView>
     <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="7">
         <VerticalStackLayout Spacing="3">
-            <HorizontalStackLayout Spacing="8">
-                <Label x:Name="StatusIcon" FontSize="21" VerticalTextAlignment="Center" />
-                <Label Text="LPN" Style="{StaticResource WorkflowHeading}" />
-            </HorizontalStackLayout>
+            <Label x:Name="StatusLabel" Style="{StaticResource WorkflowHeading}" />
             <Label x:Name="LocationLabel" Style="{StaticResource WorkflowCaption}" />
         </VerticalStackLayout>
         <RefreshView x:Name="OrderRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
@@ -70,7 +67,7 @@
             </ScrollView>
         </RefreshView>
         <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
-            <BoxView x:Name="ProgressIndicator" Color="{StaticResource Primary}" HeightRequest="3" IsVisible="False" />
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду" IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="JoinButton" Text="Начать" Clicked="OnJoinClicked" />
@@ -78,10 +75,10 @@
                    Style="{StaticResource WorkflowCaption}" IsVisible="False" />
             <Button x:Name="CompleteButton" Text="Завершить ордер" IsVisible="False"
                     Clicked="OnCompleteClicked" />
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="5">
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
                 <Button x:Name="SkuButton" Text="SKU" Clicked="OnSkuClicked" />
-                <Button x:Name="SourcesButton" Grid.Column="1" Text="📄 1С"
-                        SemanticProperties.Description="Документы 1С" Clicked="OnSourcesClicked" />
+                <Button Text="LPN" Grid.Column="1" IsEnabled="False" SemanticProperties.Description="Текущий раздел: LPN" />
+                <Button x:Name="SourcesButton" Grid.Column="2" Text="1С" SemanticProperties.Description="Документы 1С" Clicked="OnSourcesClicked" />
             </Grid>
         </VerticalStackLayout>
     </Grid>

@@ -124,19 +124,15 @@ public partial class PickingSkuPage : ContentPage
     {
         _assembly = assembly;
         if (!CanWork) _section = PickingSection.Sku;
-        StatusLabel.Text = assembly.Status switch
+        StatusLabel.FormattedText = DocumentStatusSymbols.ForPicking(assembly.Status).Format();
+        ExchangeLabel.IsVisible = assembly.Status == MobilePickingAssemblyStatus.Closed;
+        if (ExchangeLabel.IsVisible)
         {
-            MobilePickingAssemblyStatus.Draft => "Черновик",
-            MobilePickingAssemblyStatus.Preparing => "Запрос в 1С КОтбору",
-            MobilePickingAssemblyStatus.InProgress => "В работе",
-            MobilePickingAssemblyStatus.Closed => assembly.Sources.All(x =>
-                x.ExchangeStage == MobileShippingExchangeStage.PostConfirmed)
-                ? "Сборка закрыта · обмен с 1С подтверждён"
-                : "Складской факт проведён · обмен с 1С ожидается",
-            MobilePickingAssemblyStatus.CancellationPending => "Отменяется",
-            MobilePickingAssemblyStatus.Cancelled => "Отменена",
-            _ => "Неизвестный статус"
-        };
+            var hasError = assembly.Sources.Any(source => source.ExchangeError is not null
+                || source.ExchangeStage == MobileShippingExchangeStage.NeedsReview);
+            var confirmed = assembly.Sources.All(source => source.ExchangeStage == MobileShippingExchangeStage.PostConfirmed);
+            ExchangeLabel.FormattedText = DocumentStatusSymbols.ForExchange(confirmed, hasError).Format();
+        }
         OwnerLabel.Text = assembly.ResponsibleDisplayName;
         var shortageCount = PickingStockSummary.CountShortages(_replenishmentList);
         if (openShortagesAfterStart && shortageCount is > 0) _section = PickingSection.Shortages;
@@ -153,6 +149,7 @@ public partial class PickingSkuPage : ContentPage
             return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(),
                 sku.PlannedQuantity, sku.ConfirmedQuantity, sku.Unit)
             {
+                HasRecordedFact = entriesBySku?.Contains(sku.SkuId) == true,
                 Entries = entriesBySku?[sku.SkuId].Select(entry => new PickingEntryListRow(
                     entry.Id,
                     string.IsNullOrWhiteSpace(entry.LocationName) ? entry.LocationCode : entry.LocationName,
@@ -171,7 +168,7 @@ public partial class PickingSkuPage : ContentPage
                     group.Sum(x => x.Quantity), 0, null))
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.SkuId).ToArray());
-        DocumentPageTitle.Set(this, HeaderTitleLabel, SectionTitle, assembly.Number);
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly.Number);
         EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0;
         SectionBar.SetShortageCount(shortageCount);
         OnPropertyChanged(nameof(SkuRows));
@@ -415,10 +412,15 @@ public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
     public bool HasExpiredReserveStock => Stock?.Reserve.HasExpiredStock == true;
     public string StorageText => Stock is { } stock ? $"{stock.Storage.Quantity:0.###}" : "—";
     public string ReserveText => Stock is { } stock ? $"{stock.Reserve.Quantity:0.###}" : string.Empty;
-    public string FactText => $"Факт {ConfirmedQuantity:0.###}";
+    public bool HasRecordedFact { get; init; }
+    public bool FactMatches => HasRecordedFact && ConfirmedQuantity == PlannedQuantity;
+    public string FactText => FactMatches
+        ? $"Факт ✓ {ConfirmedQuantity:0.###}" : $"Факт {ConfirmedQuantity:0.###}";
+    public string FactDescription => FactMatches ? $"Факт {ConfirmedQuantity:0.###}, совпадает с планом" : FactText;
+    public Color FactColor => FactMatches ? Color.FromArgb("#176B34") : Color.FromArgb("#202124");
     public bool HasReceivingStock => ReceivingAccountingQuantity > 0;
     public string ReceivingStockText => $"К размещению {ReceivingAccountingQuantity:0.###}";
-    public Color BackgroundColor => ConfirmedQuantity == PlannedQuantity
+    public Color BackgroundColor => FactMatches
         ? Color.FromArgb("#E4F5E7")
         : ConfirmedQuantity > 0 ? Color.FromArgb("#FFF1CF") : Colors.White;
 }

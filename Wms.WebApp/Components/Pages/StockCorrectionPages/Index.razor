@@ -4,6 +4,12 @@
 
 <PageTitle>Корректировка остатков</PageTitle>
 
+@if (!_warehouseInitialized)
+{
+    <MudProgressLinear Indeterminate="true" />
+    return;
+}
+
 <MudStack Spacing="3">
     <MudText Typo="Typo.h5">Корректировка остатков</MudText>
 

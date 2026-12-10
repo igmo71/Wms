@@ -53,6 +53,7 @@
                 </Label>
             </HorizontalStackLayout>
             <Label Grid.Row="4" Grid.Column="1" Text="{Binding CountedQuantityText}"
+                   TextColor="{Binding CountedQuantityColor}" SemanticProperties.Description="{Binding CountedQuantityDescription}"
                    FontFamily="OpenSansSemibold" Style="{StaticResource CountValue}" />
             <Label Grid.Row="5" Text="Разница" Style="{StaticResource CountLabel}" />
             <Label Grid.Row="5" Grid.Column="1" Text="{Binding DifferenceQuantityText}"

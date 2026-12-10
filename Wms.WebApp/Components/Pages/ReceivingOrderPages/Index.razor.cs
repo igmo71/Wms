@@ -7,15 +7,25 @@ namespace Wms.WebApp.Components.Pages.ReceivingOrderPages;
 public partial class Index
 {
     [Inject] private IReceivingWorkQueryStore Orders { get; set; } = null!;
+    [Inject] private GetReceivingSources Sources { get; set; } = null!;
 
     private IReadOnlyList<ReceivingWorkOrderListView> _orders = [];
+    private IReadOnlyDictionary<Guid, string?> _sourceNumbers = new Dictionary<Guid, string?>();
     private string? _orderFilter;
     private string? _error;
     private bool _busy;
 
-    private IEnumerable<ReceivingWorkOrderListView> FilteredOrders =>
-        string.IsNullOrWhiteSpace(_orderFilter) ? _orders
-            : _orders.Where(x => x.Number.Contains(_orderFilter.Trim(), StringComparison.OrdinalIgnoreCase));
+    private IEnumerable<ReceivingWorkOrderListView> FilteredOrders
+    {
+        get
+        {
+            var filter = _orderFilter?.Trim();
+            return string.IsNullOrEmpty(filter) ? _orders : _orders.Where(order =>
+                order.Number.Contains(filter, StringComparison.OrdinalIgnoreCase)
+                || order.SourceRefKeys.Any(key =>
+                    _sourceNumbers.GetValueOrDefault(key)?.Contains(filter, StringComparison.OrdinalIgnoreCase) == true));
+        }
+    }
 
     private static string OrderRowStyle(ReceivingWorkOrderListView order, int _) =>
         order.Status is ReceivingOrderStatus.ReadyForReceiving
@@ -32,7 +42,10 @@ public partial class Index
         _error = null;
         try
         {
-            _orders = await Orders.ListOrdersAsync(null, CancellationToken.None);
+            var orders = await Orders.ListOrdersAsync(null, CancellationToken.None);
+            _sourceNumbers = await Sources.GetNumbersAsync(orders.SelectMany(order => order.SourceRefKeys),
+                CancellationToken.None);
+            _orders = orders;
         }
         catch (Exception exception)
         {

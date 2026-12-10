@@ -21,13 +21,21 @@ public partial class Index
 
     [Inject]
     private IDialogService DialogService { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
 
     private MudDataGrid<Zone> _dataGrid = null!;
     private string? _searchString;
+    private bool _warehouseInitialized;
     private Warehouse? _warehouse;
     private ZoneType? _zoneType;
     private bool _includeDeleted;
     private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouseInitialized = true;
+    }
 
     private async Task<GridData<Zone>> LoadServerDataAsync(
         GridState<Zone> state,

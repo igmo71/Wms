@@ -40,7 +40,7 @@ public partial class DirectInventoryTransferPage : ContentPage
 
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Перемещение", transfer.Number);
         WarehouseLabel.Text = transfer.WarehouseName;
-        TransferStatusLabel.Text = InventoryTransferDisplay.Status(transfer.Status);
+        TransferStatusLabel.FormattedText = DocumentStatusSymbols.ForTransfer(transfer.Status).Format();
     }
 
     protected override void OnAppearing()

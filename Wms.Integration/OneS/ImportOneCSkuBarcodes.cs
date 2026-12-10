@@ -15,10 +15,10 @@ public sealed class ImportOneCSkuBarcodes
         this.synchronize = synchronize;
     }
 
-    public Task<OperationResult> ImportAsync(string refKey, CancellationToken ct = default)
+    public Task<OperationResult<SkuBarcodeSynchronizationResult>> ImportAsync(string refKey, CancellationToken ct = default)
     {
         if (!Guid.TryParse(refKey, out var skuId))
-            return Task.FromResult<OperationResult>(
+            return Task.FromResult<OperationResult<SkuBarcodeSynchronizationResult>>(
                 OperationError.Invalid("Некорректный идентификатор SKU в уведомлении 1С."));
 
         return synchronize.ExecuteAsync(skuId,
@@ -26,7 +26,7 @@ public sealed class ImportOneCSkuBarcodes
                 "1С вернула некорректный ответ: штрихкоды SKU отсутствуют.", token), ct);
     }
 
-    public Task<OperationResult> ImportListAsync(CancellationToken ct = default) =>
+    public Task<OperationResult<SkuBarcodeSynchronizationResult>> ImportListAsync(CancellationToken ct = default) =>
         synchronize.ExecuteAsync(null,
             token => ReadAsync(InformationRegister_ШтрихкодыНоменклатуры.GetListUri,
                 "1С вернула некорректный ответ: список штрихкодов отсутствует.", token), ct);

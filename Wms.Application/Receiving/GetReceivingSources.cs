@@ -35,8 +35,7 @@ public sealed record ReceivingSourceLineView(
 public sealed record ReceivingLinkedSourceSummary(
     Guid RefKey, string? Number, string? Date, string? Sender,
     string? SenderType, string? WarehouseOperation, string? BusinessOperation,
-    string? BasisDocument, string? BasisDocumentType,
-    string? SenderName, string? LastAttemptError);
+    int? LineCount, string? SenderName, string? LastAttemptError);
 
 public sealed record ReceivingSourceHeader(
     Guid RefKey, string? SnapshotJson, string? LastAttemptError);
@@ -107,6 +106,18 @@ public sealed class GetReceivingSources(
         return await MapAsync(await store.LoadSourcesAsync(refKeys.Distinct().ToArray(), ct), ct);
     }
 
+    public async Task<IReadOnlyDictionary<Guid, string?>> GetNumbersAsync(
+        IEnumerable<Guid> refKeys, CancellationToken ct)
+    {
+        var ids = refKeys.Distinct().ToArray();
+        if (ids.Length == 0)
+            return new Dictionary<Guid, string?>();
+
+        var headers = await store.LoadSourceHeadersAsync(ids, ct);
+        return headers.ToDictionary(header => header.RefKey,
+            header => header.SnapshotJson is { } json ? parser.Parse(header.RefKey, json).Value?.Number : null);
+    }
+
     public async Task<IReadOnlyList<ReceivingLinkedSourceSummary>> GetLinkedSummariesAsync(
         IReadOnlyCollection<Guid> refKeys, CancellationToken ct = default)
     {
@@ -122,8 +133,7 @@ public sealed class GetReceivingSources(
             return new ReceivingLinkedSourceSummary(header.RefKey,
                 parsed?.Number, parsed?.Date, parsed?.Sender, parsed?.SenderType,
                 parsed?.WarehouseOperation, parsed?.BusinessOperation,
-                parsed?.BasisDocument, parsed?.BasisDocumentType,
-                null, header.LastAttemptError);
+                parsed?.Lines.Count, null, header.LastAttemptError);
         }).ToArray();
         var warehouseIds = summaries.Where(x => x.SenderType == WarehouseSenderType
                 && Guid.TryParse(x.Sender, out _))

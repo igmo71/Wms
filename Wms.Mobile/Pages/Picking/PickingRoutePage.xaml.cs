@@ -127,6 +127,7 @@ public partial class PickingRoutePage : ContentPage
             .ToDictionary(x => x.Key, x => x.Sum(step => step.Quantity));
         var uncoveredBySku = route.Gaps.GroupBy(x => x.SkuId)
             .ToDictionary(x => x.Key, x => x.Sum(gap => gap.Quantity));
+        var countedSkus = route.Work.Entries.Select(entry => entry.SkuId).ToHashSet();
         var shownSkus = new HashSet<Guid>();
         var rows = route.Steps.Select((step, index) =>
             CreateRow(step.SkuId, step, index == 0, shownSkus.Add(step.SkuId))).ToList();
@@ -145,6 +146,8 @@ public partial class PickingRoutePage : ContentPage
             var sku = skus.GetValueOrDefault(skuId);
             var plan = sku?.PlannedQuantity.ToString("0.###", CultureInfo.CurrentCulture) ?? "—";
             var fact = sku?.ConfirmedQuantity.ToString("0.###", CultureInfo.CurrentCulture) ?? "—";
+            var factMatches = sku is not null && countedSkus.Contains(skuId)
+                && sku.ConfirmedQuantity == sku.PlannedQuantity;
             var remaining = sku is null ? 0 : sku.PlannedQuantity - sku.ConfirmedQuantity;
             var locationName = step?.LocationName;
             var expiry = step?.ExpirationDate is DateOnly date ? $"до {date:dd.MM.yyyy}" : string.Empty;
@@ -152,8 +155,11 @@ public partial class PickingRoutePage : ContentPage
             var detail = pallet ? string.Join(" · ", new[] { expiry, "снять весь поддон" }.Where(x => x.Length > 0)) : expiry;
             return new(skuId, step?.LocationCode, pallet, isCurrent, sku?.Name ?? sku?.Code ?? skuId.ToString(),
                 $"План {plan} {sku?.Unit ?? "—"}", $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
-                $"Факт {fact}", step is null ? string.Empty : $"Взять {step.Quantity:0.###}", detail)
+                factMatches ? $"Факт ✓ {fact}" : $"Факт {fact}",
+                step is null ? string.Empty : $"Взять {step.Quantity:0.###}", detail)
             {
+                FactMatches = factMatches,
+                FactDescription = factMatches ? $"Факт {fact}, совпадает с планом" : $"Факт {fact}",
                 Address = string.IsNullOrWhiteSpace(locationName) ? step?.LocationCode : locationName,
                 HasExpiredStock = step?.CellAvailability?.HasExpiredStock == true,
                 StockSummary = new(showSummary ? uncoveredBySku.GetValueOrDefault(skuId) : 0,
@@ -205,16 +211,7 @@ public partial class PickingRoutePage : ContentPage
     {
         _assembly = assembly;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly.Number);
-        StatusLabel.Text = assembly.Status switch
-        {
-            MobilePickingAssemblyStatus.Draft => "Черновик",
-            MobilePickingAssemblyStatus.Preparing => "Запрос в 1С КОтбору",
-            MobilePickingAssemblyStatus.InProgress => "В работе",
-            MobilePickingAssemblyStatus.Closed => "Сборка закрыта",
-            MobilePickingAssemblyStatus.CancellationPending => "Отменяется",
-            MobilePickingAssemblyStatus.Cancelled => "Отменена",
-            _ => "Неизвестный статус"
-        };
+        StatusLabel.FormattedText = DocumentStatusSymbols.ForPicking(assembly.Status).Format();
         OwnerLabel.Text = assembly.ResponsibleDisplayName;
     }
 
@@ -406,6 +403,10 @@ public sealed record PickingRouteRow(Guid SkuId, string? LocationCode,
     string StepQuantity, string Detail)
 {
     public string? Address { get; init; } = LocationCode;
+    public bool FactMatches { get; init; }
+    public string FactDescription { get; init; } = FactText;
+    public Color FactColor => DocumentStatusSymbols.ColorFor(
+        FactMatches ? DocumentStatusTone.Success : DocumentStatusTone.Neutral);
     public bool HasExpiredStock { get; init; }
     public PickingStockSummary StockSummary { get; init; }
     public PickingReplenishmentAction Replenishment { get; init; } = PickingReplenishmentAction.Hidden;
