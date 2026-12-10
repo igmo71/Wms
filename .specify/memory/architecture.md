@@ -458,6 +458,12 @@ programming failures remain exceptions and are handled at the outer boundary.
 
 MAUI pages are grouped by operator workflow. Scanner adapters, feature HTTP
 clients, session handling, and platform helpers remain technical components.
+The Mobile project is the source of truth for build profiles. It embeds the API
+origin and environment label in assembly metadata alongside the build's Android
+identity. Navigation titles show the label in the page title or in the
+page's existing title view. Build and installation commands belong in the
+[staging runbook](../runbooks/staging.md#5-mobile).
+
 Application-wide MAUI styles in `Wms.Mobile/Resources/Styles` own shared
 workflow spacing, headings, cards, and control roles. Document pages use
 `DocumentPageTitle` for the workflow name and document number. A page owns its

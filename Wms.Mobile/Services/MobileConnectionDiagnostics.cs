@@ -29,6 +29,7 @@ internal sealed class MobileConnectionDiagnostics(MobileApiSettings settings)
         report.AppendLine($"Время: {DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss zzz}");
         report.AppendLine($"Устройство: {DeviceInfo.Current.Manufacturer} {DeviceInfo.Current.Model}");
         report.AppendLine($"Android: {DeviceInfo.Current.VersionString}");
+        report.AppendLine($"Среда: {settings.EnvironmentLabel}");
         report.AppendLine($"Адрес API: {apiUri}");
 
         if (_lastApplicationFailure is not null)

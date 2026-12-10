@@ -22,3 +22,51 @@ https://vm-xms-dev:8317 {
 	tls internal
 	reverse_proxy wms-webapp-test:8080
 }
+
+(wms_api) {
+	tls internal
+
+	log
+	@nonOneC not path /api/1c/*
+	log_skip @nonOneC
+
+	@oneCNotification {
+		method POST
+		path /api/1c/*/notify
+	}
+
+	handle @oneCNotification {
+		basic_auth bcrypt {args[1]} {
+			import {args[2]}
+		}
+		reverse_proxy {args[0]} {
+			header_up -Authorization
+		}
+	}
+
+	handle /api/mobile/v1/* {
+		reverse_proxy {args[0]}
+	}
+
+	handle {
+		respond 404
+	}
+}
+
+https://dev.wms.dobroga.ru {
+	tls internal
+	reverse_proxy wms-webapp-dev:8080
+}
+
+https://api.dev.wms.dobroga.ru {
+	import wms_api wms-webapi-dev:8080 "WMS dev 1C" /config/wms-dev-onec/*.caddy
+}
+
+https://test.wms.dobroga.ru {
+	tls internal
+	reverse_proxy wms-webapp-test:8080
+}
+
+https://api.test.wms.dobroga.ru {
+	import wms_api wms-webapi-test:8080 "WMS test 1C" /config/wms-test-onec/*.caddy
+}

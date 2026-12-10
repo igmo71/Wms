@@ -740,10 +740,10 @@ removal retains its request ID for explicit retry.
 
 ## Mobile home screen
 
-The navigation bar shows WMS on the left and the signed-in user's display
-name on the right. Long names are truncated to one line. The sign-in screen
-shows only WMS. If the server is unreachable while restoring a saved session,
-the right side shows «Сессия сохранена».
+The Mobile navigation bar shows the build environment on the sign-in screen
+and work pages. The home title retains WMS and the signed-in user's display
+name. Long names are truncated to one line. If the server is unreachable
+while restoring a saved session, the right side shows «Сессия сохранена».
 
 The session menu shows one full-width button per row. The warehouse actions
 and sign-out have a pictogram on the left and a centered text label.
@@ -757,8 +757,11 @@ shown independently of this setting.
 
 ## Mobile input
 
-The API address is packaged per build configuration and is not editable by the
-operator.
+The packaged Mobile profile selects the environment label, API address and
+Android package. Separate packages keep app data and sign-in sessions
+independent. Android accepts user-installed CA certificates for the exact Dev
+and Test API hosts. See the [staging runbook](../../runbooks/staging.md#5-mobile)
+for profile selection and device setup.
 
 Mobile text fields open the keyboard only on an explicit tap; scans, search and
 quantity steps do not focus them automatically. Completing input or tapping

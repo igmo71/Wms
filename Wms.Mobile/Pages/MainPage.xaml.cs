@@ -25,9 +25,10 @@ public partial class MainPage : ContentPage
         _connectionDiagnostics = services.GetRequiredService<MobileConnectionDiagnostics>();
         _services = services;
 
-        var showDiagnostics = services.GetRequiredService<MobileApiSettings>().ShowDiagnostics;
-        ScannerDiagnosticsButton.IsVisible = showDiagnostics;
-        ConnectionDiagnosticsButton.IsVisible = showDiagnostics;
+        var settings = services.GetRequiredService<MobileApiSettings>();
+        EnvironmentLabel.Text = settings.EnvironmentLabel;
+        ScannerDiagnosticsButton.IsVisible = settings.ShowDiagnostics;
+        ConnectionDiagnosticsButton.IsVisible = settings.ShowDiagnostics;
     }
 
     protected override async void OnAppearing()

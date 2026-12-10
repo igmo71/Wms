@@ -5,6 +5,16 @@ internal static class DocumentPageTitle
     public static void Set(ContentPage page, Label label, string section, string? number)
     {
         var title = new FormattedString();
+        if (Shell.Current is AppShell shell)
+        {
+            title.Spans.Add(new Span
+            {
+                Text = shell.EnvironmentLabel + " · ",
+                FontSize = 12,
+                FontAttributes = FontAttributes.Bold
+            });
+        }
+
         title.Spans.Add(new Span
         {
             Text = section,

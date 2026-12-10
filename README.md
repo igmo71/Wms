@@ -77,5 +77,5 @@ WMS управляет складскими операциями от приём
 
 - [Текущее состояние и складские правила](.specify/memory/current/overview.md)
 - [Архитектура и стратегия тестирования](.specify/memory/architecture.md)
-- [Развёртывание сред `dev` и `test`](.specify/runbooks/staging.md)
+- [Развёртывание WMS от первого запуска до эксплуатации](.specify/runbooks/staging.ru.md) ([English](.specify/runbooks/staging.md))
 - [Запуск автоматических тестов](Wms.Tests/README.md)

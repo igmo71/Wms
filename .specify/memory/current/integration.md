@@ -44,6 +44,13 @@ notification has its own dependency scope. The worker applies
 shipping orders. It logs failures with the notification type and key. To retry
 a failed notification or one lost when WebApi stops, 1C sends it again.
 
+The Dev and Test HTTPS API addresses require separate 1C Basic Auth accounts
+in Caddy for notification POSTs. Caddy removes the credential header before
+forwarding to the corresponding WebApi. Manual imports use their application
+authorization through the integration network. The
+[staging runbook](../../runbooks/staging.md#test-1c-over-https) covers setup and
+verification.
+
 Full partner and SKU imports read and save batches. SKU imports first update
 units of measure. Enabled weight and volume are converted to kg and m³ using
 the imported units. Invalid values remain unknown and are logged. Full SKU

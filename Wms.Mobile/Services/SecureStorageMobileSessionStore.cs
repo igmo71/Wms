@@ -2,14 +2,15 @@ using System.Text.Json;
 
 namespace Wms.Mobile.Services;
 
-internal sealed class SecureStorageMobileSessionStore(ISecureStorage secureStorage)
-    : IMobileSessionStore
+internal sealed class SecureStorageMobileSessionStore(
+    ISecureStorage secureStorage,
+    MobileApiSettings settings) : IMobileSessionStore
 {
-    private const string SessionKey = "wms.mobile.session.v1";
+    private readonly string _sessionKey = $"wms.mobile.session.v2.{new Uri(settings.BaseAddress).Authority}";
 
     public async Task<MobileSession?> GetAsync()
     {
-        var json = await secureStorage.GetAsync(SessionKey);
+        var json = await secureStorage.GetAsync(_sessionKey);
         if (string.IsNullOrWhiteSpace(json))
         {
             return null;
@@ -27,7 +28,7 @@ internal sealed class SecureStorageMobileSessionStore(ISecureStorage secureStora
     }
 
     public Task SaveAsync(MobileSession session) =>
-        secureStorage.SetAsync(SessionKey, JsonSerializer.Serialize(session));
+        secureStorage.SetAsync(_sessionKey, JsonSerializer.Serialize(session));
 
-    public void Clear() => secureStorage.Remove(SessionKey);
+    public void Clear() => secureStorage.Remove(_sessionKey);
 }
