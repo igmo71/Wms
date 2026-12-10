@@ -8,7 +8,7 @@
         <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
     </Shell.TitleView>
     <ContentPage.Resources>
-        <Style x:Key="SkuCardAction" TargetType="Button">
+        <Style x:Key="SkuCardAction" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}">
             <Setter Property="WidthRequest" Value="36" />
             <Setter Property="HeightRequest" Value="36" />
             <Setter Property="MinimumWidthRequest" Value="36" />

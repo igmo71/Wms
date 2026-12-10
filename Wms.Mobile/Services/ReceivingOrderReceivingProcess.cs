@@ -4,6 +4,8 @@ namespace Wms.Mobile.Services;
 
 public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient client)
 {
+    public const string CompleteOrderLabel = "Завершить приемку";
+
     private PendingCommand? _pending;
     private bool _executing;
 
@@ -17,7 +19,7 @@ public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient cl
             (await client.JoinAsync(orderId, locationId, id)).ResourceId);
 
     public Task<MobileReceivingWorkOrderResponse> CompleteOrderAsync(Guid orderId) =>
-        StartAsync("Завершить ордер", orderId, async id =>
+        StartAsync(CompleteOrderLabel, orderId, async id =>
             (await client.CompleteOrderAsync(orderId, id)).ResourceId);
 
     public Task<MobileReceivingWorkOrderResponse> OpenLpnAsync(Guid orderId, string code) =>

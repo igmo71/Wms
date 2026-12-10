@@ -6,7 +6,7 @@
              Title="Подпитка › Задание"
              HideSoftInputOnTapped="True">
     <ContentPage.Resources>
-        <Style x:Key="LocationAddressCard" TargetType="Button">
+        <Style x:Key="LocationAddressCard" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}">
             <Setter Property="FontAttributes" Value="Bold" />
             <Setter Property="FontSize" Value="22" />
             <Setter Property="MinimumHeightRequest" Value="52" />

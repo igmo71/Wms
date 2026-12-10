@@ -81,7 +81,11 @@ the right. The name uses the space that remains after the status.
 Work lists scroll above the fixed action area. Document sections occupy fixed
 positions in the lower navigation bar. The current section is visible and
 disabled, and the document number and status identify the open document.
-Pending or unavailable work can disable other sections too. When an action
+Section buttons in receiving and picking share the same type and dimensions.
+Available section buttons use the same theme colors as primary actions.
+Disabled buttons use the app's shared gray palette. Section icons are
+contrasted with their current background in both themes. Pending or
+unavailable work can disable other sections too. When an action
 takes time, a native activity spinner appears by the actions with any operation
 error. Swipe refresh uses its own native spinner. Camera
 actions use a barcode icon with a text label. SKU availability actions use the
@@ -699,8 +703,8 @@ The cross discards an unsaved selection locally or, after confirmation, clears
 the saved SKU, quantity and expiration date on the server. The LPN remains open
 and the filtered order SKU list appears again. A closed LPN has no cross.
 
-A current-cycle Operator can complete an order from the SKU or
-LPN list when no LPN remains open. Mobile confirms the decision, retains the
+A current-cycle Operator can use «Завершить приемку» from the SKU or LPN list
+when no LPN remains open. Mobile confirms the decision and retains the
 command ID for uncertain retry. A confirmed completion, including after a
 retry, returns to the refreshed active receiving queue for the same warehouse.
 

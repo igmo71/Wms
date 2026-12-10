@@ -5,7 +5,7 @@
     Title="WMS">
 
     <ContentPage.Resources>
-        <Style x:Key="MenuButtonStyle" TargetType="Button">
+        <Style x:Key="MenuButtonStyle" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}">
             <Setter Property="FontSize" Value="16" />
             <Setter Property="MinimumHeightRequest" Value="48" />
             <Setter Property="Padding" Value="14,6" />

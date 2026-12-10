@@ -1,29 +1,20 @@
 <ContentView x:Class="Wms.Mobile.PickingSectionBar"
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml">
-    <ContentView.Resources>
-        <Style x:Key="SectionButton" TargetType="Button">
-            <Setter Property="FontFamily" Value="OpenSansSemibold" />
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Padding" Value="2,8" />
-            <Setter Property="MinimumHeightRequest" Value="44" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="BackgroundColor" Value="#E5E7EB" />
-            <Setter Property="TextColor" Value="#202124" />
-            <Setter Property="BorderColor" Value="#24588D" />
-        </Style>
-    </ContentView.Resources>
-    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="4">
-        <Button x:Name="SkuButton" Style="{StaticResource SectionButton}" Text="SKU"
-                Clicked="OnSkuClicked" />
-        <Button x:Name="RouteButton" Grid.Column="1" Style="{StaticResource SectionButton}"
-                ImageSource="picking_route.png" Clicked="OnRouteClicked"
-                ToolTipProperties.Text="Маршрут" SemanticProperties.Description="Маршрут" />
-        <Button x:Name="ShortagesButton" Grid.Column="2" Style="{StaticResource SectionButton}"
-                ImageSource="picking_expiry_warning.png" ContentLayout="Left,4"
-                Clicked="OnShortagesClicked" ToolTipProperties.Text="Недостачи"
-                SemanticProperties.Description="Недостачи" />
-        <Button x:Name="SourcesButton" Grid.Column="3" Style="{StaticResource SectionButton}"
-                Text="1С" Clicked="OnSourcesClicked" ToolTipProperties.Text="Документы 1С" />
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Wms.Mobile">
+    <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="5">
+        <local:WorkflowSectionButton x:Name="SkuButton" Text="SKU" Clicked="OnSkuClicked" />
+        <local:WorkflowSectionButton x:Name="RouteButton" Grid.Column="1"
+                                     EnabledIcon="{AppThemeBinding Light=picking_route_white.png, Dark=picking_route.png}"
+                                     DisabledIcon="{AppThemeBinding Light=picking_route.png, Dark=picking_route_white.png}"
+                                     Clicked="OnRouteClicked" ToolTipProperties.Text="Маршрут"
+                                     SemanticProperties.Description="Маршрут" />
+        <local:WorkflowSectionButton x:Name="ShortagesButton" Grid.Column="2" ContentLayout="Left,4"
+                                     EnabledIcon="{AppThemeBinding Light=picking_shortages_white.png, Dark=picking_shortages.png}"
+                                     DisabledIcon="{AppThemeBinding Light=picking_shortages.png, Dark=picking_shortages_white.png}"
+                                     Clicked="OnShortagesClicked" ToolTipProperties.Text="Недостачи"
+                                     SemanticProperties.Description="Недостачи" />
+        <local:WorkflowSectionButton x:Name="SourcesButton" Grid.Column="3" Text="1С"
+                                     Clicked="OnSourcesClicked" ToolTipProperties.Text="Документы 1С" />
     </Grid>
 </ContentView>

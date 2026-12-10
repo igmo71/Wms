@@ -3,6 +3,7 @@
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
+             xmlns:services="clr-namespace:Wms.Mobile.Services"
              Title="Приёмка › SKU">
     <Shell.TitleView>
         <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
@@ -106,12 +107,14 @@
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду" IsVisible="False" Clicked="OnRetryClicked" />
             <Button x:Name="JoinButton" Text="Начать" Clicked="OnJoinClicked" />
-            <Button x:Name="CompleteButton" Text="Завершить ордер" IsVisible="False"
+            <Button x:Name="CompleteButton" Text="{x:Static services:ReceivingOrderReceivingProcess.CompleteOrderLabel}" IsVisible="False"
                     Clicked="OnCompleteClicked" />
             <Grid x:Name="SectionButtons" ColumnDefinitions="*,*,*" ColumnSpacing="5">
-                <Button Text="SKU" IsEnabled="False" SemanticProperties.Description="Текущий раздел: SKU" />
-                <Button x:Name="LpnsButton" Grid.Column="1" Text="LPN" Clicked="OnLpnsClicked" />
-                <Button x:Name="SourcesButton" Grid.Column="2" Text="1С" SemanticProperties.Description="Документы 1С" Clicked="OnSourcesClicked" />
+                <local:WorkflowSectionButton Text="SKU" IsEnabled="False"
+                                             SemanticProperties.Description="Текущий раздел: SKU" />
+                <local:WorkflowSectionButton x:Name="LpnsButton" Grid.Column="1" Text="LPN" Clicked="OnLpnsClicked" />
+                <local:WorkflowSectionButton x:Name="SourcesButton" Grid.Column="2" Text="1С"
+                                             SemanticProperties.Description="Документы 1С" Clicked="OnSourcesClicked" />
             </Grid>
         </VerticalStackLayout>
     </Grid>

@@ -3,6 +3,7 @@
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
+             xmlns:services="clr-namespace:Wms.Mobile.Services"
              Title="Приёмка › LPN">
     <Shell.TitleView>
         <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
@@ -73,12 +74,14 @@
             <Button x:Name="JoinButton" Text="Начать" Clicked="OnJoinClicked" />
             <Label x:Name="CompleteHintLabel" Text="Перед завершением закройте или отмените открытые LPN."
                    Style="{StaticResource WorkflowCaption}" IsVisible="False" />
-            <Button x:Name="CompleteButton" Text="Завершить ордер" IsVisible="False"
+            <Button x:Name="CompleteButton" Text="{x:Static services:ReceivingOrderReceivingProcess.CompleteOrderLabel}" IsVisible="False"
                     Clicked="OnCompleteClicked" />
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="5">
-                <Button x:Name="SkuButton" Text="SKU" Clicked="OnSkuClicked" />
-                <Button Text="LPN" Grid.Column="1" IsEnabled="False" SemanticProperties.Description="Текущий раздел: LPN" />
-                <Button x:Name="SourcesButton" Grid.Column="2" Text="1С" SemanticProperties.Description="Документы 1С" Clicked="OnSourcesClicked" />
+                <local:WorkflowSectionButton x:Name="SkuButton" Text="SKU" Clicked="OnSkuClicked" />
+                <local:WorkflowSectionButton Grid.Column="1" Text="LPN" IsEnabled="False"
+                                             SemanticProperties.Description="Текущий раздел: LPN" />
+                <local:WorkflowSectionButton x:Name="SourcesButton" Grid.Column="2" Text="1С"
+                                             SemanticProperties.Description="Документы 1С" Clicked="OnSourcesClicked" />
             </Grid>
         </VerticalStackLayout>
     </Grid>

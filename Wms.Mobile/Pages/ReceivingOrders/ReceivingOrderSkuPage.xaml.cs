@@ -260,7 +260,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
     {
         if (_order is not { MayCompleteOrder: true } order || HasOpenLpn(order)
             || _busy || _process.HasPendingCommand) return;
-        if (!await DisplayAlertAsync("Завершить ордер",
+        if (!await DisplayAlertAsync(ReceivingOrderReceivingProcess.CompleteOrderLabel,
             $"Завершить приёмку ордера {order.Number}? Текущий план и факт будут сохранены.",
             "Завершить", "Отмена")) return;
         if (_busy || _process.HasPendingCommand
@@ -404,7 +404,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
         if (_busy || !_process.HasPendingCommand) return;
         SetBusy(true);
         Guid? openedId = null;
-        var completing = _process.PendingLabel == "Завершить ордер";
+        var completing = _process.PendingLabel == ReceivingOrderReceivingProcess.CompleteOrderLabel;
         var addingSku = _process.PendingLabel == "Добавить SKU";
         var addingBarcode = _process.PendingLabel == "Добавить штрихкод";
         var succeeded = false;

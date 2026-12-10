@@ -60,9 +60,10 @@
             <Button x:Name="JoinButton" Text="Начать"
                     IsVisible="False" Clicked="OnJoinClicked" />
             <Grid x:Name="SectionsGrid" ColumnDefinitions="*,*,*" ColumnSpacing="5" IsVisible="False">
-                <Button x:Name="SkuButton" Text="SKU" Clicked="OnSkuClicked" />
-                <Button x:Name="LpnsButton" Grid.Column="1" Text="LPN" Clicked="OnLpnsClicked" />
-                <Button Text="1С" Grid.Column="2" IsEnabled="False" SemanticProperties.Description="Текущий раздел: Документы 1С" />
+                <local:WorkflowSectionButton x:Name="SkuButton" Text="SKU" Clicked="OnSkuClicked" />
+                <local:WorkflowSectionButton x:Name="LpnsButton" Grid.Column="1" Text="LPN" Clicked="OnLpnsClicked" />
+                <local:WorkflowSectionButton Grid.Column="2" Text="1С" IsEnabled="False"
+                                             SemanticProperties.Description="Текущий раздел: Документы 1С" />
             </Grid>
         </VerticalStackLayout>
     </Grid>
