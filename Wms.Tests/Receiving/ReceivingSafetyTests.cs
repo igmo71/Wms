@@ -720,6 +720,53 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
         }
     }
 
+    [Theory]
+    [InlineData("clear-wms-operational-data.sql", true)]
+    [InlineData("clear-database-except-identity.sql", false)]
+    public async Task Maintenance_cleanup_clears_queue_transitions_and_respects_configuration_scope(
+        string scriptName, bool keepsConfiguration)
+    {
+        var isolated = new SqlDatabase();
+        await isolated.InitializeAsync();
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Cleanup warehouse" };
+            var user = new ApplicationUser { UserName = "cleanup-operator", DefaultWarehouseId = warehouse.Id };
+            var zone = Zone(warehouse.Id, OperatorTransitLocation.SystemZoneCode, ZoneType.Transit);
+            var cell = Location(warehouse.Id, zone, 1, allowsMultipleSkus: true);
+            var assignment = Value(OperatorTransitLocation.Create(zone, cell, user.Id));
+            var reason = Value(WarehouseQueueDiscrepancyReason.Create("Недостача", WarehouseQueueReasonApplicability.Both));
+            var transition = Value(WarehouseQueueTransition.Create(new WarehouseQueueTransitionIntent(
+                WarehouseQueueOrderKind.Receiving, Guid.NewGuid(), warehouse.Id, WarehouseQueueTransitionAction.Start,
+                user.Id, user.Id, Guid.NewGuid(), new string('A', 64), "{}", "{}"), now));
+            var audit = Value(WarehouseAuditEvent.Create("warehouse-queue.start.test", now, user.Id, null,
+                null, null, null, null, null, "{}", warehouseQueueTransitionId: transition.Id));
+
+            await using (var seed = isolated.CreateDbContext())
+            {
+                seed.AddRange(warehouse, user, zone, cell, assignment, reason, transition, audit);
+                await seed.SaveChangesAsync();
+            }
+
+            await using (var cleanup = isolated.CreateDbContext())
+                await cleanup.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(
+                    Path.Combine(AppContext.BaseDirectory, "scripts", scriptName)));
+
+            await using var verify = isolated.CreateDbContext();
+            Assert.False(await verify.WarehouseQueueTransitions.AnyAsync());
+            Assert.False(await verify.WarehouseAuditEvents.AnyAsync());
+            Assert.Equal(keepsConfiguration, await verify.WarehouseQueueDiscrepancyReasons.AnyAsync(x => x.Id == reason.Id));
+            Assert.Equal(keepsConfiguration, await verify.OperatorTransitLocations.AnyAsync(x => x.StorageLocationId == cell.Id));
+            var retainedUser = await verify.Users.SingleAsync(x => x.Id == user.Id);
+            Assert.Equal(keepsConfiguration ? warehouse.Id : (Guid?)null, retainedUser.DefaultWarehouseId);
+        }
+        finally
+        {
+            await isolated.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task Concurrent_lpn_issuance_is_unique_and_duplicate_request_is_once_only()
     {

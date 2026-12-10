@@ -1,8 +1,8 @@
 /*
     Очистка прикладных данных WMS для текущей схемы базы данных.
     Включает справочники и топологию склада.
-    Учитывает источники и циклы приемки, сборки, подпитку, LPN, движения, журнал аудита,
-    квитанции команд и запись разовой загрузки топологии и начальных остатков.
+    Учитывает источники и циклы приемки, сборки, подпитку, LPN, движения, переходы
+    складских очередей, аудит, квитанции команд и запись разовой загрузки.
     Запускать при остановленных WebApp, WebApi и обработчиках интеграции.
 
     Не очищаются:
@@ -23,10 +23,10 @@ SET XACT_ABORT ON;
 BEGIN TRY
     BEGIN TRANSACTION;
 
-    -- Аудит ссылается на команды, приемки, сборки, LPN, источники, номенклатуру
-    -- и запись разовой загрузки. Полная очистка удаляет также их историю.
+    -- Аудит ссылается на команды, переходы очередей и другие удаляемые записи.
     DELETE FROM [dbo].[WarehouseAuditEvents];
     DELETE FROM [dbo].[CommandReceipts];
+    DELETE FROM [dbo].[WarehouseQueueTransitions];
 
     -- Операции Отбора и Подпитки ссылаются друг на друга, на документы 1С,
     -- ячейки и движения. Записи с FK на движения удаляются до движений.
@@ -78,6 +78,7 @@ BEGIN TRY
 
     -- Зависимые справочники и топология склада.
     DELETE FROM [dbo].[SkuBarcodes];
+    DELETE FROM [dbo].[OperatorTransitLocations];
 
     -- Разрываем самоссылку StorageLocations.ParentId (ON DELETE NO ACTION).
     UPDATE [dbo].[StorageLocations]
@@ -97,6 +98,7 @@ BEGIN TRY
     DELETE FROM [dbo].[OrganizationalUnits];
     DELETE FROM [dbo].[Partners];
     DELETE FROM [dbo].[UnitsOfMeasure];
+    DELETE FROM [dbo].[WarehouseQueueDiscrepancyReasons];
 
     -- Identity сохраняется, но пользовательское предпочтение удаляемого склада
     -- должно быть сброшено из-за внешнего ключа на Warehouses.

@@ -522,8 +522,10 @@ describe the import checks and stored protocol.
 
 For a development database that may be discarded, the SQL scripts
 `scripts/clear-wms-operational-data.sql` and
-`scripts/clear-database-except-identity.sql` remove operational data; the second
-also removes catalogs and topology. Stop WebApp, WebApi, and integration workers
-first. Both preserve Identity, EF migration history, and the issued-LPN sequence,
-but invalidate previously printed pallet labels. Review existing data and
+`scripts/clear-database-except-identity.sql` remove local operational data,
+including store queue transitions. The full reset also removes catalogs,
+including queue discrepancy reasons, and topology, including personal transit
+cell assignments. Stop WebApp, WebApi, and integration workers first. Both
+scripts preserve Identity, EF migration history, and the issued-LPN sequence.
+Previously printed pallet labels become invalid. Review existing data and
 migration compatibility separately before changing a non-disposable database.
