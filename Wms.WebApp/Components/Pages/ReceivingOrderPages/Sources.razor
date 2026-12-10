@@ -1,6 +1,8 @@
 @page "/receiving-sources"
 @attribute [Authorize(Roles = "Operator,Manager")]
 @using Wms.Application.Receiving
+@using Wms.Domain
+@using Wms.WebApp.Components.Pages.WarehouseQueuePages
 
 <PageTitle>1С - Приходный ордер на товары</PageTitle>
 
@@ -19,7 +21,7 @@
     <MudGrid>
     <MudItem xs="12" lg="7">
     <MudPaper Class="pa-4">
-        <MudTextField T="string" @bind-Value="_sourceFilter" Immediate="true"
+        <MudTextField T="string" @bind-Value="_sourceFilter" Immediate="true" Clearable="true"
                       Label="Поиск по номеру документа 1С" Class="mb-3" />
         @if (_busy)
         {
@@ -36,9 +38,9 @@
                       RowClass="cursor-pointer" RowStyleFunc="SourceRowStyle">
                 <HeaderContent>
                     <MudTh>Документ 1С</MudTh>
-                    <MudTh>Отправитель / склад</MudTh>
+                    <MudTh>Отправитель<br />Склад</MudTh>
+                    <MudTh>Очередь<br />Статус</MudTh>
                     <MudTh>Сверка</MudTh>
-                    <MudTh>Состояние</MudTh>
                     <MudTh>Ордер WMS</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -50,18 +52,30 @@
                         <MudText>@(context.SenderName ?? context.Sender ?? "—")</MudText>
                         <MudText Typo="Typo.caption">@(context.WarehouseName ?? context.WarehouseId?.ToString() ?? "—")</MudText>
                     </MudTd>
-                    <MudTd DataLabel="Сверка">
-                        @if (context.LastAttemptError is not null)
-                        {
-                            <MudText Color="Color.Error">@context.LastAttemptError</MudText>
-                        }
-                        else
-                        {
-                            <MudText>@(context.LastSuccessfulCheckAtUtc is null ? "Не сверен" : "Успешно")</MudText>
-                        }
-                        <MudText Typo="Typo.caption">@(context.LastAttemptAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</MudText>
+                    <MudTd DataLabel="Очередь / Статус">
+                        <MudStack Spacing="0">
+                            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                                <MudIcon Icon="@WarehouseQueueView.QueueIcon(WarehouseQueueOrderKind.Receiving, context.QueueType)"
+                                         Size="Size.Small" />
+                                <MudText Typo="Typo.body2">@WarehouseQueueView.QueueLabel(context.QueueType)</MudText>
+                            </MudStack>
+                            <div>
+                                <MudText Inline="true" Typo="Typo.body2">
+                                    <DocumentStatusText Status="@WarehouseQueueView.StatusTab(context.Status)"
+                                                        Text="@WarehouseQueueView.StatusLabel(context.Status)"
+                                                        HasError="@(context.Status == "ТребуетсяОбработка")" />
+                                </MudText>
+                                @if (context.Posted == false || context.DeletionMark == true)
+                                {
+                                    <MudText Inline="true" Typo="Typo.caption" Color="Color.Warning"> · @(context.DeletionMark == true ? "Помечен удалённым" : "Не проведён")</MudText>
+                                }
+                            </div>
+                        </MudStack>
                     </MudTd>
-                    <MudTd DataLabel="Состояние">@SourceStatus(context)</MudTd>
+                    <MudTd DataLabel="Сверка">
+                        <SourceCheckIndicator HasSuccessfulCheck="@context.LastSuccessfulCheckAtUtc.HasValue"
+                                              Timestamp="@context.LastAttemptAtUtc" Error="@context.LastAttemptError" />
+                    </MudTd>
                     <MudTd DataLabel="Ордер WMS">
                         @if (context.LinkedOrderId is Guid orderId)
                         {
@@ -132,6 +146,10 @@
             else if (ActiveSource is { } source)
             {
                 <MudText Typo="Typo.h6">@(source.Number ?? "—")</MudText>
+                @if (source.LastAttemptError is not null)
+                {
+                    <MudAlert Severity="Severity.Warning" Class="mt-2">@source.LastAttemptError</MudAlert>
+                }
                 @if (source.VersionId is null)
                 {
                     <MudText>Документ ещё не сверен с 1С.</MudText>

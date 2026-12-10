@@ -1,0 +1,21 @@
+<MudTooltip Text="@Description">
+    <span role="img" aria-label="@Description" tabindex="0">
+        <MudIcon Icon="@Icon" Color="@IconColor" Size="Size.Small" aria-hidden="true" />
+    </span>
+</MudTooltip>
+<MudText Typo="Typo.caption">@(Timestamp?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</MudText>
+
+@code {
+    [Parameter] public bool HasSuccessfulCheck { get; set; }
+    [Parameter] public DateTimeOffset? Timestamp { get; set; }
+    [Parameter] public string? Error { get; set; }
+
+    private string Description => Error is not null ? $"Ошибка сверки: {Error}"
+        : HasSuccessfulCheck ? "Сверка прошла успешно" : "Документ ещё не сверялся";
+
+    private string Icon => Error is not null ? Icons.Material.Filled.Error
+        : HasSuccessfulCheck ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.HelpOutline;
+
+    private Color IconColor => Error is not null ? Color.Error
+        : HasSuccessfulCheck ? Color.Success : Color.Default;
+}

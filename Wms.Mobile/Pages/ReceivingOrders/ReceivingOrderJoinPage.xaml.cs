@@ -96,6 +96,12 @@ public partial class ReceivingOrderJoinPage : ContentPage
     private async void OnLocationSearch(object? sender, EventArgs e) =>
         await SearchLocationsAsync();
 
+    private async void OnLocationSearchTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(e.OldTextValue) && string.IsNullOrWhiteSpace(e.NewTextValue))
+            await SearchLocationsAsync();
+    }
+
     private async Task SearchLocationsAsync()
     {
         if (_order is null || _busy || _process.HasPendingCommand) return;

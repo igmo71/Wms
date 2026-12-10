@@ -18,7 +18,7 @@
     <MudGrid>
         <MudItem xs="12" lg="7">
             <MudPaper Class="pa-4">
-                <MudTextField T="string" @bind-Value="_filter" Immediate="true"
+                <MudTextField T="string" @bind-Value="_filter" Immediate="true" Clearable="true"
                               Label="Поиск по номеру документа 1С" Class="mb-3" />
                 @if (_busy)
                 {
@@ -30,7 +30,7 @@
                               Elevation="0" RowsPerPage="15" OnRowClick="OnSourceRowClick"
                               RowClass="cursor-pointer" RowStyleFunc="SourceRowStyle">
                         <HeaderContent>
-                            <MudTh>Документ 1С</MudTh><MudTh>Получатель / склад</MudTh>
+                            <MudTh>Документ 1С</MudTh><MudTh>Получатель<br />Склад</MudTh>
                             <MudTh>Очередь<br />Статус</MudTh><MudTh>Сверка</MudTh><MudTh>Ордер WMS</MudTh>
                         </HeaderContent>
                         <RowTemplate>
@@ -58,15 +58,8 @@
                                 </MudStack>
                             </MudTd>
                             <MudTd DataLabel="Сверка">
-                                @if (context.LastCheckError is not null)
-                                {
-                                    <DocumentStatusText Status="@context.Status" Text="Ошибка" HasError="true" />
-                                }
-                                else
-                                {
-                                    <MudText>@(context.LastCheckedAtUtc is null ? "Не сверялся" : "Успешно")</MudText>
-                                }
-                                <MudText Typo="Typo.caption">@(context.LastCheckedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</MudText>
+                                <SourceCheckIndicator HasSuccessfulCheck="@context.LastCheckedAtUtc.HasValue"
+                                                      Timestamp="@context.LastCheckedAtUtc" Error="@context.LastCheckError" />
                             </MudTd>
                             <MudTd DataLabel="Ордер WMS">
                                 @if (context.AssemblyId is Guid assemblyId

@@ -19,7 +19,7 @@
     }
 
     <MudPaper Class="pa-4">
-        <MudTextField T="string" @bind-Value="_orderFilter" Immediate="true"
+        <MudTextField T="string" @bind-Value="_orderFilter" Immediate="true" Clearable="true"
                       Label="Номер ордера WMS или ПО 1С" Class="mb-3" />
         @if (_busy)
         {

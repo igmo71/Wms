@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 using MudBlazor;
 using Wms.Application.Picking;
 using Wms.Application.Replenishment;
@@ -11,6 +13,8 @@ namespace Wms.WebApp.Components.Pages.PickingAssemblyPages;
 
 public partial class Details
 {
+    private const string ReplenishmentAnchorPrefix = "#replenishment-";
+
     [Parameter] public Guid Id { get; set; }
     [Inject] private IPickingAssemblyQueryStore Assemblies { get; set; } = null!;
     [Inject] private CheckPickingClosure Checker { get; set; } = null!;
@@ -23,11 +27,11 @@ public partial class Details
     [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private ApplicationUserQueryService UserNames { get; set; } = null!;
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
 
     private PickingAssemblyView? _assembly;
     private PickingWorkView? _work;
     private PickingClosureCheck? _check;
-    private IReadOnlyList<PickingAuditView> _audit = [];
     private IReadOnlyList<PickingAllocationView> _postedAllocations = [];
     private IReadOnlyList<PickingShortageView> _shortages = [];
     private IReadOnlyList<ReplenishmentTaskSummary> _replenishmentTasks = [];
@@ -44,6 +48,9 @@ public partial class Details
     private readonly HashSet<Guid> _expandedSourceIds = [];
     private readonly HashSet<(Guid SourceId, Guid SkuId)> _expandedSourceSkuIds = [];
     private readonly HashSet<Guid> _expandedReplenishmentIds = [];
+    private Guid? _replenishmentTargetId;
+    private ElementReference _replenishmentTarget;
+    private bool _focusReplenishmentTarget;
     private string? _userId;
     private bool _isManager;
     private string? _closeReason;
@@ -58,6 +65,11 @@ public partial class Details
 
     protected override async Task OnParametersSetAsync()
     {
+        var fragment = new Uri(Navigation.Uri).Fragment;
+        _replenishmentTargetId = fragment.StartsWith(ReplenishmentAnchorPrefix, StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParse(fragment[ReplenishmentAnchorPrefix.Length..], out var taskId) ? taskId : null;
+        _replenishmentTarget = default;
+        _focusReplenishmentTarget = _replenishmentTargetId.HasValue;
         var principal = (await Authentication.GetAuthenticationStateAsync()).User;
         _userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         _isManager = principal.IsInRole("Manager");
@@ -75,6 +87,16 @@ public partial class Details
         _closeReason = null;
         _cancelReason = null;
         await ReloadAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_focusReplenishmentTarget || _busy || string.IsNullOrEmpty(_replenishmentTarget.Id))
+            return;
+
+        _focusReplenishmentTarget = false;
+        try { await _replenishmentTarget.FocusAsync(preventScroll: false); }
+        catch (JSDisconnectedException) { }
     }
 
     private async Task ReloadAsync()
@@ -102,7 +124,6 @@ public partial class Details
             _error = "Эта сборка недоступна для повтора обмена.";
         }
         _work = _assembly is null ? null : await Assemblies.GetWorkAsync(Id, CancellationToken.None);
-        _audit = _assembly is null ? [] : await Assemblies.GetAuditAsync(Id, CancellationToken.None);
         _postedAllocations = _assembly is null ? [] : await Assemblies.GetPostedAllocationsAsync(Id, CancellationToken.None);
         _shortages = _assembly is null ? [] : await Assemblies.GetShortagesAsync(Id, CancellationToken.None);
         _replenishmentTasks = _assembly is null ? []
@@ -430,22 +451,6 @@ public partial class Details
         ShippingExchangeStage.PatchConfirmed => "Ожидается проведение в 1С",
         ShippingExchangeStage.NeedsReview => "Требуется решение руководителя",
         _ => "Ожидается запись в 1С"
-    };
-
-    private static string AuditText(string eventType) => eventType switch
-    {
-        "picking.plan.changed" => "Изменён план WMS",
-        "picking.plan.line.changed" => "Изменена строка плана",
-        "picking.assembly.closed" => "Сборка закрыта",
-        "picking.pick.confirmed" => "Подтверждён отбор",
-        "picking.pick.reduced" => "Исправлен отбор",
-        "picking.shortage.reported" => "Сообщено о недостаче",
-        "inventory.shortage.resolved" => "Недостача разобрана",
-        "replenishment.transfer.corrected" => "Подпитка скорректирована",
-        "replenishment.cancelled.unneeded" => "Невостребованная Подпитка отменена",
-        "picking.assembly.cancellation-requested" => "Запрошена отмена сборки",
-        "picking.source-return.release" => "РО 1С освобождён",
-        _ => eventType
     };
 
     private IReadOnlyList<SourceComparisonRow> SourceRows(PickingAssemblySourceView source)

@@ -46,10 +46,6 @@ public sealed record PickingAssemblySourceView(
 public sealed record PickingSourceLineView(int LineNumber, Guid SkuId,
     string? SkuCode, string? SkuName, decimal Quantity);
 
-public sealed record PickingAuditView(DateTimeOffset OccurredAtUtc,
-    string EventType, string? ActorUserId, string? BeforeValuesJson,
-    string? AfterValuesJson);
-
 public sealed record PickingAllocationView(Guid ShippingOrderId, Guid SkuId,
     decimal Quantity);
 
@@ -120,7 +116,6 @@ public interface IPickingAssemblyQueryStore
     Task<PickingAssemblyView?> GetAsync(Guid assemblyId, CancellationToken ct);
     Task<PickingAssemblyOverview?> GetOverviewAsync(Guid assemblyId, CancellationToken ct);
     Task<PickingWorkView?> GetWorkAsync(Guid assemblyId, CancellationToken ct);
-    Task<IReadOnlyList<PickingAuditView>> GetAuditAsync(Guid assemblyId, CancellationToken ct);
     Task<IReadOnlyList<PickingAllocationView>> GetPostedAllocationsAsync(
         Guid assemblyId, CancellationToken ct);
     Task<IReadOnlyList<PickingShortageView>> GetShortagesAsync(

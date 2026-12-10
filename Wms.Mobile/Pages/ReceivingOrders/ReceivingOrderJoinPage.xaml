@@ -14,7 +14,7 @@
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                 <VerticalStackLayout x:Name="LocationPanel" Spacing="6" IsVisible="False">
                     <SearchBar x:Name="LocationSearch" Placeholder="Адрес или название"
-                               SearchButtonPressed="OnLocationSearch" />
+                               SearchButtonPressed="OnLocationSearch" TextChanged="OnLocationSearchTextChanged" />
                     <VerticalStackLayout BindableLayout.ItemsSource="{Binding LocationRows, Source={x:Reference Page}}"
                                          Spacing="5">
                         <BindableLayout.ItemTemplate>

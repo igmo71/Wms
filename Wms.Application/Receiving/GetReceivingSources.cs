@@ -23,6 +23,8 @@ public sealed record ReceivingSourceView(
 {
     public string? WarehouseName { get; init; }
     public string? SenderName { get; init; }
+    public string? QueueType { get; init; }
+    public string? Status { get; init; }
     public IReadOnlyDictionary<Guid, string> SkuNames { get; init; } = new Dictionary<Guid, string>();
     public Guid? LinkedOrderId { get; init; }
     public string? LinkedOrderNumber { get; init; }
@@ -202,6 +204,8 @@ public sealed class GetReceivingSources(
                 state.Source.LastAttemptError, quantities,
                 !metadataKnown || active && plan?.HasUnknownSku == true, lines)
             {
+                QueueType = parsed?.RawQueue?.Trim(),
+                Status = parsed?.RawStatus?.Trim(),
                 LinkedOrderId = state.LinkedOrderId,
                 LinkedOrderNumber = state.LinkedOrderNumber
             });

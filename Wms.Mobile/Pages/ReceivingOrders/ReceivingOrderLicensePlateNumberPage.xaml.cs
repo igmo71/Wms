@@ -301,6 +301,12 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
 
     private async void OnSearchClicked(object? sender, EventArgs e) => await SearchAsync();
 
+    private async void OnSkuSearchTextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (!string.IsNullOrWhiteSpace(e.OldTextValue) && string.IsNullOrWhiteSpace(e.NewTextValue))
+            await SearchAsync();
+    }
+
     private void ShowOrderCandidates()
     {
         if (_order is null || _catalogSearch) return;

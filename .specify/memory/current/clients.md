@@ -11,6 +11,8 @@ SKU lists and SKU search results in Web and Mobile default to ascending displaye
 SKU name. Server-paged views apply that order before paging. Web grids honor an
 explicit sort chosen by the user. Lists of inventory movements and other event
 history retain their event order.
+Search fields provide a clear button. Clearing removes the current search
+filter or resets the search results when a query is required.
 
 Administrators open «Переход со старой WMS» from «Конфигурация». They review
 and confirm topology first, then select an XLSX file to preview and confirm
@@ -212,6 +214,25 @@ The receiving and shipping 1C lists use «1С - Приходный ордер н
 «1С - Расходный ордер на товары» as their page titles. The selected document's
 composition shows its number as the heading and places the SKU availability
 action in the first column where a SKU and warehouse are known.
+The source lists show the sender or recipient above the warehouse, with
+matching two-line column headings.
+Both lists show the queue icon and name above the saved 1C status and its
+symbol in «Очередь / Статус». That column also carries posting and deletion
+warnings. «Сверка» uses a green check for success, a red error icon for a
+failed attempt, and a neutral question mark before the first check. The
+timestamp appears under the icon. The tooltip describes the result, and the
+selected document shows the error above its saved lines when a check fails.
+
+## Web WMS order details
+
+Receiving and shipping orders use the same style for their collapsible
+sections. «План - Факт» is the first section and opens by default when the
+operator enters an order. Other sections start collapsed and can open
+independently. Section headers show the number of entries in their lists.
+Reloading the same order retains which sections are open. Main actions,
+closure blockers and actions to retry 1C exchange stay above the sections.
+A link to a specific replenishment task also opens «Подпитки» and brings the
+linked row into view.
 
 ## Web warehouse queues
 
@@ -296,7 +317,6 @@ background. The 1C document page searches imported shipping orders by number and
 shows their stored source lines, warehouse, receiver, latest check and
 active WMS assembly link when that assembly is accessible to the user. The
 «Ордер WMS» column shows a dash when the document has no active assembly link.
-The «Очередь / Статус» column shows the queue icon and name above the 1C status.
 The assembly detail links back to each source document. The source page reads the
 last saved WMS projection, not live 1C;
 an unsuccessful check leaves the saved lines visible with its error. The second
@@ -308,7 +328,8 @@ document's plan versus allocated fact is colored only after assembly closure.
 The Manager «Расходные ордера WMS» page lists picking assemblies across warehouses;
 Operator sees all closed assemblies awaiting 1C exchange and can retry that
 exchange regardless of who closed them. The detail header shows the WMS order
-number, creation date, status and responsible user. «План - Факт» expands each
+number, creation date, status, responsible user, warehouse and closing time when
+available. «План - Факт» expands each
 picked SKU to show the cell, expiration date, quantity, picker name and
 confirmation time for each entry. One «Документы 1С» panel lists linked documents
 with their status, receiver, queue icon and name, planned shipping date and latest check. Each
@@ -723,7 +744,8 @@ The order card separates current plan/fact discrepancies from immutable cycle
 completion snapshots and shows source check failures and unknown-plan reasons.
 Below the heading, the order shows warehouse, status, receiving location and
 cycle number. Plan/fact, LPNs, documents, link history and cycles use expandable
-panels; plan/fact starts open, the others closed. Cycle cards head with location
+panels, following the [shared order layout](#web-wms-order-details).
+Cycle cards head with location
 and completing user and expand directly to a SKU plan/fact table. The current
 plan/fact table sorts by SKU name and shades known matches and differences;
 unchecked facts or unknown plans remain unshaded.

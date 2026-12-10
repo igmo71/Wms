@@ -248,18 +248,6 @@ public sealed class PickingAssemblyQueryStore(
             assembly.ResponsibleUserId, skus, entries);
     }
 
-    public async Task<IReadOnlyList<PickingAuditView>> GetAuditAsync(
-        Guid assemblyId, CancellationToken ct)
-    {
-        await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await db.WarehouseAuditEvents.AsNoTracking()
-            .Where(x => x.PickingAssemblyId == assemblyId)
-            .OrderByDescending(x => x.OccurredAtUtc)
-            .Select(x => new PickingAuditView(x.OccurredAtUtc, x.EventType,
-                x.ActorUserId, x.BeforeValuesJson, x.AfterValuesJson))
-            .ToArrayAsync(ct);
-    }
-
     public async Task<IReadOnlyList<PickingAllocationView>> GetPostedAllocationsAsync(
         Guid assemblyId, CancellationToken ct)
     {

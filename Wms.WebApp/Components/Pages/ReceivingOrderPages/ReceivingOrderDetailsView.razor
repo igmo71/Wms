@@ -1,11 +1,6 @@
 @using Wms.Application.Receiving
 
-<MudExpansionPanels Outlined="true" Elevation="0">
-<MudExpansionPanel HeaderClass="mud-elevation-1" @bind-Expanded="_showDocuments">
-    <TitleContent>
-        <MudBadge Content="@Sources.Count" Color="Color.Default" Origin="Origin.CenterRight" BadgeClass="ms-3" Class="me-4">Документы 1С</MudBadge>
-    </TitleContent>
-    <ChildContent>
+<OrderDetailSection Title="Документы 1С" Count="@Sources.Count">
     <MudStack Row="true" AlignItems="AlignItems.Center" Class="mt-2 mb-2">
         <MudSpacer />
         @if (CanManage && CanChange)
@@ -58,14 +53,11 @@
             </RowTemplate>
         </MudTable>
     }
-    </ChildContent>
-</MudExpansionPanel>
-</MudExpansionPanels>
+</OrderDetailSection>
 
 @if (SourceHistory.Count > 0)
 {
-    <MudExpansionPanels Outlined="true" Elevation="0" Class="mt-3">
-    <MudExpansionPanel Text="История связей с документами 1С" HeaderClass="mud-elevation-1" @bind-Expanded="_showSourceHistory">
+    <OrderDetailSection Title="История связей с документами 1С" Count="@SourceHistory.Count">
             <MudTable T="ReceivingSourceChangeHistoryView" Items="SourceHistory" Dense="true" Hover="true" Elevation="0">
                 <HeaderContent><MudTh>Время</MudTh><MudTh>Действие</MudTh><MudTh>Документ 1С</MudTh><MudTh>Исполнитель</MudTh></HeaderContent>
                 <RowTemplate>
@@ -75,8 +67,7 @@
                     <MudTd DataLabel="Исполнитель">@context.Actor</MudTd>
                 </RowTemplate>
             </MudTable>
-    </MudExpansionPanel>
-    </MudExpansionPanels>
+    </OrderDetailSection>
 }
 
 @code {
@@ -97,9 +88,6 @@
         .OrderBy(source => string.IsNullOrWhiteSpace(source.Number))
         .ThenBy(source => source.Number, StringComparer.CurrentCultureIgnoreCase)
         .ThenBy(source => source.RefKey);
-
-    private bool _showDocuments;
-    private bool _showSourceHistory;
 
     private static string SourceDate(string? value) =>
         DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,

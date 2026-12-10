@@ -1,0 +1,23 @@
+<MudExpansionPanels Outlined="true" Elevation="0">
+    <MudExpansionPanel HeaderClass="mud-elevation-1" @bind-Expanded="_expanded">
+        <TitleContent>
+            <MudBadge Visible="@Count.HasValue" Content="@(Count?.ToString())"
+                      Color="Color.Default" Origin="Origin.CenterRight" BadgeClass="ms-3"
+                      Class="@(Count.HasValue ? "me-4" : null)">
+                <span class="order-detail-title">@Title</span>
+            </MudBadge>
+        </TitleContent>
+        <ChildContent>@ChildContent</ChildContent>
+    </MudExpansionPanel>
+</MudExpansionPanels>
+
+@code {
+    [Parameter, EditorRequired] public string Title { get; set; } = string.Empty;
+    [Parameter] public int? Count { get; set; }
+    [Parameter] public bool InitiallyExpanded { get; set; }
+    [Parameter, EditorRequired] public RenderFragment ChildContent { get; set; } = null!;
+
+    private bool _expanded;
+
+    protected override void OnInitialized() => _expanded = InitiallyExpanded;
+}

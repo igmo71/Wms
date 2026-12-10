@@ -24,12 +24,22 @@ else
     var canManagePicking = _isManager && _assembly.Status == PickingAssemblyStatus.InProgress;
     var canReviewClosure = canManagePicking
         && _pendingCloseRequest is null && _pendingCancelRequest is null;
-    <MudStack Spacing="3">
+    var cancellationPending = _assembly.Status == PickingAssemblyStatus.CancellationPending;
+    var activeReplenishments = cancellationPending
+        ? _replenishmentTasks.Count(task => task.Status == ReplenishmentTaskStatus.InProgress) : 0;
+    <MudStack @key="_assembly.Id" Spacing="3">
         <MudText Typo="Typo.h5" Style="display: flex; gap: 2rem; white-space: nowrap; overflow-x: auto;">
             <span>Ордер № @_assembly.Number от @_assembly.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
             <DocumentStatusText Status="@_assembly.Status" Text="@Index.StatusText(_assembly.Status)" />
             <span>@_assembly.ResponsibleDisplayName</span>
         </MudText>
+        <MudStack Row="true" Wrap="Wrap.Wrap">
+            <MudText Typo="Typo.body2">Склад: @(_assembly.WarehouseName ?? _assembly.WarehouseId.ToString())</MudText>
+            @if (_assembly.ClosedAtUtc is { } closed)
+            {
+                <MudText Typo="Typo.body2">Закрыт: @closed.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+            }
+        </MudStack>
         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
             <MudButton Variant="Variant.Outlined" Disabled="_busy" OnClick="ReloadAsync"
                        title="Загрузить сохранённое состояние ордера из WMS">Обновить</MudButton>
@@ -45,6 +55,11 @@ else
             @if (_pendingCancelRequest is not null)
             {
                 <MudButton Color="Color.Warning" Variant="Variant.Filled" Disabled="_busy" OnClick="CancelAsync">Повторить отмену</MudButton>
+            }
+            else if (cancellationPending && _assembly.Sources.Count > 0)
+            {
+                <MudButton Color="Color.Warning" Variant="Variant.Outlined" Disabled="_busy"
+                           OnClick="CancelAsync">Повторить возврат статусов в 1С</MudButton>
             }
             @if (canReviewClosure)
             {
@@ -63,6 +78,10 @@ else
         @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
         @if (_message is not null) { <MudAlert Severity="Severity.Success">@_message</MudAlert> }
         @if (_busy) { <MudProgressLinear Indeterminate="true" /> }
+        @if (activeReplenishments > 0)
+        {
+            <MudAlert Severity="Severity.Info">Подпитки в работе (@activeReplenishments). Дождитесь их завершения.</MudAlert>
+        }
         @if (canReviewClosure && !_busy && _check is null)
         {
             <MudText Typo="Typo.body2">Для закрытия нажмите «Сверить с 1С».</MudText>
@@ -84,8 +103,7 @@ else
             </MudStack>
         }
 
-        <MudPaper Class="pa-4">
-            <MudText Typo="Typo.h6">План - Факт</MudText>
+        <OrderDetailSection Title="План - Факт" Count="@(_work?.Skus.Count ?? 0)" InitiallyExpanded="true">
             @if (_assembly.Status == PickingAssemblyStatus.InProgress
                 && _work?.Skus.Any(x => x.ConfirmedQuantity < x.PlannedQuantity) == true)
             {
@@ -136,12 +154,9 @@ else
                     }
                 </ChildRowContent>
             </MudTable>
-        </MudPaper>
+        </OrderDetailSection>
 
-        <MudExpansionPanels>
-            <MudExpansionPanel>
-              <TitleContent><MudText Typo="Typo.h6">Документы 1С</MudText></TitleContent>
-              <ChildContent>
+        <OrderDetailSection Title="Документы 1С" Count="@_assembly.Sources.Count">
                 <MudTable T="PickingAssemblySourceView" Items="_assembly.Sources" Dense="true"
                           Elevation="0" Breakpoint="Breakpoint.None">
                     <HeaderContent>
@@ -276,12 +291,9 @@ else
                     </ChildRowContent>
                     <NoRecordsContent>Связанных РО 1С нет.</NoRecordsContent>
                 </MudTable>
-              </ChildContent>
-            </MudExpansionPanel>
-        </MudExpansionPanels>
+        </OrderDetailSection>
 
-        <MudPaper Class="pa-4">
-            <MudText Typo="Typo.h6">Недостачи при отборе</MudText>
+        <OrderDetailSection Title="Недостачи при отборе" Count="@_shortages.Count">
             @if (_shortages.Count == 0)
             {
                 <MudText>Сообщений о недостаче нет.</MudText>
@@ -308,17 +320,27 @@ else
                     </RowTemplate>
                 </MudTable>
             }
-        </MudPaper>
+        </OrderDetailSection>
 
-        <MudPaper Class="pa-4">
-            <MudText Typo="Typo.h6">Подпитки</MudText>
+        <OrderDetailSection Title="Подпитки" Count="@_replenishmentTasks.Count"
+                            InitiallyExpanded="@(_replenishmentTargetId.HasValue)">
             <MudTable T="ReplenishmentTaskSummary" Items="_replenishmentTasks" Dense="true" Elevation="0" Breakpoint="Breakpoint.None">
                 <HeaderContent>
                     <MudTh>SKU</MudTh><MudTh>Статус</MudTh><MudTh>Заказано</MudTh><MudTh>Перемещено</MudTh><MudTh>Время заказа</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd id="@($"replenishment-{context.Id:D}")">
-                        @(context.SkuName ?? context.StockKeepingUnitId.ToString())
+                        @{
+                            var skuName = context.SkuName ?? context.StockKeepingUnitId.ToString();
+                        }
+                        @if (context.Id == _replenishmentTargetId)
+                        {
+                            <span tabindex="-1" @ref="_replenishmentTarget">@skuName</span>
+                        }
+                        else
+                        {
+                            @skuName
+                        }
                         @if (context.Transfers.Count > 0)
                         {
                             var expanded = _expandedReplenishmentIds.Contains(context.Id);
@@ -364,12 +386,11 @@ else
                 </ChildRowContent>
                 <NoRecordsContent>Подпиток нет.</NoRecordsContent>
             </MudTable>
-        </MudPaper>
+        </OrderDetailSection>
 
         @if (_isManager && _assembly.Status is (PickingAssemblyStatus.Draft or PickingAssemblyStatus.Preparing or PickingAssemblyStatus.InProgress))
         {
-            <MudPaper Class="pa-4">
-                <MudText Typo="Typo.h6">Отмена сборки</MudText>
+            <OrderDetailSection Title="Отмена сборки">
                 @if (_work?.Entries.Any(x => x.Quantity > 0) == true)
                 {
                     <MudAlert Severity="Severity.Warning">Сначала верните весь отобранный товар в исходные ячейки через ТСД. Отмена не исправляет физический факт.</MudAlert>
@@ -383,18 +404,12 @@ else
                            Disabled="@(_busy || _pendingCloseRequest is not null || _pendingCancelRequest is not null
                                || _work?.Entries.Any(x => x.Quantity > 0) == true || string.IsNullOrWhiteSpace(_cancelReason))"
                            OnClick="CancelAsync">Отменить сборку</MudButton>
-            </MudPaper>
+            </OrderDetailSection>
         }
-        else if (_assembly.Status == PickingAssemblyStatus.CancellationPending)
+        else if (cancellationPending && (_assembly.Sources.Count > 0 || activeReplenishments == 0))
         {
-            var activeReplenishments = _replenishmentTasks.Count(x => x.Status == ReplenishmentTaskStatus.InProgress);
-            <MudPaper Class="pa-4">
+            <OrderDetailSection Title="Отмена сборки">
                 <MudStack Spacing="2">
-                    <MudText Typo="Typo.h6">Отмена сборки</MudText>
-                    @if (activeReplenishments > 0)
-                    {
-                        <MudAlert Severity="Severity.Info">Подпитки в работе (@activeReplenishments). Дождитесь их завершения.</MudAlert>
-                    }
                     @if (_assembly.Sources.Count > 0)
                     {
                         <MudText Typo="Typo.body2">WMS освободит каждый РО после подтверждения в 1С, что он проведён в статусе «Подготовлен».</MudText>
@@ -405,45 +420,14 @@ else
                                 РО @(source.Number ?? source.SourceRefKey.ToString()) · @(error ?? "Ожидает возврата статуса в 1С.")
                             </MudAlert>
                         }
-                        @if (_pendingCancelRequest is null)
-                        {
-                            <MudButton Color="Color.Warning" Variant="Variant.Outlined" Disabled="_busy"
-                                       OnClick="CancelAsync">Повторить возврат статусов в 1С</MudButton>
-                        }
                     }
                     else if (activeReplenishments == 0)
                     {
                         <MudText Typo="Typo.body2">Обновите карточку, чтобы проверить состояние отмены.</MudText>
                     }
                 </MudStack>
-            </MudPaper>
+            </OrderDetailSection>
         }
 
-        <MudExpansionPanels>
-            <MudExpansionPanel Text="История решений и действий">
-                <MudText Typo="Typo.body2">Склад: @(_assembly.WarehouseName ?? _assembly.WarehouseId.ToString())</MudText>
-                @if (_assembly.ClosedAtUtc is { } closed)
-                {
-                    <MudText Typo="Typo.body2">Закрыта: @closed.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
-                }
-                <MudTable T="PickingAuditView" Items="_audit" Dense="true" Elevation="0">
-                    <HeaderContent><MudTh>Время</MudTh><MudTh>Действие</MudTh><MudTh>Исполнитель</MudTh><MudTh>Детали</MudTh></HeaderContent>
-                    <RowTemplate>
-                        <MudTd>@context.OccurredAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
-                        <MudTd>@AuditText(context.EventType)</MudTd>
-                        <MudTd>@context.ActorUserId</MudTd>
-                        <MudTd>
-                            @if (context.BeforeValuesJson is not null || context.AfterValuesJson is not null)
-                            {
-                                <details><summary>Показать</summary>
-                                    @if (context.BeforeValuesJson is not null) { <MudText Typo="Typo.caption">До: @context.BeforeValuesJson</MudText> }
-                                    @if (context.AfterValuesJson is not null) { <MudText Typo="Typo.caption">После: @context.AfterValuesJson</MudText> }
-                                </details>
-                            }
-                        </MudTd>
-                    </RowTemplate>
-                </MudTable>
-            </MudExpansionPanel>
-        </MudExpansionPanels>
     </MudStack>
 }

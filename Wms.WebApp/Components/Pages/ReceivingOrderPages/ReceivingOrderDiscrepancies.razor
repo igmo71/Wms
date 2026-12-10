@@ -1,7 +1,8 @@
 @using Wms.Application.Receiving
 
-<MudExpansionPanels Outlined="true" Elevation="0">
-<MudExpansionPanel Text="План - Факт" HeaderClass="mud-elevation-1" @bind-Expanded="_expanded">
+@{ var items = SortedItems; }
+
+<OrderDetailSection Title="План - Факт" Count="@items.Count" InitiallyExpanded="true">
     @if (Order.HasNewDiscrepancyAfterCompletion)
     {
         <MudAlert Severity="Severity.Warning" Class="mb-3">
@@ -21,7 +22,7 @@
             Свежая сверка не всех документов 1С подтверждена. Текущий план основан на последних успешных версиях.
         </MudAlert>
     }
-    <MudTable T="ReceivingWorkItemView" Items="SortedItems" Dense="true" Hover="true" Elevation="0"
+    <MudTable T="ReceivingWorkItemView" Items="items" Dense="true" Hover="true" Elevation="0"
               RowStyleFunc="PlanRowStyle">
         <HeaderContent><MudTh>SKU</MudTh><MudTh>Код</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh><MudTh>Расхождение</MudTh></HeaderContent>
         <RowTemplate>
@@ -46,14 +47,11 @@
             </MudTd>
         </RowTemplate>
     </MudTable>
-</MudExpansionPanel>
-</MudExpansionPanels>
+</OrderDetailSection>
 
 @code {
     [Parameter, EditorRequired] public ReceivingWorkOrderView Order { get; set; } = null!;
     [Parameter, EditorRequired] public IReadOnlyList<ReceivingSourceView> Sources { get; set; } = [];
-
-    private bool _expanded = true;
 
     private IReadOnlyList<ReceivingWorkItemView> SortedItems => Order.Items
         .Where(item => item.IsCurrent || Order.Lpns.Any(lpn =>

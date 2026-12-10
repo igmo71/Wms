@@ -126,12 +126,6 @@ public partial class Sources
             ? date.ToString("dd.MM.yyyy", CultureInfo.CurrentCulture)
             : value ?? "—";
 
-    private static string SourceStatus(ReceivingSourceView source) =>
-        source.Posted == false ? "Не проведён"
-            : source.DeletionMark == true ? "Помечен удалённым"
-            : source.Posted == true && source.DeletionMark == false ? "Актуален"
-            : "Неизвестно";
-
     protected override Task OnInitializedAsync() => ReloadAsync();
 
     protected override void OnParametersSet()

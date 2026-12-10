@@ -34,7 +34,7 @@ public partial class Index
     }
 
     private string UserName(string id) => _userNames.TryGetValue(id, out var name) ? name : id;
-    private async Task SearchAsync(string value)
+    private async Task SearchAsync(string? value)
     {
         _search = value;
         _grid.NavigateTo(Page.First);

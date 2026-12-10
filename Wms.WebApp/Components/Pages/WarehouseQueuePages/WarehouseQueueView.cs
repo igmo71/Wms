@@ -101,6 +101,9 @@ internal static class WarehouseQueueView
     internal static IReadOnlyList<QueueColumn> QueueColumns(WarehouseQueueOrderKind kind) =>
         kind == WarehouseQueueOrderKind.Receiving ? ReceivingColumns : ShippingColumns;
 
+    internal static string QueueIcon(WarehouseQueueOrderKind kind, string? type) =>
+        QueueColumns(kind).FirstOrDefault(column => column.Type == type)?.Icon ?? Unspecified.Icon;
+
     internal static string QueueLabel(string? type) => string.IsNullOrEmpty(type)
         ? Unspecified.Label
         : ReceivingColumns.Concat(ShippingColumns).FirstOrDefault(column => column.Type == type)?.Label ?? type;

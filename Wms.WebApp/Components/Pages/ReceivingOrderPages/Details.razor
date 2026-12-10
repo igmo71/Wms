@@ -10,13 +10,14 @@
 {
     <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
 }
-else if (_order is null)
+
+@if (!_loading && _order is null)
 {
     <MudAlert Severity="Severity.Warning">Приходный ордер не найден.</MudAlert>
 }
-else
+else if (_order is not null)
 {
-    <MudStack Spacing="3">
+    <MudStack @key="_order.Id" Spacing="3" Style="@(_loading ? "display: none;" : null)">
         <MudPaper Class="pa-4">
             <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween">
                 <MudText Typo="Typo.h5">Ордер WMS @_order.Number от @_order.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss")</MudText>
@@ -43,12 +44,9 @@ else
                 <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="2" Class="mt-2">
                     @if (_order.Status == ReceivingOrderStatus.InReceiving)
                     {
-                        <span class="d-inline-block"
-                              title="@(hasOpenLpns ? "Перед завершением закройте или отмените открытые LPN." : null)">
-                            <MudButton Color="Color.Primary" Variant="Variant.Filled"
-                                       Disabled="@(_busy || hasOpenLpns)"
-                                       OnClick="CompleteOrderAsync">Завершить ордер</MudButton>
-                        </span>
+                        <MudButton Color="Color.Primary" Variant="Variant.Filled"
+                                   Disabled="@(_busy || hasOpenLpns)"
+                                   OnClick="CompleteOrderAsync">Завершить ордер</MudButton>
                     }
                     @if (_order.Status == ReceivingOrderStatus.Received)
                     {
@@ -63,6 +61,10 @@ else
                                    Disabled="@(_busy || hasPutaways)" OnClick="OpenOrderDeletionAsync">Удалить ордер</MudButton>
                     </span>
                 </MudStack>
+                @if (_order.Status == ReceivingOrderStatus.InReceiving && hasOpenLpns)
+                {
+                    <MudAlert Severity="Severity.Warning" Class="mt-2">Перед завершением закройте или отмените открытые LPN.</MudAlert>
+                }
             }
         </MudPaper>
 
@@ -81,12 +83,7 @@ else
 
         <ReceivingOrderDiscrepancies Order="_order" Sources="_sources" />
 
-        <MudExpansionPanels Outlined="true" Elevation="0">
-        <MudExpansionPanel HeaderClass="mud-elevation-1" @bind-Expanded="_showLpns">
-            <TitleContent>
-                <MudBadge Content="@_order.Lpns.Count" Color="Color.Default" Origin="Origin.CenterRight" BadgeClass="ms-3" Class="me-4">Приёмные LPN</MudBadge>
-            </TitleContent>
-            <ChildContent>
+        <OrderDetailSection Title="Приёмные LPN" Count="@_order.Lpns.Count">
             @if (_order.Lpns.Count == 0)
             {
                 <MudText>LPN пока нет.</MudText>
@@ -217,9 +214,7 @@ else
                     </ChildRowContent>
                 </MudTable>
             }
-            </ChildContent>
-        </MudExpansionPanel>
-        </MudExpansionPanels>
+        </OrderDetailSection>
 
         <ReceivingOrderDetailsView Sources="_sources"
                                    SourceHistory="_sourceHistory" SourceNames="_sourceNames"
@@ -228,19 +223,14 @@ else
                                    RefreshResult="_refreshResult" OnRefresh="RefreshSourcesAsync"
                                    OnChangeComposition="OpenSourceCompositionAsync" />
 
-        <MudExpansionPanels Outlined="true" Elevation="0">
-        <MudExpansionPanel HeaderClass="mud-elevation-1" @bind-Expanded="_showStages">
-            <TitleContent>
-                <MudBadge Content="@_order.Cycles.Count" Color="Color.Default" Origin="Origin.CenterRight" BadgeClass="ms-3" Class="me-4">Приёмки</MudBadge>
-            </TitleContent>
-            <ChildContent>
+        <OrderDetailSection Title="Приёмки" Count="@_order.Cycles.Count">
             @if (_order.Cycles.Count == 0)
             {
                 <MudText>Приёмок пока нет.</MudText>
             }
             @foreach (var cycle in _order.Cycles)
             {
-                <MudExpansionPanels Outlined="true" Elevation="0" Class="mt-3 mb-2">
+                <MudExpansionPanels @key="cycle.Number" Outlined="true" Elevation="0" Class="mt-3 mb-2">
                 <MudExpansionPanel HeaderClass="mud-elevation-1">
                     <TitleContent>
                         <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Spacing="3">
@@ -274,8 +264,6 @@ else
                 </MudExpansionPanel>
                 </MudExpansionPanels>
             }
-            </ChildContent>
-        </MudExpansionPanel>
-        </MudExpansionPanels>
+        </OrderDetailSection>
     </MudStack>
 }

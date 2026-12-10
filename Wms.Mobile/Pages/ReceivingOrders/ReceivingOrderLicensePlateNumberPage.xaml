@@ -55,7 +55,8 @@
                     </VerticalStackLayout>
                     <VerticalStackLayout x:Name="ChoicePanel" IsVisible="False" Spacing="4">
                         <SearchBar x:Name="SkuSearch" Placeholder="Наименование, код или штрихкод"
-                                   IsVisible="False" SearchButtonPressed="OnSearchClicked" />
+                                   IsVisible="False" SearchButtonPressed="OnSearchClicked"
+                                   TextChanged="OnSkuSearchTextChanged" />
                         <Label x:Name="CandidateHintLabel" Style="{StaticResource WorkflowCaption}" IsVisible="False" />
                         <VerticalStackLayout BindableLayout.ItemsSource="{Binding CandidateRows, Source={x:Reference Page}}" Spacing="4">
                             <BindableLayout.ItemTemplate>

@@ -15,7 +15,7 @@
         <MudAlert Severity="Severity.Error">@_error</MudAlert>
     }
     <MudPaper Class="pa-4">
-        <MudTextField T="string" @bind-Value="_filter" Immediate="true"
+        <MudTextField T="string" @bind-Value="_filter" Immediate="true" Clearable="true"
                       Label="Номер ордера WMS или РО 1С" Class="mb-3" />
         @if (_busy)
         {
