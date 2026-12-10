@@ -42,7 +42,7 @@ public partial class UserDialog
         || string.IsNullOrWhiteSpace(_displayName)
         || string.IsNullOrWhiteSpace(_email)
         || !_roles.Any()
-        || (User is null && string.IsNullOrWhiteSpace(_password));
+        || (User is null && string.IsNullOrEmpty(_password));
 
     protected override async Task OnInitializedAsync()
     {

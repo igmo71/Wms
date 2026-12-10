@@ -66,20 +66,29 @@
             x:Name="LoginPanel"
             Spacing="12">
 
-            <Entry
-                x:Name="EmailEntry"
-                Keyboard="Email"
-                Placeholder="Email" />
+            <Picker
+                x:Name="AccountPicker"
+                IsEnabled="False"
+                ItemDisplayBinding="{Binding DisplayName}"
+                Title="Выберите своё имя" />
 
             <Entry
                 x:Name="PasswordEntry"
+                IsEnabled="False"
                 IsPassword="True"
                 Placeholder="Пароль" />
 
             <Button
                 x:Name="LoginButton"
                 Clicked="OnLoginClicked"
+                IsEnabled="False"
                 Text="Войти" />
+
+            <Button
+                x:Name="ReloadAccountsButton"
+                Clicked="OnReloadAccountsClicked"
+                IsVisible="False"
+                Text="Обновить список пользователей" />
 
         </VerticalStackLayout>
 

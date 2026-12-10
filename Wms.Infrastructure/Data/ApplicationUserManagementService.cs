@@ -82,7 +82,7 @@ public sealed class ApplicationUserManagementService(
         if (string.IsNullOrWhiteSpace(command.Email))
             return OperationError.Invalid("Укажите email пользователя.");
 
-        if (string.IsNullOrWhiteSpace(command.Password))
+        if (string.IsNullOrEmpty(command.Password))
             return OperationError.Invalid("Укажите начальный пароль пользователя.");
 
         await using var scope = scopeFactory.CreateAsyncScope();

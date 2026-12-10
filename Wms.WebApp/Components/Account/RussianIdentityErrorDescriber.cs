@@ -20,12 +20,6 @@ internal sealed class RussianIdentityErrorDescriber : IdentityErrorDescriber
     public override IdentityError UserLockoutNotEnabled() => Error(nameof(UserLockoutNotEnabled), "Блокировка для этого пользователя не включена.");
     public override IdentityError UserAlreadyInRole(string role) => Error(nameof(UserAlreadyInRole), $"Пользователь уже входит в роль '{role}'.");
     public override IdentityError UserNotInRole(string role) => Error(nameof(UserNotInRole), $"Пользователь не входит в роль '{role}'.");
-    public override IdentityError PasswordTooShort(int length) => Error(nameof(PasswordTooShort), $"Пароль должен содержать не менее {length} символов.");
-    public override IdentityError PasswordRequiresUniqueChars(int uniqueChars) => Error(nameof(PasswordRequiresUniqueChars), $"Пароль должен содержать не менее {uniqueChars} различных символов.");
-    public override IdentityError PasswordRequiresNonAlphanumeric() => Error(nameof(PasswordRequiresNonAlphanumeric), "Пароль должен содержать хотя бы один специальный символ.");
-    public override IdentityError PasswordRequiresDigit() => Error(nameof(PasswordRequiresDigit), "Пароль должен содержать хотя бы одну цифру.");
-    public override IdentityError PasswordRequiresLower() => Error(nameof(PasswordRequiresLower), "Пароль должен содержать хотя бы одну строчную букву.");
-    public override IdentityError PasswordRequiresUpper() => Error(nameof(PasswordRequiresUpper), "Пароль должен содержать хотя бы одну прописную букву.");
 
     private static IdentityError Error(string code, string description) => new()
     {

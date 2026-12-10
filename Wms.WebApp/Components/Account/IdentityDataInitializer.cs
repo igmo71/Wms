@@ -91,7 +91,7 @@ internal static class IdentityDataInitializer
         }
 
         if (string.IsNullOrWhiteSpace(options.AdministratorDisplayName)
-            || string.IsNullOrWhiteSpace(options.AdministratorPassword))
+            || string.IsNullOrEmpty(options.AdministratorPassword))
         {
             throw new InvalidOperationException(
                 $"Пользователь {email} не найден. Для создания первоначального администратора задайте " +

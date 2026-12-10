@@ -41,7 +41,7 @@
                 <MudTextField T="string"
                               @bind-Value="_password"
                               Label="Начальный пароль"
-                              Required="true"
+                              HelperText="@ApplicationPasswordValidator.LengthErrorMessage"
                               Immediate="true"
                               InputType="InputType.Password" />
             }

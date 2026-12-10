@@ -152,8 +152,9 @@
         [Display(Name = "Email")]
         public string Email { get; set; } = "";
 
-        [Required]
-        [StringLength(100, ErrorMessage = "Поле {0} должно содержать от {2} до {1} символов.", MinimumLength = 6)]
+        [Required(AllowEmptyStrings = true)]
+        [StringLength(ApplicationPasswordValidator.MaxLength, MinimumLength = ApplicationPasswordValidator.MinLength,
+            ErrorMessage = ApplicationPasswordValidator.LengthErrorMessage)]
         [DataType(DataType.Password)]
         [Display(Name = "Password")]
         public string Password { get; set; } = "";

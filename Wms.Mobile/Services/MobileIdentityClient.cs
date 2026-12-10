@@ -16,6 +16,13 @@ public sealed class MobileIdentityClient
         _sessionStore = sessionStore;
     }
 
+    public async Task<MobileLoginAccount[]> GetLoginAccountsAsync(CancellationToken ct = default)
+    {
+        using HttpResponseMessage response = await _transport.GetAsync(MobileApiRoutes.LoginAccounts, ct);
+        return await MobileApiTransport.ReadCommandResponseAsync<MobileLoginAccount[]>(
+            response, "Сервер вернул некорректный список пользователей.", ct);
+    }
+
     public async Task<MobileCurrentUserResponse> LoginAsync(
         string email,
         string password,

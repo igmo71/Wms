@@ -44,6 +44,17 @@ may change their other roles but cannot block themselves or remove their own
 The last active administrator cannot be blocked or lose that membership, including
 through concurrent user-management requests.
 
+Web and Mobile sign-in show a dropdown of confirmed accounts with an email,
+excluding accounts blocked by an administrator. The list sorts by display name
+and then by email. Matching names appear as separate options with the same
+label. The selected email identifies the account in the sign-in request.
+Mobile reads the names and emails before sign-in using
+`GET /api/mobile/v1/auth/accounts`.
+
+Web and Mobile use the same Identity password. Setting or changing a password
+requires only a length of 3 to 100 characters. Existing passwords are verified
+as stored.
+
 User creation and updates save memberships and account state atomically. A changed
 WMS role set or block state also updates the security stamp in that transaction;
 reordering the same roles does not invalidate sessions. Web cookies and connected

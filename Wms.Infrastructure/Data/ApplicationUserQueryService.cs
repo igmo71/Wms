@@ -1,9 +1,32 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 
 namespace Wms.Data;
 
 public sealed class ApplicationUserQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {
+    public async Task<(string DisplayName, string Email)[]> GetLoginAccountsAsync(CancellationToken ct = default)
+    {
+        await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
+
+        var accounts = await dbContext.Users
+            .AsNoTracking()
+            .Where(user => user.EmailConfirmed && user.Email != null && user.Email != ""
+                && (!user.LockoutEnabled || user.LockoutEnd != DateTimeOffset.MaxValue))
+            .Select(user => new { user.DisplayName, Email = user.Email! })
+            .ToListAsync(ct);
+
+        var nameComparer = StringComparer.Create(CultureInfo.GetCultureInfo("ru-RU"), ignoreCase: true);
+        return accounts
+            .Select(account => (DisplayName: string.IsNullOrWhiteSpace(account.DisplayName)
+                ? "Имя не указано"
+                : account.DisplayName, account.Email))
+            .OrderBy(account => account.DisplayName, nameComparer)
+            .ThenBy(account => account.Email, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(account => account.Email, StringComparer.Ordinal)
+            .ToArray();
+    }
+
     public async Task<IReadOnlyDictionary<string, string>> GetUserNamesAsync(
         IEnumerable<string?> userIds,
         CancellationToken ct = default)

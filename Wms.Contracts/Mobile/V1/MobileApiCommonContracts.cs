@@ -3,6 +3,7 @@ namespace Wms.Contracts.Mobile.V1;
 public static class MobileApiRoutes
 {
     public const string Base = "/api/mobile/v1";
+    public const string LoginAccounts = Base + "/auth/accounts";
     public const string Login = Base + "/auth/login";
     public const string Refresh = Base + "/auth/refresh";
     public const string Me = Base + "/me";

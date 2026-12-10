@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
 using Serilog;
 using Wms.Application.Authorization;
@@ -54,6 +55,7 @@ public class Program
             .AddErrorDescriber<RussianIdentityErrorDescriber>()
             .AddSignInManager()
             .AddDefaultTokenProviders();
+        builder.Services.Replace(ServiceDescriptor.Scoped<IPasswordValidator<ApplicationUser>, ApplicationPasswordValidator>());
 
         builder.Services.AddSingleton<IEmailSender<ApplicationUser>, IdentityNoOpEmailSender>();
         builder.Services.AddScoped<ApplicationUserManagementService>();

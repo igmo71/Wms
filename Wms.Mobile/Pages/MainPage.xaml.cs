@@ -34,7 +34,7 @@ public partial class MainPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_checkingSession)
+        if (_checkingSession || ProgressIndicator.IsRunning)
         {
             return;
         }
@@ -46,12 +46,17 @@ public partial class MainPage : ContentPage
             if (session is null)
             {
                 ShowLoggedOut();
+                await LoadLoginAccountsAsync();
                 return;
             }
 
             if (!_currentUserLoaded)
             {
                 await RestoreCurrentUserAsync();
+                if (LoginPanel.IsVisible)
+                {
+                    await LoadLoginAccountsAsync();
+                }
             }
         }
         finally
@@ -60,17 +65,59 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private async void OnReloadAccountsClicked(object? sender, EventArgs e) =>
+        await LoadLoginAccountsAsync();
+
+    private async Task LoadLoginAccountsAsync()
+    {
+        SetBusy(true);
+        StatusLabel.Text = string.Empty;
+        AccountPicker.ItemsSource = null;
+        try
+        {
+            AccountPicker.ItemsSource = await _identityClient.GetLoginAccountsAsync();
+            if (AccountPicker.Items.Count == 0)
+            {
+                StatusLabel.Text = "Нет доступных учётных записей.";
+            }
+        }
+        catch (MobileApiException exception)
+        {
+            StatusLabel.Text = exception.Message;
+        }
+        catch (HttpRequestException exception)
+        {
+            _connectionDiagnostics.RecordFailure("Загрузка списка пользователей", exception);
+            StatusLabel.Text = "Не удалось загрузить список пользователей.";
+        }
+        finally
+        {
+            SetBusy(false);
+        }
+    }
+
     private async void OnLoginClicked(object? sender, EventArgs e)
     {
-        var email = EmailEntry.Text?.Trim() ?? string.Empty;
+        if (AccountPicker.SelectedItem is not MobileLoginAccount account)
+        {
+            StatusLabel.Text = "Выберите своё имя.";
+            return;
+        }
+
         var password = PasswordEntry.Text ?? string.Empty;
+        if (password.Length == 0)
+        {
+            StatusLabel.Text = "Введите пароль.";
+            return;
+        }
+
         PasswordEntry.Text = string.Empty;
 
         SetBusy(true);
         StatusLabel.Text = string.Empty;
         try
         {
-            ShowLoggedIn(await _identityClient.LoginAsync(email, password));
+            ShowLoggedIn(await _identityClient.LoginAsync(account.Email, password));
         }
         catch (MobileApiException exception)
         {
@@ -89,11 +136,15 @@ public partial class MainPage : ContentPage
         }
     }
 
-    private void OnLogoutClicked(object? sender, EventArgs e)
+    private async void OnLogoutClicked(object? sender, EventArgs e)
     {
         _identityClient.Logout();
         ShowLoggedOut();
-        StatusLabel.Text = "Сессия завершена на устройстве.";
+        await LoadLoginAccountsAsync();
+        if (AccountPicker.Items.Count > 0)
+        {
+            StatusLabel.Text = "Сессия завершена на устройстве.";
+        }
     }
 
     private async void OnInventoryTransferClicked(object? sender, EventArgs e) =>
@@ -216,7 +267,10 @@ public partial class MainPage : ContentPage
     {
         ProgressIndicator.IsVisible = isBusy;
         ProgressIndicator.IsRunning = isBusy;
-        LoginButton.IsEnabled = !isBusy;
+        AccountPicker.IsEnabled = !isBusy && AccountPicker.Items.Count > 0;
+        PasswordEntry.IsEnabled = AccountPicker.IsEnabled;
+        LoginButton.IsEnabled = AccountPicker.IsEnabled;
+        ReloadAccountsButton.IsVisible = !isBusy && AccountPicker.Items.Count == 0;
     }
 
 }

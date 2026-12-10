@@ -1,0 +1,19 @@
+.login-account {
+    display: grid;
+    gap: 4px;
+}
+
+.login-account label {
+    color: var(--mud-palette-text-secondary);
+}
+
+.login-account ::deep select {
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 1px solid var(--mud-palette-lines-inputs);
+    border-radius: var(--mud-default-borderradius);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+}

@@ -95,6 +95,10 @@ mapping. They call application use cases and do not repeat business rules or use
 domain entities as mutable form models. Mobile endpoints decode 1C document
 barcodes before passing document ids to application queries.
 
+Web and Mobile sign-in use the shared Identity account query and password
+validator. Account eligibility, sorting and password rules are described in
+[current identity](current/identity.md).
+
 WebApp loads warehouse queue modes from `WarehouseQueues:Warehouses`, a map
 from warehouse GUID to `Store` or `Monitor`. `WarehouseQueueWorkspace` resolves
 warehouse access and the applicable modes server-side from the signed-in account.

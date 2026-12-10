@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication.BearerToken;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 using Wms.Contracts.Mobile.V1;
@@ -14,6 +15,10 @@ internal static class MobileIdentityEndpoints
     {
         var group = endpoints.MapGroup(MobileApiRoutes.Base)
             .WithTags("Mobile Identity");
+
+        group.MapGet("/auth/accounts", GetLoginAccountsAsync)
+            .AllowAnonymous()
+            .Produces<MobileLoginAccount[]>();
 
         group.MapPost("/auth/login", LoginAsync)
             .AllowAnonymous()
@@ -35,13 +40,24 @@ internal static class MobileIdentityEndpoints
         return endpoints;
     }
 
+    private static async Task<Ok<MobileLoginAccount[]>> GetLoginAccountsAsync(
+        HttpContext context,
+        ApplicationUserQueryService users,
+        CancellationToken ct)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        var accounts = await users.GetLoginAccountsAsync(ct);
+        return TypedResults.Ok(accounts.Select(account =>
+            new MobileLoginAccount(account.DisplayName, account.Email)).ToArray());
+    }
+
     private static async Task<IResult> LoginAsync(
         MobileLoginRequest request,
         UserManager<ApplicationUser> userManager,
         SignInManager<ApplicationUser> signInManager)
     {
         if (string.IsNullOrWhiteSpace(request.Email)
-            || string.IsNullOrWhiteSpace(request.Password))
+            || string.IsNullOrEmpty(request.Password))
         {
             return Problem(
                 StatusCodes.Status400BadRequest,

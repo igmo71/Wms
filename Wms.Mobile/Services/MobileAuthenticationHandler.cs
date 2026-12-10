@@ -136,7 +136,7 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
         DateTimeOffset.UtcNow.AddSeconds(response.ExpiresIn));
 
     private static bool IsAnonymousRoute(Uri? uri) =>
-        uri?.AbsolutePath is MobileApiRoutes.Login or MobileApiRoutes.Refresh;
+        uri?.AbsolutePath is MobileApiRoutes.LoginAccounts or MobileApiRoutes.Login or MobileApiRoutes.Refresh;
 
     internal static HttpClientHandler CreateInnerHandler()
     {
