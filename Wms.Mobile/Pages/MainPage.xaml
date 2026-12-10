@@ -30,11 +30,17 @@
 
     <Shell.TitleView>
         <Grid
-            ColumnDefinitions="Auto,*"
-            ColumnSpacing="12"
+            ColumnDefinitions="Auto,Auto,*"
+            ColumnSpacing="8"
             HorizontalOptions="Fill"
             Padding="16,0">
             <Label
+                x:Name="EnvironmentLabel"
+                FontSize="12"
+                FontAttributes="Bold"
+                VerticalTextAlignment="Center" />
+            <Label
+                Grid.Column="1"
                 FontFamily="OpenSansSemibold"
                 FontSize="20"
                 SemanticProperties.HeadingLevel="Level1"
@@ -42,7 +48,7 @@
                 VerticalTextAlignment="Center" />
             <Label
                 x:Name="CurrentUserLabel"
-                Grid.Column="1"
+                Grid.Column="2"
                 FontSize="16"
                 HorizontalTextAlignment="End"
                 LineBreakMode="TailTruncation"

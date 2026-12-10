@@ -4,66 +4,32 @@ namespace Wms.Mobile;
 
 public partial class AppShell : Shell
 {
-    private const string EnvironmentTitleStyleId = "WmsEnvironmentTitle";
-    private readonly string _environmentLabel;
+    internal string EnvironmentLabel { get; }
 
     public AppShell(MainPage mainPage, IServiceProvider services)
     {
-        _environmentLabel = services.GetRequiredService<MobileApiSettings>().EnvironmentLabel;
+        EnvironmentLabel = services.GetRequiredService<MobileApiSettings>().EnvironmentLabel;
         InitializeComponent();
-        AddEnvironmentToTitle(mainPage);
         MainContent.Content = mainPage;
     }
 
     protected override void OnNavigated(ShellNavigatedEventArgs args)
     {
         base.OnNavigated(args);
-        if (CurrentPage is ContentPage page)
-        {
-            AddEnvironmentToTitle(page);
-        }
-    }
-
-    private void AddEnvironmentToTitle(ContentPage page)
-    {
-        var titleView = GetTitleView(page);
-        if (titleView?.StyleId == EnvironmentTitleStyleId)
+        if (CurrentPage is not ContentPage page || GetTitleView(page) is not null)
         {
             return;
         }
 
-        if (titleView is null)
+        // Android can already have attached the toolbar when Shell raises OnNavigated.
+        var prefix = $"{EnvironmentLabel} · ";
+        if (string.IsNullOrEmpty(page.Title))
         {
-            var title = new Label
-            {
-                FontSize = 16,
-                MaxLines = 1,
-                LineBreakMode = LineBreakMode.TailTruncation,
-                VerticalTextAlignment = TextAlignment.Center
-            };
-            title.SetBinding(Label.TextProperty, new Binding(nameof(Page.Title), source: page));
-            titleView = title;
+            page.Title = EnvironmentLabel;
         }
-        else
+        else if (page.Title != EnvironmentLabel && !page.Title.StartsWith(prefix, StringComparison.Ordinal))
         {
-            page.ClearValue(TitleViewProperty);
+            page.Title = prefix + page.Title;
         }
-
-        var header = new Grid
-        {
-            StyleId = EnvironmentTitleStyleId,
-            HorizontalOptions = LayoutOptions.Fill,
-            ColumnSpacing = 8,
-            ColumnDefinitions = { new(GridLength.Auto), new(GridLength.Star) }
-        };
-        header.Add(new Label
-        {
-            Text = _environmentLabel,
-            FontSize = 12,
-            FontAttributes = FontAttributes.Bold,
-            VerticalTextAlignment = TextAlignment.Center
-        });
-        header.Add(titleView, 1, 0);
-        SetTitleView(page, header);
     }
 }
