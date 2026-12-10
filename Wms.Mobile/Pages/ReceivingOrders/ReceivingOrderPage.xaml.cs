@@ -88,8 +88,7 @@ public partial class ReceivingOrderPage : ContentPage
         try
         {
             var orders = await _orders.GetOrdersAsync(warehouse.Id);
-            OrderRows = orders.Select(x => new ReceivingWorkOrderRow(x.Id, x.Number,
-                $"Создан: {x.CreatedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm:ss}", x.Status, x.SourceNumbers))
+            OrderRows = orders.Select(x => new ReceivingWorkOrderRow(x.Id, x.Number, x.Status, x.SourceNumbers))
                 .ToArray();
             OnPropertyChanged(nameof(OrderRows));
             ErrorLabel.Text = string.Empty;
@@ -202,7 +201,7 @@ public partial class ReceivingOrderPage : ContentPage
 }
 
 public sealed record ReceivingWorkOrderRow(
-    Guid Id, string Number, string CreatedAtText, MobileReceivingOrderStatus Status,
+    Guid Id, string Number, MobileReceivingOrderStatus Status,
     IReadOnlyList<string?> SourceNumbers)
 {
     public FormattedString Heading => DocumentStatusSymbols.ForOrder(Status).FormatHeading(Number);

@@ -570,8 +570,8 @@ linked order or creates one from a free document. A scan of an already linked
 document on the empty creation screen offers to open its order. Back before the
 first scan creates nothing; afterward the order remains in the queue. The queue
 accepts the device scanner or camera fallback without loading free documents.
-Each card shows the WMS number with its status symbol and text, the linked 1C
-document numbers from the latest saved versions, and the local creation time.
+Each card shows the WMS number with its status symbol and text and the linked
+1C document numbers from the latest saved versions.
 The queue reads full details when the operator opens an order.
 The SKU, LPN and 1C document screens of an existing order show its number and
 status. The SKU and LPN screens show «Место приёмки:» and its address, or
