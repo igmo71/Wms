@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="456" height="456" viewBox="0 0 456 456">
     <!-- Google Material Icons Warehouse (Apache-2.0), aligned with MudBlazor's Warehouse icon. -->
-    <path fill="#594AE2" transform="translate(108 108) scale(10)"
+    <path fill="#594AE2" transform="translate(84 66) scale(12)"
           d="M22,21V7L12,3L2,7v14h5v-9h10v9H22z M11,19H9v2h2V19z M13,16h-2v2h2V16z M15,19h-2v2h2V19z" />
 </svg>
