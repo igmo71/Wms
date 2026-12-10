@@ -36,11 +36,14 @@ The Web [stock reconciliation report](clients.md#stock-reconciliation-report)
 requires explicit `Manager` membership at the page and when reading balances.
 The cutover topology confirmation command
 and the opening-stock confirmation command require explicit `Administrator`
-membership. Public
-self-registration is not offered; administrator-created accounts are confirmed
-local accounts with one or more WMS roles whose rights combine. An administrator
-may change their other roles but cannot block themselves or remove their own
-`Administrator` membership.
+membership.
+
+The Web home page presents the product and a sign-in link before authentication.
+Shortcuts to operational pages appear according to the signed-in user's roles.
+Public self-registration is not offered. Administrator-created accounts are
+confirmed local accounts with one or more WMS roles whose rights combine. An
+administrator may change their other roles but cannot block themselves or remove
+their own `Administrator` membership.
 The last active administrator cannot be blocked or lose that membership, including
 through concurrent user-management requests.
 

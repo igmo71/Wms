@@ -1,252 +1,161 @@
 @page "/"
+@attribute [AllowAnonymous]
 
-<PageTitle>WMS</PageTitle>
+<PageTitle>WMS — адресное управление складом</PageTitle>
 
-<MudContainer MaxWidth="MaxWidth.Large">
-
-    @* Hero *@
-    <MudPaper Elevation="0" Class="pa-8 mb-6">
-        <MudGrid Style="align-items: center;">
-            <MudItem xs="12" md="8">
-                <MudText Typo="Typo.h3" GutterBottom="true">
-                    Warehouse Management System
-                </MudText>
-
-                <MudText Typo="Typo.h5"
-                         Color="Color.Secondary"
-                         GutterBottom="true">
-                    Управление складскими операциями и товарными запасами
-                </MudText>
-
-                <MudText Typo="Typo.body1" Class="mt-4">
-                    WMS — информационная система для управления основными процессами склада:
-                    от приёмки товара и размещения на хранение до перемещения,
-                    инвентаризации, комплектации и отгрузки.
-                </MudText>
-
-                <MudText Typo="Typo.body1" Class="mt-3">
-                    Система объединяет складскую топологию, SKU,
-                    оперативные документы и учёт товарных остатков в единой модели
-                    и интегрируется с корпоративными информационными системами.
-                </MudText>
-            </MudItem>
-
-            <MudItem xs="12" md="4" Class="d-flex justify-center">
-                <MudIcon Icon="@Icons.Material.Filled.Warehouse"
-                         Size="Size.Large"
-                         Color="Color.Primary"
-                         Style="font-size: 9rem;" />
-            </MudItem>
-        </MudGrid>
-    </MudPaper>
-
-    <MudText Typo="Typo.h5" GutterBottom="true">
-        Основные возможности
-    </MudText>
-
-    <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
-        В текущей версии реализованы основные справочные и складские операции,
-        необходимые для ведения оперативного учёта.
-    </MudText>
-
-    <MudGrid>
-
-        @* Receiving *@
-        <MudItem xs="12" sm="6" lg="3">
-            <MudCard Style="height: 100%;">
-                <MudCardContent>
-                    <MudIcon Icon="@Icons.Material.Filled.Assignment"
-                             Size="Size.Large"
-                             Color="Color.Primary"
-                             Class="mb-3" />
-
-                    <MudText Typo="Typo.h5" GutterBottom="true">
-                        Приёмка
-                    </MudText>
-
-                    <MudText Typo="Typo.body2">
-                        Работа с приходными ордерами, контроль планового
-                        и фактически принятого количества товара,
-                        оформление поступления на склад.
-                    </MudText>
-                </MudCardContent>
-
-                <MudCardActions>
-                    <MudButton Href="receiving-orders"
-                               Color="Color.Primary"
-                               EndIcon="@Icons.Material.Filled.ArrowForward">
-                        Перейти
-                    </MudButton>
-                </MudCardActions>
-            </MudCard>
-        </MudItem>
-
-        @* Shipping *@
-        <MudItem xs="12" sm="6" lg="3">
-            <MudCard Style="height: 100%;">
-                <MudCardContent>
-                    <MudIcon Icon="@Icons.Material.Filled.LocalShipping"
-                             Size="Size.Large"
-                             Color="Color.Primary"
-                             Class="mb-3" />
-
-                    <MudText Typo="Typo.h5" GutterBottom="true">
-                        Отгрузка
-                    </MudText>
-
-                    <MudText Typo="Typo.body2">
-                        Расходные ордера 1С, ордера WMS, Отбор и закрытие
-                        с обменом с 1С.
-                    </MudText>
-                </MudCardContent>
-
-                <MudCardActions>
-                    <MudButton Href="shipping-sources"
-                               Color="Color.Primary"
-                               EndIcon="@Icons.Material.Filled.ArrowForward">
-                        Перейти
-                    </MudButton>
-                </MudCardActions>
-            </MudCard>
-        </MudItem>
-
-        @* Inventory *@
-        <MudItem xs="12" sm="6" lg="3">
-            <MudCard Style="height: 100%;">
-                <MudCardContent>
-                    <MudIcon Icon="@Icons.Material.Filled.Inventory"
-                             Size="Size.Large"
-                             Color="Color.Primary"
-                             Class="mb-3" />
-
-                    <MudText Typo="Typo.h5" GutterBottom="true">
-                        Запасы
-                    </MudText>
-
-                    <MudText Typo="Typo.body2">
-                        Остатки по складам и ячейкам, история движений,
-                        складские перемещения, обороты и проведение
-                        инвентаризаций.
-                    </MudText>
-                </MudCardContent>
-
-                <MudCardActions>
-                    <MudButton Href="inventory-balances"
-                               Color="Color.Primary"
-                               EndIcon="@Icons.Material.Filled.ArrowForward">
-                        Остатки
-                    </MudButton>
-                </MudCardActions>
-            </MudCard>
-        </MudItem>
-
-        @* Topology *@
-        <MudItem xs="12" sm="6" lg="3">
-            <MudCard Style="height: 100%;">
-                <MudCardContent>
-                    <MudIcon Icon="@Icons.Material.Filled.AccountTree"
-                             Size="Size.Large"
-                             Color="Color.Primary"
-                             Class="mb-3" />
-
-                    <MudText Typo="Typo.h5" GutterBottom="true">
-                        Структура склада
-                    </MudText>
-
-                    <MudText Typo="Typo.body2">
-                        Справочники складов, зон и ячеек хранения,
-                        SKU, единицы измерения, штрихкоды
-                        и направления доставки.
-                    </MudText>
-                </MudCardContent>
-
-                <MudCardActions>
-                    <MudButton Href="storage-locations"
-                               Color="Color.Primary"
-                               EndIcon="@Icons.Material.Filled.ArrowForward">
-                        Ячейки
-                    </MudButton>
-                </MudCardActions>
-            </MudCard>
-        </MudItem>
-
-    </MudGrid>
-
-    @* Additional capabilities *@
-    <MudGrid Class="mt-4">
-
-        <MudItem xs="12" md="6">
-            <MudPaper Elevation="1" Class="pa-5" Style="height: 100%;">
-                <div class="d-flex align-center mb-3">
-                    <MudIcon Icon="@Icons.Material.Filled.Sync"
-                             Color="Color.Primary"
-                             Class="mr-3" />
-                    <MudText Typo="Typo.h6">
-                        Интеграция с учётными системами
-                    </MudText>
-                </div>
-
-                <MudText Typo="Typo.body2">
-                    WMS взаимодействует с внешней учётной системой 1С,
-                    получая необходимые справочные данные и складские документы.
-                    Архитектура приложения разделяет складскую бизнес-логику
-                    и интеграционные механизмы.
-                </MudText>
-            </MudPaper>
-        </MudItem>
-
-        <MudItem xs="12" md="6">
-            <MudPaper Elevation="1" Class="pa-5" Style="height: 100%;">
-                <div class="d-flex align-center mb-3">
-                    <MudIcon Icon="@Icons.Material.Filled.Devices"
-                             Color="Color.Primary"
-                             Class="mr-3" />
-                    <MudText Typo="Typo.h6">
-                        Единое рабочее пространство
-                    </MudText>
-                </div>
-
-                <MudText Typo="Typo.body2">
-                    Веб-интерфейс объединяет операции склада,
-                    справочную информацию и контроль товарных запасов,
-                    предоставляя сотрудникам единый интерфейс
-                    для выполнения повседневных задач.
-                </MudText>
-            </MudPaper>
-        </MudItem>
-
-    </MudGrid>
-
-    @* Dobroga *@
-    <MudPaper Elevation="0"
-              Outlined="true"
-              Class="pa-5 mt-6">
-
-        <div class="d-flex align-center">
-            <MudIcon Icon="@Icons.Material.Filled.Business"
-                     Color="Color.Primary"
-                     Size="Size.Large"
-                     Class="mr-4" />
-
-            <div>
-                <MudText Typo="Typo.h6" GutterBottom="true">
-                    Развитие на основе реальных складских процессов
-                </MudText>
-
-                <MudText Typo="Typo.body2">
-                    Система развивается с учётом практических задач складской логистики.
-                    Предприятие «Доброга» выбрано в качестве первой площадки внедрения WMS.
-                </MudText>
-            </div>
+<div class="warehouse-home" lang="ru">
+    <header class="home-intro">
+        <div>
+            <h1>Адресное управление складом</h1>
+            <p class="home-lead">
+                WMS связывает документы 1С со складскими операциями. Система ведёт остатки
+                по ячейкам и срокам годности от приёмки товара до отгрузки.
+            </p>
+            <AuthorizeView>
+                <NotAuthorized>
+                    <a class="home-sign-in" href="Account/Login">Войти в WMS</a>
+                </NotAuthorized>
+            </AuthorizeView>
         </div>
 
-    </MudPaper>
+        <ul class="home-workplaces">
+            <li class="home-workplace">
+                <MudIcon Icon="@Icons.Material.Filled.Devices" Color="Color.Primary" />
+                <div>
+                    <strong>Веб-приложение</strong>
+                    <p>Контроль ордеров и остатков, отчёты и настройка склада.</p>
+                </div>
+            </li>
+            <li class="home-workplace">
+                <MudIcon Icon="@Icons.Material.Filled.QrCode" Color="Color.Primary" />
+                <div>
+                    <strong>Терминал сбора данных на Android</strong>
+                    <p>Операции на складе со сканированием товаров, этикеток и адресов.</p>
+                </div>
+            </li>
+        </ul>
+    </header>
 
-    <MudText Typo="Typo.caption"
-             Color="Color.Secondary"
-             Align="Align.Center"
-             Class="mt-6 mb-2">
-        WMS · Warehouse Management System
-    </MudText>
+    <section class="home-capabilities" aria-labelledby="capabilities-heading">
+        <h2 id="capabilities-heading">Складские операции и контроль</h2>
 
-</MudContainer>
+        <div class="home-grid">
+            <article class="home-card">
+                <MudIcon Icon="@Icons.Material.Filled.Assignment" Color="Color.Primary" />
+                <h3>Приёмка и размещение</h3>
+                <p>
+                    Объединяйте документы 1С в ордера WMS и сверяйте план с фактом.
+                    Печатайте этикетки для палет (LPN) и размещайте принятый товар по ячейкам, в том числе частями.
+                </p>
+                <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager">
+                    <div class="home-links">
+                        <a href="receiving-orders">Ордера приёмки</a>
+                        <a href="putaway-history">История размещения</a>
+                    </div>
+                </AuthorizeView>
+            </article>
+
+            <article class="home-card">
+                <MudIcon Icon="@Icons.Material.Filled.LocalShipping" Color="Color.Primary" />
+                <h3>Отбор и отгрузка</h3>
+                <p>
+                    Собирайте заказы по маршруту с учётом сроков годности и пополняйте ячейки
+                    комплектации из зоны хранения. При закрытии ордера WMS списывает отобранный товар
+                    и запускает обмен с 1С.
+                </p>
+                <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager">
+                    <div class="home-links">
+                        <a href="picking-assemblies">Ордера отгрузки WMS</a>
+                        <a href="shipping-sources">Расходные ордера 1С</a>
+                    </div>
+                </AuthorizeView>
+            </article>
+
+            <article class="home-card">
+                <MudIcon Icon="@Icons.Material.Filled.Inventory" Color="Color.Primary" />
+                <h3>Запасы по ячейкам</h3>
+                <p>
+                    Смотрите остатки по складам, ячейкам и срокам годности, проверяйте
+                    доступное для отбора количество, историю движений и обороты.
+                </p>
+                <AuthorizeView Roles="@ApplicationRoles.WmsUser">
+                    <div class="home-links">
+                        <a href="inventory-balances">Остатки</a>
+                        <a href="inventory-movements">Движения</a>
+                    </div>
+                </AuthorizeView>
+            </article>
+
+            <article class="home-card">
+                <MudIcon Icon="@Icons.Material.Filled.FactCheck" Color="Color.Primary" />
+                <h3>Перемещения и инвентаризация</h3>
+                <p>
+                    Перемещайте товар напрямую между ячейками или через личную транзитную ячейку.
+                    Пересчитывайте запасы по ячейкам и оформляйте корректировки с записью в истории движений.
+                </p>
+                <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager">
+                    <div class="home-links">
+                        <a href="inventory-transfers">Перемещения</a>
+                        <a href="inventory-counts">Инвентаризация</a>
+                    </div>
+                </AuthorizeView>
+            </article>
+
+            <article class="home-card">
+                <MudIcon Icon="@Icons.Material.Filled.ViewWeek" Color="Color.Primary" />
+                <h3>Складские очереди</h3>
+                <p>
+                    В магазинах ведите приёмку и отгрузку по ордерам 1С. На адресном складе
+                    отслеживайте очередь на мониторе. В обоих режимах можно печатать ордера.
+                </p>
+                <AuthorizeView Roles="@ApplicationRoles.Operator">
+                    <div class="home-links">
+                        <a href="warehouse-queues">Складские очереди</a>
+                    </div>
+                </AuthorizeView>
+            </article>
+
+            <article class="home-card">
+                <MudIcon Icon="@Icons.Material.Filled.Assessment" Color="Color.Primary" />
+                <h3>Отчёты и мотивация</h3>
+                <p>
+                    Анализируйте производительность сотрудников и смотрите, какие операции
+                    вошли в отчёт по мотивации. Проверяйте остатки без указанного срока годности
+                    и сверяйте остатки WMS с 1С.
+                </p>
+                <AuthorizeView Roles="@ApplicationRoles.WmsUser">
+                    <div class="home-links">
+                        <a href="reports/employee-performance">Производительность</a>
+                        <a href="reports/employee-motivation">Отчёт по мотивации</a>
+                    </div>
+                </AuthorizeView>
+            </article>
+        </div>
+    </section>
+
+    <div class="home-setup">
+        <section class="home-card">
+            <MudIcon Icon="@Icons.Material.Filled.Sync" Color="Color.Primary" />
+            <h2>Интеграция с 1С</h2>
+            <p>
+                WMS загружает из 1С справочники, штрихкоды, приходные и расходные ордера.
+                В ордерах отгрузки виден статус обмена по каждому связанному документу.
+            </p>
+        </section>
+
+        <section class="home-card">
+            <MudIcon Icon="@Icons.Material.Filled.AccountTree" Color="Color.Primary" />
+            <h2>Настройка склада</h2>
+            <p>
+                Настраивайте зоны и ячейки, печатайте этикетки адресов и управляйте доступом сотрудников.
+                При переходе со старой WMS можно загрузить топологию и начальные остатки из выгрузки XLSX.
+            </p>
+            <AuthorizeView Roles="@ApplicationRoles.Administrator">
+                <div class="home-links">
+                    <a href="storage-locations">Ячейки хранения</a>
+                    <a href="users">Пользователи</a>
+                </div>
+            </AuthorizeView>
+        </section>
+    </div>
+</div>
