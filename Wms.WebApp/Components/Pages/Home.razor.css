@@ -22,6 +22,11 @@
     line-height: 1.1;
 }
 
+/* Blazor places focus on the heading when navigation completes. */
+.home-intro h1:focus {
+    outline: none;
+}
+
 .home-lead {
     font-size: 1.125rem;
     line-height: 1.5;
