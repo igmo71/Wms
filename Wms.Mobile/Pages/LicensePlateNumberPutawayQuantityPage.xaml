@@ -25,43 +25,43 @@
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                     <Label x:Name="RemainingLabel" />
                     <Label x:Name="QuantityStatusLabel" Grid.Column="1" FontAttributes="Bold"
-                           FontSize="13" IsVisible="False" HorizontalTextAlignment="End" />
+                           IsVisible="False" HorizontalTextAlignment="End" />
                 </Grid>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
                     <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="Количество"
                            ReturnType="Done" Focused="OnQuantityFocused" TextChanged="OnQuantityTextChanged"
                            Completed="OnQuantityCompleted" Unfocused="OnQuantityUnfocused" />
                     <Button x:Name="EntireRemainderButton" Grid.Column="1" Clicked="OnEntireRemainderClicked"
-                            Loaded="OnNonScanControlLoaded" FontSize="13" Padding="6,0" />
+                            Loaded="OnNonScanControlLoaded" Padding="6,0"
+                            SemanticProperties.Hint="Выбрать весь остаток" />
                 </Grid>
-                <Label x:Name="ScanCellHintLabel" Style="{StaticResource WorkflowCaption}" />
+                <Label x:Name="ScanCellHintLabel" Style="{StaticResource WorkflowCaption}" IsVisible="False"
+                       Text="Просканируйте ячейку для размещения товара." />
                 <Label FontAttributes="Bold" Text="Рекомендации ячеек" />
-                <Label x:Name="CurrentStockHeadingLabel" />
+                <Label x:Name="CurrentStockHeadingLabel" Style="{StaticResource WorkflowCaption}" />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding CurrentSkuStockRecommendations, Source={x:Reference Page}}" Spacing="4">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="contracts:MobileReceivingPutawayRecommendationResponse">
-                            <Border Padding="8"><VerticalStackLayout Spacing="2">
+                            <Border Padding="8">
                                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                     <Label FontAttributes="Bold" Text="{Binding Address}" />
-                                    <Label Grid.Column="1" Text="{Binding CurrentSkuQuantity, StringFormat='Остаток: {0:0.###}'}" />
+                                    <Label Grid.Column="1" Style="{StaticResource WorkflowCaption}" VerticalOptions="Center"
+                                           Text="{Binding CurrentSkuQuantity, StringFormat='Остаток: {0:0.###}'}" />
                                 </Grid>
-                                <Label Text="{Binding Name}" />
-                            </VerticalStackLayout></Border>
+                            </Border>
                         </DataTemplate>
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
-                <Label Text="2. Пустые ячейки с историей этого SKU" />
+                <Label Style="{StaticResource WorkflowCaption}" Text="Пустые ячейки с историей этого SKU" />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding EmptyWithSkuHistoryRecommendations, Source={x:Reference Page}}" Spacing="4">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="contracts:MobileReceivingPutawayRecommendationResponse">
-                            <Border Padding="8"><VerticalStackLayout Spacing="2">
+                            <Border Padding="8">
                                 <Label FontAttributes="Bold" Text="{Binding Address}" />
-                                <Label Text="{Binding Name}" />
-                            </VerticalStackLayout></Border>
+                            </Border>
                         </DataTemplate>
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
-                <Label FontSize="12" Text="Можно отсканировать любую допустимую ячейку хранения." />
             </VerticalStackLayout>
         </ScrollView>
         <VerticalStackLayout Grid.Row="1" Style="{StaticResource WorkflowActions}">

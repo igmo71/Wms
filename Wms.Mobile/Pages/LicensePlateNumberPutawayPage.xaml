@@ -8,7 +8,7 @@
     <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="5">
         <ScrollView>
             <VerticalStackLayout Style="{StaticResource WorkflowContent}">
-                <Label Text="Отсканируйте LPN." />
+                <Label Style="{StaticResource WorkflowCaption}" Text="Отсканируйте LPN." />
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
             </VerticalStackLayout>
         </ScrollView>

@@ -207,6 +207,7 @@ public partial class Details
                 ? new Dictionary<string, string>()
                 : await UserNames.GetDisplayNamesAsync(_order.Cycles.Select(x => x.CompletedBy)
                     .Append(_order.DeletedBy)
+                    .Concat(_order.Lpns.Select(x => x.ClosedBy))
                     .Concat(_order.Lpns.Select(x => x.DeletedBy))
                     .Concat(_order.Lpns.SelectMany(lpn => lpn.Putaways.Select(x => x.CreatedBy)))
                     .Concat(_deletionHistory.Values.SelectMany(history =>

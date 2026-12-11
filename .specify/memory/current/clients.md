@@ -187,8 +187,11 @@ response is uncertain, the retry sends the same request. See the
 
 ## Putaway history
 
-Independent putaway starts from its own LPN screen. Its placement history shows
-the destination cell address.
+Independent putaway starts from its own LPN screen. On the quantity screen,
+the full-remainder button shows the remaining quantity. Recommendations show
+formatted cell addresses and any current stock of the selected SKU. A single
+destination scan hint appears after quantity confirmation. The placement history
+shows the destination cell address.
 
 Web has a read-only placement history page under «Размещение» for Operator and
 Manager. Its LPN number links to the associated WMS receiving order. It lists
@@ -754,7 +757,8 @@ and completing user and expand directly to a SKU plan/fact table. The current
 plan/fact table sorts by SKU name and shades known matches and differences;
 unchecked facts or unknown plans remain unshaded.
 The LPN table sorts by SKU name, with empty LPNs last and code breaking ties.
-It shows status, a placement checkmark when any putaway exists for that LPN,
+It shows status, the user who closed the LPN and the local closing time when
+recorded, a placement checkmark when any putaway exists for that LPN,
 SKU, date, order plan and fact, and LPN quantity. Manager correction and
 deletion use compact icon buttons with title text and dialogs; deletion
 previews reverse movements and forecast balances. An LPN with putaway or

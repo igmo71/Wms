@@ -57,7 +57,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
         OnPropertyChanged(nameof(CurrentSkuStockRecommendations));
         OnPropertyChanged(nameof(EmptyWithSkuHistoryRecommendations));
         SelectedSkuLabel.Text = _item.SkuName;
-        CurrentStockHeadingLabel.Text = $"1. Ячейки с текущим остатком SKU ({_item.UnitOfMeasure ?? "—"})";
+        CurrentStockHeadingLabel.Text = $"Ячейки с текущим остатком SKU ({_item.UnitOfMeasure ?? "—"})";
         UpdateRemainder();
         _quantity = 0;
         _quantityConfirmed = false;
@@ -122,7 +122,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
         if (CanScanDestination)
             await PutawayAsync(barcode);
         else
-            ErrorLabel.Text = "Завершите ввод количества или выберите «Весь остаток», затем повторите скан ячейки.";
+            ErrorLabel.Text = "Завершите ввод количества или нажмите кнопку с остатком, затем повторите скан ячейки.";
     }
 
     private bool CanScanDestination => _quantityConfirmed && !QuantityEntry.IsFocused
@@ -193,16 +193,14 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     {
         QuantityStatusLabel.IsVisible = _quantityConfirmed;
         QuantityStatusLabel.Text = _quantityConfirmed ? $"Подтверждено: {_quantity:0.###}" : string.Empty;
-        ScanCellHintLabel.Text = _quantityConfirmed
-            ? "Просканируйте ячейку для размещения товара."
-            : "Завершите ввод количества или выберите «Весь остаток».";
+        ScanCellHintLabel.IsVisible = _quantityConfirmed;
     }
 
     private void UpdateRemainder()
     {
         if (_item is null) return;
         RemainingLabel.Text = $"Осталось {_item.RemainingQuantity:0.###} {_item.UnitOfMeasure ?? "—"}";
-        EntireRemainderButton.Text = $"Весь остаток: {_item.RemainingQuantity:0.###}";
+        EntireRemainderButton.Text = _item.RemainingQuantity.ToString("0.###");
     }
 
     private async Task PutawayAsync(string barcode)

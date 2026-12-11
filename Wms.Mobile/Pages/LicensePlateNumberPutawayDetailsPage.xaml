@@ -13,7 +13,7 @@
                 <Label Style="{StaticResource WorkflowHeading}" x:Name="CodeLabel" />
                 <Label x:Name="StatusLabel" Style="{StaticResource WorkflowCaption}" />
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
-                <Label Text="Выберите строку LPN или отсканируйте её SKU." FontSize="12" />
+                <Label Style="{StaticResource WorkflowCaption}" Text="Выберите строку LPN или отсканируйте её SKU." />
                 <VerticalStackLayout BindableLayout.ItemsSource="{Binding Items, Source={x:Reference Page}}" Spacing="5">
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="local:ReceivingPutawayItemRow">
@@ -24,7 +24,7 @@
                                             <TapGestureRecognizer CommandParameter="{Binding Id}" Tapped="OnItemTapped" />
                                         </VerticalStackLayout.GestureRecognizers>
                                         <Label Text="{Binding Name}" FontAttributes="Bold" />
-                                        <Label Text="{Binding QuantityText}" FontSize="12" />
+                                        <Label Style="{StaticResource WorkflowCaption}" Text="{Binding QuantityText}" />
                                     </VerticalStackLayout>
                                     <Button Style="{StaticResource WorkflowInfoButton}" Grid.Column="1"
                                             CommandParameter="{Binding SkuId}"
@@ -40,7 +40,7 @@
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="local:ReceivingPutawayHistoryRow">
                             <Border Padding="7">
-                                <Label Text="{Binding Description}" FontSize="12" />
+                                <Label Style="{StaticResource WorkflowCaption}" Text="{Binding Description}" />
                             </Border>
                         </DataTemplate>
                     </BindableLayout.ItemTemplate>

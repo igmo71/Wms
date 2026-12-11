@@ -30,6 +30,8 @@ public sealed record ReceivingWorkLpnView(
     IReadOnlyList<ReceivingWorkLpnItemView> Items,
     IReadOnlyList<ReceivingWorkPutawayView> Putaways)
 {
+    public DateTimeOffset? ClosedAtUtc { get; init; }
+    public string? ClosedBy { get; init; }
     public DateTimeOffset? DeletedAtUtc { get; init; }
     public string? DeletedBy { get; init; }
 }

@@ -92,7 +92,7 @@ else if (_order is not null)
             {
                 <MudTable T="ReceivingWorkLpnView" Items="SortedLpns" Dense="true" Hover="true" Elevation="0">
                     <HeaderContent>
-                        <MudTh>LPN</MudTh><MudTh>Статус</MudTh><MudTh>Размещён</MudTh><MudTh>SKU</MudTh>
+                        <MudTh>LPN</MudTh><MudTh>Статус</MudTh><MudTh>Закрытие</MudTh><MudTh>Размещён</MudTh><MudTh>SKU</MudTh>
                         <MudTh>Срок годности</MudTh><MudTh>План</MudTh>
                         <MudTh>Факт по ордеру</MudTh><MudTh>Факт по LPN</MudTh><MudTh>Действия</MudTh>
                     </HeaderContent>
@@ -113,6 +113,17 @@ else if (_order is not null)
                             @if (context.DeletedAtUtc is { } deletedAt)
                             {
                                 <MudText Typo="Typo.caption">@deletedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @UserName(context.DeletedBy)</MudText>
+                            }
+                        </MudTd>
+                        <MudTd DataLabel="Закрытие">
+                            @if (context.ClosedAtUtc is { } closedAt)
+                            {
+                                <MudText Typo="Typo.body2">@UserName(context.ClosedBy)</MudText>
+                                <MudText Typo="Typo.caption">@closedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+                            }
+                            else
+                            {
+                                <span>—</span>
                             }
                         </MudTd>
                         <MudTd DataLabel="Размещён">
@@ -172,7 +183,7 @@ else if (_order is not null)
                         @if (_expandedLpnId == lpn.Id)
                         {
                             <MudTr>
-                            <MudTd colspan="9">
+                            <MudTd colspan="10">
                                 @foreach (var item in lpn.Items)
                                 {
                                     @if (lpn.Status != LicensePlateNumberStatus.Deleted)

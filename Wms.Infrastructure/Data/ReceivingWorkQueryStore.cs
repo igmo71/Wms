@@ -369,7 +369,7 @@ public sealed class ReceivingWorkQueryStore(
             .ThenBy(x => x.ZoneCode).ThenBy(x => x.Code).ThenBy(x => x.Id)
             .ToListAsync(ct);
         return locations.Select(x => new ReceivingPutawayRecommendationView(
-            x.Id, x.ZoneCode + "-" + x.Code, x.Name,
+            x.Id, StorageLocationAddress.Format(x.Code), x.Name,
             x.CurrentSkuQuantity > 0 ? x.CurrentSkuQuantity : null)).ToArray();
     }
 
@@ -505,6 +505,8 @@ public sealed class ReceivingWorkQueryStore(
                     CreatedBy = x.CreatedBy
                 }).ToArray())
         {
+            ClosedAtUtc = lpn.ClosedAtUtc,
+            ClosedBy = lpn.ClosedBy,
             DeletedAtUtc = lpn.DeletedAtUtc,
             DeletedBy = lpn.DeletedBy
         };
