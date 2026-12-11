@@ -8,7 +8,30 @@ and an Android handheld (TSD) connected to WMS. Use the same steps with
 separate settings and accounts for Dev. For a live warehouse, validate Test
 first and then complete the [production setup](#production).
 
+## Table of contents
+
+- [Topology](#topology)
+- [1. Prepare the infrastructure](#1-prepare-the-infrastructure)
+- [2. Configure the environment and database](#2-configure-the-environment-and-database)
+- [3. Publish images and start WMS](#3-publish-images-and-start-wms)
+- [4. Set up HTTPS through Caddy](#4-set-up-https-through-caddy)
+- [5. Configure 1C exchange](#5-configure-1c-exchange)
+  - [1. Select the environment](#1-select-the-environment)
+  - [2. Generate a bcrypt hash of the password](#2-generate-a-bcrypt-hash-of-the-password)
+  - [3. Save the hash and reload Caddy](#3-save-the-hash-and-reload-caddy)
+  - [4. Configure the 1C node and verify delivery](#4-configure-the-1c-node-and-verify-delivery)
+- [6. Install Mobile on a handheld](#6-install-mobile-on-a-handheld)
+- [7. Prepare and verify the warehouse](#7-prepare-and-verify-the-warehouse)
+- [Prepare a production deployment](#prepare-a-production-deployment)
+  - [Warehouse release rehearsal](#warehouse-release-rehearsal)
+- [Update and roll back](#update-and-roll-back)
+- [Troubleshoot connectivity](#troubleshoot-connectivity)
+- [Cut over from a previous WMS](#cut-over-from-a-previous-wms)
+  - [Reset a disposable database](#reset-a-disposable-database)
+
 ## Topology
+
+[Back to contents](#table-of-contents)
 
 Caddy accepts HTTPS on port `443` and routes by hostname. Browsers use
 **WebApp**. Handhelds and incoming 1C notifications use **WebApi**. Inside
@@ -29,6 +52,8 @@ integration rollback. The original Caddy HTTPS ports also remain available:
 API / Web order. Use the hostnames on `443` for new deployments.
 
 ## 1. Prepare the infrastructure
+
+[Back to contents](#table-of-contents)
 
 | Where | Requirements |
 | --- | --- |
@@ -55,6 +80,8 @@ from. For a separate installation, align these settings before starting:
 <a name="1-environment-and-network"></a>
 <a name="2-databases"></a>
 ## 2. Configure the environment and database
+
+[Back to contents](#table-of-contents)
 
 Copy these files from `scripts` to the deployment directory on the Docker host:
 
@@ -112,6 +139,8 @@ dotnet ef database update --project Wms.Infrastructure/Wms.Infrastructure.csproj
 <a name="3-publish-and-start-applications"></a>
 ## 3. Publish images and start WMS
 
+[Back to contents](#table-of-contents)
+
 **On the workstation**, publish the WebApi and WebApp images from the
 repository root:
 
@@ -151,6 +180,8 @@ startup fails. Browser sign-in comes after starting Caddy.
 <a name="dev-mobile-api-over-https"></a>
 <a name="4-caddy-and-client-trust"></a>
 ## 4. Set up HTTPS through Caddy
+
+[Back to contents](#table-of-contents)
 
 **On the Docker host**, validate and start the proxy from the deployment
 directory. One Caddy instance serves Dev and Test. If only one environment
@@ -218,6 +249,8 @@ docker exec wms-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddy
 <a name="test-1c-over-https"></a>
 ## 5. Configure 1C exchange
 
+[Back to contents](#table-of-contents)
+
 For outbound calls, WMS uses OData and the ONEC_* environment variables.
 The 1C extension sends incoming event notifications using a separate login
 and password, which Caddy checks on the notification routes. The 1C server
@@ -234,6 +267,8 @@ Windows Docker host. Caddy keeps separate accounts for the two environments.
 
 #### 1. Select the environment
 
+[Back to contents](#table-of-contents)
+
 Run the commands on the Windows Docker host in one PowerShell session.
 Select `dev` or `test` once. The commands derive the login, Caddy account
 directory, and API URL from that value.
@@ -248,6 +283,8 @@ $wmsOneCApi = "https://api.$wmsOneCEnvironment.wms.dobroga.ru"
 ```
 
 #### 2. Generate a bcrypt hash of the password
+
+[Back to contents](#table-of-contents)
 
 Choose a new password for the 1C integration node in the selected environment.
 For a password rotation, keep the previous password until verification is
@@ -267,6 +304,8 @@ $wmsOneCHash = Read-Host 'Paste the bcrypt hash from Caddy'
 ```
 
 #### 3. Save the hash and reload Caddy
+
+[Back to contents](#table-of-contents)
 
 Save the hash for the selected environment's login in the `wms-caddy-config`
 volume. The commands write the account file, validate the configuration,
@@ -298,6 +337,8 @@ curl.exe --ssl-revoke-best-effort -sS -o NUL -w 'HTTP %{http_code}\n' --user $wm
 
 #### 4. Configure the 1C node and verify delivery
 
+[Back to contents](#table-of-contents)
+
 Open the integration node for the selected environment. Use the HTTPS server
 and login from the same row, set the port to `443`, and enable HTTPS. In the
 **Пароль** field, enter the original password from step 2 and choose
@@ -317,6 +358,8 @@ repeat steps 2 and 3 with the previous password and restore it in the
 
 <a name="5-mobile"></a>
 ## 6. Install Mobile on a handheld
+
+[Back to contents](#table-of-contents)
 
 Each profile has its own Android package, API URL, and sign-in session.
 WMS Dev and WMS Test can run side by side. Debug defaults to `local` and
@@ -374,6 +417,8 @@ correct environment, and verify that a known SKU scans correctly.
 <a name="verification"></a>
 ## 7. Prepare and verify the warehouse
 
+[Back to contents](#table-of-contents)
+
 1. Create users in WebApp and assign roles. Handheld tasks require
    `Operator`, manual catalog synchronization requires `Manager`, and
    access and topology administration require `Administrator`. Assign the
@@ -389,6 +434,8 @@ correct environment, and verify that a known SKU scans correctly.
 
 <a name="production"></a>
 ## Prepare a production deployment
+
+[Back to contents](#table-of-contents)
 
 The repository includes a ready-to-configure Dev/Test stack and a `prod`
 APK profile. Prepare the production server configuration separately:
@@ -410,6 +457,8 @@ APK profile. Prepare the production server configuration separately:
 
 <a name="warehouse-release-rehearsal"></a>
 ### Warehouse release rehearsal
+
+[Back to contents](#table-of-contents)
 
 Before a warehouse release, record one rehearsal with the application tag,
 database migration version, Mobile build, warehouse, actors and results.
@@ -434,6 +483,8 @@ database migration version, Mobile build, warehouse, actors and results.
 
 <a name="routine-update"></a>
 ## Update and roll back
+
+[Back to contents](#table-of-contents)
 
 **Update.** Publish both images under a new tag, back up the target database,
 and apply the new migrations. Set `WMS_TAG` in the environment file.
@@ -460,6 +511,8 @@ fallback if needed.
 <a name="connectivity-checklist"></a>
 ## Troubleshoot connectivity
 
+[Back to contents](#table-of-contents)
+
 | Symptom | What to check |
 | --- | --- |
 | A browser or handheld cannot open HTTPS | DNS resolution on the same network, access to `443`, and trust in this host's CA. Older APKs using the short `vm-xms-dev` name require the `dobroga.local` DNS search domain. Caddy retains `default_sni vm-xms-dev` for Urovo Android 9 clients that omit SNI for that short name. |
@@ -476,6 +529,8 @@ docker logs --tail 100 wms-caddy
 
 <a name="cutover-rehearsal-database"></a>
 ## Cut over from a previous WMS
+
+[Back to contents](#table-of-contents)
 
 Use an isolated disposable database for warehouse-cutover rehearsals. The
 opening import confirms topology first, then one stock snapshot per warehouse.
@@ -519,6 +574,8 @@ transfers. The [opening stock rules](../memory/current/inventory.md#opening-stoc
 describe the import checks and stored protocol.
 
 ### Reset a disposable database
+
+[Back to contents](#table-of-contents)
 
 For a development database that may be discarded, the SQL scripts
 `scripts/clear-wms-operational-data.sql` and
