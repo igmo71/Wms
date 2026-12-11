@@ -21,7 +21,7 @@ public sealed class OpeningTopologyPlanTests
             new OpeningExportRow
             {
                 RowNumber = 5, Area = "Ворота", CellGroup = "Ворота",
-                Address = "9Z99A1", CellKind = "Отгрузка"
+                Address = "9Z99A4", CellKind = "Приемка"
             }
         };
         var plan = Build(rows, EmptyState());
@@ -34,7 +34,9 @@ public sealed class OpeningTopologyPlanTests
         Assert.Equal(3, plan.Zones.Count);
         Assert.Equal(plan.Cells[0].ParentCode, plan.Cells[1].ParentCode);
         Assert.NotEqual(plan.Cells[0].ZoneCode, plan.Cells[1].ZoneCode);
-        Assert.Equal("FGATES", plan.Cells.Single(x => x.Address == "9Z99A1").ParentCode);
+        var receiving = plan.Cells.Single(x => x.Address == "9Z99A4");
+        Assert.Equal("FGATES", receiving.ParentCode);
+        Assert.Equal(ZoneType.Receiving, receiving.Purpose);
         Assert.Contains(plan.Folders, x => x.Code == "FGATES" && x.ParentCode is null);
         Assert.Equal(2, plan.Page(1, 2).Cells.Items.Count);
         Assert.Equal(1, plan.Page(2, 2).Cells.Items.Count);
@@ -62,27 +64,32 @@ public sealed class OpeningTopologyPlanTests
     }
 
     [Fact]
-    public void Repeating_the_one_approved_chain_correction_blocks_topology()
+    public void Shipping_addresses_are_omitted_from_the_plan_and_recorded_as_exclusions()
     {
-        var chain = new OpeningExportRow
+        var shipping = new OpeningExportRow
         {
-            RowNumber = 2,
-            Area = "(1) Фронтальные стеллажи",
-            CellGroup = "Помещение 1",
-            Address = "9Z99A1",
-            CellKind = "Комплектация",
-            SourceSkuGuid = "ea64f133-2d92-11ec-baa2-00155d01d102",
-            SkuId = Guid.Parse("ea64f133-2d92-11ec-baa2-00155d01d102"),
-            UnitOfMeasure = "шт",
-            SourceQuantity = "1",
-            Quantity = 1m,
-            RequiresExpirationDate = false
+            RowNumber = 2, Area = "Ворота", CellGroup = "Ворота",
+            Address = "9Z99B1", CellKind = "Отгрузка"
         };
-        var plan = Build([chain, chain with { RowNumber = 3 }], EmptyState());
+        var plan = Build([
+            shipping,
+            Row(3, "9Z99A1", "Комплектация"),
+            Row(4, "1A01A1", "Комплектация")
+        ], EmptyState());
 
-        Assert.False(plan.CanConfirm);
-        Assert.Equal(2, plan.Counts.CorrectedRows);
-        Assert.Contains(plan.Issues, x => x.BlocksConfirmation && x.Address == "9Z99A1");
+        Assert.True(plan.CanConfirm);
+        Assert.Equal(2, plan.Counts.ExcludedRows);
+        Assert.Equal("1A01A1", Assert.Single(plan.Cells).Address);
+        Assert.DoesNotContain(plan.Zones, x => x.Type == ZoneType.Shipping);
+        Assert.DoesNotContain(plan.Folders, x => x.Code == "FGATES");
+        Assert.Contains(plan.Issues, x => !x.BlocksConfirmation && x.Address == "9Z99A1");
+        Assert.Contains(plan.Issues, x => !x.BlocksConfirmation && x.Address == "9Z99B1");
+
+        var conflicting = Build([
+            shipping, shipping with { RowNumber = 3, CellKind = "Приёмка" }
+        ], EmptyState());
+        Assert.False(conflicting.CanConfirm);
+        Assert.Contains(conflicting.Issues, x => x.BlocksConfirmation && x.Address == "9Z99B1");
     }
 
     private static OpeningExportRow Row(int row, string address, string kind) => new()

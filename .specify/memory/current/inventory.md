@@ -39,10 +39,14 @@ of its warehouse.
   reserve, and places gate cells directly under a `Ворота` root. Repeated source
   addresses create one cell; matching existing cells are reused. A changed
   preview, conflicting parent, zone, activation or SKU-mixing permission blocks
-  confirmation. The preview shows excluded and corrected rows, including the
-  excluded `0A00A0`, `0A00A1` and virtual addresses, the empty mismatched-room
-  `4A10A1`, and the one `9Z99A1` correction to Shipping. Stock at `4A10A1`
-  blocks confirmation until its disposition is decided.
+  confirmation. Both cutover stages exclude legacy shipping addresses and their
+  stock. `8F88A1`, `9Z99A1`, `9Z99A2`, and `9Z99A3` are identified by address
+  even when a source row carries another label. Other gate addresses labelled
+  `Отгрузка` are excluded after normal address validation. Conflicting receiving
+  and shipping labels on such an address block import. Gate addresses classified
+  as receiving are eligible for import. The preview also shows the excluded
+  `0A00A0`, `0A00A1` and virtual addresses and the empty mismatched-room `4A10A1`.
+  Stock at `4A10A1` blocks confirmation until its disposition is decided.
 - Administrators can generate up to 1,000 five-segment location addresses into
   a selected active folder. The preview expands room, row, section, cell, and
   level ranges, checks warehouse-wide code conflicts, and blocks creation when
@@ -274,8 +278,10 @@ the next snapshot is previewed and confirmed against the retained cells.
 
 Accepted source rows with nonzero quantities produce one posted movement of
 positive magnitude and one signed turnover per row. A positive source quantity
-has only a destination; a negative quantity has only a source. Shipping stock
-may remain negative. Balances accumulate by warehouse, cell, SKU and nullable
+has only a destination; a negative quantity has only a source. The stock preview
+and saved stock protocol group excluded quantities by source address and unit,
+with row counts and separate positive and negative quantities. Balances
+accumulate by warehouse, cell, SKU and nullable
 expiration date, so repeated source rows share one balance while retaining
 separate movements and turnovers. A supplied past date remains as supplied;
 an absent required date remains unknown. An accepted source `Да` enables the
@@ -290,8 +296,8 @@ The imported topology permits several SKUs in these cells: `1C09A1`, `1G09A1`,
 snapshot, a Комплектация or Хранение cell with mixing disabled may retain
 several SKUs with nonzero balances across dates. The preview warns about each
 such cell for manual correction after cutover, and confirmation records the
-addresses in the import summary and audit. Shipping and Receiving cells may
-contain several SKUs in the opening snapshot. Normal operations apply the
+addresses in the import summary and audit. Receiving cells may contain several
+SKUs in the opening snapshot. Normal operations apply the
 [cell mixing rules](#cell-holds-and-sku-mixing). The current violation clears
 when the cell contains at most one SKU with a nonzero balance or the Manager
 enables mixing.

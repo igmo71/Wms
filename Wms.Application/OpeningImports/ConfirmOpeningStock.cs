@@ -91,8 +91,7 @@ public sealed class ConfirmOpeningStock(
 
                 var enabledFlags = 0;
                 foreach (var skuId in plan.Rows
-                    .Where(x => (x.Outcome is OpeningImportRowOutcome.Accepted
-                        or OpeningImportRowOutcome.Corrected)
+                    .Where(x => x.Outcome == OpeningImportRowOutcome.Accepted
                         && x.RequiresExpirationDate == true)
                     .Select(x => x.StockKeepingUnitId).OfType<Guid>().Distinct())
                 {
@@ -111,7 +110,7 @@ public sealed class ConfirmOpeningStock(
                 {
                     SourceName = sourceName, plan.SourceSha256, plan.DeclaredSnapshotAt,
                     plan.Counts.SourceRows, plan.Counts.AcceptedRows,
-                    plan.Counts.CorrectedRows, plan.Counts.ExcludedRows,
+                    plan.Counts.ExcludedRows, plan.ExcludedTotals,
                     plan.Counts.NonzeroRows, plan.Counts.ZeroRows,
                     plan.Counts.NegativeRows, plan.Counts.MissingRequiredDates,
                     plan.Counts.PastDates, plan.Counts.SignedQuantity,

@@ -84,14 +84,14 @@
                 <MudText><b>Статус:</b> @ImportStatusName(saved.Status)</MudText>
                 <MudText><b>Источник топологии:</b> @saved.SourceName · SHA-256: <code>@saved.SourceSha256</code></MudText>
                 <MudText><b>Топология:</b> @MoscowTime(saved.TopologyImportedAtUtc) МСК · @saved.TopologyImportedBy</MudText>
-                <MudText>Строк: @saved.TopologyCounts.SourceRows; принято: @saved.TopologyCounts.AcceptedRows; исправлено: @saved.TopologyCounts.CorrectedRows; исключено: @saved.TopologyCounts.ExcludedRows; ячеек: @saved.TopologyCounts.DistinctCells (пустых: @saved.TopologyCounts.EmptyCells).</MudText>
+                <MudText>Строк: @saved.TopologyCounts.SourceRows; принято: @saved.TopologyCounts.AcceptedRows; исключено: @saved.TopologyCounts.ExcludedRows; ячеек: @saved.TopologyCounts.DistinctCells (пустых: @saved.TopologyCounts.EmptyCells).</MudText>
                 @if (ZeroPrefixExclusions.Count > 0)
                 {
                     <MudAlert Severity="Severity.Warning">
                         Согласованная потеря остатков нулевых адресов:
                         @foreach (var exclusion in ZeroPrefixExclusions)
                         {
-                            <MudText>@exclusion.Address: @exclusion.Quantity.ToString("+#,##0.###;-#,##0.###;0") (@exclusion.Count строк).</MudText>
+                            <MudText>@exclusion.Address: @(exclusion.Quantity?.ToString("+#,##0.###;-#,##0.###;0")) (@exclusion.Count строк).</MudText>
                         }
                     </MudAlert>
                 }
@@ -103,7 +103,7 @@
                         <RowTemplate>
                             <MudTd>@context.Address</MudTd>
                             <MudTd>@context.Count</MudTd>
-                            <MudTd>@context.Quantity.ToString("+#,##0.###;-#,##0.###;0")</MudTd>
+                            <MudTd>@(context.Quantity?.ToString("+#,##0.###;-#,##0.###;0") ?? "—")</MudTd>
                             <MudTd>@context.Reason</MudTd>
                         </RowTemplate>
                     </MudTable>
@@ -128,8 +128,12 @@
                     <MudText><b>Источник остатков:</b> @(stock.SourceName ?? "имя не сохранено") · SHA-256: <code>@stock.SourceSha256</code></MudText>
                     <MudText><b>Момент выгрузки:</b> @MoscowTime(saved.DeclaredSnapshotAt) МСК</MudText>
                     <MudText><b>Подтверждено:</b> @MoscowTime(saved.StockImportedAtUtc) МСК · @saved.StockImportedBy</MudText>
-                    <MudText>Строк: @stock.SourceRows; принято: @stock.AcceptedRows; исправлено: @stock.CorrectedRows; исключено: @stock.ExcludedRows; ненулевых: @stock.NonzeroRows; движений: @stock.Movements; остатков: @stock.Balances.</MudText>
+                    <MudText>Строк: @stock.SourceRows; принято: @stock.AcceptedRows; исключено: @stock.ExcludedRows; ненулевых: @stock.NonzeroRows; движений: @stock.Movements; остатков: @stock.Balances.</MudText>
                     <MudText>Количество со знаком: @stock.SignedQuantity.ToString("+#,##0.###;-#,##0.###;0"); отрицательных строк: @stock.NegativeRows; без обязательной даты: @stock.MissingRequiredDates; с прошедшей датой: @stock.PastDates; включено требований даты: @stock.ExpirationFlagsEnabled.</MudText>
+                    @if (stock.ExcludedTotals is { Count: > 0 } savedExcludedTotals)
+                    {
+                        @ExcludedStockTable(savedExcludedTotals)
+                    }
                     @if (stock.MixedAddresses.Count > 0)
                     {
                         <MudText Typo="Typo.subtitle2">Ячейки, загруженные с нарушением запрета смешения (@stock.MixedAddresses.Count)</MudText>
@@ -162,7 +166,7 @@
                 <MudText Typo="Typo.subtitle1">Предпросмотр топологии</MudText>
                 <MudText>Строк: @_plan.Counts.SourceRows; ячеек: @_plan.Counts.DistinctCells (пустых: @_plan.Counts.EmptyCells, новых: @_plan.Counts.NewCells, существующих: @_plan.Counts.ExistingCells).</MudText>
                 <MudText>Зон: @_plan.Zones.Count (новых: @_plan.Counts.NewZones); структурных групп: @_plan.Folders.Count (новых: @_plan.Counts.NewFolders).</MudText>
-                <MudText>Строк с остатками: @_plan.Counts.StockRows; повторов адреса: @_plan.Counts.RepeatedAddressRows; исключено: @_plan.Counts.ExcludedRows; исправлено: @_plan.Counts.CorrectedRows; блокирующих строк: @_plan.Counts.BlockingRows.</MudText>
+                <MudText>Строк с остатками: @_plan.Counts.StockRows; повторов адреса: @_plan.Counts.RepeatedAddressRows; исключено: @_plan.Counts.ExcludedRows; блокирующих строк: @_plan.Counts.BlockingRows.</MudText>
                 @if (_plan.Counts.BlockingIssues > 0)
                 {
                     <MudAlert Severity="Severity.Error">Найдены блокирующие замечания: @_plan.Counts.BlockingIssues. Подтверждение недоступно.</MudAlert>
@@ -182,15 +186,15 @@
 
                 @if (_specialDecisions.Count > 0)
                 {
-                    <MudText Typo="Typo.subtitle2">Исключённые, исправленные и ошибочные строки</MudText>
+                    <MudText Typo="Typo.subtitle2">Исключённые и ошибочные строки</MudText>
                     <MudTable T="OpeningImportRowDecision" Items="VisibleSpecialDecisions" Dense="true" Elevation="0">
-                        <HeaderContent><MudTh>Строка</MudTh><MudTh>Адрес источника</MudTh><MudTh>Решение</MudTh><MudTh>Количество</MudTh><MudTh>Причина / назначение</MudTh></HeaderContent>
+                        <HeaderContent><MudTh>Строка</MudTh><MudTh>Адрес источника</MudTh><MudTh>Решение</MudTh><MudTh>Количество</MudTh><MudTh>Причина</MudTh></HeaderContent>
                         <RowTemplate>
                             <MudTd>@context.Source.RowNumber</MudTd>
                             <MudTd>@context.Source.Address</MudTd>
                             <MudTd>@OutcomeName(context.Outcome)</MudTd>
-                            <MudTd>@(context.Source.Quantity?.ToString("0.###") ?? "—")</MudTd>
-                            <MudTd>@context.Reason @((context.Outcome == OpeningImportRowOutcome.Corrected && context.Purpose is not null) ? $"→ {PurposeName(context.Purpose.Value)}" : string.Empty)</MudTd>
+                            <MudTd>@(context.Source.Quantity?.ToString("0.###") ?? "—") @context.Source.UnitOfMeasure</MudTd>
+                            <MudTd>@context.Reason</MudTd>
                         </RowTemplate>
                     </MudTable>
                     <MudStack Row="true" AlignItems="AlignItems.Center">
@@ -234,9 +238,9 @@
                     <MudButton Disabled="@(_cellPage >= CellPageCount)" OnClick="@(() => ChangeCellPage(1))">Далее</MudButton>
                 </MudStack>
 
-                @if (_plan.Counts.ExcludedRows > 0 || _plan.Counts.CorrectedRows > 0)
+                @if (_plan.Counts.ExcludedRows > 0)
                 {
-                    <label><input type="checkbox" @bind="_acknowledged" /> Я просмотрел исключения и исправления в файле.</label>
+                    <label><input type="checkbox" @bind="_acknowledged" /> Я просмотрел исключения в файле.</label>
                 }
             }
             @if (_stockPlan is not null)
@@ -246,9 +250,13 @@
                 <MudText>SHA-256 файла: <code>@_stockPlan.SourceSha256</code></MudText>
                 <MudText>Момент снимка: @_stockPlan.DeclaredSnapshotAt.ToString("dd.MM.yyyy HH:mm:ss zzz")</MudText>
                 <MudText>Строк: @_stockPlan.Counts.SourceRows; строк с товаром: @_stockPlan.Counts.SourceStockRows; принято: @_stockPlan.Counts.AcceptedStockRows; ненулевых: @_stockPlan.Counts.NonzeroRows; нулевых: @_stockPlan.Counts.ZeroRows.</MudText>
-                <MudText>Суммарное количество со знаком: @_stockPlan.Counts.SignedQuantity.ToString("+#,##0.###;-#,##0.###;0"); отрицательных строк: @_stockPlan.Counts.NegativeRows; исключённое количество: @_stockPlan.Counts.ExcludedQuantity.ToString("+#,##0.###;-#,##0.###;0").</MudText>
+                <MudText>Суммарное количество со знаком: @_stockPlan.Counts.SignedQuantity.ToString("+#,##0.###;-#,##0.###;0"); отрицательных строк: @_stockPlan.Counts.NegativeRows.</MudText>
                 <MudText>Проверка каталога: @StockCatalogIssueCount замечаний; без обязательной даты: @_stockPlan.Counts.MissingRequiredDates; с прошедшей датой: @_stockPlan.Counts.PastDates.</MudText>
-                <MudText>Исключено строк: @_stockPlan.Counts.ExcludedRows; исправлено: @_stockPlan.Counts.CorrectedRows.</MudText>
+                <MudText>Исключено строк: @_stockPlan.Counts.ExcludedRows.</MudText>
+                @if (_stockPlan.ExcludedTotals.Count > 0)
+                {
+                    @ExcludedStockTable(_stockPlan.ExcludedTotals)
+                }
                 @if (!_stockPlan.CanConfirm)
                 {
                     <MudAlert Severity="Severity.Error">Блокирующих замечаний: @_stockPlan.Counts.BlockingIssues. Загрузка остатков недоступна.</MudAlert>
@@ -307,9 +315,9 @@
                     <HeaderContent><MudTh>Строка</MudTh><MudTh>Адрес</MudTh><MudTh>SKU</MudTh><MudTh>Количество</MudTh><MudTh>Дата</MudTh><MudTh>Решение</MudTh></HeaderContent>
                     <RowTemplate>
                         <MudTd>@context.RowNumber</MudTd>
-                        <MudTd>@context.SourceAddress @((context.SourceAddress != context.Address) ? $"→ {context.Address}" : string.Empty)</MudTd>
-                        <MudTd>@StockSkuName(context.StockKeepingUnitId)</MudTd>
-                        <MudTd>@(context.Quantity?.ToString("+#,##0.###;-#,##0.###;0") ?? "—")</MudTd>
+                        <MudTd>@context.SourceAddress</MudTd>
+                        <MudTd>@StockSkuName(context)</MudTd>
+                        <MudTd>@(context.Quantity?.ToString("+#,##0.###;-#,##0.###;0") ?? "—") @context.SourceUnitOfMeasure</MudTd>
                         <MudTd>@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Неизвестна")</MudTd>
                         <MudTd>@OutcomeName(context.Outcome) @context.Reason</MudTd>
                     </RowTemplate>
@@ -346,3 +354,22 @@
         </MudStack>
     }
 </MudContainer>
+
+@code {
+    private RenderFragment ExcludedStockTable(IReadOnlyList<OpeningStockExcludedTotal> totals) => @<div>
+        <MudText Typo="Typo.subtitle2">Исключённые остатки</MudText>
+        <MudTable T="OpeningStockExcludedTotal" Items="totals" Dense="true" Elevation="0">
+            <HeaderContent>
+                <MudTh>Адрес</MudTh><MudTh>Единица</MudTh><MudTh>Строк</MudTh>
+                <MudTh>Положительное количество</MudTh><MudTh>Отрицательное количество</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>@context.Address</MudTd>
+                <MudTd>@(context.UnitOfMeasure ?? "—")</MudTd>
+                <MudTd>@context.Rows</MudTd>
+                <MudTd>@context.PositiveQuantity.ToString("+#,##0.###;-#,##0.###;0")</MudTd>
+                <MudTd>@context.NegativeQuantity.ToString("+#,##0.###;-#,##0.###;0")</MudTd>
+            </RowTemplate>
+        </MudTable>
+    </div>;
+}

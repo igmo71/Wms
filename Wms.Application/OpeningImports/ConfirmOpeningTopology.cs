@@ -4,6 +4,7 @@ using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Common;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Application.OpeningImports;
 
@@ -64,21 +65,13 @@ public sealed class ConfirmOpeningTopology(
                     plan.Counts,
                     Exclusions = plan.Decisions
                         .Where(x => x.Outcome == OpeningImportRowOutcome.Excluded)
-                        .GroupBy(x => new { x.Source.Address, x.Reason })
-                        .Select(x => new
-                        {
-                            x.Key.Address, x.Key.Reason,
-                            Count = x.Count(),
-                            Quantity = x.Sum(row => row.Source.Quantity ?? 0m),
-                            Rows = x.Select(row => row.Source.RowNumber).Take(20).ToArray()
-                        }).ToArray(),
-                    Corrections = plan.Decisions
-                        .Where(x => x.Outcome == OpeningImportRowOutcome.Corrected)
-                        .Select(x => new
-                        {
-                            x.Source.RowNumber, SourceAddress = x.Source.Address,
-                            TargetAddress = x.Address, x.Reason
-                        }).Take(20).ToArray()
+                        .GroupBy(x => new { Address = x.Address ?? x.Source.Address?.Trim(), x.Reason, x.Purpose })
+                        .Select(x => new OpeningImportExclusion(
+                            x.Key.Address, x.Key.Reason, x.Count(),
+                            x.Key.Purpose == ZoneType.Shipping
+                                ? null : x.Sum(row => row.Source.Quantity ?? 0m),
+                            x.Select(row => row.Source.RowNumber).Take(20).ToArray()))
+                        .ToArray()
                 });
                 var created = WarehouseOpeningImport.CreateTopology(
                     command.WarehouseId, sourceName, sourceHash, summary,
@@ -96,7 +89,7 @@ public sealed class ConfirmOpeningTopology(
                         import.SourceSha256,
                         plan.Counts.SourceRows, plan.Counts.DistinctCells,
                         plan.Counts.EmptyCells, plan.Counts.NewCells,
-                        plan.Counts.ExcludedRows, plan.Counts.CorrectedRows
+                        plan.Counts.ExcludedRows
                     }),
                     commandUserId: command.UserId,
                     commandType: CommandType,

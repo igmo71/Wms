@@ -6,7 +6,6 @@ namespace Wms.Application.OpeningImports;
 public enum OpeningImportRowOutcome
 {
     Accepted,
-    Corrected,
     Excluded,
     Blocking
 }
@@ -36,8 +35,11 @@ public static class OpeningImportPolicy
     private const string FirstRoom = "Помещение 1";
     private const string SecondRoom = "Помещение 2";
     private const string ThirdRoom = "Помещение 3";
-    private static readonly Guid CorrectedChainSkuId =
-        Guid.Parse("ea64f133-2d92-11ec-baa2-00155d01d102");
+    private const string ShippingExclusionReason =
+        "Ячейка отгрузки старой WMS исключена из загрузки вместе с остатками.";
+
+    private static readonly HashSet<string> LegacyShippingAddresses =
+        ["8F88A1", "9Z99A1", "9Z99A2", "9Z99A3"];
 
     private static readonly HashSet<string> ApprovedMultipleSkuAddresses =
     [
@@ -45,6 +47,21 @@ public static class OpeningImportPolicy
         "1U11A1", "2O01A1", "2O02A1", "2O03A1", "2O04A1", "2O05A1",
         "2O06A1", "2O07A1", "2O08A1"
     ];
+
+    public static IEnumerable<OpeningImportRowDecision> InterpretRows(
+        IReadOnlyList<OpeningExportRow> rows)
+    {
+        var decisions = rows.Select(Interpret).ToArray();
+        var shippingAddresses = decisions.Where(x => x.Purpose == ZoneType.Shipping)
+            .Select(x => x.Address).ToHashSet(StringComparer.Ordinal);
+        foreach (var decision in decisions)
+        {
+            yield return decision.Outcome == OpeningImportRowOutcome.Accepted
+                && shippingAddresses.Contains(decision.Address)
+                ? Blocked(decision.Source, "Адрес ворот указан и как «Приёмка», и как «Отгрузка».")
+                : decision;
+        }
+    }
 
     public static OpeningImportRowDecision Interpret(OpeningExportRow row)
     {
@@ -68,6 +85,9 @@ public static class OpeningImportPolicy
         if (!normalized.IsSuccess)
             return Blocked(row, normalized.Error!.Message);
         var address = normalized.Value!;
+
+        if (LegacyShippingAddresses.Contains(address))
+            return ExcludeShipping(row, address);
 
         if (address is "0A00A0" or "0A00A1")
         {
@@ -94,19 +114,6 @@ public static class OpeningImportPolicy
                    && !HasStockPayload(row)
                 ? Excluded(row, "Виртуальная транзитная ячейка старой WMS не переносится.")
                 : Blocked(row, "У исключаемой виртуальной ячейки изменились назначение или остаток.");
-        }
-
-        if (address == "9Z99A1" && kind == "Комплектация")
-        {
-            if (area != RackArea || group != FirstRoom || row.SkuId != CorrectedChainSkuId
-                || row.Quantity != 1m || row.UnitOfMeasure?.Trim() != "шт"
-                || row.SourceDate is not null || row.ExpirationDate is not null
-                || row.RequiresExpirationDate != false)
-                return Blocked(row, "Исправление 9Z99A1 согласовано только для одной единицы указанной цепи.");
-            return new OpeningImportRowDecision(row, OpeningImportRowOutcome.Corrected,
-                GateArea, GateArea, address, ZoneType.Shipping,
-                OpeningImportMixingPolicy.Default,
-                "Ошибочно указанную комплектацию перенесли в отгрузку с сохранением товара.");
         }
 
         var purpose = kind switch
@@ -138,6 +145,8 @@ public static class OpeningImportPolicy
             return Blocked(row, "В воротах ожидается ячейка приёмки или отгрузки.");
         if (expectedPrefix != 'G' && purpose is not (ZoneType.Storage or ZoneType.Reserve))
             return Blocked(row, "В стеллажах и мезонине ожидается комплектация или хранение.");
+        if (purpose == ZoneType.Shipping)
+            return ExcludeShipping(row, address);
 
         var mixingPolicy = ApprovedMultipleSkuAddresses.Contains(address)
             ? OpeningImportMixingPolicy.ApprovedMultipleSkus
@@ -160,6 +169,10 @@ public static class OpeningImportPolicy
     private static OpeningImportRowDecision Excluded(OpeningExportRow row, string reason) =>
         new(row, OpeningImportRowOutcome.Excluded, null, null, null, null,
             OpeningImportMixingPolicy.Default, reason);
+
+    private static OpeningImportRowDecision ExcludeShipping(OpeningExportRow row, string address) =>
+        new(row, OpeningImportRowOutcome.Excluded, null, null, address, ZoneType.Shipping,
+            OpeningImportMixingPolicy.Default, ShippingExclusionReason);
 
     private static OpeningImportRowDecision Blocked(OpeningExportRow row, string reason) =>
         new(row, OpeningImportRowOutcome.Blocking, null, null, null, null,

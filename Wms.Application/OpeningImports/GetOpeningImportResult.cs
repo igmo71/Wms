@@ -21,18 +21,19 @@ public interface IOpeningImportResultStore
 
 public sealed record OpeningImportExclusion(
     string? Address, string? Reason, int Count,
-    decimal Quantity, IReadOnlyList<int> Rows);
+    decimal? Quantity, IReadOnlyList<int> Rows);
 
 public sealed record OpeningImportCorrection(
     int RowNumber, string? SourceAddress, string? TargetAddress, string? Reason);
 
 public sealed record OpeningStockResult(
-    int SourceRows, int AcceptedRows, int CorrectedRows, int ExcludedRows,
+    int SourceRows, int AcceptedRows, int ExcludedRows,
     int NonzeroRows, int ZeroRows, int NegativeRows,
     int MissingRequiredDates, int PastDates, decimal SignedQuantity,
     [property: JsonPropertyName("ReviewedMixedAddresses")] IReadOnlyList<string> MixedAddresses,
     int Movements, int Balances, int ExpirationFlagsEnabled,
-    string? SourceName = null, string? SourceSha256 = null);
+    string? SourceName = null, string? SourceSha256 = null,
+    IReadOnlyList<OpeningStockExcludedTotal>? ExcludedTotals = null);
 
 public sealed record OpeningImportResult(
     Guid Id, Guid WarehouseId, string SourceName, string SourceSha256,
@@ -63,7 +64,6 @@ public sealed class GetOpeningImportResult(IOpeningImportResultStore store)
             var stock = saved.StockSummary is null
                 ? null : JsonSerializer.Deserialize<OpeningStockResult>(saved.StockSummary);
             if (topology?.Counts is null || topology.Exclusions is null
-                || topology.Corrections is null
                 || saved.Status == WarehouseOpeningImportStatus.StockImported &&
                     (stock?.MixedAddresses is null
                         || saved.StockImportedAtUtc is null
@@ -74,7 +74,7 @@ public sealed class GetOpeningImportResult(IOpeningImportResultStore store)
             return new OpeningImportResult(saved.Id, saved.WarehouseId,
                 saved.SourceName, saved.SourceSha256, saved.Status,
                 saved.TopologyImportedAtUtc, saved.TopologyImportedBy,
-                topology.Counts, topology.Exclusions, topology.Corrections,
+                topology.Counts, topology.Exclusions, topology.Corrections ?? [],
                 saved.DeclaredSnapshotAt, saved.StockImportedAtUtc,
                 saved.StockImportedBy, stock);
         }
@@ -87,5 +87,5 @@ public sealed class GetOpeningImportResult(IOpeningImportResultStore store)
     private sealed record TopologySummary(
         OpeningTopologyCounts Counts,
         IReadOnlyList<OpeningImportExclusion> Exclusions,
-        IReadOnlyList<OpeningImportCorrection> Corrections);
+        IReadOnlyList<OpeningImportCorrection>? Corrections = null);
 }

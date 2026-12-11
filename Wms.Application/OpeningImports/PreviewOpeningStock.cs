@@ -31,7 +31,8 @@ public interface IOpeningStockStateStore
 
 public sealed record OpeningStockRowPlan(
     int RowNumber, string? SourceAddress, string? Address, ZoneType? Purpose,
-    Guid? StockKeepingUnitId, decimal? Quantity, DateOnly? ExpirationDate,
+    Guid? StockKeepingUnitId, string? SourceSkuName, string? SourceUnitOfMeasure,
+    decimal? Quantity, DateOnly? ExpirationDate,
     bool? RequiresExpirationDate, OpeningImportMixingPolicy MixingPolicy,
     OpeningImportRowOutcome Outcome, string? Reason);
 
@@ -39,17 +40,21 @@ public sealed record OpeningStockTotal(
     Guid StockKeepingUnitId, string SkuName, ZoneType Purpose,
     decimal SignedQuantity, int Rows);
 
+public sealed record OpeningStockExcludedTotal(
+    string? Address, string? UnitOfMeasure, int Rows,
+    decimal PositiveQuantity, decimal NegativeQuantity);
+
 public sealed record OpeningStockIssue(
     int? RowNumber, string? Address, string Message, bool BlocksConfirmation,
     bool IsMixedCell = false);
 
 public sealed record OpeningStockCounts(
-    int SourceRows, int AcceptedRows, int CorrectedRows, int ExcludedRows,
+    int SourceRows, int AcceptedRows, int ExcludedRows,
     int BlockingRows, int SourceStockRows, int AcceptedStockRows,
     int NonzeroRows, int ZeroRows,
     int NegativeRows, int MissingRequiredDates, int PastDates,
     int MixedCellsToCorrect,
-    decimal SignedQuantity, decimal ExcludedQuantity,
+    decimal SignedQuantity,
     int BlockingIssues, int InformationalIssues);
 
 public sealed record OpeningStockPreview(
@@ -57,6 +62,7 @@ public sealed record OpeningStockPreview(
     DateTimeOffset DeclaredSnapshotAt, bool CanConfirm, OpeningStockCounts Counts,
     OpeningTopologyPage<OpeningStockRowPlan> Rows,
     OpeningTopologyPage<OpeningStockTotal> Totals,
+    OpeningTopologyPage<OpeningStockExcludedTotal> ExcludedTotals,
     OpeningTopologyPage<OpeningStockIssue> Issues);
 
 public sealed record OpeningStockPlan(
@@ -64,6 +70,7 @@ public sealed record OpeningStockPlan(
     DateTimeOffset DeclaredSnapshotAt,
     IReadOnlyList<OpeningStockRowPlan> Rows,
     IReadOnlyList<OpeningStockTotal> Totals,
+    IReadOnlyList<OpeningStockExcludedTotal> ExcludedTotals,
     IReadOnlyList<OpeningStockIssue> Issues,
     OpeningStockCounts Counts)
 {
@@ -72,6 +79,7 @@ public sealed record OpeningStockPlan(
     public OpeningStockPreview Page(int page = 1, int pageSize = 100) =>
         new(WarehouseId, SourceSha256, Signature, DeclaredSnapshotAt, CanConfirm,
             Counts, Slice(Rows, page, pageSize), Slice(Totals, page, pageSize),
+            Slice(ExcludedTotals, page, pageSize),
             Slice(Issues, page, pageSize));
 
     private static OpeningTopologyPage<T> Slice<T>(
@@ -152,11 +160,10 @@ public static class OpeningStockPlanBuilder
             ? DateOnly.MinValue : DateOnly.FromDateTime(declaredSnapshotAt.Date);
         var missingRequiredDates = 0;
         var pastDates = 0;
-        decimal excludedQuantity = 0;
 
-        foreach (var sourceRow in source.Rows)
+        foreach (var interpreted in OpeningImportPolicy.InterpretRows(source.Rows))
         {
-            var interpreted = OpeningImportPolicy.Interpret(sourceRow);
+            var sourceRow = interpreted.Source;
             var outcome = interpreted.Outcome;
             var reason = interpreted.Reason;
             var hasStock = HasStockPayload(sourceRow);
@@ -166,20 +173,13 @@ public static class OpeningStockPlanBuilder
                 reason = "Ошибка чтения строки выгрузки.";
             }
             else if (outcome == OpeningImportRowOutcome.Excluded)
-            {
-                if (sourceRow.Quantity is decimal excluded)
-                    excludedQuantity += excluded;
                 issues.Add(new(sourceRow.RowNumber, sourceRow.Address, reason!, false));
-            }
             else if (outcome == OpeningImportRowOutcome.Blocking)
                 issues.Add(new(sourceRow.RowNumber, sourceRow.Address, reason!, true));
-            else if (outcome == OpeningImportRowOutcome.Corrected)
-                issues.Add(new(sourceRow.RowNumber, sourceRow.Address, reason!, false));
 
             OpeningStockLocation? location = null;
             OpeningStockSku? sku = null;
-            if (hasStock && outcome is
-                (OpeningImportRowOutcome.Accepted or OpeningImportRowOutcome.Corrected))
+            if (hasStock && outcome == OpeningImportRowOutcome.Accepted)
             {
                 string? validationError = null;
                 var quantity = sourceRow.Quantity.GetValueOrDefault();
@@ -250,11 +250,11 @@ public static class OpeningStockPlanBuilder
 
             var row = new OpeningStockRowPlan(sourceRow.RowNumber, sourceRow.Address,
                 interpreted.Address, interpreted.Purpose, sourceRow.SkuId,
+                sourceRow.SkuName?.Trim(), sourceRow.UnitOfMeasure?.Trim(),
                 sourceRow.Quantity, sourceRow.ExpirationDate,
                 sourceRow.RequiresExpirationDate, interpreted.MixingPolicy, outcome, reason);
             decisions.Add(row);
-            if (hasStock && outcome is
-                (OpeningImportRowOutcome.Accepted or OpeningImportRowOutcome.Corrected))
+            if (hasStock && outcome == OpeningImportRowOutcome.Accepted)
                 validStockRows.Add((row, location!, sku!));
         }
 
@@ -277,12 +277,19 @@ public static class OpeningStockPlanBuilder
                 x.Key.Purpose!.Value, x.Sum(row => row.Row.Quantity ?? 0), x.Count()))
             .OrderBy(x => x.SkuName, StringComparer.Ordinal)
             .ThenBy(x => x.Purpose).ThenBy(x => x.StockKeepingUnitId).ToArray();
+        var excludedTotals = decisions
+            .Where(x => x.Outcome == OpeningImportRowOutcome.Excluded && x.Quantity is not null)
+            .GroupBy(x => (Address: x.Address ?? x.SourceAddress?.Trim(), Unit: x.SourceUnitOfMeasure))
+            .Select(group => new OpeningStockExcludedTotal(group.Key.Address, group.Key.Unit,
+                group.Count(), group.Sum(x => x.Quantity > 0 ? x.Quantity!.Value : 0m),
+                group.Sum(x => x.Quantity < 0 ? x.Quantity!.Value : 0m)))
+            .OrderBy(x => x.Address, StringComparer.Ordinal)
+            .ThenBy(x => x.UnitOfMeasure, StringComparer.Ordinal).ToArray();
         var orderedIssues = issues.OrderByDescending(x => x.BlocksConfirmation)
             .ThenByDescending(x => x.IsMixedCell).ThenBy(x => x.RowNumber ?? int.MaxValue)
             .ThenBy(x => x.Address, StringComparer.Ordinal).ToArray();
         var counts = new OpeningStockCounts(
             decisions.Count, decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Accepted),
-            decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Corrected),
             decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Excluded),
             decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Blocking),
             source.Rows.Count(HasStockPayload), validStockRows.Count,
@@ -290,13 +297,13 @@ public static class OpeningStockPlanBuilder
             validStockRows.Count(x => x.Row.Quantity == 0),
             validStockRows.Count(x => x.Row.Quantity < 0), missingRequiredDates, pastDates,
             orderedIssues.Count(x => x.IsMixedCell),
-            validStockRows.Sum(x => x.Row.Quantity ?? 0), excludedQuantity,
+            validStockRows.Sum(x => x.Row.Quantity ?? 0),
             orderedIssues.Count(x => x.BlocksConfirmation),
             orderedIssues.Count(x => !x.BlocksConfirmation && !x.IsMixedCell));
         var signature = Sign(warehouseId, sourceSha256, declaredSnapshotAt,
             state, decisions, counts);
         return new OpeningStockPlan(warehouseId, sourceSha256, signature,
-            declaredSnapshotAt, decisions, totals, orderedIssues, counts);
+            declaredSnapshotAt, decisions, totals, excludedTotals, orderedIssues, counts);
     }
 
     private static bool HasStockPayload(OpeningExportRow row) =>
@@ -322,7 +329,7 @@ public static class OpeningStockPlanBuilder
     {
         var data = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            Version = 1, warehouseId, sourceHash, snapshotAt,
+            Version = 2, warehouseId, sourceHash, snapshotAt,
             state.WarehouseExists, state.WarehouseDeleted, state.Import,
             state.HasOperationalStock, state.HasOperationalWork,
             Locations = state.Locations.OrderBy(x => x.Address, StringComparer.Ordinal)

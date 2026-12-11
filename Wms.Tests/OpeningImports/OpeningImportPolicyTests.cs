@@ -40,32 +40,34 @@ public sealed class OpeningImportPolicyTests
             }).Outcome);
     }
 
-    [Fact]
-    public void Chain_correction_moves_only_the_reviewed_row_to_shipping()
+    [Theory]
+    [InlineData("8F88A1")]
+    [InlineData("9Z99A1")]
+    [InlineData("9Z99A2")]
+    [InlineData("9Z99A3")]
+    public void Known_shipping_addresses_are_excluded_even_with_a_picking_label(string address)
     {
         var row = new OpeningExportRow
         {
             RowNumber = 3301,
             Area = "(1) Фронтальные стеллажи",
             CellGroup = "Помещение 1",
-            Address = "9Z99A1",
+            Address = address,
             CellKind = "Комплектация",
-            SourceSkuGuid = "ea64f133-2d92-11ec-baa2-00155d01d102",
-            SkuId = Guid.Parse("ea64f133-2d92-11ec-baa2-00155d01d102"),
-            UnitOfMeasure = "шт",
-            SourceQuantity = "1",
-            Quantity = 1m,
             RequiresExpirationDate = false
         };
 
         var decision = OpeningImportPolicy.Interpret(row);
-        Assert.Equal(OpeningImportRowOutcome.Corrected, decision.Outcome);
-        Assert.Equal("Ворота", decision.Area);
-        Assert.Equal("Ворота", decision.CellGroup);
+        Assert.Equal(OpeningImportRowOutcome.Excluded, decision.Outcome);
+        Assert.Equal(address, decision.Address);
         Assert.Equal<ZoneType?>(ZoneType.Shipping, decision.Purpose);
-        Assert.Equal<decimal?>(1m, decision.Source.Quantity);
 
-        Assert.Equal(OpeningImportRowOutcome.Blocking,
-            OpeningImportPolicy.Interpret(row with { SourceQuantity = "2", Quantity = 2m }).Outcome);
+        var withStock = OpeningImportPolicy.Interpret(row with
+        {
+            SkuId = Guid.NewGuid(), UnitOfMeasure = "упак",
+            SourceQuantity = "-2", Quantity = -2m
+        });
+        Assert.Equal(OpeningImportRowOutcome.Excluded, withStock.Outcome);
+        Assert.Equal<decimal?>(-2m, withStock.Source.Quantity);
     }
 }

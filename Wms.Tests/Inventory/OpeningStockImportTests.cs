@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Wms.Application.Authorization;
@@ -42,10 +43,23 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
         rows.Add(Row(rows.Count + 2, "1A01A1", "Комплектация", firstSku.Id, -2m, date));
         rows.Add(Row(rows.Count + 2, "1A01A1", "Комплектация", firstSku.Id, 4m,
             requiresDate: true));
-        rows.Add(Row(rows.Count + 2, "9Z99A1", "Отгрузка", firstSku.Id, 2m));
-        rows.Add(Row(rows.Count + 2, "9Z99A1", "Отгрузка", secondSku.Id, -3m));
-        var reader = new FixedReader(rows);
+        rows.Add(Row(rows.Count + 2, "9Z99A4", "Приемка", firstSku.Id, 1m));
         var cells = await SeedAsync(warehouse, firstSku, secondSku, rows);
+        var acceptedRowCount = rows.Count;
+        rows.Add(Row(rows.Count + 2, "9Z99A1", "Отгрузка", firstSku.Id, 2m));
+        rows.Add(Row(rows.Count + 2, "9Z99A1", "Отгрузка", secondSku.Id, -3m,
+            requiresDate: true));
+        rows.Add(Row(rows.Count + 2, "9Z99A1", "Комплектация", Guid.NewGuid(), 5m) with
+        {
+            Area = "(1) Фронтальные стеллажи", CellGroup = "Помещение 1",
+            UnitOfMeasure = "упак"
+        });
+        var reader = new FixedReader(rows);
+        OpeningStockExcludedTotal[] excludedTotals =
+        [
+            new("9Z99A1", "упак", 1, 5m, 0m),
+            new("9Z99A1", "шт", 2, 2m, -3m)
+        ];
 
         var wrongUnit = new FixedReader([rows[0] with { UnitOfMeasure = "кг" }]);
         var wrongUnitPlan = await new PreviewOpeningStock(wrongUnit, new OpeningImportStore(database))
@@ -58,6 +72,8 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
             .BuildPlanAsync(warehouse.Id, StockWorkbook, SnapshotAt);
         Assert.True(plan.CanConfirm, string.Join("; ", plan.Issues
             .Where(x => x.BlocksConfirmation).Select(x => x.Message)));
+        Assert.Equal(3, plan.Counts.ExcludedRows);
+        Assert.Equal(excludedTotals, plan.ExcludedTotals);
         Assert.Equal(MixedAddresses.Length, plan.Counts.MixedCellsToCorrect);
         Assert.Equal(MixedAddresses, plan.Issues.Where(x => x.IsMixedCell).Select(x => x.Address));
         var command = new ConfirmOpeningStockCommand(Guid.NewGuid(), warehouse.Id,
@@ -70,8 +86,9 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
         {
             var movements = await verify.InventoryMovements
                 .Where(x => x.WarehouseId == warehouse.Id).ToArrayAsync();
-            Assert.Equal(rows.Count, movements.Length);
+            Assert.Equal(acceptedRowCount, movements.Length);
             var sourceRows = rows.ToDictionary(x => x.RowNumber);
+            Assert.DoesNotContain(movements, x => sourceRows[x.RecorderLineNumber!.Value].Address == "9Z99A1");
             Assert.All(movements, x =>
             {
                 Assert.Equal(RecorderType.OpeningBalance, x.RecorderType);
@@ -89,30 +106,22 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
                     Assert.NotNull(x.DestinationStorageLocationId);
                 }
             });
-            Assert.Equal(rows.Count, movements.Select(x => x.RecorderLineNumber).Distinct().Count());
-            Assert.Equal(rows.Count, await verify.InventoryTurnovers
+            Assert.Equal(acceptedRowCount, movements.Select(x => x.RecorderLineNumber).Distinct().Count());
+            Assert.Equal(acceptedRowCount, await verify.InventoryTurnovers
                 .CountAsync(x => x.WarehouseId == warehouse.Id));
-            var shipping = Assert.Single(movements.Where(x => x.RecorderLineNumber == rows[^1].RowNumber));
-            Assert.Equal(cells["9Z99A1"].Id, shipping.SourceStorageLocationId);
-            Assert.Null(shipping.DestinationStorageLocationId);
-            Assert.Equal(3m, shipping.Quantity);
 
             var balances = await verify.InventoryBalances
                 .Where(x => x.WarehouseId == warehouse.Id).ToArrayAsync();
-            Assert.Equal(8, balances.Length);
+            Assert.Equal(7, balances.Length);
             Assert.Equal(3m, Assert.Single(balances.Where(x =>
                 x.StorageLocationId == cells["1A01A1"].Id
                 && x.StockKeepingUnitId == firstSku.Id && x.ExpirationDate == date)).Quantity);
             Assert.Equal(4m, Assert.Single(balances.Where(x =>
                 x.StorageLocationId == cells["1A01A1"].Id
                 && x.StockKeepingUnitId == firstSku.Id && x.ExpirationDate == null)).Quantity);
-            Assert.Equal(-3m, Assert.Single(balances.Where(x =>
-                x.StorageLocationId == cells["9Z99A1"].Id
-                && x.StockKeepingUnitId == secondSku.Id)).Quantity);
-            Assert.Equal(-3m, Assert.Single(await verify.InventoryTurnovers
-                .Where(x => x.StorageLocationId == cells["9Z99A1"].Id
-                    && x.StockKeepingUnitId == secondSku.Id)
-                .ToArrayAsync()).QuantityDelta);
+            Assert.Equal(1m, Assert.Single(balances.Where(x =>
+                x.StorageLocationId == cells["9Z99A4"].Id
+                && x.StockKeepingUnitId == firstSku.Id)).Quantity);
             var datedTurnovers = await verify.InventoryTurnovers
                 .Where(x => x.StorageLocationId == cells["1A01A1"].Id
                     && x.ExpirationDate == date)
@@ -127,12 +136,18 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
             Assert.True(savedSku.TracksExpirationDate);
             Assert.False((await verify.StockKeepingUnits.SingleAsync(x => x.Id == secondSku.Id))
                 .TracksExpirationDate);
+            Assert.False((await verify.StockKeepingUnits.SingleAsync(x => x.Id == secondSku.Id))
+                .TracksExpirationDate);
             var import = await verify.WarehouseOpeningImports.SingleAsync(x => x.Id == importId);
             Assert.Equal(WarehouseOpeningImportStatus.StockImported, import.Status);
             Assert.Equal(SnapshotAt, import.DeclaredSnapshotAt);
             Assert.All(MixedAddresses, address => Assert.Contains(address, import.StockSummary));
             Assert.Contains("stock.xlsx", import.StockSummary);
             Assert.Contains(Convert.ToHexString(SHA256.HashData(StockWorkbook)), import.StockSummary);
+            var stockResult = JsonSerializer.Deserialize<OpeningStockResult>(import.StockSummary!);
+            Assert.NotNull(stockResult);
+            Assert.NotNull(stockResult.ExcludedTotals);
+            Assert.Equal(excludedTotals, stockResult.ExcludedTotals);
             Assert.Equal(1, await verify.CommandReceipts.CountAsync(x => x.RequestId == command.RequestId));
         }
 
@@ -154,7 +169,7 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
         });
         Error(changedWorkbook, OperationErrorType.Conflict);
         await using (var verifyReplay = database.CreateDbContext())
-            Assert.Equal(rows.Count, await verifyReplay.InventoryMovements
+            Assert.Equal(acceptedRowCount, await verifyReplay.InventoryMovements
                 .CountAsync(x => x.WarehouseId == warehouse.Id));
 
         var receivingZone = Zone(warehouse.Id, "OPEN-RECEIVING", ZoneType.Receiving);
@@ -295,11 +310,11 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
         firstSku.BaseUnitOfMeasureId = unit.Id;
         secondSku.BaseUnitOfMeasureId = unit.Id;
         var storageZone = Zone(warehouse.Id, "OPEN-STORAGE", ZoneType.Storage);
-        var shippingZone = Zone(warehouse.Id, "OPEN-SHIPPING", ZoneType.Shipping);
+        var receivingZone = Zone(warehouse.Id, "OPEN-RECEIVING-CUTOVER", ZoneType.Receiving);
         var cells = rows.Select(x => x.Address!).Distinct(StringComparer.Ordinal)
             .ToDictionary(x => x, x =>
             {
-                var zone = x[0] == '9' ? shippingZone : storageZone;
+                var zone = x[0] == '9' ? receivingZone : storageZone;
                 return Value(StorageLocation.Create(Guid.NewGuid(), warehouse.Id,
                     zone.Id, null, x, Value(StorageLocationDetails.Create(x, false,
                         LocationDimensions.Empty, LocationCoordinates.Empty, null))));
@@ -309,7 +324,7 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
             "opening.xlsx", hash, "{}", Actor, DateTimeOffset.UtcNow));
         await using var seed = database.CreateDbContext();
         seed.AddRange(warehouse, unit, firstSku, secondSku,
-            storageZone, shippingZone, import);
+            storageZone, receivingZone, import);
         seed.AddRange(cells.Values);
         await seed.SaveChangesAsync();
         return cells;

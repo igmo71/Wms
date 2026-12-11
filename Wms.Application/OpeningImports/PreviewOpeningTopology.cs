@@ -41,7 +41,7 @@ public sealed record OpeningTopologyIssue(
     int? RowNumber, string? Address, string Message, bool BlocksConfirmation);
 
 public sealed record OpeningTopologyCounts(
-    int SourceRows, int AcceptedRows, int CorrectedRows, int ExcludedRows,
+    int SourceRows, int AcceptedRows, int ExcludedRows,
     int BlockingRows, int StockRows, int EmptyCells, int DistinctCells,
     int RepeatedAddressRows, int ExistingCells, int NewCells,
     int ExistingFolders, int NewFolders, int ExistingZones, int NewZones,
@@ -120,10 +120,9 @@ public static class OpeningTopologyPlanBuilder
         var parseIssuesByRow = source.Issues.Where(x => x.RowNumber is > 1)
             .GroupBy(x => x.RowNumber!.Value)
             .ToDictionary(x => x.Key, x => x.First().Message);
-        var decisions = source.Rows.Select(row =>
+        var decisions = OpeningImportPolicy.InterpretRows(source.Rows).Select(decision =>
         {
-            var decision = OpeningImportPolicy.Interpret(row);
-            return parseIssuesByRow.TryGetValue(row.RowNumber, out var message)
+            return parseIssuesByRow.TryGetValue(decision.Source.RowNumber, out var message)
                 ? decision with
                 {
                     Outcome = OpeningImportRowOutcome.Blocking,
@@ -137,19 +136,11 @@ public static class OpeningTopologyPlanBuilder
             x.ColumnName is null ? x.Message : $"{x.ColumnName}: {x.Message}", true)).ToList();
         foreach (var decision in decisions)
         {
-            if (decision.Outcome is OpeningImportRowOutcome.Blocking or OpeningImportRowOutcome.Excluded
-                or OpeningImportRowOutcome.Corrected)
+            if (decision.Outcome is OpeningImportRowOutcome.Blocking or OpeningImportRowOutcome.Excluded)
                 issues.Add(new OpeningTopologyIssue(decision.Source.RowNumber,
                     decision.Source.Address, decision.Reason ?? "Решение по строке источника.",
                     decision.Outcome == OpeningImportRowOutcome.Blocking));
         }
-        var correctedChainRows = decisions
-            .Where(x => x.Outcome == OpeningImportRowOutcome.Corrected
-                && x.Address == "9Z99A1").ToArray();
-        if (correctedChainRows.Length > 1)
-            issues.Add(new(null, "9Z99A1",
-                "Согласовано исправление только одной строки с цепью в адресе 9Z99A1.", true));
-
         if (!state.WarehouseExists || state.WarehouseDeleted)
             issues.Add(new(null, null, "Склад не найден или отключён.", true));
         if (state.Import is not null)
@@ -166,8 +157,7 @@ public static class OpeningTopologyPlanBuilder
         var repeatedRows = 0;
         foreach (var decision in decisions)
         {
-            if (decision.Outcome is not (OpeningImportRowOutcome.Accepted
-                    or OpeningImportRowOutcome.Corrected))
+            if (decision.Outcome != OpeningImportRowOutcome.Accepted)
                 continue;
 
             var address = decision.Address!;
@@ -259,11 +249,10 @@ public static class OpeningTopologyPlanBuilder
         var counts = new OpeningTopologyCounts(
             decisions.Length,
             decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Accepted),
-            decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Corrected),
             decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Excluded),
             decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Blocking),
-            decisions.Count(x => (x.Outcome is OpeningImportRowOutcome.Accepted
-                or OpeningImportRowOutcome.Corrected) && HasStockPayload(x.Source)),
+            decisions.Count(x => x.Outcome == OpeningImportRowOutcome.Accepted
+                && HasStockPayload(x.Source)),
             cells.Count(x => !x.HasStockRows), cells.Length, repeatedRows,
             cells.Count(x => x.Exists), cells.Count(x => !x.Exists),
             folders.Count(x => existingLocations.ContainsKey(x.Code)),
@@ -291,7 +280,6 @@ public static class OpeningTopologyPlanBuilder
             ZoneType.Storage => ("PICK", "Комплектация"),
             ZoneType.Reserve => ("RESERVE", "Хранение"),
             ZoneType.Receiving => ("RECEIVING", "Приёмка"),
-            ZoneType.Shipping => ("SHIPPING", "Отгрузка"),
             _ => throw new InvalidOperationException("Неподдерживаемое назначение зоны.")
         };
         return new OpeningTopologyZonePlan($"{areaCode}-{purposeCode}",
@@ -344,7 +332,7 @@ public static class OpeningTopologyPlanBuilder
     {
         var data = JsonSerializer.SerializeToUtf8Bytes(new
         {
-            Version = 1, warehouseId, sourceHash,
+            Version = 2, warehouseId, sourceHash,
             state.WarehouseExists, state.WarehouseDeleted, state.Import,
             Zones = state.Zones.OrderBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Id).ToArray(),
             Locations = state.Locations.OrderBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Id).ToArray(),

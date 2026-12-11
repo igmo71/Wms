@@ -33,8 +33,7 @@ public sealed class PostOpeningStock(IOpeningInventoryPostingStore store)
             return OperationError.Conflict("Состояние склада не соответствует проверенному снимку.");
 
         var rows = plan.Rows
-            .Where(x => (x.Outcome is OpeningImportRowOutcome.Accepted
-                or OpeningImportRowOutcome.Corrected)
+            .Where(x => x.Outcome == OpeningImportRowOutcome.Accepted
                 && x.Quantity.GetValueOrDefault() != 0)
             .OrderBy(x => x.RowNumber).ToArray();
         if (rows.Length != plan.Counts.NonzeroRows

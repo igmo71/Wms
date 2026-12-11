@@ -30,6 +30,7 @@ public sealed class OpeningTopologyImportTests(SqlDatabase database)
             .ExecuteAsync(warehouse.Id, bytes);
         Assert.True(preview.CanConfirm);
         Assert.Equal(2, preview.Counts.DistinctCells);
+        Assert.Equal(1, preview.Counts.ExcludedRows);
         var command = new ConfirmOpeningTopologyCommand(
             Guid.NewGuid(), warehouse.Id, "opening.xlsx", bytes,
             preview.Signature, "test-administrator");
@@ -67,6 +68,12 @@ public sealed class OpeningTopologyImportTests(SqlDatabase database)
             Assert.Equal(1, await afterSuccess.CommandReceipts
                 .CountAsync(x => x.RequestId == command.RequestId));
         }
+        var saved = Value(await new GetOpeningImportResult(new OpeningImportStore(database))
+            .ExecuteAsync(warehouse.Id));
+        var exclusion = Assert.Single(saved.Exclusions);
+        Assert.Equal("9Z99A1", exclusion.Address);
+        Assert.Equal(1, exclusion.Count);
+        Assert.Null(exclusion.Quantity);
 
         var conflictingWarehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Conflict" };
         var wrongZone = Zone(conflictingWarehouse.Id, "WRONG", ZoneType.Reserve);
@@ -122,6 +129,12 @@ public sealed class OpeningTopologyImportTests(SqlDatabase database)
                     RowNumber = 3, Area = "(1) Фронтальные стеллажи",
                     CellGroup = "Помещение 1", Address = "1A01B1",
                     CellKind = "Хранение"
+                },
+                new OpeningExportRow
+                {
+                    RowNumber = 4, Area = "(1) Фронтальные стеллажи",
+                    CellGroup = "Помещение 1", Address = "9Z99A1",
+                    CellKind = "Комплектация"
                 }
             ], []);
     }

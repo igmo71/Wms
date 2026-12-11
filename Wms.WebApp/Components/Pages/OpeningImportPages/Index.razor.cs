@@ -64,11 +64,11 @@ public partial class Index
     }
 
     private bool ConfirmDisabled => _busy || _loadingSavedResult || _plan is not { CanConfirm: true }
-        || (_plan.Counts.ExcludedRows > 0 || _plan.Counts.CorrectedRows > 0) && !_acknowledged;
+        || _plan.Counts.ExcludedRows > 0 && !_acknowledged;
     private bool StockConfirmDisabled => _busy || _loadingSavedResult || _stockPlan is not { CanConfirm: true }
         || StockAcknowledgementRequired && !_stockAcknowledged;
     private bool StockAcknowledgementRequired => _stockPlan is { } plan
-        && (plan.Counts.ExcludedRows > 0 || plan.Counts.CorrectedRows > 0
+        && (plan.Counts.ExcludedRows > 0
             || plan.Counts.NegativeRows > 0 || plan.Counts.MissingRequiredDates > 0
             || plan.Counts.PastDates > 0 || plan.Counts.MixedCellsToCorrect > 0);
 
@@ -103,7 +103,7 @@ public partial class Index
             .ToArray() ?? [];
     private IReadOnlyList<OpeningImportExclusion> ZeroPrefixExclusions =>
         _savedResult?.Exclusions.Where(x => (x.Address is "0A00A0" or "0A00A1")
-            && x.Quantity != 0).ToArray() ?? [];
+            && x.Quantity is not null and not 0m).ToArray() ?? [];
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
@@ -238,8 +238,7 @@ public partial class Index
         {
             _plan = await PreviewService.BuildPlanAsync(_warehouse.Id, _workbook);
             _specialDecisions = _plan.Decisions.Where(x => x.Outcome is
-                    OpeningImportRowOutcome.Excluded or OpeningImportRowOutcome.Corrected
-                    or OpeningImportRowOutcome.Blocking)
+                    OpeningImportRowOutcome.Excluded or OpeningImportRowOutcome.Blocking)
                 .ToArray();
             _requestId = Guid.NewGuid();
         }
@@ -399,8 +398,9 @@ public partial class Index
         _requestId = Guid.Empty;
     }
 
-    private string StockSkuName(Guid? skuId) => skuId is Guid id
-        ? _stockSkuNames.GetValueOrDefault(id, id.ToString()) : "—";
+    private string StockSkuName(OpeningStockRowPlan row) => row.StockKeepingUnitId is Guid id
+        ? _stockSkuNames.GetValueOrDefault(id, row.SourceSkuName ?? id.ToString())
+        : row.SourceSkuName ?? "—";
 
     private void ChangeSpecialPage(int offset) =>
         _specialPage = Math.Clamp(_specialPage + offset, 1, SpecialPageCount);
@@ -421,7 +421,6 @@ public partial class Index
 
     private static string OutcomeName(OpeningImportRowOutcome outcome) => outcome switch
     {
-        OpeningImportRowOutcome.Corrected => "Исправлено",
         OpeningImportRowOutcome.Excluded => "Исключено",
         OpeningImportRowOutcome.Blocking => "Ошибка",
         _ => "Принято"
