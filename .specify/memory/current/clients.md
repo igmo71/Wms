@@ -336,7 +336,9 @@ The Manager «Расходные ордера WMS» page lists picking assemblie
 Operator sees all closed assemblies awaiting 1C exchange and can retry that
 exchange regardless of who closed them. The detail header shows the WMS order
 number, creation date, status, responsible user, warehouse and closing time when
-available. «План - Факт» expands each
+available. During «Подготовка 1С», the detail shows failed start attempts next to
+the header with the affected 1C order number and the recorded reason.
+«План - Факт» expands each
 picked SKU to show the cell, expiration date, quantity, picker name and
 confirmation time for each entry. One «Документы 1С» panel lists linked documents
 with their status, receiver, queue icon and name, planned shipping date and latest check. Each

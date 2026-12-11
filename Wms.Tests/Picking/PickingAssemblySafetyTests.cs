@@ -199,10 +199,12 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
             OperationErrorType.Conflict);
     }
 
-    public enum StartInterruption { None, UnpostedPatch, LostPostResponse }
+    public enum StartInterruption { None, UnpostedPatch, PatchResponseDiffers, SourceContentChanged, LostPostResponse }
 
     [Theory]
     [InlineData(StartInterruption.UnpostedPatch, "непроведенный ордер", 0)]
+    [InlineData(StartInterruption.PatchResponseDiffers, null, 1)]
+    [InlineData(StartInterruption.SourceContentChanged, "изменились после фиксации плана", 0)]
     [InlineData(StartInterruption.LostPostResponse, "Результат POST неизвестен", 1)]
     [InlineData(StartInterruption.None, null, 1)]
     public async Task Start_saves_post_evidence_and_does_not_repeat_post(
@@ -224,28 +226,27 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         }
 
         var reader = new MutableReader([Source(sourceId, warehouseId, skuId, 2)]);
-        var writer = new MutableWriter(reader, Guid.Empty)
-        {
-            UnpostOnPatch = interruption == StartInterruption.UnpostedPatch,
-            LosePostResponse = interruption == StartInterruption.LostPostResponse
-        };
+        var writer = new MutableWriter(reader, Guid.Empty) { Interruption = interruption };
         var start = Start(reader, writer);
         var request = new StartPickingAssemblyRequest(Guid.NewGuid(), assembly.Id, "operator");
 
         var started = Value(await start.ExecuteAsync(request));
         var first = Assert.Single(started.Sources);
-        var confirmed = interruption == StartInterruption.None;
+        var confirmed = expectedError is null;
         Assert.Equal(confirmed, first.Confirmed);
         if (expectedError is not null)
             Assert.Contains(expectedError, first.Error);
         Assert.Equal(expectedPosts, writer.PostCalls);
+        var rechecked = interruption is StartInterruption.PatchResponseDiffers or StartInterruption.SourceContentChanged;
+        Assert.Equal(rechecked ? 1 : 0, reader.ReadsInReadyForPicking);
 
         await using (var db = database.CreateDbContext())
         {
             var link = await db.PickingAssemblySourceLinks.SingleAsync(x => x.PickingAssemblyId == assembly.Id);
+            Assert.Equal(expectedPosts > 0, link.StartPatchConfirmedAtUtc is not null);
             Assert.Equal(expectedPosts > 0, link.StartPostRequestedAtUtc is not null);
             Assert.Equal(confirmed, link.StartPostAcceptedAtUtc is not null);
-            if (confirmed)
+            if (confirmed || rechecked)
                 Assert.Equal(ShippingOrderStatus.ReadyForPicking,
                     (await db.ShippingOrders.SingleAsync(x => x.Id == sourceId)).Status);
         }
@@ -309,12 +310,16 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 
         public HashSet<Guid> PostedSources { get; } = [];
         public HashSet<Guid> ReadsAfterPost { get; } = [];
+        public int ReadsInReadyForPicking { get; private set; }
 
         public Task<OperationResult<ShippingSourceSnapshot>> ReadAsync(Guid refKey, CancellationToken ct)
         {
             if (PostedSources.Contains(refKey))
                 ReadsAfterPost.Add(refKey);
-            return Task.FromResult<OperationResult<ShippingSourceSnapshot>>(_sources[refKey]);
+            var source = _sources[refKey];
+            if (source.Status == ShippingOrderStatus.ReadyForPicking)
+                ReadsInReadyForPicking++;
+            return Task.FromResult<OperationResult<ShippingSourceSnapshot>>(source);
         }
 
         public void Replace(ShippingSourceSnapshot source) => _sources[source.RefKey] = source;
@@ -326,8 +331,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         private bool _failed;
         public Dictionary<Guid, int> PatchCalls { get; } = [];
         public int PostCalls { get; private set; }
-        public bool UnpostOnPatch { get; init; }
-        public bool LosePostResponse { get; init; }
+        public StartInterruption Interruption { get; init; }
 
         public async Task<OperationResult<ShippingSourceSnapshot>> SetReadyForPickingAsync(Guid sourceId,
             CancellationToken ct)
@@ -342,17 +346,20 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
             var patched = source with
             {
                 Status = ShippingOrderStatus.ReadyForPicking,
-                Posted = UnpostOnPatch ? false : source.Posted
+                Posted = Interruption == StartInterruption.UnpostedPatch ? false : source.Posted
             };
-            reader.Replace(patched);
-            return patched;
+            var response = Interruption is StartInterruption.PatchResponseDiffers or StartInterruption.SourceContentChanged
+                ? patched with { RawDocumentJson = "{\"version\":2}" }
+                : patched;
+            reader.Replace(Interruption == StartInterruption.PatchResponseDiffers ? patched : response);
+            return response;
         }
 
         public Task<ShippingPostResponse> PostAsync(Guid sourceId, CancellationToken ct)
         {
             PostCalls++;
             reader.PostedSources.Add(sourceId);
-            return Task.FromResult(LosePostResponse
+            return Task.FromResult(Interruption == StartInterruption.LostPostResponse
                 ? new ShippingPostResponse(null, OperationError.Failure("Ответ POST потерян."))
                 : new ShippingPostResponse(HttpStatusCode.NoContent, null));
         }

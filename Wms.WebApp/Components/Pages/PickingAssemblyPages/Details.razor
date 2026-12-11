@@ -77,6 +77,16 @@ else
         </MudStack>
         @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
         @if (_message is not null) { <MudAlert Severity="Severity.Success">@_message</MudAlert> }
+        @if (_assembly.Status == PickingAssemblyStatus.Preparing)
+        {
+            foreach (var source in _assembly.Sources.Where(x => x.StartConfirmedAtUtc is null && x.LastStartError is not null))
+            {
+                <MudAlert Severity="Severity.Warning">
+                    <strong>Не удалось начать отбор по РО 1С @(source.Number ?? source.SourceRefKey.ToString())</strong>
+                    <div>@source.LastStartError</div>
+                </MudAlert>
+            }
+        }
         @if (_busy) { <MudProgressLinear Indeterminate="true" /> }
         @if (activeReplenishments > 0)
         {

@@ -129,13 +129,15 @@ after the first start attempt, source changes update only the 1C projection.
 Starting a picking assembly freezes its source set and WMS plan before any 1C
 write. Under the document exchange lock, WMS checks posting and the frozen
 content in a fresh GET, records PATCH intent, and writes `Статус = КОтбору`.
-The PATCH response must confirm the target status, unchanged content and
-`Posted = true`. WMS projects that response onto the same business fields
-selected by GET, including both item tables. It compares status and posting
-separately and ignores OData metadata. After successful posting under the
-[shared exchange rules](#warehouse-order-posting), WMS saves the checked snapshot
-to its local source projection. The HTTP calls run outside the warehouse
-transaction.
+WMS projects the PATCH response onto the same business fields selected by GET,
+including both item tables. It compares status and posting separately and
+ignores OData metadata. If the response confirms the target status and
+`Posted = true` but its content differs from the frozen snapshot, WMS reads and
+saves the current document with one fresh GET. POST requires a checked snapshot
+with the target status, `Posted = true` and unchanged content. After successful
+posting under the [shared exchange rules](#warehouse-order-posting), WMS saves
+that checked snapshot to its local source projection. The HTTP calls run outside
+the warehouse transaction.
 
 A failed document leaves the assembly in preparation. A retry skips confirmed
 documents. With recorded PATCH intent and no outstanding POST, a fresh GET can

@@ -166,7 +166,7 @@ public sealed class StartPickingAssembly(
         if (!fresh.IsSuccess)
             return fresh.Error!.Message;
         var source = fresh.Value!;
-        var error = ValidateExchangeSource(assembly, link, source);
+        var (error, _) = ValidateExchangeSource(assembly, link, source);
         if (error is not null)
             return error;
         if (link.StartRequiresReview || link.StartPostRequestedAtUtc is not null
@@ -185,11 +185,19 @@ public sealed class StartPickingAssembly(
             if (!patched.IsSuccess)
                 return patched.Error!.Message;
             source = patched.Value!;
-            error = ValidateExchangeSource(assembly, link, source);
-            if (error is not null)
-                return error;
+            var validation = ValidateExchangeSource(assembly, link, source);
+            if (source.Status == ShippingOrderStatus.ReadyForPicking && validation.ContentDiffers)
+            {
+                var verified = await synchronize.ReadAndSaveAsync(sourceId, ct);
+                if (!verified.IsSuccess)
+                    return verified.Error!.Message;
+                source = verified.Value!;
+                validation = ValidateExchangeSource(assembly, link, source);
+            }
+            if (validation.Error is not null)
+                return validation.Error;
             if (source.Status != ShippingOrderStatus.ReadyForPicking)
-                return "1С не подтвердила статус КОтбору в ответе на PATCH.";
+                return "1С не подтвердила статус КОтбору после PATCH.";
         }
         else if (link.StartPatchRequestedAtUtc is null)
         {
@@ -217,21 +225,23 @@ public sealed class StartPickingAssembly(
         return saved.Error?.Message;
     }
 
-    private string? ValidateExchangeSource(PickingAssembly assembly,
+    private (string? Error, bool ContentDiffers) ValidateExchangeSource(PickingAssembly assembly,
         PickingAssemblySourceLink link, ShippingSourceSnapshot source)
     {
         if (source.Posted == false)
-            return Unposted;
+            return (Unposted, false);
         if (source.Posted is null || source.DeletionMark is null)
-            return "1С не вернула признак проведения или удаления расходного ордера.";
+            return ("1С не вернула признак проведения или удаления расходного ордера.", false);
         if (source.DeletionMark == true || source.WarehouseId != assembly.WarehouseId)
-            return "Склад документа 1С изменён или документ помечен на удаление.";
+            return ("Склад документа 1С изменён или документ помечен на удаление.", false);
         if (source.Status is not (ShippingOrderStatus.Prepared or ShippingOrderStatus.ReadyForPicking))
-            return "Документ 1С не находится в статусе Подготовлен или КОтбору.";
+            return ("Документ 1С не находится в статусе Подготовлен или КОтбору.", false);
         var same = parser.UnchangedApartFromStatusAndPosting(link.ShippingOrderId,
             link.PlanSourceSnapshotJson, source);
-        return same.IsSuccess && same.Value == true ? null
-            : same.Error?.Message ?? "Реквизиты или строки документа 1С изменились после фиксации плана сборки.";
+        if (!same.IsSuccess)
+            return (same.Error!.Message, false);
+        return same.Value == true ? (null, false)
+            : ("Реквизиты или строки документа 1С изменились после фиксации плана сборки.", true);
     }
 
     private async Task RecordExchangeProgressAsync(StartPickingAssemblyRequest request,
