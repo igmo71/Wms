@@ -95,10 +95,14 @@ public partial class Index
         x.BlocksConfirmation && (x.Message.Contains("номенклатура", StringComparison.OrdinalIgnoreCase)
         || x.Message.Contains("единица", StringComparison.OrdinalIgnoreCase)
         || x.Message.Contains("GUID", StringComparison.OrdinalIgnoreCase))) ?? 0;
-    private IReadOnlyList<(string Reason, int Count)> StockBlockingReasons =>
+    private IReadOnlyList<(string Reason, int Count, string? Details)> StockBlockingReasons =>
         _stockPlan?.Issues.Where(x => x.BlocksConfirmation)
             .GroupBy(x => x.Message, StringComparer.Ordinal)
-            .Select(x => (Reason: x.Key, Count: x.Count()))
+            .Select(group =>
+            {
+                var count = group.Count();
+                return (Reason: group.Key, Count: count, Details: count == 1 ? group.First().Details : null);
+            })
             .OrderByDescending(x => x.Count).ThenBy(x => x.Reason, StringComparer.Ordinal)
             .ToArray() ?? [];
     private IReadOnlyList<OpeningImportExclusion> ZeroPrefixExclusions =>

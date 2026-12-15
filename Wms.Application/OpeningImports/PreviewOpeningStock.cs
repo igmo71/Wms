@@ -46,7 +46,7 @@ public sealed record OpeningStockExcludedTotal(
 
 public sealed record OpeningStockIssue(
     int? RowNumber, string? Address, string Message, bool BlocksConfirmation,
-    bool IsMixedCell = false);
+    bool IsMixedCell = false, string? Details = null);
 
 public sealed record OpeningStockCounts(
     int SourceRows, int AcceptedRows, int ExcludedRows,
@@ -182,6 +182,7 @@ public static class OpeningStockPlanBuilder
             if (hasStock && outcome == OpeningImportRowOutcome.Accepted)
             {
                 string? validationError = null;
+                string? validationDetails = null;
                 var quantity = sourceRow.Quantity.GetValueOrDefault();
                 if (sourceRow.SkuId is not Guid skuId || sourceRow.Quantity is null
                     || string.IsNullOrWhiteSpace(sourceRow.UnitOfMeasure)
@@ -200,7 +201,13 @@ public static class OpeningStockPlanBuilder
                     (interpreted.MixingPolicy == OpeningImportMixingPolicy.ApprovedMultipleSkus))
                     validationError = "Разрешение нескольких SKU отличается от согласованной топологии.";
                 else if (!skus.TryGetValue(skuId, out sku))
+                {
                     validationError = "Номенклатура отсутствует в каталоге WMS.";
+                    var sourceSkuName = sourceRow.SkuName?.Trim();
+                    validationDetails = string.IsNullOrEmpty(sourceSkuName)
+                        ? $"GUID {skuId:D}"
+                        : $"«{sourceSkuName}», GUID {skuId:D}";
+                }
                 else if (sku.DeletionMark)
                     validationError = "Номенклатура помечена на удаление в каталоге 1С.";
                 else if (sku.BaseUnitDeleted)
@@ -225,7 +232,8 @@ public static class OpeningStockPlanBuilder
                 {
                     outcome = OpeningImportRowOutcome.Blocking;
                     reason = validationError;
-                    issues.Add(new(sourceRow.RowNumber, sourceRow.Address, validationError, true));
+                    issues.Add(new(sourceRow.RowNumber, sourceRow.Address, validationError, true,
+                        Details: validationDetails));
                 }
                 else
                 {

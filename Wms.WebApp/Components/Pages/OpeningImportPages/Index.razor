@@ -262,7 +262,7 @@
                     <MudAlert Severity="Severity.Error">Блокирующих замечаний: @_stockPlan.Counts.BlockingIssues. Загрузка остатков недоступна.</MudAlert>
                     @foreach (var reason in StockBlockingReasons)
                     {
-                        <MudText Typo="Typo.body2">@reason.Count × @reason.Reason</MudText>
+                        <MudText Typo="Typo.body2">@reason.Count × @reason.Reason @reason.Details</MudText>
                     }
                 }
                 else
@@ -285,7 +285,13 @@
                         <MudTd>@(context.RowNumber?.ToString() ?? "—")</MudTd>
                         <MudTd>@context.Address</MudTd>
                         <MudTd>@(context.IsMixedCell ? "Предупреждение" : context.BlocksConfirmation ? "Ошибка" : "Информация")</MudTd>
-                        <MudTd>@context.Message</MudTd>
+                        <MudTd>
+                            @context.Message
+                            @if (context.Details is not null)
+                            {
+                                <div>@context.Details</div>
+                            }
+                        </MudTd>
                     </RowTemplate>
                 </MudTable>
                 <MudStack Row="true" AlignItems="AlignItems.Center">
