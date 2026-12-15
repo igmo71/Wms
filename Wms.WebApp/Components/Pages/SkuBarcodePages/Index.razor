@@ -9,13 +9,14 @@
     <MudSpacer />
     <AuthorizeView Roles="@ApplicationRoles.Manager">
         <MudButton Color="Color.Primary" Variant="Variant.Filled" StartIcon="@Icons.Material.Filled.Refresh" Disabled="@(_isImporting || _isRemoving || _pendingRemoval is not null)" OnClick="RefreshFromOneCAsync">
-            @(_isImporting ? "Обновление..." : "Обновить из 1С")
+            @(_isImporting ? "Загрузка из 1С…" : "Обновить из 1С")
         </MudButton>
     </AuthorizeView>
 </MudStack>
 @if (_isImporting)
 {
-    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4" />
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-4"
+                       aria-label="Загрузка справочника из 1С" />
 }
 @if (_importFailed)
 {

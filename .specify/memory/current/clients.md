@@ -789,6 +789,13 @@ SKU plans and fact-preservation warning; a stale preview needs a new selection.
 An uncertain response retains its request ID for retry; success reloads plan,
 fact and links. Operators view composition without change controls.
 
+## Web catalog imports
+
+On each Web catalog page that supports a manual 1C import, «Обновить из 1С»
+becomes disabled and displays «Загрузка из 1С…» with an indeterminate progress
+bar from the start of the request through the refresh of the list. When the
+request finishes, the page displays the result and releases the import button.
+
 ## Web barcode catalog
 
 The barcode list searches values and SKU names or codes, sorts and pages on the

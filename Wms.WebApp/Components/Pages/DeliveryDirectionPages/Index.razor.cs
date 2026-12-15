@@ -39,14 +39,8 @@ public partial class Index
 
     private async Task RefreshFromOneCAsync()
     {
-        var actorId = (await AuthenticationStateProvider.GetAuthenticationStateAsync())
-            .User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-        var permission = await PermissionService.RequireManagerAsync(actorId);
-        if (!permission.IsSuccess)
+        if (_isImporting)
         {
-            _importFailed = true;
-            _importSucceeded = false;
-            _importMessage = permission.Error!.Message;
             return;
         }
 
@@ -56,6 +50,16 @@ public partial class Index
         _importMessage = null;
         try
         {
+            var actorId = (await AuthenticationStateProvider.GetAuthenticationStateAsync())
+                .User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            var permission = await PermissionService.RequireManagerAsync(actorId);
+            if (!permission.IsSuccess)
+            {
+                _importFailed = true;
+                _importMessage = permission.Error!.Message;
+                return;
+            }
+
             var result = await CatalogImportService.ImportListAsync();
             if (!result.IsSuccess)
             {
