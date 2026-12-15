@@ -57,7 +57,7 @@ API / Web order. Use the hostnames on `443` for new deployments.
 
 | Where | Requirements |
 | --- | --- |
-| Development workstation | A checkout of the version to deploy, PowerShell, a .NET SDK for `net10.0`, [EF Core 10 CLI tools](https://learn.microsoft.com/ef/core/cli/dotnet), and Docker for container publishing. APK builds also require the MAUI Android workload and ADB. |
+| Development workstation | A checkout of the version to deploy, PowerShell, a .NET SDK for `net10.0`, [EF Core 10 CLI tools](https://learn.microsoft.com/ef/core/cli/dotnet), and Docker for container publishing. APK builds require the MAUI Android workload. Device installation requires ADB from Android SDK Platform-Tools. |
 | Docker host | Docker Desktop in Linux container mode, Docker Compose, and access to the image registry. Reserve port `443` for Caddy. |
 | SQL Server | A separate WMS database and connection string for each environment. The server must be reachable from the workstation for migrations and from the application containers. |
 | 1C | A reachable OData publication, a WMS integration account, and the 1C extension that sends event notifications. Prepare the intended 1C database for each environment. |
@@ -372,15 +372,39 @@ Release to `test`. Set `WmsMobileEnvironment` explicitly when publishing.
 | `test` | WMS Test | `ru.igmo.wms.mobile.test` | `https://api.test.wms.dobroga.ru/` |
 | `prod` | WMS | `ru.igmo.wms.mobile` | `https://api.wms.dobroga.ru/` |
 
-**On the workstation**, connect the handheld over USB. For Dev or Test,
-copy the public Caddy root certificate exported in step 4 and install it
-in Android settings as a **CA certificate**. A handheld that already trusts
-this host's CA can use its existing installation.
+**On the workstation**, connect the handheld over USB and enable USB debugging
+on the device. Run the installation commands in the same PowerShell window.
+The block below looks up `adb.exe` in `PATH` and uses a full path if PowerShell
+cannot find the command. The example uses the staging workstation's path.
+If your Android SDK is installed elsewhere, enter your own path to `adb.exe`
+under `platform-tools`. Install
+[Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)
+if needed.
+
+```powershell
+$wmsAdbCommand = Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue
+if ($wmsAdbCommand) {
+    $wmsAdb = $wmsAdbCommand.Source
+} else {
+    $wmsAdb = 'C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe'
+}
+if (-not (Test-Path -LiteralPath $wmsAdb -PathType Leaf)) {
+    throw 'Set $wmsAdb to the full path to adb.exe in Android SDK Platform-Tools'
+}
+& $wmsAdb devices
+```
+
+Continue when the handheld appears with status `device`. If it shows
+`unauthorized`, approve USB debugging on the device and rerun
+`& $wmsAdb devices`.
+
+For Dev or Test, copy the public Caddy root certificate exported in step 4
+and install it in Android settings as a **CA certificate**. A handheld that
+already trusts this host's CA can use its existing installation.
 
 ```powershell
 $wmsCaFile = Join-Path $env:USERPROFILE 'Downloads\wms-caddy-root.crt'
-adb devices
-adb push $wmsCaFile /sdcard/Download/wms-caddy-root.crt
+& $wmsAdb push $wmsCaFile /sdcard/Download/wms-caddy-root.crt
 ```
 
 For device acceptance, enable diagnostics by setting `"ShowDiagnostics": true`
@@ -399,7 +423,7 @@ dotnet publish .\Wms.Mobile\Wms.Mobile.csproj -f net10.0-android -c Release -r a
 if ($LASTEXITCODE -ne 0) { throw 'APK publication failed' }
 
 $wmsApk = ".\artifacts\mobile-$wmsProfile\publish\Wms.Mobile\release_android-arm64\ru.igmo.wms.mobile.$wmsProfile-Signed.apk"
-adb install -r $wmsApk
+& $wmsAdb install -r $wmsApk
 ```
 
 `adb install -r` preserves data on updates with the same package and signing

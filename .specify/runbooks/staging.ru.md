@@ -58,7 +58,7 @@ API / Web. Для нового подключения используйте д�
 
 | Где | Что нужно |
 | --- | --- |
-| Рабочая станция разработчика | Копия репозитория нужной версии, PowerShell, .NET SDK для `net10.0`, [CLI EF Core 10](https://learn.microsoft.com/ef/core/cli/dotnet) и Docker для публикации образов. Для сборки Mobile нужны workload MAUI Android и ADB. |
+| Рабочая станция разработчика | Копия репозитория нужной версии, PowerShell, .NET SDK для `net10.0`, [CLI EF Core 10](https://learn.microsoft.com/ef/core/cli/dotnet) и Docker для публикации образов. Для сборки Mobile нужен workload MAUI Android, для установки на ТСД нужен ADB из Android SDK Platform-Tools. |
 | Docker-хост | Docker Desktop в режиме Linux-контейнеров, Docker Compose и доступ к реестру с образами. Порт `443` выделен Caddy. |
 | SQL Server | Отдельная база WMS и строка подключения для каждой среды. Сервер доступен с рабочей станции для миграций и из контейнеров для работы. |
 | 1С | Доступная публикация OData, учётная запись для WMS и расширение 1С, которое отправляет уведомления по событиям. Подготовьте целевую базу 1С для каждой среды. |
@@ -377,15 +377,39 @@ docker logs --since 5m wms-caddy 2>&1 | Select-String '/api/1c/'
 | `test` | WMS Test | `ru.igmo.wms.mobile.test` | `https://api.test.wms.dobroga.ru/` |
 | `prod` | WMS | `ru.igmo.wms.mobile` | `https://api.wms.dobroga.ru/` |
 
-**На рабочей станции** подключите ТСД по USB. Для Dev или Test скопируйте
-на него открытый корневой сертификат Caddy, экспортированный на шаге 4.
-В настройках Android установите его как **сертификат CA**. На устройстве,
-которое уже доверяет CA этого хоста, используйте существующую установку.
+**На рабочей станции** подключите ТСД по USB и включите на нём отладку по USB.
+Выполняйте команды установки в одном окне PowerShell. Блок ниже ищет
+`adb.exe` в `PATH` и использует полный путь, если PowerShell не находит
+команду. В примере указан путь на рабочей станции стенда. Если ваш Android
+SDK установлен в другом месте, подставьте свой путь к `adb.exe` в
+`platform-tools`. При необходимости установите
+[Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools).
+
+```powershell
+$wmsAdbCommand = Get-Command adb.exe -CommandType Application -ErrorAction SilentlyContinue
+if ($wmsAdbCommand) {
+    $wmsAdb = $wmsAdbCommand.Source
+} else {
+    $wmsAdb = 'C:\Program Files (x86)\Android\android-sdk\platform-tools\adb.exe'
+}
+if (-not (Test-Path -LiteralPath $wmsAdb -PathType Leaf)) {
+    throw 'Set $wmsAdb to the full path to adb.exe in Android SDK Platform-Tools'
+}
+& $wmsAdb devices
+```
+
+Продолжайте, когда ТСД появится в списке со статусом `device`. При статусе
+`unauthorized` подтвердите разрешение на USB-отладку на экране ТСД и
+повторите `& $wmsAdb devices`.
+
+Для Dev или Test скопируйте на ТСД открытый корневой сертификат Caddy,
+экспортированный на шаге 4, и установите его в настройках Android как
+**сертификат CA**. Если ТСД уже доверяет CA этого хоста, используйте
+существующую установку.
 
 ```powershell
 $wmsCaFile = Join-Path $env:USERPROFILE 'Downloads\wms-caddy-root.crt'
-adb devices
-adb push $wmsCaFile /sdcard/Download/wms-caddy-root.crt
+& $wmsAdb push $wmsCaFile /sdcard/Download/wms-caddy-root.crt
 ```
 
 Для проверки на ТСД можно включить диагностические команды: перед сборкой
@@ -404,7 +428,7 @@ dotnet publish .\Wms.Mobile\Wms.Mobile.csproj -f net10.0-android -c Release -r a
 if ($LASTEXITCODE -ne 0) { throw 'APK publication failed' }
 
 $wmsApk = ".\artifacts\mobile-$wmsProfile\publish\Wms.Mobile\release_android-arm64\ru.igmo.wms.mobile.$wmsProfile-Signed.apk"
-adb install -r $wmsApk
+& $wmsAdb install -r $wmsApk
 ```
 
 `adb install -r` сохраняет данные при обновлении пакета с тем же
