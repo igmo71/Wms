@@ -74,6 +74,10 @@ public class Program
         builder.Services.AddOneCNotifications(builder.Configuration);
 
         var app = builder.Build();
+        app.Logger.LogInformation(
+            "Настройки 1С при запуске. Среда {EnvironmentName}, BaseAddress {BaseAddress}",
+            app.Environment.EnvironmentName,
+            app.Configuration["OneCClient:BaseAddress"] ?? "(не задан)");
 
         // Configure the HTTP request pipeline.
         if (app.Environment.IsDevelopment())

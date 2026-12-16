@@ -29,7 +29,11 @@ resources are delivery directions (`Catalog_ЗоныДоставки_Endpoints`)
 individuals (`Catalog_ФизическиеЛица`), units
 (`Catalog_УпаковкиЕдиницыИзмерения`) and SKU barcodes
 (`InformationRegister_ШтрихкодыНоменклатуры`). The 1C HTTP client uses the
-`OneCClient` section for its address and credentials.
+`OneCClient` section for its address and credentials. WebApp and WebApi load
+`OneCClient:BaseAddress` from the active environment's `appsettings` file.
+The Docker deployments supply `OneCClient:Username` and `OneCClient:Password`
+as environment variables. The [deployment runbook](../../runbooks/staging.md#2-configure-the-environment-and-database)
+describes environment selection.
 
 Each resource also has a `POST /api/1c/{resource}/notify` endpoint. Receiving
 and shipping use the same path pattern with

@@ -120,8 +120,16 @@ direct HTTP ports. Keep completed `dev.env` and `test.env` files outside Git.
 | --- | --- |
 | `DEFAULT_CONNECTION` | The selected environment's WMS database connection string. Both applications use it. |
 | `ADMINISTRATOR_EMAIL`, `ADMINISTRATOR_PASSWORD`, `ADMINISTRATOR_DISPLAYNAME` | The initial administrator account WebApp creates on startup. |
-| `ONEC_BASEADDRESS`, `ONEC_USERNAME`, `ONEC_PASSWORD` | The OData URL and account WMS uses to call 1C. |
+| `ONEC_USERNAME`, `ONEC_PASSWORD` | The account WMS uses to call 1C. |
+| `WMS_ENVIRONMENT` | Compose project and container suffix. Use `dev`, `test`, or `prod`. |
+| `ASPNETCORE_ENVIRONMENT` | Required for both containers. Set `Dev` in `dev.env`, `Test` in `test.env`, or `Production` in `prod.env`. Match the case shown. |
 | `WMS_TAG` | Tag for both WMS images. Set it after publishing in step 3. |
+
+Both images include `appsettings.Dev.json`, `appsettings.Test.json`, and
+`appsettings.Production.json`. `ASPNETCORE_ENVIRONMENT` selects the file
+that provides `OneCClient:BaseAddress`. To change a deployment's OData URL,
+update the corresponding file in both `Wms.WebApp` and `Wms.WebApi` before
+publishing the images. Local launch profiles use `appsettings.Development.json`.
 
 The staging SQL Server needs the compatibility settings in
 `openssl-legacy.cnf`. Keep that file beside the Compose file while the
@@ -464,10 +472,12 @@ correct environment, and verify that a known SKU scans correctly.
 The repository includes a ready-to-configure Dev/Test stack and a `prod`
 APK profile. Prepare the production server configuration separately:
 
-1. Create `prod.env` with `WMS_ENVIRONMENT=prod`, a separate database and
-   credentials, and the production 1C publication. When using the current
-   Compose template, give `WEBAPI_PORT` and `WEBAPP_PORT` unique host ports.
-   Apply migrations and start images with the tag accepted in Test.
+1. Create `prod.env` with `WMS_ENVIRONMENT=prod`,
+   `ASPNETCORE_ENVIRONMENT=Production`, a separate WMS database, and
+   production 1C credentials. Verify the production OData URL in
+   `appsettings.Production.json` for both applications in the release.
+   Give `WEBAPI_PORT` and `WEBAPP_PORT` unique host ports. Apply migrations
+   and start images with the tag accepted in Test.
 2. Configure corporate DNS and Caddy routes. Point `wms.dobroga.ru` at
    `wms-webapp-prod:8080` and `api.wms.dobroga.ru` at `wms-webapi-prod:8080`.
    Use a dedicated production 1C account and the route restrictions tested
@@ -511,7 +521,10 @@ database migration version, Mobile build, warehouse, actors and results.
 [Back to contents](#table-of-contents)
 
 **Update.** Publish both images under a new tag, back up the target database,
-and apply the new migrations. Set `WMS_TAG` in the environment file.
+and apply the new migrations. Set `WMS_TAG` in the environment file. On the
+first release with environment-specific OData URLs, deploy the new
+`docker-compose.yml` with the new images, add `ASPNETCORE_ENVIRONMENT` to the
+existing environment file using the value in step 2, and remove `ONEC_BASEADDRESS`.
 On the Docker host, run the following, substituting the intended environment
 file for `test.env`:
 
@@ -526,11 +539,12 @@ When Mobile changes, rebuild and update its APK. Recheck the affected
 workflows. Ordinary application updates use the existing Caddy configuration.
 
 **Rollback.** Set the previous compatible `WMS_TAG` and repeat the commands
-above. Verify that the previous version supports the current schema before
-restarting it. Database rollback is a separate decision. To roll back the
-proxy, restore the previous `Caddyfile` and Compose file and reuse the named
-volumes. Use the direct 1C HTTP address from step 5 as a separate integration
-fallback if needed.
+above. For a release that used `ONEC_BASEADDRESS`, also restore its application
+Compose file and the matching environment setting. Verify that the previous
+version supports the current schema before restarting it. Database rollback
+is a separate decision. To roll back the proxy, restore the previous
+`Caddyfile` and Compose file and reuse the named volumes. Use the direct 1C
+HTTP address from step 5 as a separate integration fallback if needed.
 
 <a name="connectivity-checklist"></a>
 ## Troubleshoot connectivity
@@ -564,12 +578,12 @@ files when they differ, the snapshot time, each source SHA-256 and the saved
 import protocol with the rehearsal results. Inspect the protocol on the
 Administrator «Переход со старой WMS» page
 before accepting the rehearsal.
-Before catalog synchronization, check the effective `ONEC_BASEADDRESS` for
-that WebApp against the 1C UT database corresponding to the export. The
-repository's development defaults use `dobroga2025_dev2`; a production export
-may contain SKU GUIDs absent from that copy. A rehearsal that reads a different
-1C database needs its own isolated environment so its catalog and other 1C
-operations cannot affect shared dev/test work.
+Before catalog synchronization, check `OneCClient:BaseAddress` in the deployed
+WebApp's active `appsettings` file against the 1C UT database corresponding to
+the export. Dev uses `dobroga2025_dev2`. A production export may contain SKU
+GUIDs absent from that copy. A rehearsal that reads a different 1C database
+needs its own isolated environment so its catalog and other 1C operations
+cannot affect shared dev/test work.
 
 For another rehearsal, stop that environment's WebApp, WebApi and integration
 workers. To retain topology and catalogs, run
