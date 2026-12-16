@@ -114,6 +114,29 @@
         <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Gray900}, Dark={StaticResource White}}" />
     </Style>
 
+    <Style x:Key="ReceivingSkuVisibilityEye" TargetType="Path">
+        <Setter Property="Data" Value="M2,12 C4.5,8 7.8,6 12,6 C16.2,6 19.5,8 22,12 C19.5,16 16.2,18 12,18 C7.8,18 4.5,16 2,12 Z M12,9 A3,3 0 1,0 12,15 A3,3 0 1,0 12,9" />
+        <Setter Property="Fill" Value="Transparent" />
+        <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+        <Setter Property="StrokeThickness" Value="2" />
+        <Setter Property="WidthRequest" Value="24" />
+        <Setter Property="HeightRequest" Value="24" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+        <Setter Property="VerticalOptions" Value="Center" />
+        <Setter Property="InputTransparent" Value="True" />
+    </Style>
+
+    <Style x:Key="ReceivingSkuVisibilityEyeSlash" TargetType="BoxView">
+        <Setter Property="IsVisible" Value="False" />
+        <Setter Property="WidthRequest" Value="27" />
+        <Setter Property="HeightRequest" Value="2.5" />
+        <Setter Property="Rotation" Value="-45" />
+        <Setter Property="Color" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+        <Setter Property="HorizontalOptions" Value="Center" />
+        <Setter Property="VerticalOptions" Value="Center" />
+        <Setter Property="InputTransparent" Value="True" />
+    </Style>
+
     <Style TargetType="{x:Type local:WorkflowSectionButton}" BasedOn="{StaticResource AppButtonStyle}">
         <Setter Property="FontFamily" Value="OpenSansSemibold" />
         <Setter Property="Padding" Value="2,8" />

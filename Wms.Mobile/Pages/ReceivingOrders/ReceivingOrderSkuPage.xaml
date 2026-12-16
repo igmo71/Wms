@@ -10,11 +10,25 @@
     </Shell.TitleView>
     <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="7">
         <VerticalStackLayout Spacing="3">
-            <Label x:Name="StatusLabel" Style="{StaticResource WorkflowHeading}" />
-            <Label x:Name="LocationLabel" Style="{StaticResource WorkflowCaption}" />
-            <Label x:Name="OrderProgressLabel" IsVisible="False" Style="{StaticResource WorkflowCaption}" />
-            <ProgressBar x:Name="OrderProgressBar" HeightRequest="6" IsVisible="False"
-                         AutomationProperties.ExcludedWithChildren="True" />
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <Label x:Name="StatusLabel" Style="{StaticResource WorkflowHeading}" />
+                <Label x:Name="LocationLabel" Grid.Column="1" Style="{StaticResource WorkflowCaption}"
+                       HorizontalTextAlignment="End" VerticalTextAlignment="Center"
+                       MaxLines="1" LineBreakMode="TailTruncation" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <VerticalStackLayout x:Name="OrderProgress" Spacing="3" VerticalOptions="Center" IsVisible="False">
+                    <Label x:Name="OrderProgressLabel" Style="{StaticResource WorkflowCaption}" />
+                    <ProgressBar x:Name="OrderProgressBar" HeightRequest="6"
+                                 AutomationProperties.ExcludedWithChildren="True" />
+                </VerticalStackLayout>
+                <Grid x:Name="MatchedSkuToggle" Grid.Column="1" WidthRequest="52" IsVisible="False">
+                    <Button x:Name="MatchedSkuToggleButton" Clicked="OnMatchedSkuToggleClicked"
+                            SemanticProperties.Description="Показать принятые SKU" />
+                    <Path Style="{StaticResource ReceivingSkuVisibilityEye}" />
+                    <BoxView x:Name="VisibilityEyeSlash" Style="{StaticResource ReceivingSkuVisibilityEyeSlash}" />
+                </Grid>
+            </Grid>
         </VerticalStackLayout>
         <RefreshView x:Name="OrderRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>

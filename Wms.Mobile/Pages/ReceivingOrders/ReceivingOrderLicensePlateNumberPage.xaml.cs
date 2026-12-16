@@ -162,7 +162,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             ? "Закрыть поиск по справочнику" : "Поиск SKU во всём справочнике");
         Grid.SetColumn(SearchToggleButton, _catalogSearch ? 0 : 1);
         Grid.SetColumnSpan(SearchToggleButton, _catalogSearch ? 2 : 1);
-        HiddenEyeSlash.IsVisible = !_showMatchedSkus;
+        VisibilityEyeSlash.IsVisible = _showMatchedSkus;
         SemanticProperties.SetDescription(VisibilityButton, _showMatchedSkus
             ? "Скрыть принятые SKU" : "Показать принятые SKU");
         if (sku is null) return;

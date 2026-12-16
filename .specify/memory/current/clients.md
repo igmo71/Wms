@@ -607,8 +607,10 @@ Each card shows the WMS number with its status symbol and text and the linked
 1C document numbers from the latest saved versions.
 The queue reads full details when the operator opens an order.
 The SKU, LPN and 1C document screens of an existing order show its number and
-status. The SKU and LPN screens show «Место приёмки:» and its address, or
-«Место не выбрано» until a location is selected. The lower bar shows SKU, LPN
+status. The SKU screen places the selected receiving cell address to the right
+of the status and labels the progress count «Принято» on the next row. The LPN
+screen shows «Место приёмки:» and its address, or «Место не выбрано» until a
+location is selected. The lower bar shows SKU, LPN
 and 1C in that order. Section switches replace the current page in the stack.
 Back returns to the queue, while a detail page returns to its originating
 section. A shared join screen is reachable from all three sections and returns
@@ -642,6 +644,11 @@ and fact show a green «✓» beside the fact and a soft green background; a che
 difference shows a red «≠» beside the fact and a soft yellow background.
 An unknown plan leaves the card neutral and its known fact has no comparison
 symbol.
+The order SKU screen hides green cards by default and reapplies the filter when
+the order refreshes, including after LPN closure. An eye button sits to the right
+of the progress count. On both this screen and the LPN editor, the plain eye
+shows matched cards and the crossed-out eye hides them.
+Order progress uses the full list, and scanning can open a hidden SKU.
 In the SKU detail, a current-cycle participant can scan an issued available or
 empty open LPN even when the SKU already has other LPN rows. The resulting LPN editor has that SKU selected
 for quantity entry; an LPN already containing another SKU or in a final status
@@ -656,15 +663,14 @@ appears only with the plan. A saved expiration date remains visible even if
 the SKU no longer requires one; otherwise the expiration line appears only
 when the SKU requires a date. The Mobile LPN list follows SKU name order, with
 empty LPNs last and code breaking ties. The card omits putaway quantities.
-The empty receiving LPN editor immediately lists the same current SKU as the
-order SKU screen, sorted by displayed name. It hides matched SKU by default:
+The empty receiving LPN editor uses the order's current SKU, sorted by displayed
+name. It hides matched SKU by default:
 a match has a known plan and a checked equal fact, including a confirmed zero.
-An eye button in the bottom action row shows or hides matched SKU; it starts
-crossed out for each newly opened LPN. Hiding changes only this list, not SKU
-selection by scan or catalog search. The adjacent search button opens manual
-search across the entire synchronized catalog and closes it back to the order
-list. The eye button is absent while catalog search is open. With no selected
-SKU, these buttons share the bottom row with Cancel; after selection the row
+The bottom action row has the same eye button as the order SKU screen. SKU
+selection by scan or catalog search includes hidden matches. The adjacent search
+button opens manual search across the entire synchronized catalog and closes it
+back to the order list. The eye button is absent while catalog search is open.
+With no selected SKU, these buttons share the bottom row with Cancel; after selection the row
 shows Save, Close, and Cancel. Both the order list and catalog results sort by
 displayed name and show right-aligned plan and fact. Known matches use a soft
 green card background, checked differences a soft yellow one, and unchecked or

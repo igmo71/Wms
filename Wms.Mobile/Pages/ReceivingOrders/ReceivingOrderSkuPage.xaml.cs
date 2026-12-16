@@ -12,10 +12,12 @@ public partial class ReceivingOrderSkuPage : ContentPage
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly IServiceProvider _services;
     private MobileReceivingWorkOrderResponse? _order;
+    private IReadOnlyList<ReceivingWorkItemRow> _allItemRows = [];
     private Guid? _pendingSkuId;
     private Guid? _barcodeSkuId;
     private string? _barcodeValue;
     private bool _barcodePanelOpen;
+    private bool _showMatchedSkus;
     private bool _visible;
     private bool _busy;
     private bool _useSuppliedOrderOnNextAppearance;
@@ -99,9 +101,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
         _order = order;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         StatusLabel.FormattedText = DocumentStatusSymbols.ForOrder(order.Status).Format();
-        LocationLabel.Text = order.ReceivingLocationId is Guid id
-            ? $"Место приёмки: {order.ReceivingLocationAddress ?? id.ToString()}"
-            : "Место не выбрано";
+        LocationLabel.Text = order.ReceivingLocationAddress;
         JoinButton.Text = order.Status == MobileReceivingOrderStatus.ReadyForReceiving
             ? "Начать" : "Присоединиться";
         JoinButton.IsVisible = !order.IsParticipant
@@ -110,11 +110,11 @@ public partial class ReceivingOrderSkuPage : ContentPage
         CompleteButton.IsVisible = order.MayCompleteOrder;
         var currentItems = order.Items.Where(item => item.IsCurrent).ToArray();
         var recordedItems = currentItems.Count(item => item.FactQuantity.HasValue);
-        OrderProgressLabel.IsVisible = OrderProgressBar.IsVisible = currentItems.Length > 0;
-        OrderProgressLabel.Text = $"Факт внесён: {recordedItems} из {currentItems.Length} строк";
+        OrderProgress.IsVisible = currentItems.Length > 0;
+        OrderProgressLabel.Text = $"Принято: {recordedItems} из {currentItems.Length} строк";
         OrderProgressBar.Progress = currentItems.Length > 0 ? (double)recordedItems / currentItems.Length : 0;
 
-        ItemRows = currentItems
+        _allItemRows = currentItems
             .OrderBy(DisplayName, StringComparer.Create(
                 System.Globalization.CultureInfo.GetCultureInfo("ru-RU"), ignoreCase: true))
             .ThenBy(item => item.SkuCode ?? string.Empty, StringComparer.OrdinalIgnoreCase)
@@ -142,8 +142,23 @@ public partial class ReceivingOrderSkuPage : ContentPage
                         ? "Добавить штрихкод SKU. Штрихкоды уже есть."
                         : "Добавить штрихкод SKU. Штрихкодов пока нет.");
             }).ToArray();
-        OnPropertyChanged(nameof(ItemRows));
+        UpdateItemRows();
         UpdateRecovery();
+    }
+
+    private void OnMatchedSkuToggleClicked(object? sender, EventArgs e)
+    {
+        _showMatchedSkus = !_showMatchedSkus;
+        VisibilityEyeSlash.IsVisible = _showMatchedSkus;
+        SemanticProperties.SetDescription(MatchedSkuToggleButton, _showMatchedSkus
+            ? "Скрыть принятые SKU" : "Показать принятые SKU");
+        UpdateItemRows();
+    }
+
+    private void UpdateItemRows()
+    {
+        ItemRows = _showMatchedSkus ? _allItemRows : _allItemRows.Where(row => !row.IsMatched).ToArray();
+        OnPropertyChanged(nameof(ItemRows));
     }
 
     private void OnScanReceived(object? sender, BarcodeScanEvent scan)
@@ -445,6 +460,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
         CompleteButton.IsVisible = !_barcodePanelOpen && _order?.MayCompleteOrder == true;
         CompleteButton.IsEnabled = !_busy && !_process.HasPendingCommand
             && _order is { MayCompleteOrder: true } order && !HasOpenLpn(order);
+        MatchedSkuToggle.IsVisible = !_barcodePanelOpen && _allItemRows.Any(row => row.IsMatched);
         SectionButtons.IsVisible = !_barcodePanelOpen;
         LpnsButton.IsEnabled = !_busy && !_process.HasPendingCommand;
         SourcesButton.IsEnabled = !_busy && !_process.HasPendingCommand;

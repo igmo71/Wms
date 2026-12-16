@@ -108,13 +108,8 @@
                     <Button x:Name="VisibilityButton" Text="" Clicked="OnVisibilityClicked"
                             Loaded="OnNonScanControlLoaded"
                             SemanticProperties.Description="Показать принятые SKU" />
-                    <Path Data="M2,12 C4.5,8 7.8,6 12,6 C16.2,6 19.5,8 22,12 C19.5,16 16.2,18 12,18 C7.8,18 4.5,16 2,12 Z M12,9 A3,3 0 1,0 12,15 A3,3 0 1,0 12,9"
-                          Fill="Transparent" Stroke="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}"
-                          StrokeThickness="2" WidthRequest="24" HeightRequest="24"
-                          HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True" />
-                    <BoxView x:Name="HiddenEyeSlash" WidthRequest="27" HeightRequest="2.5" Rotation="-45"
-                             Color="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}"
-                             HorizontalOptions="Center" VerticalOptions="Center" InputTransparent="True" />
+                    <Path Style="{StaticResource ReceivingSkuVisibilityEye}" />
+                    <BoxView x:Name="VisibilityEyeSlash" Style="{StaticResource ReceivingSkuVisibilityEyeSlash}" />
                 </Grid>
                 <Button x:Name="SearchToggleButton" Grid.Column="1" Text="Поиск" FontSize="12"
                         Style="{StaticResource WorkflowSecondaryButton}"
