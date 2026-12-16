@@ -149,7 +149,7 @@ internal static class WarehouseQueueTargetBuilder
             var unchangedFields = sourceFields.Where(field => field != "ВсегоМест"
                 && !targetDocument.TryGetProperty(field, out _)).ToHashSet();
             var unchanged = OneSReviewedDocument.ContentMatches(reviewedJson, currentJson, unchangedFields,
-                field => reportDifference($"реквизит {field}"));
+                fields => reportDifference($"реквизит {fields.FirstOrDefault() ?? "Реквизиты ордера"}"));
             if (!unchanged.IsSuccess || unchanged.Value != true)
                 return unchanged;
 

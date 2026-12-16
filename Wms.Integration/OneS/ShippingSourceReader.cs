@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using Wms.Application.Picking;
 using Wms.Common;
@@ -18,17 +20,33 @@ public sealed class ShippingSourceReader(HttpClient httpClient, ILogger<Shipping
 
         var uri = "Document_РасходныйОрдерНаТовары?$format=json"
             + $"&$select={SelectedFields}&$filter=Ref_Key eq guid'{refKey:D}'";
+        using var activity = PickingTracing.Source.StartActivity("Read shipping order from 1C", ActivityKind.Client);
+        activity?.SetTag("RefKey", refKey);
         try
         {
             using var response = await httpClient.GetAsync(uri, ct);
+            activity?.SetTag("HttpStatusCode", (int)response.StatusCode);
             logger?.LogInformation("Исходящий запрос 1С GET {DocumentKind} {RefKey}: HTTP {StatusCode}.",
                 OneSDocumentKind.ShippingOrder, refKey, (int)response.StatusCode);
             if (!response.IsSuccessStatusCode)
+            {
+                activity?.SetStatus(ActivityStatusCode.Error);
                 return OperationError.Failure(
                     $"Не удалось прочитать расходный документ 1С: HTTP {(int)response.StatusCode}.");
+            }
 
             var json = await response.Content.ReadAsStringAsync(ct);
-            return ShippingSourceParser.Parse(refKey, json);
+            activity?.SetTag("ResponseUtf8Bytes", Encoding.UTF8.GetByteCount(json));
+            var result = ShippingSourceParser.Parse(refKey, json);
+            if (result.IsSuccess)
+            {
+                activity?.SetTag("ShippingLineCount", result.Value!.Items.Count);
+                activity?.SetTag("BasisLineCount", result.Value.BasisItems.Count);
+                activity?.SetStatus(ActivityStatusCode.Ok);
+            }
+            else
+                activity?.SetStatus(ActivityStatusCode.Error);
+            return result;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -36,11 +54,13 @@ public sealed class ShippingSourceReader(HttpClient httpClient, ILogger<Shipping
         }
         catch (HttpRequestException exception)
         {
+            activity?.SetStatus(ActivityStatusCode.Error);
             logger?.LogWarning(exception, "Исходящий запрос 1С GET расходного ордера {RefKey} не завершён.", refKey);
             return OperationError.Failure($"Не удалось прочитать расходный документ 1С: {exception.Message}");
         }
         catch (TaskCanceledException)
         {
+            activity?.SetStatus(ActivityStatusCode.Error);
             logger?.LogWarning("Истекло время ожидания 1С GET расходного ордера {RefKey}.", refKey);
             return OperationError.Failure("Превышено время ожидания расходного документа 1С.");
         }

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using Wms.Common;
@@ -48,7 +49,7 @@ public sealed class CommandExecutor(ICommandExecutionStore store)
         string requestHash,
         string userId,
         Func<ICommandExecutionContext, CancellationToken, Task<OperationResult<CommandExecutionResult>>> operation,
-        CancellationToken ct)
+        CancellationToken ct, ActivitySource? commitTracing = null)
     {
         if (requestId == Guid.Empty)
             return OperationError.Invalid("Идентификатор запроса обязателен.");
@@ -78,7 +79,8 @@ public sealed class CommandExecutor(ICommandExecutionStore store)
 
                 var receipt = new CommandReceiptSnapshot(
                     userId, commandType, requestId, requestHash, effect.ResourceId);
-                await session.CommitAsync(receipt, effect.AuditEvents, ct);
+                using (commitTracing?.StartActivity("Commit warehouse command"))
+                    await session.CommitAsync(receipt, effect.AuditEvents, ct);
                 return effect.ResourceId;
             }
             rejection = result.Error!;

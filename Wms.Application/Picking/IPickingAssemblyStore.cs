@@ -33,8 +33,11 @@ public interface IPickingAssemblyStore
 {
     Task<Guid?> FindLinkedAssemblyIdAsync(Guid sourceId, CancellationToken ct);
     Task<PickingAssembly?> ReadAssemblyAsync(Guid assemblyId, CancellationToken ct);
+    Task<PickingAssembly?> ReadStartStateAsync(Guid assemblyId, CancellationToken ct);
     Task<ShippingOrder?> ReadSourceAsync(Guid sourceId, CancellationToken ct);
     Task<PickingAssembly?> LoadAssemblyAsync(
+        ICommandExecutionContext session, Guid assemblyId, CancellationToken ct);
+    Task<PickingAssembly?> LoadStartStateAsync(
         ICommandExecutionContext session, Guid assemblyId, CancellationToken ct);
     Task<OperationResult<PickingStartSelection>> LoadNextReadyStartAsync(
         ICommandExecutionContext session, Guid warehouseId, Guid assemblyId, CancellationToken ct);

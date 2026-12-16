@@ -19,9 +19,13 @@ public sealed class AllocatePickingStart(
         var hash = CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{request.RequestId:N}");
         while (true)
         {
+            using var activity = PickingTracing.Source.StartActivity("Allocate next picking assembly");
+            activity?.SetTag("RequestedAssemblyId", request.PickingAssemblyId);
+            activity?.SetTag("WarehouseId", warehouseId);
             var commandId = Guid.NewGuid();
             var allocated = await executor.ExecuteAsync(CommandType, commandId, hash, request.UserId,
-                (session, token) => AllocateNextAsync(session, request, warehouseId, commandId, token), ct);
+                (session, token) => AllocateNextAsync(session, request, warehouseId, commandId, token),
+                ct, commitTracing: PickingTracing.Source);
             if (!allocated.IsSuccess)
             {
                 // A concurrent start can have issued this assembly while this request was waiting.
@@ -30,6 +34,7 @@ public sealed class AllocatePickingStart(
                     && current.ResponsibleUserId == request.UserId.Trim()
                     ? OperationResult.Success() : allocated.Error!;
             }
+            activity?.SetTag("AllocatedAssemblyId", allocated.Value);
             if (allocated.Value == request.PickingAssemblyId)
                 return OperationResult.Success();
         }
@@ -52,14 +57,31 @@ public sealed class AllocatePickingStart(
         var remaining = assembly.PlanLines.GroupBy(x => x.StockKeepingUnitId)
             .ToDictionary(x => x.Key, x => x.Sum(line => line.Quantity));
         var skuIds = remaining.Where(x => x.Value > 0).Select(x => x.Key).ToArray();
-        var locations = await assemblies.LockRouteLocationsAsync(session, warehouseId, skuIds, ct);
+        IReadOnlyList<PickingRouteStockLocation> locations;
+        using (var activity = PickingTracing.Source.StartActivity("Lock picking route locations"))
+        {
+            activity?.SetTag("SkuCount", skuIds.Length);
+            locations = await assemblies.LockRouteLocationsAsync(session, warehouseId, skuIds, ct);
+            activity?.SetTag("LocationCount", locations.Count);
+        }
         var byId = locations.ToDictionary(x => x.Location.Id);
-        var availability = await stock.ReadSkusAsync(session, warehouseId, skuIds, ct);
+        IReadOnlyList<StockAvailability> availability;
+        using (var activity = PickingTracing.Source.StartActivity("Read picking stock availability"))
+        {
+            availability = await stock.ReadSkusAsync(session, warehouseId, skuIds, ct);
+            activity?.SetTag("StockGroupCount", availability.Count);
+        }
         if (availability.Any(x => x.AccountingQuantity > 0 && !byId.ContainsKey(x.Group.StorageLocationId)))
             return OperationError.Conflict("Состав ячеек с товаром изменился. Повторите начало сборки.");
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        var built = routeBuilder.Execute(new PickingRouteRequest(assembly.Id, warehouseId, today,
-            remaining, availability, locations.Select(x => x.Route).ToArray()));
+        OperationResult<PickingRoute> built;
+        using (var activity = PickingTracing.Source.StartActivity("Build reserved picking route"))
+        {
+            built = routeBuilder.Execute(new PickingRouteRequest(assembly.Id, warehouseId, today,
+                remaining, availability, locations.Select(x => x.Route).ToArray()));
+            if (built.IsSuccess)
+                activity?.SetTag("ReservationCount", built.Value!.Steps.Count);
+        }
         if (!built.IsSuccess)
             return built.Error!;
         var route = built.Value!;

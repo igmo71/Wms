@@ -108,14 +108,17 @@ internal sealed class NotifyBackgroundService(
         string refKey,
         CancellationToken ct)
     {
+        using var activity = PickingTracing.Source.StartActivity("Process shipping order notification");
         OperationResult<Guid> orderIdResult = await ParseDocumentIdAfterDelayAsync(
             refKey,
             "расходного",
             ct);
         if (!orderIdResult.IsSuccess)
             return orderIdResult.Error!;
+        activity?.SetTag("RefKey", orderIdResult.Value);
         var result = await services.GetRequiredService<SynchronizeShippingSource>()
             .ExecuteAsync(orderIdResult.Value, ct);
+        activity?.SetTag("Result", result.IsSuccess ? "Synchronized" : result.Error!.Type.ToString());
         return result.IsSuccess ? OperationResult.Success() : result.Error!;
     }
 

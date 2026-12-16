@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
@@ -33,6 +34,43 @@ public sealed class StartPickingAssembly(
     public async Task<OperationResult<StartPickingAssemblyResult>> ExecuteAsync(
         StartPickingAssemblyRequest request, CancellationToken ct = default)
     {
+        using var summary = PickingTracing.Source.StartActivity("Start picking assembly");
+        summary?.SetTag("AssemblyId", request?.PickingAssemblyId);
+        summary?.SetTag("RequestId", request?.RequestId);
+        try
+        {
+            var result = await ExecuteCoreAsync(request, summary, ct);
+            if (result.IsSuccess)
+            {
+                var started = result.Value!;
+                summary?.SetTag("Result", started.Status.ToString());
+                summary?.SetTag("OrderCount", started.Sources.Count);
+                summary?.SetTag("ConfirmedOrderCount", started.Sources.Count(x => x.Confirmed));
+                summary?.SetStatus(ActivityStatusCode.Ok);
+            }
+            else
+            {
+                summary?.SetTag("Result", result.Error!.Type.ToString());
+                summary?.SetStatus(ActivityStatusCode.Error);
+            }
+            return result;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            summary?.SetTag("Result", "Cancelled");
+            throw;
+        }
+        catch
+        {
+            summary?.SetTag("Result", "Failed");
+            summary?.SetStatus(ActivityStatusCode.Error);
+            throw;
+        }
+    }
+
+    private async Task<OperationResult<StartPickingAssemblyResult>> ExecuteCoreAsync(
+        StartPickingAssemblyRequest? request, Activity? summary, CancellationToken ct)
+    {
         if (request is null || request.RequestId == Guid.Empty
             || request.PickingAssemblyId == Guid.Empty
             || string.IsNullOrWhiteSpace(request.UserId) || request.UserId.Length > 36)
@@ -48,18 +86,20 @@ public sealed class StartPickingAssembly(
                 ? await ReadResultAsync(request.PickingAssemblyId, ct)
                 : OperationError.Conflict("Этот идентификатор запроса уже использован с другими данными.");
 
-        var assembly = await store.ReadAssemblyAsync(request.PickingAssemblyId, ct);
+        var assembly = await store.ReadStartStateAsync(request.PickingAssemblyId, ct);
         if (assembly is null)
             return OperationError.NotFound("Сборка WMS не найдена.");
         if (assembly.ResponsibleUserId != request.UserId.Trim())
             return OperationError.Conflict("Сначала примите сборку на себя.");
+        summary?.SetTag("OrderCount", assembly.ActiveSources.Count);
         if (assembly.Status == PickingAssemblyStatus.InProgress || assembly.IsReadyForAllocation)
-            return await RespondAsync(request, hash, ct);
+            return await RespondAsync(request, hash, summary, ct);
         if (assembly.Status is not (PickingAssemblyStatus.Draft or PickingAssemblyStatus.Preparing))
             return OperationError.Conflict("Начало Отбора для этой сборки недоступно.");
 
         if (assembly.Status == PickingAssemblyStatus.Draft)
         {
+            using var phase = new StartPhase(summary, "Check draft picking sources", "DraftCheckMs");
             foreach (var link in assembly.ActiveSources)
             {
                 var refreshed = await synchronize.ExecuteAsync(link.ShippingOrderId, ct);
@@ -83,11 +123,43 @@ public sealed class StartPickingAssembly(
         }
 
         var leaseId = Guid.NewGuid();
+        var claimed = await ClaimAsync(request, leaseId, hash, summary, ct);
+        if (!claimed.IsSuccess)
+            return claimed.Error!;
+
+        using (new StartPhase(summary, "Exchange picking sources", "ExchangeMs"))
+        {
+            try
+            {
+                assembly = await store.ReadStartStateAsync(request.PickingAssemblyId, ct)
+                    ?? throw new InvalidOperationException("Сборка исчезла после фиксации начала.");
+                foreach (var link in assembly.ActiveSources.Where(x => x.StartConfirmedAtUtc is null))
+                {
+                    using var sourceActivity = PickingTracing.Source.StartActivity("Start picking for shipping order");
+                    sourceActivity?.SetTag("RefKey", link.ShippingOrderId);
+                    var error = await StartSourceAsync(request, leaseId, assembly, link, ct);
+                    await RecordSourceAsync(request, leaseId, link.ShippingOrderId, error, ct);
+                    sourceActivity?.SetTag("Confirmed", error is null);
+                }
+            }
+            finally
+            {
+                await ReleaseAsync(request, leaseId, CancellationToken.None);
+            }
+        }
+
+        return await RespondAsync(request, hash, summary, ct);
+    }
+
+    private async Task<OperationResult<Guid>> ClaimAsync(StartPickingAssemblyRequest request,
+        Guid leaseId, string hash, Activity? summary, CancellationToken ct)
+    {
+        using var phase = new StartPhase(summary, "Claim picking start", "ClaimMs");
         var claimRequestId = Guid.NewGuid();
-        var claimed = await executor.ExecuteAsync(ClaimType, claimRequestId, hash,
+        return await executor.ExecuteAsync(ClaimType, claimRequestId, hash,
             request.UserId, async (session, operationCt) =>
             {
-                var current = await store.LoadAssemblyAsync(session,
+                var current = await store.LoadStartStateAsync(session,
                     request.PickingAssemblyId, operationCt);
                 if (current is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");
@@ -108,37 +180,18 @@ public sealed class StartPickingAssembly(
                 return Effect("picking.assembly.start-claimed", current.Id,
                     request.UserId, ClaimType, claimRequestId, now,
                     new { request.RequestId, LeaseId = leaseId });
-            }, ct);
-        if (!claimed.IsSuccess)
-            return claimed.Error!;
-
-        try
-        {
-            assembly = await store.ReadAssemblyAsync(request.PickingAssemblyId, ct)
-                ?? throw new InvalidOperationException("Сборка исчезла после фиксации начала.");
-            foreach (var link in assembly.ActiveSources.Where(x => x.StartConfirmedAtUtc is null))
-            {
-                var error = await StartSourceAsync(request, leaseId, assembly,
-                    link, ct);
-                await RecordSourceAsync(request, leaseId, link.ShippingOrderId, error, ct);
-            }
-        }
-        finally
-        {
-            await ReleaseAsync(request, leaseId, CancellationToken.None);
-        }
-
-        return await RespondAsync(request, hash, ct);
+            }, ct, commitTracing: PickingTracing.Source);
     }
 
     private async Task<OperationResult<StartPickingAssemblyResult>> RespondAsync(
-        StartPickingAssemblyRequest request, string hash, CancellationToken ct)
+        StartPickingAssemblyRequest request, string hash, Activity? summary, CancellationToken ct)
     {
-        var assembly = await store.ReadAssemblyAsync(request.PickingAssemblyId, ct);
+        var assembly = await store.ReadStartStateAsync(request.PickingAssemblyId, ct);
         if (assembly is null)
             return OperationError.NotFound("Сборка WMS не найдена.");
         if (assembly.IsReadyForAllocation)
         {
+            using var phase = new StartPhase(summary, "Allocate picking start", "AllocationMs");
             var allocation = await allocate.ExecuteAsync(request, assembly.WarehouseId, ct);
             if (!allocation.IsSuccess)
                 return allocation.Error!;
@@ -157,7 +210,12 @@ public sealed class StartPickingAssembly(
         Guid leaseId, PickingAssembly assembly, PickingAssemblySourceLink link, CancellationToken ct)
     {
         var sourceId = link.ShippingOrderId;
-        var acquired = await exchangeStore.AcquireAsync(sourceId, ct);
+        OperationResult<IAsyncDisposable> acquired;
+        using (var activity = PickingTracing.Source.StartActivity("Acquire shipping exchange lock"))
+        {
+            acquired = await exchangeStore.AcquireAsync(sourceId, ct);
+            activity?.SetTag("Acquired", acquired.IsSuccess);
+        }
         if (!acquired.IsSuccess)
             return acquired.Error!.Message;
         await using var exchangeLease = acquired.Value!;
@@ -185,14 +243,24 @@ public sealed class StartPickingAssembly(
             if (!patched.IsSuccess)
                 return patched.Error!.Message;
             source = patched.Value!;
-            var validation = ValidateExchangeSource(assembly, link, source);
+            (string? Error, bool ContentDiffers) validation;
+            using (PickingTracing.Source.StartActivity("Check picking PATCH response"))
+                validation = ValidateExchangeSource(assembly, link, source);
             if (source.Status == ShippingOrderStatus.ReadyForPicking && validation.ContentDiffers)
             {
+                using var activity = PickingTracing.Source.StartActivity("Recheck picking source after PATCH");
+                activity?.SetTag("RefKey", sourceId);
                 var verified = await synchronize.ReadAndSaveAsync(sourceId, ct);
                 if (!verified.IsSuccess)
+                {
+                    activity?.SetTag("Result", verified.Error!.Type.ToString());
                     return verified.Error!.Message;
+                }
                 source = verified.Value!;
                 validation = ValidateExchangeSource(assembly, link, source);
+                activity?.SetTag("SourceStatus", source.Status.ToString());
+                activity?.SetTag("Result", validation.Error is null
+                    && source.Status == ShippingOrderStatus.ReadyForPicking ? "Verified" : "Rejected");
             }
             if (validation.Error is not null)
                 return validation.Error;
@@ -247,13 +315,16 @@ public sealed class StartPickingAssembly(
     private async Task RecordExchangeProgressAsync(StartPickingAssemblyRequest request,
         Guid leaseId, Guid sourceId, PickingSourceStartMilestone? milestone, CancellationToken ct)
     {
+        using var activity = PickingTracing.Source.StartActivity("Record picking exchange milestone");
+        activity?.SetTag("Milestone", milestone?.ToString() ?? "PatchRequested");
+        activity?.SetTag("RefKey", sourceId);
         var intentId = Guid.NewGuid();
         var commandType = milestone is null ? PatchIntentType : "picking.assembly.start.exchange";
         var result = await executor.ExecuteAsync(commandType, intentId,
             CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{sourceId:N}:{leaseId:N}:{milestone}"),
             request.UserId, async (session, operationCt) =>
             {
-                var assembly = await store.LoadAssemblyAsync(session,
+                var assembly = await store.LoadStartStateAsync(session,
                     request.PickingAssemblyId, operationCt);
                 if (assembly is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");
@@ -267,7 +338,7 @@ public sealed class StartPickingAssembly(
                         : "picking.assembly.source-start-exchange", assembly.Id,
                     request.UserId, commandType, intentId, now,
                     new { ShippingOrderId = sourceId, Milestone = milestone?.ToString() });
-            }, ct);
+            }, ct, commitTracing: PickingTracing.Source);
         if (!result.IsSuccess)
             throw new InvalidOperationException(result.Error!.Message);
     }
@@ -298,12 +369,15 @@ public sealed class StartPickingAssembly(
     private async Task RecordSourceAsync(StartPickingAssemblyRequest request,
         Guid leaseId, Guid sourceId, string? error, CancellationToken ct)
     {
+        using var activity = PickingTracing.Source.StartActivity("Record picking source result");
+        activity?.SetTag("RefKey", sourceId);
+        activity?.SetTag("Confirmed", error is null);
         var progressId = Guid.NewGuid();
         var result = await executor.ExecuteAsync(SourceType, progressId,
             CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{sourceId:N}:{leaseId:N}"),
             request.UserId, async (session, operationCt) =>
             {
-                var assembly = await store.LoadAssemblyAsync(session,
+                var assembly = await store.LoadStartStateAsync(session,
                     request.PickingAssemblyId, operationCt);
                 if (assembly is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");
@@ -316,7 +390,7 @@ public sealed class StartPickingAssembly(
                     request.UserId, SourceType, progressId, now,
                     new { ShippingOrderId = sourceId,
                         Error = error is { Length: > 2000 } ? error[..2000] : error });
-            }, ct);
+            }, ct, commitTracing: PickingTracing.Source);
         if (!result.IsSuccess)
             throw new InvalidOperationException(result.Error!.Message);
     }
@@ -324,12 +398,13 @@ public sealed class StartPickingAssembly(
     private async Task ReleaseAsync(StartPickingAssemblyRequest request,
         Guid leaseId, CancellationToken ct)
     {
+        using var activity = PickingTracing.Source.StartActivity("Release picking start claim");
         var releaseId = Guid.NewGuid();
         var result = await executor.ExecuteAsync(ReleaseType, releaseId,
             CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{leaseId:N}"),
             request.UserId, async (session, operationCt) =>
             {
-                var assembly = await store.LoadAssemblyAsync(session,
+                var assembly = await store.LoadStartStateAsync(session,
                     request.PickingAssemblyId, operationCt);
                 if (assembly is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");
@@ -340,7 +415,7 @@ public sealed class StartPickingAssembly(
                 return Effect("picking.assembly.start-lease-released", assembly.Id,
                     request.UserId, ReleaseType, releaseId, now,
                     new { Status = assembly.Status.ToString() });
-            }, ct);
+            }, ct, commitTracing: PickingTracing.Source);
         if (!result.IsSuccess)
             throw new InvalidOperationException(result.Error!.Message);
     }
@@ -348,7 +423,7 @@ public sealed class StartPickingAssembly(
     private async Task<OperationResult<StartPickingAssemblyResult>> ReadResultAsync(
         Guid assemblyId, CancellationToken ct)
     {
-        var assembly = await store.ReadAssemblyAsync(assemblyId, ct);
+        var assembly = await store.ReadStartStateAsync(assemblyId, ct);
         if (assembly is null)
             return OperationError.NotFound("Сборка WMS не найдена.");
         return new StartPickingAssemblyResult(assemblyId, assembly.Status,
@@ -368,5 +443,17 @@ public sealed class StartPickingAssembly(
         return audit.IsSuccess
             ? new CommandExecutionResult(assemblyId, [audit.Value!])
             : audit.Error!;
+    }
+
+    private sealed class StartPhase(Activity? summary, string name, string durationTag) : IDisposable
+    {
+        private readonly long _started = Stopwatch.GetTimestamp();
+        private readonly Activity? _activity = PickingTracing.Source.StartActivity(name);
+
+        public void Dispose()
+        {
+            _activity?.Dispose();
+            summary?.SetTag(durationTag, Stopwatch.GetElapsedTime(_started).TotalMilliseconds);
+        }
     }
 }

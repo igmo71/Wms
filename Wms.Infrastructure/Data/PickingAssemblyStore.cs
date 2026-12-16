@@ -22,6 +22,15 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
             .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
     }
 
+    public async Task<PickingAssembly?> ReadStartStateAsync(Guid assemblyId, CancellationToken ct)
+    {
+        using var activity = PickingTracing.Source.StartActivity("Read picking start state");
+        activity?.SetTag("AssemblyId", assemblyId);
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await db.PickingAssemblies.AsNoTracking().Include(x => x.SourceLinks)
+            .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
+    }
+
     public async Task<ShippingOrder?> ReadSourceAsync(Guid sourceId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
@@ -39,13 +48,30 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
             .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
     }
 
+    public async Task<PickingAssembly?> LoadStartStateAsync(
+        ICommandExecutionContext context, Guid assemblyId, CancellationToken ct)
+    {
+        var session = Session(context);
+        await session.BeginSerializableAsync(ct);
+        using var activity = PickingTracing.Source.StartActivity("Load picking start state for update");
+        activity?.SetTag("AssemblyId", assemblyId);
+        return await session.Db.PickingAssemblies.Include(x => x.SourceLinks)
+            .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
+    }
+
     public async Task<OperationResult<PickingStartSelection>> LoadNextReadyStartAsync(
         ICommandExecutionContext context, Guid warehouseId, Guid assemblyId, CancellationToken ct)
     {
         var db = Session(context).Db;
         await db.Database.BeginTransactionAsync(ct);
-        if (!await AcquireApplicationLockAsync(db, $"picking-start:{warehouseId:N}", ct))
-            return OperationError.Conflict("Не удалось распределить товар; повторите начало сборки.");
+        using (var activity = PickingTracing.Source.StartActivity("Acquire picking allocation lock"))
+        {
+            var acquired = await AcquireApplicationLockAsync(db, $"picking-start:{warehouseId:N}", ct);
+            activity?.SetTag("WarehouseId", warehouseId);
+            activity?.SetTag("Acquired", acquired);
+            if (!acquired)
+                return OperationError.Conflict("Не удалось распределить товар; повторите начало сборки.");
+        }
 
         var assemblies = db.PickingAssemblies.Where(x => x.WarehouseId == warehouseId);
         var requested = await assemblies.Include(x => x.SourceLinks).Include(x => x.PlanLines)

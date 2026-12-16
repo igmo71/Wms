@@ -31,7 +31,7 @@ public static class DependencyInjection
         {
             options.UseSqlServer(connectionString,
                 sqlServer => sqlServer.UseCompatibilityLevel(120));
-            options.EnableSensitiveDataLogging();
+            options.EnableSensitiveDataLogging(configuration.GetValue<bool>("Diagnostics:EnableSensitiveSqlLogging"));
             options.EnableDetailedErrors();
         });
 

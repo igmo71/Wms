@@ -1,4 +1,5 @@
 using System.Data;
+using System.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Picking;
 using Wms.Application.WarehouseQueues;
@@ -16,6 +17,10 @@ public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> 
         IReadOnlyDictionary<Guid, decimal> planBySku,
         DateTimeOffset checkedAtUtc, CancellationToken ct)
     {
+        using var activity = PickingTracing.Source.StartActivity("Save shipping source projection");
+        activity?.SetTag("RefKey", source.Id);
+        activity?.SetTag("ShippingLineCount", source.Items.Count);
+        activity?.SetTag("BasisLineCount", source.BaseItems.Count);
         await using var db = await contextFactory.CreateDbContextAsync(ct);
         await using var transaction = await db.Database.BeginTransactionAsync(
             IsolationLevel.Serializable, ct);
@@ -28,9 +33,14 @@ public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> 
         if (knownSkuIds.Length != skuIds.Length)
             return OperationError.NotFound("Один или несколько SKU расходного документа 1С отсутствуют в WMS.");
 
-        var order = await db.ShippingOrders
-            .Include(x => x.Items).Include(x => x.BaseItems)
-            .SingleOrDefaultAsync(x => x.Id == source.Id, ct);
+        ShippingOrder? order;
+        using (PickingTracing.Source.StartActivity("Load shipping order and lines"))
+        {
+            order = await db.ShippingOrders
+                .Include(x => x.Items).Include(x => x.BaseItems)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(x => x.Id == source.Id, ct);
+        }
         const WarehouseQueueOrderKind queueKind = WarehouseQueueOrderKind.Shipping;
         var queueTab = source.Status switch
         {
@@ -71,11 +81,15 @@ public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> 
             .SingleOrDefaultAsync(ct);
         if (link is not null)
         {
+            using var draftActivity = PickingTracing.Source.StartActivity("Check for picking draft refresh");
+            draftActivity?.SetTag("AssemblyId", link.PickingAssemblyId);
             var assembly = await db.PickingAssemblies
                 .Include(x => x.SourceLinks).Include(x => x.PlanLines)
-                .SingleAsync(x => x.Id == link.PickingAssemblyId, ct);
-            if (assembly.Status == PickingAssemblyStatus.Draft
-                && assembly.WarehouseId == source.WarehouseId)
+                .AsSplitQuery()
+                .SingleOrDefaultAsync(x => x.Id == link.PickingAssemblyId
+                    && x.Status == PickingAssemblyStatus.Draft && x.WarehouseId == source.WarehouseId, ct);
+            draftActivity?.SetTag("FoundDraft", assembly is not null);
+            if (assembly is not null)
             {
                 var existingSkuIds = assembly.PlanLines
                     .Where(x => x.ShippingOrderId == source.Id)
@@ -90,8 +104,12 @@ public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> 
             }
         }
 
-        await db.SaveChangesAsync(ct);
-        await transaction.CommitAsync(ct);
+        using (PickingTracing.Source.StartActivity("Commit shipping source projection"))
+        {
+            await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+        }
+        activity?.SetStatus(ActivityStatusCode.Ok);
         return source.Id;
     }
 

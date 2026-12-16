@@ -155,6 +155,10 @@ shipping commands were removed. The shipping reader supplies an Application sync
 use case; the source projection retains its latest raw JSON and check outcome.
 Notification handling calls that use case, while the existing warehouse plan
 changes only for a linked draft assembly in the same EF transaction.
+The source projection reads the order and its two line collections through
+split queries in the same serializable transaction. Start progress commands
+load the assembly and its source links. Draft plan validation and stock
+allocation load the plan lines where they need them.
 New links and plan lines of an already tracked assembly are explicitly staged
 for insertion; source synchronization likewise stages newly added draft lines.
 The start use case records its freeze, short execution lease, source PATCH intent
@@ -165,6 +169,15 @@ takes a warehouse-scoped SQL application lock, selects the next ready assembly,
 then locks candidate locations in ID order before rereading stock. It commits
 the route reservations, location revisions, assembly status, audit and receipt
 together. A repeated start can enter allocation from persisted confirmations.
+
+The `Wms.Picking` activity source records a start summary with the assembly,
+request, source counts, result and phase durations. Child spans time the 1C
+requests, full EF reads, source projection writes, exchange milestones,
+allocation locks, stock reads, route calculation and reservation commit.
+Source comparison spans report the names of differing fields. A shipping
+notification has its own background span and shares the order's `RefKey`
+with the exchange spans.
+
 Pick confirmation and shortage commands also take location locks in ID order.
 They include the scanned address and the SKU's stock and reservation locations
 so a manual substitution or a shared shortage can update all affected
@@ -406,6 +419,8 @@ Schema correction then requires a new migration. Replacing history is permitted
 only for an explicit pre-production baseline reset of every affected database.
 The EF Core SQL Server provider uses compatibility level 120 for the reported
 SQL Server 12.x deployment; SQL-dependent integration tests use the same level.
+EF excludes SQL parameter values from diagnostics by default. Local diagnostics
+can include them with the `Diagnostics:EnableSensitiveSqlLogging` setting.
 Infrastructure references the SQL Server driver directly. WebApi, WebApp and
 the database tests receive the same driver version through Infrastructure.
 EF migrations are created and applied with EF commands; generated files are

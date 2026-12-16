@@ -16,9 +16,16 @@ public sealed class ShippingStoredSnapshotParser : IShippingStoredSnapshotParser
         Guid refKey, string originalDocumentJson,
         ShippingSourceSnapshot current)
     {
+        using var activity = PickingTracing.Source.StartActivity("Compare shipping source with frozen snapshot");
+        activity?.SetTag("RefKey", refKey);
         var original = Parse(refKey, originalDocumentJson);
         if (!original.IsSuccess) return original.Error!;
         if (current.RefKey != refKey) return false;
-        return OneSReviewedDocument.ContentMatches(original.Value!.RawDocumentJson, current.RawDocumentJson, ComparedFields);
+        var result = OneSReviewedDocument.ContentMatches(
+            original.Value!.RawDocumentJson, current.RawDocumentJson, ComparedFields,
+            activity is null ? null : fields => activity.SetTag("ChangedFields", fields));
+        if (result.IsSuccess)
+            activity?.SetTag("Matched", result.Value);
+        return result;
     }
 }
