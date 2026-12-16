@@ -80,6 +80,7 @@ the content alone does not make it clear. Document navigation titles are
 left-aligned. Where the screen shows both status and
 operator, the first row places status on the left and the operator's name on
 the right. The name uses the space that remains after the status.
+Receiving and picking use the SKU list's text size for the status row.
 
 Work lists scroll above the fixed action area. Document sections occupy fixed
 positions in the lower navigation bar. The current section is visible and
@@ -607,10 +608,10 @@ Each card shows the WMS number with its status symbol and text and the linked
 1C document numbers from the latest saved versions.
 The queue reads full details when the operator opens an order.
 The SKU, LPN and 1C document screens of an existing order show its number and
-status. The SKU screen places the selected receiving cell address to the right
-of the status and labels the progress count «Принято» on the next row. The LPN
-screen shows «Место приёмки:» and its address, or «Место не выбрано» until a
-location is selected. The lower bar shows SKU, LPN
+status. All three screens place the selected receiving cell address to the right
+of the status and leave that space empty until a location is selected.
+The SKU screen labels the progress count «Принято» on the next row.
+The lower bar shows SKU, LPN
 and 1C in that order. Section switches replace the current page in the stack.
 Back returns to the queue, while a detail page returns to its originating
 section. A shared join screen is reachable from all three sections and returns

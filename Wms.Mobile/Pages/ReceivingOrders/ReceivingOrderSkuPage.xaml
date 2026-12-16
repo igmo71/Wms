@@ -11,10 +11,9 @@
     <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="7">
         <VerticalStackLayout Spacing="3">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <Label x:Name="StatusLabel" Style="{StaticResource WorkflowHeading}" />
-                <Label x:Name="LocationLabel" Grid.Column="1" Style="{StaticResource WorkflowCaption}"
-                       HorizontalTextAlignment="End" VerticalTextAlignment="Center"
-                       MaxLines="1" LineBreakMode="TailTruncation" />
+                <Label x:Name="StatusLabel" Style="{StaticResource WorkflowDocumentStatus}" />
+                <Label x:Name="LocationLabel" Grid.Column="1" Style="{StaticResource WorkflowDocumentStatusDetail}"
+                       TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray200}}" />
             </Grid>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                 <VerticalStackLayout x:Name="OrderProgress" Spacing="3" VerticalOptions="Center" IsVisible="False">

@@ -8,7 +8,11 @@
         <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" Text="Приёмка" />
     </Shell.TitleView>
     <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="8">
-        <Label x:Name="StatusLabel" Style="{StaticResource WorkflowHeading}" />
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <Label x:Name="StatusLabel" Style="{StaticResource WorkflowDocumentStatus}" />
+            <Label x:Name="LocationLabel" Grid.Column="1" Style="{StaticResource WorkflowDocumentStatusDetail}"
+                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray200}}" />
+        </Grid>
         <RefreshView x:Name="SourcesRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
                 <VerticalStackLayout Style="{StaticResource WorkflowContent}">

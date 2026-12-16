@@ -9,10 +9,11 @@
         <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
     </Shell.TitleView>
     <Grid RowDefinitions="Auto,*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="7">
-        <VerticalStackLayout Spacing="3">
-            <Label x:Name="StatusLabel" Style="{StaticResource WorkflowHeading}" />
-            <Label x:Name="LocationLabel" Style="{StaticResource WorkflowCaption}" />
-        </VerticalStackLayout>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <Label x:Name="StatusLabel" Style="{StaticResource WorkflowDocumentStatus}" />
+            <Label x:Name="LocationLabel" Grid.Column="1" Style="{StaticResource WorkflowDocumentStatusDetail}"
+                   TextColor="{AppThemeBinding Light={StaticResource Gray600}, Dark={StaticResource Gray200}}" />
+        </Grid>
         <RefreshView x:Name="OrderRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
                 <VerticalStackLayout Style="{StaticResource WorkflowContent}">

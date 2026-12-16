@@ -44,8 +44,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
     {
         _creating = false;
         _order = order;
-        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
-        StatusLabel.FormattedText = DocumentStatusSymbols.ForOrder(order.Status).Format();
+        UpdateHeader();
         _process = process;
         _newSourceRefKey = null;
         _useSuppliedOrderOnNextAppearance = true;
@@ -57,8 +56,6 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         _warehouseId = warehouseId;
         _initialSourceRefKey = initialSourceRefKey;
         _order = null;
-        DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", null);
-        StatusLabel.Text = "Новый ордер";
         _newSourceRefKey = null;
         _useSuppliedOrderOnNextAppearance = false;
         ShowEmptyState();
@@ -379,12 +376,18 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
-    private void UpdateRecovery()
+    private void UpdateHeader()
     {
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", _order?.Number);
         StatusLabel.FormattedText = _order is null
             ? new FormattedString { Spans = { new Span { Text = "Новый ордер" } } }
             : DocumentStatusSymbols.ForOrder(_order.Status).Format();
+        LocationLabel.Text = _order?.ReceivingLocationAddress;
+    }
+
+    private void UpdateRecovery()
+    {
+        UpdateHeader();
         JoinButton.Text = _order?.Status == MobileReceivingOrderStatus.ReadyForReceiving
             ? "Начать" : "Присоединиться";
         RetryButton.IsVisible = HasPendingCommand;

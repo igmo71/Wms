@@ -11,11 +11,8 @@
         <VerticalStackLayout Spacing="3">
             <local:PerformanceDiagnosticsView />
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                <Label x:Name="StatusLabel" FontSize="13" MaxLines="1"
-                       MaximumWidthRequest="160" LineBreakMode="TailTruncation" />
-                <Label x:Name="OwnerLabel" Grid.Column="1" FontSize="13"
-                       MaxLines="1" LineBreakMode="TailTruncation"
-                       HorizontalTextAlignment="End" />
+                <Label x:Name="StatusLabel" Style="{StaticResource WorkflowDocumentStatus}" MaximumWidthRequest="160" />
+                <Label x:Name="OwnerLabel" Grid.Column="1" Style="{StaticResource WorkflowDocumentStatusDetail}" />
             </Grid>
             <Label x:Name="RouteHint" Text="Сканируйте ячейку из списка или выберите шаг."
                    Style="{StaticResource WorkflowCaption}" IsVisible="False" />

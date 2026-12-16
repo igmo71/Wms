@@ -83,9 +83,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
         _order = order;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         StatusLabel.FormattedText = DocumentStatusSymbols.ForOrder(order.Status).Format();
-        LocationLabel.Text = order.ReceivingLocationId is Guid id
-            ? $"Место приёмки: {order.ReceivingLocationAddress ?? id.ToString()}"
-            : "Место не выбрано";
+        LocationLabel.Text = order.ReceivingLocationAddress;
         JoinButton.Text = order.Status == MobileReceivingOrderStatus.ReadyForReceiving
             ? "Начать" : "Присоединиться";
         JoinButton.IsVisible = !order.IsParticipant
