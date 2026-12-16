@@ -3,7 +3,7 @@
 <MudDialog>
     <DialogContent>
         <MudStack Spacing="2">
-            <MudText Typo="Typo.h6">Корректировка Подпитки: @(Transfer.SkuName ?? Transfer.StockKeepingUnitId.ToString())</MudText>
+            <MudText Typo="Typo.h6">Корректировка Подпитки: <span class="sku-name">@(Transfer.SkuName ?? Transfer.StockKeepingUnitId.ToString())</span></MudText>
             <MudText>@Transfer.SourceLocationCode → @Transfer.DestinationLocationCode · Срок: @(Transfer.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudText>
             <MudText>Исходный шаг: @Transfer.OriginalQuantity.ToString("0.###") · Текущий итог: @Transfer.EffectiveQuantity.ToString("0.###")</MudText>
             <MudAlert Severity="Severity.Info">Разница будет проведена отдельным движением между этими ячейками. Исходный шаг останется в истории.</MudAlert>

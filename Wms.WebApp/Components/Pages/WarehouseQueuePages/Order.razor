@@ -115,12 +115,12 @@
                 <MudText>План 1С изменился. Сверьте его с фактически набранным или принятым товаром.</MudText>
                 @foreach (var change in details.PlanChanges)
                 {
-                    <MudText Typo="Typo.body2">@PlanChangeText(change)</MudText>
+                    <MudText Typo="Typo.body2"><span class="sku-name">@PlanChangeText(change)</span></MudText>
                 }
                 @foreach (var draft in DisplacedDrafts(details))
                 {
                     <MudText Typo="Typo.body2">
-                        Введено для прежней строки @draft.Key.Number, @draft.Value.Product.
+                        Введено для прежней строки @draft.Key.Number, <span class="sku-name">@draft.Value.Product</span>.
                         Факт @(draft.Value.QuantityText ?? "—"), причина @(draft.Value.ReasonName ?? "—").
                     </MudText>
                 }
@@ -149,7 +149,7 @@
                 <MudTd DataLabel="№">@context.LineNumber</MudTd>
                 <MudTd DataLabel="Артикул">@(context.ArticleNumber ?? "—")</MudTd>
                 <MudTd DataLabel="Товар">
-                    @ProductName(context)
+                    <span class="sku-name">@ProductName(context)</span>
                     @if (context.Error is not null)
                     {
                         <MudText Typo="Typo.caption" Color="Color.Error">@context.Error</MudText>

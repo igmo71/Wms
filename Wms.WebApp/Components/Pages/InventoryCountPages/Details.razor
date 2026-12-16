@@ -154,7 +154,7 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Товар">
-                    <b>@context.StockKeepingUnit?.Name</b><br />
+                    <b class="sku-name">@context.StockKeepingUnit?.Name</b><br />
                     <MudText Typo="Typo.caption">
                         Код: @context.StockKeepingUnit?.Code · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")
                     </MudText>

@@ -109,7 +109,7 @@
                                                    SkuName="@(context.SkuName ?? context.SkuCode)" />
                                 </MudTd>
                                 <MudTd DataLabel="№">@context.LineNumber</MudTd>
-                                <MudTd DataLabel="SKU">@(context.SkuName ?? context.SkuCode ?? context.SkuId.ToString())</MudTd>
+                                <MudTd DataLabel="SKU"><span class="sku-name">@(context.SkuName ?? context.SkuCode ?? context.SkuId.ToString())</span></MudTd>
                                 <MudTd DataLabel="Количество 1С">@context.Quantity.ToString("0.###")</MudTd>
                             </RowTemplate>
                             <PagerContent><MudTablePager /></PagerContent>

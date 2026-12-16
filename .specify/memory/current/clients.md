@@ -13,6 +13,9 @@ explicit sort chosen by the user. Lists of inventory movements and other event
 history retain their event order.
 Search fields provide a clear button. Clearing removes the current search
 filter or resets the search results when a query is required.
+The Web SKU catalog and document views preserve spaces in displayed SKU names
+so operators can copy a name into the catalog search. The catalog matches a
+substring of the stored name, including its spaces, before server paging.
 
 Administrators open «Переход со старой WMS» from «Конфигурация». They review
 and confirm topology first, then select an XLSX file to preview and confirm

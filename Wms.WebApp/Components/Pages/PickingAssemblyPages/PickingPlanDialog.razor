@@ -10,7 +10,7 @@
                 <HeaderContent><MudTh>В плане</MudTh><MudTh>SKU</MudTh><MudTh>Текущий план 1С</MudTh><MudTh>План WMS</MudTh></HeaderContent>
                 <RowTemplate>
                     <MudTd><MudCheckBox T="bool" @bind-Value="context.Included" Disabled="@(_busy || _pendingRequest is not null)" /></MudTd>
-                    <MudTd>@context.Name</MudTd>
+                    <MudTd><span class="sku-name">@context.Name</span></MudTd>
                     <MudTd>@context.SourceQuantity.ToString("0.###")</MudTd>
                     <MudTd><MudNumericField T="decimal" @bind-Value="context.Quantity" Min="0" Step="1" Disabled="@(_busy || _pendingRequest is not null || !context.Included)" /></MudTd>
                 </RowTemplate>

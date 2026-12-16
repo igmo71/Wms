@@ -163,7 +163,7 @@
                             <MudTable Items="_transitBalances" Dense="true">
                                 <HeaderContent><MudTh>SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Вес</MudTh></HeaderContent>
                                 <RowTemplate>
-                                    <MudTd DataLabel="SKU">@context.Sku.Name · @(context.Sku.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
+                                    <MudTd DataLabel="SKU"><span class="sku-name">@context.Sku.Name</span> · @(context.Sku.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
                                     <MudTd DataLabel="Срок">@FormatExpiration(context.ExpirationDate)</MudTd>
                                     <MudTd DataLabel="Количество">@FormatQuantity(context.AvailableQuantity)</MudTd>
                                     <MudTd DataLabel="Вес">@WeightDisplay.Format(WeightCalculation.CalculateKg(context.AvailableQuantity, context.Sku))</MudTd>
@@ -194,7 +194,7 @@
                     <MudTd DataLabel="Исполнитель">@GetUserName(context.ConfirmedBy)</MudTd>
                     <MudTd DataLabel="Источник">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
                     <MudTd DataLabel="Назначение">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
-                    <MudTd DataLabel="SKU">@context.StockKeepingUnit?.Name · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
+                    <MudTd DataLabel="SKU"><span class="sku-name">@context.StockKeepingUnit?.Name</span> · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
                     <MudTd DataLabel="Срок">@FormatExpiration(context.ExpirationDate)</MudTd>
                     <MudTd DataLabel="Количество">@FormatQuantity(context.Quantity)</MudTd>
                     <MudTd DataLabel="Вес">@WeightDisplay.Format(context.WeightKg)</MudTd>

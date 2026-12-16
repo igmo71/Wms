@@ -137,7 +137,7 @@ else if (_order is not null)
                             }
                         </MudTd>
                         <MudTd DataLabel="SKU">
-                            @(item is null ? "—" : item.SkuName ?? item.SkuId.ToString())
+                            <span class="sku-name">@(item is null ? "—" : item.SkuName ?? item.SkuId.ToString())</span>
                             @if (item is not null)
                             {
                                 <SkuInfoButton WarehouseId="_order.WarehouseId" SkuId="item.SkuId"
@@ -213,7 +213,7 @@ else if (_order is not null)
                                             <MudTd DataLabel="Пользователь">@UserName(context.ConfirmedBy)</MudTd>
                                             <MudTd DataLabel="Откуда">@(context.SourceAddress ?? "—")</MudTd>
                                             <MudTd DataLabel="Куда">@(context.DestinationAddress ?? "—")</MudTd>
-                                            <MudTd DataLabel="SKU">@SkuName(context.SkuId)</MudTd>
+                                            <MudTd DataLabel="SKU"><span class="sku-name">@SkuName(context.SkuId)</span></MudTd>
                                             <MudTd DataLabel="Срок годности">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                                             <MudTd DataLabel="Количество">@Format(context.Quantity)</MudTd>
                                         </RowTemplate>
@@ -265,7 +265,7 @@ else if (_order is not null)
                         <MudTable T="ReceivingWorkCycleItemView" Items="SortedCycleItems(cycle)" Dense="true" Hover="true" Elevation="0">
                             <HeaderContent><MudTh>SKU</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh></HeaderContent>
                             <RowTemplate>
-                                <MudTd DataLabel="SKU">@SkuName(context.SkuId)</MudTd>
+                                <MudTd DataLabel="SKU"><span class="sku-name">@SkuName(context.SkuId)</span></MudTd>
                                 <MudTd DataLabel="План">@(context.PlanQuantity?.ToString("0.###") ?? "Неизвестно")</MudTd>
                                 <MudTd DataLabel="Факт">@(context.FactQuantity?.ToString("0.###") ?? "Не проверено")</MudTd>
                             </RowTemplate>
