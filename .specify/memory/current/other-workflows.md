@@ -94,6 +94,10 @@ completion in the same cycle. A cycle that starts in 1C has an unknown interval.
 Each report row links to the current card for that 1C order. Older rows retain
 the fact of their own cycle. The card applies the queue's warehouse access rules.
 
+Employee details open for the warehouse of the selected summary row. When the
+summary shows all warehouses, returning from details restores that filter.
+Clearing the warehouse in details also returns to the all-warehouses summary.
+
 ## Employee motivation report
 
 The Web «Отчет по мотивации» follows the employee-performance report's

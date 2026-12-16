@@ -11,6 +11,7 @@ public partial class Details
 {
     [Parameter] public string UserId { get; set; } = string.Empty;
     [SupplyParameterFromQuery] public Guid? WarehouseId { get; set; }
+    [SupplyParameterFromQuery] public bool SummaryAllWarehouses { get; set; }
     [SupplyParameterFromQuery] public DateTime? DateFrom { get; set; }
     [SupplyParameterFromQuery] public DateTime? DateTo { get; set; }
 
@@ -130,7 +131,9 @@ public partial class Details
     {
         var parameters = new List<string>();
 
-        if (_warehouse is not null)
+        if (SummaryAllWarehouses || _warehouse is null)
+            parameters.Add("allWarehouses=true");
+        else
             parameters.Add($"warehouseId={_warehouse.Id:D}");
 
         if (_dateFrom is DateTime dateFrom)
@@ -139,9 +142,7 @@ public partial class Details
         if (_dateTo is DateTime dateTo)
             parameters.Add($"dateTo={dateTo:yyyy-MM-dd}");
 
-        return parameters.Count == 0
-            ? "reports/employee-performance"
-            : $"reports/employee-performance?{string.Join('&', parameters)}";
+        return $"reports/employee-performance?{string.Join('&', parameters)}";
     }
 
     private static string GetDocumentHref(EmployeePerformanceDocumentItem item) => item.DocumentType switch

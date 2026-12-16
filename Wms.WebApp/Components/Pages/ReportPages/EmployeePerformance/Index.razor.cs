@@ -10,6 +10,7 @@ namespace Wms.WebApp.Components.Pages.ReportPages.EmployeePerformance;
 public partial class Index
 {
     [SupplyParameterFromQuery] public Guid? WarehouseId { get; set; }
+    [SupplyParameterFromQuery] public bool AllWarehouses { get; set; }
     [SupplyParameterFromQuery] public DateTime? DateFrom { get; set; }
     [SupplyParameterFromQuery] public DateTime? DateTo { get; set; }
 
@@ -32,9 +33,10 @@ public partial class Index
         if (_parametersInitialized)
             return;
 
-        _warehouse = WarehouseId is Guid warehouseId
-            ? await WarehouseQueries.GetAsync(warehouseId)
-            : await CurrentUserWarehouse.ReadAsync();
+        if (WarehouseId is Guid warehouseId)
+            _warehouse = await WarehouseQueries.GetAsync(warehouseId);
+        else if (!AllWarehouses)
+            _warehouse = await CurrentUserWarehouse.ReadAsync();
 
         if (DateFrom is not null)
             _dateFrom = DateFrom;
@@ -129,6 +131,9 @@ public partial class Index
         {
             $"warehouseId={item.WarehouseId:D}"
         };
+
+        if (_warehouse is null)
+            parameters.Add("summaryAllWarehouses=true");
 
         if (_dateFrom is DateTime dateFrom)
             parameters.Add($"dateFrom={dateFrom:yyyy-MM-dd}");
