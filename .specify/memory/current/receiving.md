@@ -224,8 +224,9 @@ WMS code, with no GS1/SSCC claim. SQL Server allocates it from a global,
 non-cycling sequence. Codes are unique and gaps are allowed.
 
 Operator, Manager, and Administrator may issue 1–500 labels through Web
-`/lpn-labels` and search the issued labels. Operator and Administrator may
-preview or reprint a label or batch. Issuance saves the batch, labels,
-one issuance audit event, and the command receipt atomically. Replay returns
-the same batch. Printing reads persisted codes without allocating more or
-changing stock.
+`/lpn-labels` and search the issued labels. The list and code search hide labels
+with status Closed by default. «Показывать закрытые LPN» includes them in the
+results. Operator and Administrator may preview or reprint a label or batch.
+Issuance saves the batch, labels, one issuance audit event, and the command
+receipt atomically. Replay returns the same batch. Printing reads persisted
+codes without allocating more or changing stock.

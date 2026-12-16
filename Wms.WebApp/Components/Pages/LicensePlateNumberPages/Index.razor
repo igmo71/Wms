@@ -23,7 +23,11 @@
         <a href="@($"lpn-labels/print/{batchId}?batch=true")" target="_blank" rel="noopener">Предпросмотр и печать A4</a>
     </MudAlert>
 }
-<MudTextField T="string" Label="Поиск по коду" ValueChanged="SearchAsync" Immediate="false" Clearable="true" Class="mb-4" />
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
+    <MudTextField T="string" Label="Поиск по коду" ValueChanged="SearchAsync" Immediate="false" Clearable="true" />
+    <MudSwitch T="bool" Value="_includeClosed" ValueChanged="OnIncludeClosedChangedAsync"
+               Color="Color.Primary" Label="Показывать закрытые LPN" />
+</MudStack>
 <MudDataGrid T="LicensePlateNumber" @ref="_grid" ServerData="LoadAsync" SortMode="SortMode.None" RowsPerPage="25" Dense="true" Hover="true">
     <Columns>
         <PropertyColumn Property="x => x.Code" Title="Код LPN" />

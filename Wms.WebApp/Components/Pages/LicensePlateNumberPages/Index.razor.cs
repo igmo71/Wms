@@ -24,21 +24,36 @@ public partial class Index
     private Guid? _issuedBatch;
     private string? _error;
     private string? _search;
+    private bool _includeClosed;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
 
     private async Task<GridData<LicensePlateNumber>> LoadAsync(GridState<LicensePlateNumber> state, CancellationToken ct)
     {
-        var result = await Labels.ListAsync(_search, state.Page * state.PageSize, state.PageSize, ct);
+        var result = await Labels.ListAsync(_search, _includeClosed, state.Page * state.PageSize, state.PageSize, ct);
         _userNames = await Users.GetUserNamesAsync(result.Items.Select(x => x.Batch.IssuedBy), ct);
         return new() { Items = result.Items, TotalItems = result.Total };
     }
 
     private string UserName(string id) => _userNames.TryGetValue(id, out var name) ? name : id;
-    private async Task SearchAsync(string? value)
+    private Task SearchAsync(string? value)
     {
         _search = value;
+        return ReloadFirstPageAsync();
+    }
+
+    private Task OnIncludeClosedChangedAsync(bool includeClosed)
+    {
+        _includeClosed = includeClosed;
+        return ReloadFirstPageAsync();
+    }
+
+    private Task ReloadFirstPageAsync()
+    {
+        if (_grid.CurrentPage == 0)
+            return _grid.ReloadServerData();
+
         _grid.NavigateTo(Page.First);
-        await _grid.ReloadServerData();
+        return Task.CompletedTask;
     }
 
     private async Task IssueAsync()

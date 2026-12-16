@@ -1,14 +1,18 @@
 using Microsoft.EntityFrameworkCore;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Data;
 
 public sealed class LicensePlateNumberQueries(IDbContextFactory<ApplicationDbContext> factory)
 {
-    public async Task<(IReadOnlyList<LicensePlateNumber> Items, int Total)> ListAsync(string? search, int skip, int take, CancellationToken ct = default)
+    public async Task<(IReadOnlyList<LicensePlateNumber> Items, int Total)> ListAsync(
+        string? search, bool includeClosed, int skip, int take, CancellationToken ct = default)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var query = db.LicensePlateNumbers.AsNoTracking();
+        if (!includeClosed)
+            query = query.Where(x => x.Status != LicensePlateNumberStatus.Closed);
         if (!string.IsNullOrWhiteSpace(search))
             query = query.Where(x => x.Code.Contains(search.Trim()));
         var total = await query.CountAsync(ct);
