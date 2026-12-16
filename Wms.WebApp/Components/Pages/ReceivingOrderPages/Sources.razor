@@ -112,7 +112,7 @@
                         <MudTh>План</MudTh>
                     </HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="SKU">@SkuName(context.SkuId)
+                        <MudTd DataLabel="SKU"><span class="sku-name">@SkuName(context.SkuId)</span>
                             @if (SelectedWarehouseId is Guid warehouseId)
                             {
                                 <SkuInfoButton WarehouseId="warehouseId" SkuId="context.SkuId"
@@ -178,7 +178,7 @@
                             </MudTd>
                             <MudTd DataLabel="№">@context.LineNumber</MudTd>
                             <MudTd DataLabel="SKU">
-                                <MudText>@SourceSkuName(source, context)</MudText>
+                                <MudText><span class="sku-name">@SourceSkuName(source, context)</span></MudText>
                                 @if (context.Error is not null)
                                 {
                                     <MudText Typo="Typo.caption" Color="Color.Error">@context.Error</MudText>

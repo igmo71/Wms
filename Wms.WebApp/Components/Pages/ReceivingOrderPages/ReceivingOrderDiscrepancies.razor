@@ -27,7 +27,7 @@
         <HeaderContent><MudTh>SKU</MudTh><MudTh>Код</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh><MudTh>Расхождение</MudTh></HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="SKU">
-                @(context.SkuName ?? context.SkuId.ToString())
+                <span class="sku-name">@(context.SkuName ?? context.SkuId.ToString())</span>
                 <SkuInfoButton WarehouseId="Order.WarehouseId" SkuId="context.SkuId"
                                SkuName="context.SkuName" Unit="context.UnitOfMeasure" />
                 @if (!context.IsCurrent)

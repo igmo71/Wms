@@ -138,7 +138,7 @@ else
                                            aria-label="Детали отбора" aria-expanded="@(expanded ? "true" : "false")" />
                         }
                     </MudTd>
-                    <MudTd>@(context.Name ?? context.Code ?? context.SkuId.ToString())</MudTd>
+                    <MudTd><span class="sku-name">@(context.Name ?? context.Code ?? context.SkuId.ToString())</span></MudTd>
                     <MudTd>@context.PlannedQuantity.ToString("0.###")</MudTd>
                     <MudTd>@context.ConfirmedQuantity.ToString("0.###")</MudTd>
                     <MudTd>@(context.Unit ?? "Неизвестна")</MudTd>
@@ -264,7 +264,7 @@ else
                                             </HeaderContent>
                                             <RowTemplate>
                                                 <MudTd DataLabel="SKU">
-                                                    @context.Name
+                                                    <span class="sku-name">@context.Name</span>
                                                     @if (context.CurrentLines.Count > 1)
                                                     {
                                                         var rowId = (source.SourceRefKey, context.SkuId);
@@ -313,7 +313,7 @@ else
                 <MudTable T="PickingShortageView" Items="_shortages" Dense="true" Elevation="0">
                     <HeaderContent><MudTh>SKU</MudTh><MudTh>Ячейка</MudTh><MudTh>Срок</MudTh><MudTh>Ожидалось</MudTh><MudTh>Найдено</MudTh><MudTh>Удержано сейчас</MudTh><MudTh>Заблокировано</MudTh><MudTh>Состояние</MudTh><MudTh></MudTh></HeaderContent>
                     <RowTemplate>
-                        <MudTd DataLabel="SKU">@(context.SkuName ?? context.SkuId.ToString())</MudTd>
+                        <MudTd DataLabel="SKU"><span class="sku-name">@(context.SkuName ?? context.SkuId.ToString())</span></MudTd>
                         <MudTd DataLabel="Ячейка">@context.LocationCode</MudTd>
                         <MudTd>@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                         <MudTd>@context.ExpectedQuantity.ToString("0.###")</MudTd>
@@ -345,11 +345,11 @@ else
                         }
                         @if (context.Id == _replenishmentTargetId)
                         {
-                            <span tabindex="-1" @ref="_replenishmentTarget">@skuName</span>
+                            <span class="sku-name" tabindex="-1" @ref="_replenishmentTarget">@skuName</span>
                         }
                         else
                         {
-                            @skuName
+                            <span class="sku-name">@skuName</span>
                         }
                         @if (context.Transfers.Count > 0)
                         {
