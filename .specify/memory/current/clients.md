@@ -828,6 +828,14 @@ while restoring a saved session, the right side shows «Сессия сохра�
 The session menu shows one full-width button per row. The warehouse actions
 and sign-out have a pictogram on the left and a centered text label.
 
+«Приёмка», «Отбор и Отгрузка» and «Подпитка» show the number of entries
+in their Mobile queues on the right, using the current warehouse and the same
+scope as the screens they open. Counts refresh after sign-in, session restoration
+and returning to the menu. A count is hidden when the queue is empty, the
+current warehouse is unknown or the queue cannot be loaded.
+
+«Корректировка» is absent from the session menu.
+
 The home screen hides «Диагностика сканера» and «Проверить подключение» by
 default. Set `ShowDiagnostics` to `true` in `Resources/Raw/mobile-api.json`
 before building the APK to show both controls. Connection diagnostics are

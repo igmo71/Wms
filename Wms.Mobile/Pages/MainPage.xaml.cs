@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Services;
 
@@ -11,8 +12,10 @@ public partial class MainPage : ContentPage
     private readonly MobileConnectionDiagnostics _connectionDiagnostics;
     private readonly IServiceProvider _services;
     private string? _connectionDiagnosticsReport;
+    private CancellationTokenSource? _menuCountsRefresh;
     private bool _checkingSession;
     private bool _currentUserLoaded;
+    private bool _homeVisible;
 
     public MainPage(
         MobileIdentityClient identityClient,
@@ -34,6 +37,7 @@ public partial class MainPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+        _homeVisible = true;
         if (_checkingSession || ProgressIndicator.IsRunning)
         {
             return;
@@ -63,6 +67,15 @@ public partial class MainPage : ContentPage
         {
             _checkingSession = false;
         }
+
+        await RefreshMenuCountsAsync();
+    }
+
+    protected override void OnDisappearing()
+    {
+        _homeVisible = false;
+        _menuCountsRefresh?.Cancel();
+        base.OnDisappearing();
     }
 
     private async void OnReloadAccountsClicked(object? sender, EventArgs e) =>
@@ -134,6 +147,8 @@ public partial class MainPage : ContentPage
         {
             SetBusy(false);
         }
+
+        await RefreshMenuCountsAsync();
     }
 
     private async void OnLogoutClicked(object? sender, EventArgs e)
@@ -152,9 +167,6 @@ public partial class MainPage : ContentPage
 
     private async void OnInventoryCountClicked(object? sender, EventArgs e) =>
         await Navigation.PushAsync(_services.GetRequiredService<InventoryCountPage>());
-
-    private async void OnStockCorrectionClicked(object? sender, EventArgs e) =>
-        await Navigation.PushAsync(_services.GetRequiredService<StockCorrectionPage>());
 
     private async void OnStockInformationClicked(object? sender, EventArgs e) =>
         await Navigation.PushAsync(_services.GetRequiredService<StockInformationPage>());
@@ -247,6 +259,7 @@ public partial class MainPage : ContentPage
 
     private void ShowLoggedOut()
     {
+        ClearMenuCounts();
         _warehouseSelection.Clear();
         _currentUserLoaded = false;
         LoginPanel.IsVisible = true;
@@ -261,6 +274,76 @@ public partial class MainPage : ContentPage
         SessionPanel.IsVisible = true;
         CurrentUserLabel.Text = "Сессия сохранена";
         StatusLabel.Text = "Сервер WMS недоступен. Повторите действие позже.";
+    }
+
+    private async Task RefreshMenuCountsAsync()
+    {
+        if (!_homeVisible || !_currentUserLoaded)
+            return;
+
+        ClearMenuCounts();
+        using var refresh = new CancellationTokenSource();
+        _menuCountsRefresh = refresh;
+        var ct = refresh.Token;
+        try
+        {
+            var warehouses = await _services.GetRequiredService<MobileReferenceDataClient>()
+                .GetWarehousesAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            var (index, _) = _warehouseSelection.Resolve(warehouses);
+            if (index < 0)
+                return;
+
+            var warehouseId = warehouses[index].Id;
+            await Task.WhenAll(
+                ShowQueueCountAsync(ReceivingButton, ReceivingCountLabel,
+                    _services.GetRequiredService<MobileReceivingOrderClient>().GetOrdersAsync(warehouseId, ct), ct),
+                ShowQueueCountAsync(PickingButton, PickingCountLabel,
+                    _services.GetRequiredService<MobilePickingClient>().ListAsync(warehouseId, ct), ct),
+                ShowQueueCountAsync(ReplenishmentButton, ReplenishmentCountLabel,
+                    _services.GetRequiredService<MobileReplenishmentClient>().QueueAsync(warehouseId, ct), ct));
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception exception) when (exception is MobileApiException or HttpRequestException or JsonException or IOException)
+        {
+            // Warehouse information is optional for navigating from the home screen.
+        }
+        finally
+        {
+            if (_menuCountsRefresh == refresh)
+                _menuCountsRefresh = null;
+        }
+    }
+
+    private static async Task ShowQueueCountAsync<T>(
+        Button button, Label label, Task<IReadOnlyList<T>> request, CancellationToken ct)
+    {
+        try
+        {
+            var items = await request;
+            ct.ThrowIfCancellationRequested();
+            SetMenuCount(button, label, items.Count);
+        }
+        catch (Exception exception) when (exception is MobileApiException or HttpRequestException or JsonException or IOException)
+        {
+            // Keep this counter hidden when its queue cannot be read.
+        }
+    }
+
+    private void ClearMenuCounts()
+    {
+        _menuCountsRefresh?.Cancel();
+        SetMenuCount(ReceivingButton, ReceivingCountLabel, 0);
+        SetMenuCount(PickingButton, PickingCountLabel, 0);
+        SetMenuCount(ReplenishmentButton, ReplenishmentCountLabel, 0);
+    }
+
+    private static void SetMenuCount(Button button, Label label, int count)
+    {
+        label.Text = count > 0 ? count.ToString() : string.Empty;
+        label.IsVisible = count > 0;
+        SemanticProperties.SetDescription(button,
+            count > 0 ? $"{button.Text}. Активных операций: {label.Text}" : button.Text);
     }
 
     private void SetBusy(bool isBusy)

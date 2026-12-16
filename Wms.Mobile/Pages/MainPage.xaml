@@ -26,6 +26,17 @@
             <Setter Property="InputTransparent" Value="True" />
             <Setter Property="AutomationProperties.ExcludedWithChildren" Value="True" />
         </Style>
+        <Style x:Key="MenuCountStyle" TargetType="Label">
+            <Setter Property="AutomationProperties.ExcludedWithChildren" Value="True" />
+            <Setter Property="FontAttributes" Value="Bold" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="HorizontalOptions" Value="End" />
+            <Setter Property="InputTransparent" Value="True" />
+            <Setter Property="IsVisible" Value="False" />
+            <Setter Property="Margin" Value="0,0,14,0" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource PrimaryDarkText}}" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
     </ContentPage.Resources>
 
     <Shell.TitleView>
@@ -100,7 +111,7 @@
             <!-- Google Material Symbols and Material Icons (Apache-2.0), adapted as themed paths.
                  https://github.com/google/material-design-icons -->
             <Grid>
-                <Button Clicked="OnReceivingOrdersClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Приёмка" />
+                <Button x:Name="ReceivingButton" Clicked="OnReceivingOrdersClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Приёмка" />
                 <Path Style="{StaticResource MenuIconStyle}"
                       Data="M440-183v-274L200-596v274l240 139Z
                             M520-183l240-139v-274L520-457v274Z
@@ -109,6 +120,7 @@
                             q0 22-10.5 40T800-252L520-91q-19 11-40 11t-40-11Z
                             M640-619l77-44-237-137-78 45 238 136Z
                             M480-526l78-45-237-137-78 45 237 137Z" />
+                <Label x:Name="ReceivingCountLabel" Style="{StaticResource MenuCountStyle}" />
             </Grid>
 
             <Grid>
@@ -120,23 +132,25 @@
             </Grid>
 
             <Grid>
-                <Button Clicked="OnPickingClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Отбор и Отгрузка" />
+                <Button x:Name="PickingButton" Clicked="OnPickingClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Отбор и Отгрузка" />
                 <Path Style="{StaticResource MenuIconStyle}"
                       Data="M20 8h-3V4H3c-1.1 0-2 .9-2 2v11h2c0 1.66 1.34 3 3 3s3-1.34 3-3h6
                             c0 1.66 1.34 3 3 3s3-1.34 3-3h2v-5l-3-4Z
                             M6 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5Z
                             M19.5 9.5l1.96 2.5H17V9.5h2.5Z
                             M18 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5Z" />
+                <Label x:Name="PickingCountLabel" Style="{StaticResource MenuCountStyle}" />
             </Grid>
 
             <Grid>
-                <Button Clicked="OnReplenishmentsClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Подпитка" />
+                <Button x:Name="ReplenishmentButton" Clicked="OnReplenishmentsClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Подпитка" />
                 <Path Style="{StaticResource MenuIconStyle}"
                       Data="M200-120q-33 0-56.5-23.5T120-200v-560q0-33 23.5-56.5T200-840h560
                             q33 0 56.5 23.5T840-760v560q0 33-23.5 56.5T760-120H200Z
                             M200-200h560v-120H640q-30 38-71.5 59T480-240q-47 0-88.5-21T320-320H200v120Z
                             M480-320q38 0 69-22t43-58h168v-360H200v360h168q12 36 43 58t69 22Z
                             M480-400L320-560l56-58 64 64v-166h80v166l64-64 56 58-160 160Z" />
+                <Label x:Name="ReplenishmentCountLabel" Style="{StaticResource MenuCountStyle}" />
             </Grid>
 
             <Grid>
@@ -154,15 +168,6 @@
                             M160-200h640v-560H160v560Z M200-280h200v-80H200v80Z
                             M582-360l198-198-57-57-141 142-57-57-56 57 113 113Z
                             M200-440h200v-80H200v80Z M200-600h200v-80H200v80Z" />
-            </Grid>
-
-            <Grid>
-                <Button Clicked="OnStockCorrectionClicked" Style="{StaticResource IconMenuButtonStyle}" Text="Корректировка" />
-                <Path Style="{StaticResource MenuIconStyle}"
-                      Data="M160-400v-80h280v80H160Z M160-560v-80h440v80H160Z M160-720v-80h440v80H160Z
-                            M520-160v-123l221-220q9-9 20-13t22-4q12 0 23 4.5t20 13.5l37 37
-                            q8 9 12.5 20t4.5 22q0 11-4 22.5T863-380L643-160H520Z
-                            M580-220h38l121-122-18-19-19-18-122 121v38Z" />
             </Grid>
 
             <Grid>
