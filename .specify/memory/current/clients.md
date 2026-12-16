@@ -670,8 +670,8 @@ The bottom action row has the same eye button as the order SKU screen. SKU
 selection by scan or catalog search includes hidden matches. The adjacent search
 button opens manual search across the entire synchronized catalog and closes it
 back to the order list. The eye button is absent while catalog search is open.
-With no selected SKU, these buttons share the bottom row with Cancel; after selection the row
-shows Save, Close, and Cancel. Both the order list and catalog results sort by
+With no selected SKU, these buttons share the bottom row with «Отменить».
+Both the order list and catalog results sort by
 displayed name and show right-aligned plan and fact. Known matches use a soft
 green card background, checked differences a soft yellow one, and unchecked or
 unknown-plan candidates a neutral background.
@@ -681,11 +681,8 @@ document check warning sits beside the 1C number. See the
 An open LPN opens one editor from its list or a SKU distribution. An empty LPN
 starts with the current order SKU list; a populated one shows its saved quantity.
 A closed LPN opens read-only, without edit actions or a SKU scanning hint.
-The editor has separate «Сохранить», «Закрыть» and «Отменить» actions in its
-bottom row after SKU selection; while no SKU is selected that row has the eye,
-«🔍 Поиск», and «Отменить» actions. Search becomes «✕ Поиск» while catalog
-search is open. «Сохранить» keeps the LPN open and returns to the
-LPN list, including after a confirmed retry and when opened from a SKU screen.
+After SKU selection, the bottom row shows «Закрыть» and «Отменить».
+Search becomes «✕ Поиск» while catalog search is open.
 «Закрыть» confirms receipt posting, saves changed SKU, quantity and date, then
 closes the LPN and opens the order SKU list, whether the LPN was entered from
 the SKU detail or LPN list. A failed close leaves the saved LPN open. Uncertain

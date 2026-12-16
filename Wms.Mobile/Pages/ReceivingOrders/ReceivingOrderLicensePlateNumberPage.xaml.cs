@@ -147,12 +147,11 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         var sku = _order?.Items.FirstOrDefault(x => x.SkuId == _selectedSkuId);
         EditorPanel.IsVisible = sku is not null;
-        ClearSkuButton.IsVisible = sku is not null
+        var canEditSku = sku is not null
             && Lpn?.Status == MobileLicensePlateNumberStatus.Open
             && _order?.IsParticipant == true;
-        ApplyButton.IsVisible = sku is not null && Lpn?.Status == MobileLicensePlateNumberStatus.Open
-            && _order?.IsParticipant == true;
-        CloseButton.IsVisible = ApplyButton.IsVisible;
+        ClearSkuButton.IsVisible = canEditSku;
+        CloseButton.IsVisible = canEditSku;
         VisibilityControl.IsVisible = ChoicePanel.IsVisible && !_catalogSearch;
         SearchToggleButton.IsVisible = ChoicePanel.IsVisible;
         SearchToggleButton.Text = _catalogSearch ? "Закрыть" : "Поиск";
@@ -616,7 +615,6 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         SkuSearch.IsEnabled = canEdit;
         QuantityEntry.IsEnabled = canEdit;
         ExpirationPicker.IsEnabled = canEdit;
-        ApplyButton.IsEnabled = canEdit && _selectedSkuId is not null;
         NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingCommand);
     }
 

@@ -116,10 +116,7 @@
                         ImageSource="{AppThemeBinding Light=search.png, Dark=search_dark.png}" ContentLayout="Left,4"
                         Padding="2,8" Clicked="OnSearchToggleClicked" Loaded="OnNonScanControlLoaded"
                         SemanticProperties.Description="Поиск SKU во всём справочнике" IsVisible="False" />
-                <Button x:Name="ApplyButton" Text="Сохранить" FontSize="12" IsVisible="False"
-                        Padding="2,8" Clicked="OnApplyClicked" Loaded="OnNonScanControlLoaded"
-                        SemanticProperties.Description="Сохранить количество и выйти из LPN" />
-                <Button x:Name="CloseButton" Grid.Column="1" Text="Закрыть" FontSize="12" IsVisible="False"
+                <Button x:Name="CloseButton" Grid.ColumnSpan="2" Text="Закрыть" FontSize="12" IsVisible="False"
                         Padding="2,8" Clicked="OnCloseClicked" Loaded="OnNonScanControlLoaded"
                         SemanticProperties.Description="Закрыть LPN и провести приход" />
                 <Button x:Name="CancelButton" Grid.Column="2" Text="Отменить" FontSize="12"
