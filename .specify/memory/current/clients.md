@@ -837,10 +837,10 @@ independent. Android accepts user-installed CA certificates for the exact Dev
 and Test API hosts. See the [staging runbook](../../runbooks/staging.md#5-mobile)
 for profile selection and device setup.
 
-Mobile text fields open the keyboard only on an explicit tap; scans, search and
-quantity steps do not focus them automatically. Completing input or tapping
-outside dismisses the keyboard. Android suppresses the keyboard on native focus
-changes and requests it on explicit field clicks.
+An editable Android `Entry` opens the keyboard on the first tap or when
+activated through accessibility. Automatic focus changes, including focus
+restoration, leave the keyboard closed if it was closed. Completing input or
+tapping outside dismisses the keyboard.
 
 Client organization, receipt compatibility, error codes and retry rules belong
 in [architecture](../architecture.md#client-organization).

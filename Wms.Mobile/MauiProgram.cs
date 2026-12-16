@@ -11,14 +11,8 @@ public static class MauiProgram
     {
         var builder = MauiApp.CreateBuilder();
 
-        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("ExplicitKeyboardInput", (handler, view) =>
+        Microsoft.Maui.Handlers.EntryHandler.Mapper.AppendToMapping("DismissKeyboardOnCompleted", (_, view) =>
         {
-#if ANDROID
-            // Native focus restoration must not open the keyboard.
-            handler.PlatformView.ShowSoftInputOnFocus = false;
-            handler.PlatformView.Click -= OnAndroidEntryClicked;
-            handler.PlatformView.Click += OnAndroidEntryClicked;
-#endif
             if (view is Entry entry)
             {
                 entry.Completed -= OnEntryCompleted;
@@ -29,6 +23,7 @@ public static class MauiProgram
         builder
             .UseMauiApp<App>()
             .UseBarcodeScanning()
+            .ConfigureMauiHandlers(handlers => handlers.AddHandler<Entry, ExplicitKeyboardEntryHandler>())
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("OpenSans-Regular.ttf", "OpenSansRegular");
@@ -123,21 +118,6 @@ public static class MauiProgram
 
         return builder.Build();
     }
-
-#if ANDROID
-    private static void OnAndroidEntryClicked(object? sender, EventArgs e)
-    {
-        if (sender is not Android.Widget.EditText { Enabled: true } field
-            || !field.RequestFocus())
-            return;
-
-        if (field.Context?.GetSystemService(Android.Content.Context.InputMethodService)
-            is Android.Views.InputMethods.InputMethodManager keyboard)
-        {
-            keyboard.ShowSoftInput(field, Android.Views.InputMethods.ShowFlags.Implicit);
-        }
-    }
-#endif
 
     private static async void OnEntryCompleted(object? sender, EventArgs e)
     {
