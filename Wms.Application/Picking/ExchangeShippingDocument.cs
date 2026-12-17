@@ -111,7 +111,7 @@ public sealed class ExchangeShippingDocument(
         var posted = await writer.PostAsync(shippingOrderId, ct);
         if (!posted.IsSuccess)
         {
-            if (posted.StatusCode is null)
+            if (posted.IsOutcomeUnknown)
                 return await ReviewAsync(target, userId, UnknownPost, ct);
             var rejected = await ChangeAsync(target, userId, Change.RejectPost,
                 ShortError(posted.Error!.Message), ct);

@@ -21,4 +21,5 @@ public interface IShippingSourceWriter
 public sealed record ShippingPostResponse(HttpStatusCode? StatusCode, OperationError? Error)
 {
     public bool IsSuccess => StatusCode is { } status && (int)status is >= 200 and < 300;
+    public bool IsOutcomeUnknown => StatusCode is null or HttpStatusCode.BadGateway or HttpStatusCode.GatewayTimeout;
 }

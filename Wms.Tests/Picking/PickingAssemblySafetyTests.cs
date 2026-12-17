@@ -199,6 +199,75 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
             OperationErrorType.Conflict);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.BadGateway)]
+    [InlineData(HttpStatusCode.GatewayTimeout)]
+    public async Task Parallel_start_does_not_repeat_a_post_with_an_ambiguous_gateway_response(
+        HttpStatusCode gatewayStatus)
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Parallel source exchange" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
+        var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
+        var location = Location(warehouse.Id, zone, 1);
+        var confirmedId = Guid.NewGuid();
+        var ambiguousId = Guid.NewGuid();
+        var now = DateTimeOffset.UtcNow;
+        var assembly = PickingAssembly(warehouse.Id, "operator");
+        foreach (var sourceId in new[] { confirmedId, ambiguousId })
+            Value(assembly.AttachSource(sourceId, "{\"version\":1}",
+                new Dictionary<Guid, decimal> { [sku.Id] = 2 }, "operator", now));
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, sku, zone, location, assembly,
+                ShippingOrder(confirmedId, warehouse.Id, sku.Id, 2),
+                ShippingOrder(ambiguousId, warehouse.Id, sku.Id, 2),
+                Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, location.Id, sku.Id, 10, now)));
+            await seed.SaveChangesAsync();
+        }
+
+        var reader = new MutableReader([
+            Source(confirmedId, warehouse.Id, sku.Id, 2),
+            Source(ambiguousId, warehouse.Id, sku.Id, 2)
+        ]);
+        var postsStarted = 0;
+        var bothPosting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writer = new MutableWriter(reader, Guid.Empty)
+        {
+            PostResponse = async (id, ct) =>
+            {
+                if (Interlocked.Increment(ref postsStarted) == 2)
+                    bothPosting.SetResult();
+                await bothPosting.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                return id == ambiguousId
+                    ? new ShippingPostResponse(gatewayStatus, OperationError.Failure("Ответ потерян на шлюзе."))
+                    : new ShippingPostResponse(HttpStatusCode.NoContent, null);
+            }
+        };
+        var start = Start(reader, writer);
+        var request = new StartPickingAssemblyRequest(Guid.NewGuid(), assembly.Id, "operator");
+
+        var partial = Value(await start.ExecuteAsync(request));
+        Assert.Equal(PickingAssemblyStatus.Preparing, partial.Status);
+        Assert.True(partial.Sources.Single(x => x.ShippingOrderId == confirmedId).Confirmed);
+        var ambiguous = partial.Sources.Single(x => x.ShippingOrderId == ambiguousId);
+        Assert.False(ambiguous.Confirmed);
+        Assert.Contains("Результат POST неизвестен", ambiguous.Error!);
+
+        var replay = Value(await start.ExecuteAsync(request));
+        Assert.Equal(PickingAssemblyStatus.Preparing, replay.Status);
+        var retry = Value(await start.ExecuteAsync(request with { RequestId = Guid.NewGuid() }));
+        Assert.Equal(PickingAssemblyStatus.Preparing, retry.Status);
+        Assert.Equal(2, writer.PostCalls);
+        Assert.Equal(1, writer.PatchCalls[confirmedId]);
+        Assert.Equal(1, writer.PatchCalls[ambiguousId]);
+        await using var verify = database.CreateDbContext();
+        var link = await verify.PickingAssemblySourceLinks.SingleAsync(x => x.ShippingOrderId == ambiguousId);
+        Assert.NotNull(link.StartPostRequestedAtUtc);
+        Assert.Null(link.StartPostAcceptedAtUtc);
+        Assert.True(link.StartRequiresReview);
+        Assert.False(await verify.PickingRouteReservations.AnyAsync(x => x.PickingAssemblyId == assembly.Id));
+    }
+
     public enum StartInterruption { None, UnpostedPatch, PatchResponseDiffers, SourceContentChanged, LostPostResponse }
 
     [Theory]
@@ -308,9 +377,10 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         private readonly ConcurrentDictionary<Guid, ShippingSourceSnapshot> _sources =
             new(sources.ToDictionary(x => x.RefKey));
 
-        public HashSet<Guid> PostedSources { get; } = [];
-        public HashSet<Guid> ReadsAfterPost { get; } = [];
-        public int ReadsInReadyForPicking { get; private set; }
+        private int _readsInReadyForPicking;
+        public ConcurrentBag<Guid> PostedSources { get; } = new();
+        public ConcurrentBag<Guid> ReadsAfterPost { get; } = new();
+        public int ReadsInReadyForPicking => _readsInReadyForPicking;
 
         public Task<OperationResult<ShippingSourceSnapshot>> ReadAsync(Guid refKey, CancellationToken ct)
         {
@@ -318,7 +388,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
                 ReadsAfterPost.Add(refKey);
             var source = _sources[refKey];
             if (source.Status == ShippingOrderStatus.ReadyForPicking)
-                ReadsInReadyForPicking++;
+                Interlocked.Increment(ref _readsInReadyForPicking);
             return Task.FromResult<OperationResult<ShippingSourceSnapshot>>(source);
         }
 
@@ -328,20 +398,19 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     private sealed class MutableWriter(MutableReader reader, Guid failOnceId)
         : IShippingSourceWriter
     {
-        private bool _failed;
-        public Dictionary<Guid, int> PatchCalls { get; } = [];
-        public int PostCalls { get; private set; }
+        private int _failed;
+        private int _postCalls;
+        public ConcurrentDictionary<Guid, int> PatchCalls { get; } = new();
+        public int PostCalls => _postCalls;
         public StartInterruption Interruption { get; init; }
+        public Func<Guid, CancellationToken, Task<ShippingPostResponse>>? PostResponse { get; init; }
 
         public async Task<OperationResult<ShippingSourceSnapshot>> SetReadyForPickingAsync(Guid sourceId,
             CancellationToken ct)
         {
-            PatchCalls[sourceId] = PatchCalls.GetValueOrDefault(sourceId) + 1;
-            if (sourceId == failOnceId && !_failed)
-            {
-                _failed = true;
+            PatchCalls.AddOrUpdate(sourceId, 1, (_, calls) => calls + 1);
+            if (sourceId == failOnceId && Interlocked.Exchange(ref _failed, 1) == 0)
                 return OperationError.Failure("1С временно не приняла PATCH.");
-            }
             var source = Value(await reader.ReadAsync(sourceId, ct));
             var patched = source with
             {
@@ -357,8 +426,10 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 
         public Task<ShippingPostResponse> PostAsync(Guid sourceId, CancellationToken ct)
         {
-            PostCalls++;
+            Interlocked.Increment(ref _postCalls);
             reader.PostedSources.Add(sourceId);
+            if (PostResponse is not null)
+                return PostResponse(sourceId, ct);
             return Task.FromResult(Interruption == StartInterruption.LostPostResponse
                 ? new ShippingPostResponse(null, OperationError.Failure("Ответ POST потерян."))
                 : new ShippingPostResponse(HttpStatusCode.NoContent, null));

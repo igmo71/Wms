@@ -280,7 +280,7 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
     public enum Interruption
     {
         UnpostedGet, UnpostedPatch, ChangedPatch, LostPatch, LostPost, RejectedPost, WrongAction, ExtraPatchRowField,
-        PatchHeaderOnlyDifference
+        PatchHeaderOnlyDifference, BadGatewayAfterPost, GatewayTimeoutAfterPost
     }
 
     [Theory]
@@ -292,6 +292,8 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
     [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.ExtraPatchRowField)]
     [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.PatchHeaderOnlyDifference)]
     [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.LostPost)]
+    [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.BadGatewayAfterPost)]
+    [InlineData(WarehouseQueueOrderKind.Shipping, false, Interruption.GatewayTimeoutAfterPost)]
     public async Task Completion_posts_only_after_confirming_the_saved_line_fact(
         WarehouseQueueOrderKind kind, bool unchangedShipment, Interruption? interruption)
     {
@@ -362,7 +364,7 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
             await AssertConfirmedWithoutStockAsync(request, resumed.TransitionId);
             return;
         }
-        if (interruption == Interruption.LostPost)
+        if (interruption is Interruption.LostPost or Interruption.BadGatewayAfterPost or Interruption.GatewayTimeoutAfterPost)
         {
             Assert.Equal(WarehouseQueueTransitionStage.NeedsReview, first.Stage);
             Assert.False(first.CanRecheckPatch);
@@ -824,6 +826,10 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
             }
             if (interruption == Interruption.LostPost)
                 throw new HttpRequestException("Ответ POST потерян.");
+            if (interruption == Interruption.BadGatewayAfterPost)
+                return new HttpResponseMessage(HttpStatusCode.BadGateway);
+            if (interruption == Interruption.GatewayTimeoutAfterPost)
+                return new HttpResponseMessage(HttpStatusCode.GatewayTimeout);
             if (RejectNextPost || interruption == Interruption.RejectedPost && Count(HttpMethod.Post) == 1)
             {
                 RejectNextPost = false;

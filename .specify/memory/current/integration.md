@@ -143,6 +143,8 @@ posting under the [shared exchange rules](#warehouse-order-posting), WMS saves
 that checked snapshot to its local source projection. The HTTP calls run outside
 the warehouse transaction.
 
+Start exchanges for up to two different orders in the same assembly can overlap.
+Each exchange keeps the per-document lock and the documented order of calls.
 A failed document leaves the assembly in preparation. A retry skips confirmed
 documents. With recorded PATCH intent and no outstanding POST, a fresh GET can
 confirm the PATCH and allow POST. A saved successful POST response allows
@@ -253,10 +255,11 @@ path uses that snapshot for local confirmation without another GET.
 
 After an interruption WMS reads the current order again. A saved successful POST
 response allows local confirmation once GET matches the target. A rejected POST
-can be retried after a fresh source check. A POST with an unknown result requires
-Manager review, even when the source already has the expected status and
-`Posted = true`. In store queues the card flags the need for manual review
-and blocks further scans for that transition. The writer logs rejected
+can be retried after a fresh source check. A missing POST response or an HTTP
+502 or 504 leaves the result unknown and requires Manager review, even when the
+source already has the expected status and `Posted = true`. In store queues the
+card flags the need for manual review and blocks further scans for that
+transition. The writer logs rejected
 responses with the Ref_Key, method, status code and bounded error text.
 Order readers and the writer log outbound methods, Ref_Key and HTTP results.
 

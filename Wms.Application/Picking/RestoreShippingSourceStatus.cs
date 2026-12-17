@@ -134,7 +134,7 @@ public sealed class RestoreShippingSourceStatus(
         if (!postRequest.IsSuccess) return postRequest.Error!;
         assembly = postRequest.Value!;
         var posted = await writer.PostAsync(shippingOrderId, ct);
-        if (posted.StatusCode is null)
+        if (posted.IsOutcomeUnknown)
             return await FailAsync(assembly, shippingOrderId, userId, UnknownPost, ct);
         var rejection = posted.IsSuccess ? null : ShortError(posted.Error!.Message);
         var postResponse = await ChangeAsync(assembly, shippingOrderId,

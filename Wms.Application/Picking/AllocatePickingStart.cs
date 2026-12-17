@@ -29,7 +29,7 @@ public sealed class AllocatePickingStart(
             if (!allocated.IsSuccess)
             {
                 // A concurrent start can have issued this assembly while this request was waiting.
-                var current = await assemblies.ReadAssemblyAsync(request.PickingAssemblyId, ct);
+                var current = await assemblies.ReadStartStateAsync(request.PickingAssemblyId, ct);
                 return current is { Status: PickingAssemblyStatus.InProgress }
                     && current.ResponsibleUserId == request.UserId.Trim()
                     ? OperationResult.Success() : allocated.Error!;

@@ -184,7 +184,7 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
                 return requested.Error!;
             attempt = requested.Value!;
             var post = await source.PostAsync(attempt.Kind, attempt.RefKey, ct);
-            if (post.StatusCode is not int code)
+            if (post.StatusCode is not int code || code is 502 or 504)
                 return await FailAsync(attempt, OperationError.Conflict(UnknownPost), ct, needsReview: true);
             if (code is < 200 or >= 300)
             {

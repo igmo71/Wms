@@ -34,6 +34,8 @@ public interface IPickingAssemblyStore
     Task<Guid?> FindLinkedAssemblyIdAsync(Guid sourceId, CancellationToken ct);
     Task<PickingAssembly?> ReadAssemblyAsync(Guid assemblyId, CancellationToken ct);
     Task<PickingAssembly?> ReadStartStateAsync(Guid assemblyId, CancellationToken ct);
+    Task<PickingAssembly?> ReadStartPlanAsync(Guid assemblyId, CancellationToken ct);
+    Task<Guid?> FindWarehouseIdAsync(Guid assemblyId, CancellationToken ct);
     Task<ShippingOrder?> ReadSourceAsync(Guid sourceId, CancellationToken ct);
     Task<PickingAssembly?> LoadAssemblyAsync(
         ICommandExecutionContext session, Guid assemblyId, CancellationToken ct);

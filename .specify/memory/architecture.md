@@ -158,12 +158,16 @@ changes only for a linked draft assembly in the same EF transaction.
 The source projection reads the order and its two line collections through
 split queries in the same serializable transaction. Start progress commands
 load the assembly and its source links. Draft plan validation and stock
-allocation load the plan lines where they need them.
+allocation load the plan lines where they need them. Draft validation reads
+the assembly graph through split queries in a serializable transaction.
+Allocation loads the selected plan separately under the warehouse allocation
+lock. Mobile warehouse checks read the assembly's warehouse ID.
 New links and plan lines of an already tracked assembly are explicitly staged
 for insertion; source synchronization likewise stages newly added draft lines.
 The start use case records its freeze, short execution lease, source PATCH intent
-and per-source outcome through command receipts and audit. HTTP calls happen
-between those database commands. The Integration writer owns the outbound PATCH
+and per-source outcome through command receipts and audit. The start serializes
+progress writes for the assembly revision while exchange calls for distinct
+orders can overlap. The Integration writer owns the outbound PATCH
 and POST protocol. Once confirmations are persisted, each allocation command
 takes a warehouse-scoped SQL application lock, selects the next ready assembly,
 then locks candidate locations in ID order before rereading stock. It commits

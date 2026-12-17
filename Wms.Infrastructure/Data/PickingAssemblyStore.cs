@@ -1,3 +1,4 @@
+using System.Data;
 using System.Globalization;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -29,6 +30,26 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         await using var db = await contextFactory.CreateDbContextAsync(ct);
         return await db.PickingAssemblies.AsNoTracking().Include(x => x.SourceLinks)
             .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
+    }
+
+    public async Task<PickingAssembly?> ReadStartPlanAsync(Guid assemblyId, CancellationToken ct)
+    {
+        using var activity = PickingTracing.Source.StartActivity("Read picking start plan");
+        activity?.SetTag("AssemblyId", assemblyId);
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var assembly = await db.PickingAssemblies.AsNoTracking()
+            .Include(x => x.SourceLinks).Include(x => x.PlanLines)
+            .AsSplitQuery().SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
+        await transaction.CommitAsync(ct);
+        return assembly;
+    }
+
+    public async Task<Guid?> FindWarehouseIdAsync(Guid assemblyId, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await db.PickingAssemblies.Where(x => x.Id == assemblyId)
+            .Select(x => (Guid?)x.WarehouseId).SingleOrDefaultAsync(ct);
     }
 
     public async Task<ShippingOrder?> ReadSourceAsync(Guid sourceId, CancellationToken ct)
@@ -73,8 +94,9 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
                 return OperationError.Conflict("Не удалось распределить товар; повторите начало сборки.");
         }
 
+        using var selectionActivity = PickingTracing.Source.StartActivity("Select picking assembly for allocation");
         var assemblies = db.PickingAssemblies.Where(x => x.WarehouseId == warehouseId);
-        var requested = await assemblies.Include(x => x.SourceLinks).Include(x => x.PlanLines)
+        var requested = await assemblies.Include(x => x.SourceLinks)
             .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
         if (requested?.IsReadyForAllocation != true)
             return new PickingStartSelection(requested, null);
@@ -93,9 +115,11 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         var next = requested;
         if (nextId != assemblyId)
             next = nextId is Guid id
-                ? await assemblies.Include(x => x.SourceLinks).Include(x => x.PlanLines)
+                ? await assemblies.Include(x => x.SourceLinks)
                     .SingleOrDefaultAsync(x => x.Id == id, ct)
                 : null;
+        if (next is { IsReadyForAllocation: true })
+            await db.Entry(next).Collection(x => x.PlanLines).LoadAsync(ct);
         return new PickingStartSelection(requested, next);
     }
 

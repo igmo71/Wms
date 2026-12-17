@@ -501,10 +501,10 @@ internal static class MobilePickingEndpoints
     {
         if (warehouseId == Guid.Empty || assemblyId == Guid.Empty)
             return OperationError.Invalid("Выберите склад и сборку.");
-        var assembly = await store.ReadAssemblyAsync(assemblyId, ct);
-        if (assembly is null)
+        var actualWarehouseId = await store.FindWarehouseIdAsync(assemblyId, ct);
+        if (actualWarehouseId is null)
             return OperationError.NotFound("Сборка WMS не найдена.");
-        return assembly.WarehouseId == warehouseId
+        return actualWarehouseId == warehouseId
             ? OperationResult.Success()
             : OperationError.Conflict("Сборка относится к другому складу.");
     }

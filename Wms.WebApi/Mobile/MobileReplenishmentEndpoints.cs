@@ -216,10 +216,10 @@ internal static class MobileReplenishmentEndpoints
     {
         if (assemblyId == Guid.Empty || warehouseId == Guid.Empty)
             return OperationError.Invalid("Выберите сборку и склад.");
-        var assembly = await store.ReadAssemblyAsync(assemblyId, ct);
-        return assembly is null
+        var actualWarehouseId = await store.FindWarehouseIdAsync(assemblyId, ct);
+        return actualWarehouseId is null
             ? OperationError.NotFound("Сборка WMS не найдена.")
-            : assembly.WarehouseId == warehouseId
+            : actualWarehouseId == warehouseId
                 ? OperationResult.Success()
                 : OperationError.Conflict("Сборка относится к другому складу.");
     }

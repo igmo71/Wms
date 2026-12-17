@@ -82,8 +82,10 @@ public sealed class ShippingSourceWriter(OneSDocumentWriter documents) : IShippi
         using var activity = PickingTracing.Source.StartActivity("Post shipping order in 1C", ActivityKind.Client);
         activity?.SetTag("RefKey", sourceId);
         var response = await documents.PostAsync(OneSDocumentKind.ShippingOrder, sourceId, ct);
+        var posted = new ShippingPostResponse(response.StatusCode, response.Error);
         activity?.SetTag("HttpStatusCode", (int?)response.StatusCode);
+        activity?.SetTag("OutcomeUnknown", posted.IsOutcomeUnknown);
         activity?.SetStatus(response.IsSuccess ? ActivityStatusCode.Ok : ActivityStatusCode.Error);
-        return new ShippingPostResponse(response.StatusCode, response.Error);
+        return posted;
     }
 }
