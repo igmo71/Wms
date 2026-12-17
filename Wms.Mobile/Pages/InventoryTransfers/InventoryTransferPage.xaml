@@ -3,27 +3,112 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
              Title="Перемещение">
+    <ContentPage.Resources>
+        <Style x:Key="TransferLocationIcon" TargetType="Path">
+            <Setter Property="WidthRequest" Value="20" />
+            <Setter Property="HeightRequest" Value="20" />
+            <Setter Property="Aspect" Value="Uniform" />
+            <Setter Property="VerticalOptions" Value="Center" />
+            <Setter Property="Stroke" Value="{AppThemeBinding Light={StaticResource Gray900Brush}, Dark={StaticResource WhiteBrush}}" />
+            <Setter Property="StrokeThickness" Value="2" />
+        </Style>
+
+        <Style x:Key="TransferLocationAddress" TargetType="Label" BasedOn="{StaticResource WorkflowHeading}">
+            <Setter Property="FontSize" Value="22" />
+            <Setter Property="VerticalTextAlignment" Value="Center" />
+        </Style>
+
+        <Style x:Key="TransferChangeLocationButton" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}">
+            <Setter Property="BackgroundColor" Value="Transparent" />
+            <Setter Property="TextColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+            <Setter Property="BorderColor" Value="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource PrimaryDark}}" />
+            <Setter Property="BorderWidth" Value="1" />
+            <Setter Property="FontFamily" Value="OpenSansSemibold" />
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="VerticalOptions" Value="Center" />
+        </Style>
+    </ContentPage.Resources>
+
     <Grid Style="{StaticResource WorkflowLayout}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
         <Picker x:Name="WarehousePicker" Title="Склад" ItemDisplayBinding="{Binding Name}"
                 SelectedIndexChanged="OnWarehouseChanged" />
+
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                 <Label x:Name="InstructionLabel" FontAttributes="Bold" />
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
-                <Label x:Name="SourceLabel" FontSize="13" />
-                <Label x:Name="DestinationLabel" FontSize="13" />
-                <VerticalStackLayout x:Name="StockCards" Spacing="8" />
+
+                <Border x:Name="RouteCard" IsVisible="False">
+                    <VerticalStackLayout Spacing="6">
+                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Path Style="{StaticResource TransferLocationIcon}"
+                                  Data="M3,14 H7 L9,17 H15 L17,14 H21 V21 H3 Z M12,13 V3 M8,7 L12,3 L16,7"
+                                  SemanticProperties.Description="Ячейка-источник" />
+                            <Label Grid.Column="1" x:Name="SourceLabel" Style="{StaticResource TransferLocationAddress}" />
+                            <Button Grid.Column="2" x:Name="ResetButton" Text="Сменить" Clicked="OnResetClicked"
+                                    Style="{StaticResource TransferChangeLocationButton}"
+                                    SemanticProperties.Description="Сменить исходную ячейку" />
+                        </Grid>
+
+                        <Grid x:Name="DestinationRow" IsVisible="False" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                            <Path Style="{StaticResource TransferLocationIcon}"
+                                  Data="M3,14 H7 L9,17 H15 L17,14 H21 V21 H3 Z M12,3 V13 M8,9 L12,13 L16,9"
+                                  SemanticProperties.Description="Ячейка назначения" />
+                            <Label Grid.Column="1" x:Name="DestinationLabel" Style="{StaticResource TransferLocationAddress}" />
+                            <Button Grid.Column="2" x:Name="ChangeDestinationButton" Text="Сменить" Clicked="OnChangeDestinationClicked"
+                                    Style="{StaticResource TransferChangeLocationButton}"
+                                    SemanticProperties.Description="Сменить ячейку назначения" />
+                        </Grid>
+                    </VerticalStackLayout>
+                </Border>
+
+                <VerticalStackLayout x:Name="StockCards" Spacing="5">
+                    <BindableLayout.ItemTemplate>
+                        <DataTemplate x:DataType="local:InventoryTransferSkuCard">
+                            <Border>
+                                <VerticalStackLayout Spacing="5">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <Label Text="{Binding SkuName}" FontSize="16" FontFamily="OpenSansSemibold"
+                                               LineBreakMode="WordWrap" />
+                                        <Label Grid.Column="1" Text="{Binding Unit}" Style="{StaticResource WorkflowCaption}"
+                                               MaximumWidthRequest="90" LineBreakMode="WordWrap" HorizontalTextAlignment="End"
+                                               VerticalTextAlignment="Center" />
+                                    </Grid>
+                                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding Groups}" Spacing="4">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="local:InventoryTransferQuantityRow">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                    <VerticalStackLayout Spacing="2" VerticalOptions="Center">
+                                                        <Label Text="{Binding ExpirationText}" Style="{StaticResource WorkflowCaption}" />
+                                                        <Label Text="{Binding AccountingText}" FontSize="13" />
+                                                        <Label Text="{Binding AvailableText}" FontSize="13" FontFamily="OpenSansSemibold" />
+                                                    </VerticalStackLayout>
+                                                    <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
+                                                        <Label Text="К переносу" Style="{StaticResource WorkflowCaption}"
+                                                               HorizontalTextAlignment="End" />
+                                                        <Entry Text="{Binding QuantityText, Mode=TwoWay}" IsEnabled="{Binding CanEdit}"
+                                                               Style="{StaticResource WorkflowQuantity}" Keyboard="Numeric"
+                                                               MinimumWidthRequest="80" HorizontalTextAlignment="End"
+                                                               SemanticProperties.Description="{Binding QuantityDescription}"
+                                                               BindingContextChanged="OnQuantityContextChanged" />
+                                                    </VerticalStackLayout>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
+                                </VerticalStackLayout>
+                            </Border>
+                        </DataTemplate>
+                    </BindableLayout.ItemTemplate>
+                </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
+
         <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <Label x:Name="StatusLabel" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Button x:Name="RefreshSourceButton" Text="Обновить содержимое" Clicked="OnRefreshSourceClicked"
-                    Style="{StaticResource WorkflowSecondaryButton}" IsVisible="False" />
-            <Button x:Name="ChangeDestinationButton" Text="Сменить назначение" Clicked="OnChangeDestinationClicked"
-                    Style="{StaticResource WorkflowSecondaryButton}" IsVisible="False" />
-            <Button x:Name="ResetButton" Text="Сменить источник" Clicked="OnResetClicked"
                     Style="{StaticResource WorkflowSecondaryButton}" IsVisible="False" />
             <Button x:Name="ConfirmButton" Text="Переместить" Clicked="OnConfirmClicked" IsVisible="False" />
         </VerticalStackLayout>

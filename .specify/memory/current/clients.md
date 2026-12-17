@@ -138,7 +138,9 @@ permission from «Инвентаризация» by choosing the warehouse and c
 TSD opens the transfer screen for the selected warehouse. The first cell scan
 shows SKU cards with accounting and available quantities by expiration group.
 The quantity starts with the available balance, and zero excludes that group.
-The second cell scan sets the destination. One confirmation posts the selected
+The second cell scan sets the destination. The route uses the replenishment
+direction icons and large addresses, with a change action beside each cell.
+One confirmation posts the selected
 groups. During an uncertain result, TSD retains the exact request for retry.
 A stale source requires a fresh snapshot and confirmation.
 

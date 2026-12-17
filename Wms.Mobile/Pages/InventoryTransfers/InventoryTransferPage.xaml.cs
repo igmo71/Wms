@@ -12,7 +12,7 @@ public partial class InventoryTransferPage : ContentPage
     private readonly MobileReferenceDataClient _reference;
     private readonly MobileWarehouseSelection _warehouseSelection;
     private readonly IOperationalBarcodeScanner _scanner;
-    private readonly List<(MobileInventoryTransferStockGroup Group, Entry Quantity)> _rows = [];
+    private readonly List<InventoryTransferQuantityRow> _rows = [];
     private MobileInventoryTransferSource? _source;
     private MobileStorageLocationResponse? _destination;
     private MobileConfirmInventoryTransferRequest? _pending;
@@ -55,9 +55,9 @@ public partial class InventoryTransferPage : ContentPage
                         ApplySource(saved.Source, saved.SourceCode);
                         _destination = saved.Destination;
                         _pending = saved.Request;
-                        foreach (var (group, quantity) in _rows)
-                            quantity.Text = Format(saved.Request.Lines.FirstOrDefault(x =>
-                                x.SkuId == group.SkuId && x.ExpirationDate == group.ExpirationDate)?.Quantity ?? 0m);
+                        foreach (var row in _rows)
+                            row.QuantityText = Format(saved.Request.Lines.FirstOrDefault(x =>
+                                x.SkuId == row.Group.SkuId && x.ExpirationDate == row.Group.ExpirationDate)?.Quantity ?? 0m);
                     }
                 }
                 WarehousePicker.SelectedIndex = index;
@@ -131,38 +131,16 @@ public partial class InventoryTransferPage : ContentPage
         _sourceCode = code;
         _refreshRequired = false;
         _rows.Clear();
-        StockCards.Children.Clear();
+        var cards = new List<InventoryTransferSkuCard>();
         foreach (var sku in source.Groups.GroupBy(x => x.SkuId))
         {
             var first = sku.First();
-            var card = new VerticalStackLayout { Spacing = 6 };
-            card.Children.Add(new Label { Text = first.SkuName, FontAttributes = FontAttributes.Bold });
-            card.Children.Add(new Label { Text = $"Ед. изм. {first.BaseUnit ?? "не указана"}", FontSize = 13 });
-            foreach (var group in sku)
-            {
-                var entry = new Entry
-                {
-                    Keyboard = Keyboard.Numeric,
-                    Placeholder = "Количество",
-                    Text = Format(group.AvailableQuantity),
-                    IsEnabled = group.AvailableQuantity > 0,
-                    HorizontalOptions = LayoutOptions.End
-                };
-                var row = new Grid { ColumnSpacing = 8 };
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Star });
-                row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-                row.Add(new Label
-                {
-                    Text = $"Срок {group.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан"}\n"
-                        + $"Остаток {Format(group.AccountingQuantity)} · Доступно {Format(group.AvailableQuantity)}",
-                    VerticalOptions = LayoutOptions.Center
-                });
-                row.Add(entry, 1, 0);
-                card.Children.Add(row);
-                _rows.Add((group, entry));
-            }
-            StockCards.Children.Add(new Border { Padding = 10, Content = card });
+            var groups = sku.Select(group => new InventoryTransferQuantityRow(group,
+                Format(group.AvailableQuantity))).ToArray();
+            _rows.AddRange(groups);
+            cards.Add(new(first.SkuName, first.BaseUnit ?? "Ед. изм. не указана", groups));
         }
+        BindableLayout.SetItemsSource(StockCards, cards);
 
         if (!_rows.Any(x => x.Group.AvailableQuantity > 0))
             ErrorLabel.Text = "В исходной ячейке нет доступного остатка.";
@@ -177,14 +155,15 @@ public partial class InventoryTransferPage : ContentPage
         if (_pending is null)
         {
             var lines = new List<MobileInventoryTransferLine>();
-            foreach (var (group, input) in _rows)
+            foreach (var row in _rows)
             {
-                if (!decimal.TryParse(input.Text?.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                var group = row.Group;
+                if (!decimal.TryParse(row.QuantityText?.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
                         CultureInfo.InvariantCulture, out var quantity)
                     || quantity < 0 || decimal.Round(quantity, 3) != quantity || quantity > group.AvailableQuantity)
                 {
                     ErrorLabel.Text = $"Проверьте количество для «{group.SkuName}» в пределах доступного остатка.";
-                    input.Focus();
+                    row.Input?.Focus();
                     return;
                 }
                 if (quantity > 0)
@@ -226,14 +205,15 @@ public partial class InventoryTransferPage : ContentPage
             || WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
             return;
 
-        var entered = _rows.ToDictionary(x => (x.Group.SkuId, x.Group.ExpirationDate), x => x.Quantity.Text);
+        var entered = _rows.ToDictionary(x => (x.Group.SkuId, x.Group.ExpirationDate), x => x.QuantityText);
         await RunAsync(async () =>
         {
             ApplySource(await _transfers.GetSourceAsync(warehouse.Id, code), code);
-            foreach (var (group, quantity) in _rows)
+            foreach (var row in _rows)
             {
+                var group = row.Group;
                 var old = entered.GetValueOrDefault((group.SkuId, group.ExpirationDate));
-                quantity.Text = decimal.TryParse(old?.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                row.QuantityText = decimal.TryParse(old?.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
                     CultureInfo.InvariantCulture, out var value)
                     ? Format(Math.Clamp(value, 0, group.AvailableQuantity))
                     : "0";
@@ -277,7 +257,7 @@ public partial class InventoryTransferPage : ContentPage
         _destination = null;
         _refreshRequired = false;
         _rows.Clear();
-        StockCards.Children.Clear();
+        BindableLayout.SetItemsSource(StockCards, null);
     }
 
     private async Task RunAsync(Func<Task> action)
@@ -321,10 +301,10 @@ public partial class InventoryTransferPage : ContentPage
         ConfirmButton.IsVisible = _destination is not null && !_refreshRequired;
         ConfirmButton.IsEnabled = !_busy;
         ConfirmButton.Text = _pending is null ? "Переместить" : "Повторить подтверждение";
-        SourceLabel.Text = _source is null ? string.Empty : $"Из {_source.Address}";
-        SourceLabel.IsVisible = _source is not null;
-        DestinationLabel.Text = _destination is null ? string.Empty : $"В {_destination.Address}";
-        DestinationLabel.IsVisible = _destination is not null;
+        RouteCard.IsVisible = _source is not null;
+        SourceLabel.Text = _source?.Address;
+        DestinationRow.IsVisible = _destination is not null;
+        DestinationLabel.Text = _destination?.Address;
         InstructionLabel.Text = WarehousePicker.SelectedItem is null ? "Выберите склад."
             : _source is null ? "Отсканируйте исходную ячейку."
             : _refreshRequired ? "Обновите содержимое ячейки перед подтверждением."
@@ -344,5 +324,40 @@ public partial class InventoryTransferPage : ContentPage
             CameraScannerView.Stop();
     }
 
+    private void OnQuantityContextChanged(object? sender, EventArgs e)
+    {
+        if (sender is Entry { BindingContext: InventoryTransferQuantityRow row } entry)
+            row.Input = entry;
+    }
+
     private static string Format(decimal quantity) => quantity.ToString("0.###", CultureInfo.CurrentCulture);
+}
+
+public sealed record InventoryTransferSkuCard(string SkuName, string Unit,
+    IReadOnlyList<InventoryTransferQuantityRow> Groups);
+
+public sealed class InventoryTransferQuantityRow(MobileInventoryTransferStockGroup group, string quantityText)
+    : BindableObject
+{
+    private string? _quantityText = quantityText;
+
+    internal MobileInventoryTransferStockGroup Group { get; } = group;
+    internal Entry? Input { get; set; }
+    public bool CanEdit => Group.AvailableQuantity > 0;
+    public string ExpirationText => $"Срок {Group.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан"}";
+    public string AccountingText => $"Остаток {Group.AccountingQuantity:0.###}";
+    public string AvailableText => $"Доступно {Group.AvailableQuantity:0.###}";
+    public string QuantityDescription => $"К переносу. {Group.SkuName}. {ExpirationText}.";
+
+    public string? QuantityText
+    {
+        get => _quantityText;
+        set
+        {
+            if (_quantityText == value)
+                return;
+            _quantityText = value;
+            OnPropertyChanged();
+        }
+    }
 }
