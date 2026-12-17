@@ -213,7 +213,8 @@ SKU selections. The location-type selector supports multiple values, with
 open in dialogs. «Применить» updates the filters on the page. Inline clear
 buttons reset individual filters. The SKU picker searches substrings of the
 name, code, article number and linked barcodes. It shows the total number of
-matching SKUs, lists each match once and loads results as the list is scrolled.
+matching SKUs and lists each match once. The picker preloads the next batch
+as the list approaches it and reuses recent batches within the same search.
 Changing the search starts the list at the top and preserves selected SKUs.
 
 «Сформировать» applies the filters. A filter change clears the previous result.

@@ -8,7 +8,7 @@ public interface ICellStockStatementStore
 
     Task<OperationResult<IReadOnlyList<CellStockLocation>>> ReadLocationsAsync(Guid warehouseId, CancellationToken ct);
 
-    Task<CellStockSkuPage> SearchSkusAsync(string text, int skip, int take, CancellationToken ct);
+    Task<CellStockSkuPage> SearchSkusAsync(string text, int skip, int take, bool includeTotal, CancellationToken ct);
 
     Task<OperationResult<CellStockStatementData>> ReadAsync(
         CellStockStatementFilter filter, DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, CancellationToken ct);

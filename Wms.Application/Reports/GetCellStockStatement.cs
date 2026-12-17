@@ -29,7 +29,7 @@ public sealed class GetCellStockStatement(
     }
 
     public async Task<OperationResult<CellStockSkuPage>> SearchSkusAsync(
-        string? userId, string? text, int skip, int take, CancellationToken ct = default)
+        string? userId, string? text, int skip, int take, bool includeTotal, CancellationToken ct = default)
     {
         var authorization = await permission.RequireManagerAsync(userId, ct);
         if (!authorization.IsSuccess)
@@ -41,7 +41,7 @@ public sealed class GetCellStockStatement(
         if (string.IsNullOrWhiteSpace(text))
             return new CellStockSkuPage([], 0);
 
-        return await store.SearchSkusAsync(text, skip, take, ct);
+        return await store.SearchSkusAsync(text, skip, take, includeTotal, ct);
     }
 
     public async Task<OperationResult<CellStockStatementResult>> ExecuteAsync(
