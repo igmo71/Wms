@@ -599,13 +599,6 @@ namespace Wms.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<DateTimeOffset?>("CompletedAtUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("CompletedBy")
-                        .HasMaxLength(36)
-                        .HasColumnType("nvarchar(36)");
-
                     b.Property<DateTimeOffset>("CreatedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -622,39 +615,12 @@ namespace Wms.Data.Migrations
                         .HasMaxLength(32)
                         .HasColumnType("nvarchar(32)");
 
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.Property<DateTimeOffset?>("StartedAtUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("StartedBy")
-                        .HasMaxLength(36)
-                        .HasColumnType("nvarchar(36)");
-
-                    b.Property<int>("Status")
-                        .HasColumnType("int");
-
-                    b.Property<Guid?>("TransitStorageLocationId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset?>("UpdatedAtUtc")
-                        .HasColumnType("datetimeoffset");
-
                     b.Property<Guid>("WarehouseId")
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
                     b.HasIndex("Number");
-
-                    b.HasIndex("TransitStorageLocationId")
-                        .IsUnique()
-                        .HasDatabaseName("IX_InventoryTransfers_TransitStorageLocationId")
-                        .HasFilter("[TransitStorageLocationId] IS NOT NULL AND [Status] IN (0, 1)");
 
                     b.HasIndex("WarehouseId", "Date");
 
@@ -920,32 +886,6 @@ namespace Wms.Data.Migrations
                     b.HasIndex("StockKeepingUnitId");
 
                     b.ToTable("LicensePlateNumberPutaways");
-                });
-
-            modelBuilder.Entity("Wms.Domain.OperatorTransitLocation", b =>
-                {
-                    b.Property<Guid>("WarehouseId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<string>("UserId")
-                        .HasColumnType("nvarchar(450)");
-
-                    b.Property<Guid>("StorageLocationId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("WarehouseId", "UserId")
-                        .HasName("PK_OperatorTransitLocations");
-
-                    b.HasIndex("StorageLocationId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_OperatorTransitLocations_StorageLocationId");
-
-                    b.HasIndex("UserId");
-
-                    b.ToTable("OperatorTransitLocations", null, t =>
-                        {
-                            t.HasCheckConstraint("CK_OperatorTransitLocations_UserIdLength", "DATALENGTH([UserId]) BETWEEN 2 AND 72");
-                        });
                 });
 
             modelBuilder.Entity("Wms.Domain.OrganizationalUnit", b =>
@@ -2765,11 +2705,6 @@ namespace Wms.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("WarehouseId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_Zones_TransitWarehouse")
-                        .HasFilter("[Type] = 2");
-
                     b.HasIndex("WarehouseId", "Code")
                         .IsUnique();
 
@@ -3002,18 +2937,11 @@ namespace Wms.Data.Migrations
 
             modelBuilder.Entity("Wms.Domain.InventoryTransfer", b =>
                 {
-                    b.HasOne("Wms.Domain.StorageLocation", "TransitStorageLocation")
-                        .WithMany()
-                        .HasForeignKey("TransitStorageLocationId")
-                        .OnDelete(DeleteBehavior.Restrict);
-
                     b.HasOne("Wms.Domain.Warehouse", "Warehouse")
                         .WithMany()
                         .HasForeignKey("WarehouseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-
-                    b.Navigation("TransitStorageLocation");
 
                     b.Navigation("Warehouse");
                 });
@@ -3154,27 +3082,6 @@ namespace Wms.Data.Migrations
                     b.Navigation("SourceStorageLocation");
 
                     b.Navigation("StockKeepingUnit");
-                });
-
-            modelBuilder.Entity("Wms.Domain.OperatorTransitLocation", b =>
-                {
-                    b.HasOne("Wms.Domain.StorageLocation", null)
-                        .WithMany()
-                        .HasForeignKey("StorageLocationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Wms.Data.ApplicationUser", null)
-                        .WithMany()
-                        .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
-                    b.HasOne("Wms.Domain.Warehouse", null)
-                        .WithMany()
-                        .HasForeignKey("WarehouseId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
                 });
 
             modelBuilder.Entity("Wms.Domain.PickingAllocation", b =>
