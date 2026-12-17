@@ -337,7 +337,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         var close = new ClosePickingAssembly(executor, assemblyStore, checker,
             new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
-            new ReplenishmentStore(database), transport, permission,
+            transport, permission,
             TimeProvider.System);
         var exchangeStore = new ShippingExchangeStore(database);
         var exchange = new ExchangeShippingDocument(exchangeStore, transport,

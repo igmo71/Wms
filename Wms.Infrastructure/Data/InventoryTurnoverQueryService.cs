@@ -71,11 +71,11 @@ public class InventoryTurnoverQueryService(IDbContextFactory<ApplicationDbContex
             .AsNoTracking()
             .Where(x => shippingOrderIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
-        var replenishmentTasks = await dbContext.ReplenishmentTasks.AsNoTracking()
+        var replenishmentTasks = await dbContext.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
             .Where(x => replenishmentTaskIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
         var relatedAssemblyIds = pickingAssemblyIds.Concat(replenishmentTasks.Values
-            .Select(x => x.PickingAssemblyId)).Distinct().ToArray();
+            .SelectMany(x => x.Contributions).Select(x => x.PickingAssemblyId)).Distinct().ToArray();
         var pickingAssemblies = await dbContext.PickingAssemblies.AsNoTracking()
             .Where(x => relatedAssemblyIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
@@ -99,7 +99,8 @@ public class InventoryTurnoverQueryService(IDbContextFactory<ApplicationDbContex
                         && pickingAssemblies.TryGetValue(recorderId, out var assembly) => assembly.Number,
                     RecorderType.ReplenishmentTask when turnover.InventoryMovement.RecorderId is Guid recorderId
                         && replenishmentTasks.TryGetValue(recorderId, out var task) =>
-                            pickingAssemblies.GetValueOrDefault(task.PickingAssemblyId)?.Number,
+                            string.Join(", ", task.Contributions.Select(c => pickingAssemblies.GetValueOrDefault(c.PickingAssemblyId)?.Number)
+                                .OfType<string>().Order()),
                     RecorderType.InventoryTransfer when turnover.InventoryMovement.RecorderId is Guid recorderId
                         && transfers.TryGetValue(recorderId, out var transfer) => transfer.Number,
                     _ => null
@@ -158,7 +159,7 @@ public class InventoryTurnoverQueryService(IDbContextFactory<ApplicationDbContex
                 .Where(x => x.Number.Contains(searchString))
                 .Select(x => x.Id).ToArrayAsync(ct);
             var replenishmentTaskIds = await dbContext.ReplenishmentTasks
-                .Where(x => pickingAssemblyIds.Contains(x.PickingAssemblyId))
+                .Where(x => x.Contributions.Any(c => pickingAssemblyIds.Contains(c.PickingAssemblyId)))
                 .Select(x => x.Id).ToArrayAsync(ct);
             var transferIds = await dbContext.InventoryTransfers
                 .Where(x => x.Number!.Contains(searchString))

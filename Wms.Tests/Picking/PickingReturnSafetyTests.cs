@@ -56,7 +56,6 @@ public sealed class PickingReturnSafetyTests(SqlDatabase database)
         var stock = new StockAvailabilityStore(database);
         var routeStock = new AdjustPickingRouteStock(assemblyStore, stock, new BuildPickingRoute());
         var pick = new ConfirmPick(executor, assemblyStore, stock, stock,
-            new ReplenishmentStore(database),
             permission, routeStock, TimeProvider.System);
         var report = new ReportPickingShortage(executor, assemblyStore, stock,
             stock, stock, permission, routeStock, TimeProvider.System);

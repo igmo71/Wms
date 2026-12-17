@@ -8,17 +8,18 @@ using Wms.Domain.Enums;
 
 namespace Wms.Data;
 
-public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> factory)
+public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> factory)
     : IReplenishmentStore
 {
+    private readonly IDbContextFactory<ApplicationDbContext> contextFactory = factory;
     public async Task<ReplenishmentActiveSourceState> LoadActiveSourceAsync(
         ICommandExecutionContext context, Guid taskId, CancellationToken ct)
     {
         var session = context as CommandExecutionStore.Session
             ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        await session.BeginSerializableAsync(ct);
+        await LockTaskScopeAsync(session, x => x.Id == taskId, ct);
         var task = await session.Db.ReplenishmentTasks
-            .Include(x => x.SourceCycles).ThenInclude(x => x.Transfers)
+            .Include(x => x.Contributions).Include(x => x.SourceCycles).ThenInclude(x => x.Transfers).ThenInclude(x => x.Allocations).AsSplitQuery()
             .SingleOrDefaultAsync(x => x.Id == taskId, ct);
         var cycle = task?.SourceCycles.SingleOrDefault(x => x.CompletedAtUtc is null);
         var source = cycle is null ? null : await session.Db.StorageLocations
@@ -48,27 +49,28 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
         return OperationResult.Success();
     }
 
-    public async Task<IReadOnlyList<ReplenishmentTask>> LoadForAssemblyAsync(
-        ICommandExecutionContext context, Guid assemblyId, CancellationToken ct)
+    public async Task<OperationResult<int>> CompleteWaitingCancellationsAsync(
+        ICommandExecutionContext context, Guid cycleId, DateTimeOffset now, CancellationToken ct)
     {
-        var session = context as CommandExecutionStore.Session
-            ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        if (session.Db.Database.CurrentTransaction is null)
-            throw new InvalidOperationException("Задания сборки читаются в транзакции команды.");
-        return await session.Db.ReplenishmentTasks
-            .Include(x => x.SourceCycles)
-            .Where(x => x.PickingAssemblyId == assemblyId).ToArrayAsync(ct);
-    }
-
-    public async Task<PickingAssembly?> LoadCancellationAssemblyAsync(
-        ICommandExecutionContext context, Guid assemblyId, CancellationToken ct)
-    {
-        var session = context as CommandExecutionStore.Session
-            ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        if (session.Db.Database.CurrentTransaction is null)
-            throw new InvalidOperationException("Отмена сборки читается в транзакции команды.");
-        return await session.Db.PickingAssemblies.Include(x => x.SourceLinks)
-            .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
+        var db = Session(context).Db;
+        var waiting = db.Set<ReplenishmentCancellationWait>();
+        var completedWaits = await waiting.Where(x => x.ReplenishmentSourceCycleId == cycleId).ToArrayAsync(ct);
+        if (completedWaits.Length == 0) return 0;
+        var ids = completedWaits.Select(x => x.PickingAssemblyId).ToArray();
+        waiting.RemoveRange(completedWaits);
+        var assemblies = await db.PickingAssemblies.Include(x => x.SourceLinks).Where(x => ids.Contains(x.Id)
+            && x.Status == PickingAssemblyStatus.CancellationPending).ToArrayAsync(ct);
+        var stillWaiting = await waiting.Where(x => ids.Contains(x.PickingAssemblyId)
+                && x.ReplenishmentSourceCycleId != cycleId && x.Cycle!.CompletedAtUtc == null)
+            .Select(x => x.PickingAssemblyId).Distinct().ToArrayAsync(ct);
+        var count = 0;
+        foreach (var assembly in assemblies.Where(x => x.ActiveSources.Count == 0 && !stillWaiting.Contains(x.Id)))
+        {
+            var completed = assembly.CompleteCancellation(now, hasActiveReplenishments: false);
+            if (!completed.IsSuccess) return completed.Error!;
+            count++;
+        }
+        return count;
     }
 
     public async Task<ReplenishmentTransferCorrectionState?> LoadTransferCorrectionAsync(
@@ -76,9 +78,9 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
     {
         var session = context as CommandExecutionStore.Session
             ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        await session.BeginSerializableAsync(ct);
+        await LockTaskScopeAsync(session, x => x.SourceCycles.Any(c => c.Transfers.Any(t => t.Id == transferId)), ct);
         var task = await session.Db.ReplenishmentTasks
-            .Include(x => x.SourceCycles).ThenInclude(x => x.Transfers)
+            .Include(x => x.Contributions).Include(x => x.SourceCycles).ThenInclude(x => x.Transfers).ThenInclude(x => x.Allocations).AsSplitQuery()
             .SingleOrDefaultAsync(x => x.SourceCycles.Any(c =>
                 c.Transfers.Any(t => t.Id == transferId)), ct);
         if (task is null) return null;
@@ -95,12 +97,14 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
     public async Task<IReadOnlyList<ReplenishmentTaskSummary>> ReadAssemblyTaskSummariesAsync(
         Guid assemblyId, CancellationToken ct)
     {
-        await using var db = await factory.CreateDbContextAsync(ct);
-        var tasks = await db.ReplenishmentTasks.AsNoTracking()
-            .Include(x => x.SourceCycles).ThenInclude(x => x.Transfers)
-            .Where(x => x.PickingAssemblyId == assemblyId)
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        var tasks = await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions).Include(x => x.SourceCycles).ThenInclude(x => x.Transfers).ThenInclude(x => x.Allocations).AsSplitQuery()
+            .Where(x => x.Contributions.Any(c => c.PickingAssemblyId == assemblyId))
             .OrderByDescending(x => x.OrderedAtUtc).ThenBy(x => x.Id).ToArrayAsync(ct);
         if (tasks.Length == 0) return [];
+        var awaitedCycles = (await db.Set<ReplenishmentCancellationWait>().AsNoTracking()
+            .Where(x => x.PickingAssemblyId == assemblyId && x.Cycle!.CompletedAtUtc == null)
+            .Select(x => x.ReplenishmentSourceCycleId).ToArrayAsync(ct)).ToHashSet();
         var steps = tasks.SelectMany(task => task.SourceCycles.SelectMany(cycle =>
             cycle.Transfers.Select(transfer => new { task, cycle, transfer })))
             .ToArray();
@@ -134,19 +138,30 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
                 x.transfer.ExpirationDate, x.transfer.Quantity,
                 EffectiveQuantity(x.task, x.transfer, x.cycle,
                     byTransfer[x.transfer.Id]),
-                x.transfer.ConfirmedBy, x.transfer.ConfirmedAtUtc)).ToLookup(x => x.TaskId);
+                x.transfer.ConfirmedBy, x.transfer.ConfirmedAtUtc)
+                {
+                    InventoryMovementId = x.transfer.InventoryMovementId,
+                    AllocatedToAssembly = x.transfer.Allocations
+                        .Where(a => a.PickingAssemblyId == assemblyId).Sum(a => a.Quantity)
+                })
+            .ToLookup(x => x.TaskId);
         return tasks.Select(task => new ReplenishmentTaskSummary(task.Id,
             task.StockKeepingUnitId, skus.GetValueOrDefault(task.StockKeepingUnitId),
             task.Status, task.OrderedQuantity, task.TransferredQuantity,
-            task.OrderedAtUtc, transfers[task.Id].ToArray())).ToArray();
+            task.OrderedAtUtc, transfers[task.Id].ToArray())
+        {
+            AssemblyOrderedQuantity = task.Contributions.Single(c => c.PickingAssemblyId == assemblyId).OrderedQuantity,
+            AssemblyRemainingQuantity = task.Contributions.Single(c => c.PickingAssemblyId == assemblyId).RemainingQuantity,
+            OpenCyclesAwaitedByAssembly = task.SourceCycles.Count(x => awaitedCycles.Contains(x.Id))
+        }).ToArray();
     }
 
     public async Task<ReplenishmentTaskDetail?> ReadTaskAsync(
         Guid taskId, CancellationToken ct)
     {
-        await using var db = await factory.CreateDbContextAsync(ct);
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
         var task = await db.ReplenishmentTasks.AsNoTracking()
-            .Include(x => x.SourceCycles).ThenInclude(x => x.Transfers)
+            .Include(x => x.Contributions).Include(x => x.SourceCycles).ThenInclude(x => x.Transfers).ThenInclude(x => x.Allocations).AsSplitQuery()
             .SingleOrDefaultAsync(x => x.Id == taskId, ct);
         if (task is null) return null;
         var cycles = task.SourceCycles.OrderBy(x => x.StartedAtUtc).ToArray();
@@ -182,10 +197,11 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
         var skus = await db.StockKeepingUnits.AsNoTracking()
             .Where(x => skuIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.Code, ct);
-        return new ReplenishmentTaskDetail(task.Id, task.PickingAssemblyId,
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        return new ReplenishmentTaskDetail(task.Id,
             task.WarehouseId, task.StockKeepingUnitId,
             skus.GetValueOrDefault(task.StockKeepingUnitId),
-            task.OrderedQuantity, task.TransferredQuantity, task.Status,
+            task.OrderedQuantity, task.TransferredQuantity, task.RemainingQuantity, task.Status,
             task.AssignedTo, task.OrderedAtUtc,
             task.RecommendedSourceStorageLocationId,
             task.RecommendedSourceStorageLocationId is Guid recommendedSourceId
@@ -211,7 +227,9 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
                     .ToArray())
                 { SourceName = names.GetValueOrDefault(cycle.SourceStorageLocationId) })
                 .ToArray(),
-            balances.Select(balance => new ReplenishmentSourceStockView(
+            balances.Where(balance => balance.StockKeepingUnitId != task.StockKeepingUnitId
+                || balance.ExpirationDate is null || balance.ExpirationDate >= today)
+                .Select(balance => new ReplenishmentSourceStockView(
                 balance.StockKeepingUnitId,
                 skus.GetValueOrDefault(balance.StockKeepingUnitId),
                 balance.ExpirationDate, Math.Max(0, balance.Quantity - shortages
@@ -260,10 +278,10 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
     {
         var session = context as CommandExecutionStore.Session
             ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        await session.BeginSerializableAsync(ct);
+        await LockTaskScopeAsync(session, x => x.Id == taskId, ct);
         var db = session.Db;
         var task = await db.ReplenishmentTasks
-            .Include(x => x.SourceCycles).ThenInclude(x => x.Transfers)
+            .Include(x => x.Contributions).Include(x => x.SourceCycles).ThenInclude(x => x.Transfers).ThenInclude(x => x.Allocations).AsSplitQuery()
             .SingleOrDefaultAsync(x => x.Id == taskId, ct);
         if (task is null)
             return new ReplenishmentTransferState(null, null, null, new HashSet<Guid>());
@@ -292,7 +310,7 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
     {
         var session = context as CommandExecutionStore.Session
             ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        await session.BeginSerializableAsync(ct);
+        await LockTaskScopeAsync(session, x => x.Id == taskId, ct);
         var task = await session.Db.ReplenishmentTasks
             .Include(x => x.SourceCycles)
             .SingleOrDefaultAsync(x => x.Id == taskId, ct);
@@ -302,22 +320,7 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
                 .Include(x => x.ActiveLock)
                 .SingleOrDefaultAsync(x => x.WarehouseId == task.WarehouseId
                     && x.Code == locationCode, ct);
-        var assembly = task is null ? null
-            : await session.Db.PickingAssemblies.AsNoTracking()
-                .SingleOrDefaultAsync(x => x.Id == task.PickingAssemblyId, ct);
-        return new ReplenishmentSourceStartState(task, location, assembly);
-    }
-
-    public async Task<IReadOnlyList<ReplenishmentTask>> LoadOrderedTasksAsync(
-        ICommandExecutionContext context, Guid warehouseId, Guid skuId,
-        CancellationToken ct)
-    {
-        var db = (context as CommandExecutionStore.Session)?.Db
-            ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        return await db.ReplenishmentTasks.Where(x => x.WarehouseId == warehouseId
-                && x.StockKeepingUnitId == skuId
-                && x.Status == ReplenishmentTaskStatus.Ordered)
-            .OrderBy(x => x.OrderedAtUtc).ThenBy(x => x.Id).ToArrayAsync(ct);
+        return new ReplenishmentSourceStartState(task, location);
     }
 
     public async Task<IReadOnlySet<Guid>> ReadReservedLocationIdsAsync(
@@ -342,22 +345,22 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
     public async Task<IReadOnlyList<ReplenishmentQueueEntry>> ReadQueueAsync(
         Guid warehouseId, CancellationToken ct)
     {
-        await using var db = await factory.CreateDbContextAsync(ct);
-        var tasks = await db.ReplenishmentTasks.AsNoTracking()
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        var tasks = await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
             .Where(x => x.WarehouseId == warehouseId
                 && (x.Status == ReplenishmentTaskStatus.Ordered
                     || x.Status == ReplenishmentTaskStatus.InProgress))
             .ToArrayAsync(ct);
         if (tasks.Length == 0) return [];
 
-        var assemblyIds = tasks.Select(x => x.PickingAssemblyId).Distinct().ToArray();
+        var assemblyIds = tasks.SelectMany(x => x.Contributions).Select(x => x.PickingAssemblyId).Distinct().ToArray();
         var skuIds = tasks.Select(x => x.StockKeepingUnitId).Distinct().ToArray();
         var locationIds = tasks.SelectMany(x => new[]
             { x.RecommendedSourceStorageLocationId,
                 x.RecommendedDestinationStorageLocationId })
             .Where(x => x.HasValue).Select(x => x!.Value).Distinct().ToArray();
         var numbers = await db.PickingAssemblies.AsNoTracking()
-            .Where(x => assemblyIds.Contains(x.Id))
+            .Where(x => assemblyIds.Contains(x.Id) && x.Status == PickingAssemblyStatus.InProgress)
             .ToDictionaryAsync(x => x.Id, x => x.Number, ct);
         var skus = await db.StockKeepingUnits.AsNoTracking()
             .Where(x => skuIds.Contains(x.Id))
@@ -383,10 +386,11 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
         return tasks.Select(task =>
         {
             skus.TryGetValue(task.StockKeepingUnitId, out var sku);
-            return new ReplenishmentQueueEntry(task.Id, task.PickingAssemblyId,
-                numbers.GetValueOrDefault(task.PickingAssemblyId) ?? "",
+            var contributors = task.Contributions.Where(x => numbers.ContainsKey(x.PickingAssemblyId))
+                .Select(x => x.PickingAssemblyId).ToArray();
+            return new ReplenishmentQueueEntry(task.Id, contributors.Select(id => numbers[id]).Order().ToArray(),
                 task.StockKeepingUnitId, sku?.Code, sku?.Name,
-                task.OrderedQuantity, task.TransferredQuantity, task.Status,
+                task.OrderedQuantity, task.TransferredQuantity, task.RemainingQuantity, task.Status,
                 task.AssignedTo, task.OrderedAtUtc,
                 task.RecommendedSourceStorageLocationId,
                 task.RecommendedSourceStorageLocationId is Guid sourceId
@@ -394,7 +398,8 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
                 task.RecommendedDestinationStorageLocationId,
                 task.RecommendedDestinationStorageLocationId is Guid destinationId
                     ? codes.GetValueOrDefault(destinationId) : null,
-                queues[task.PickingAssemblyId].ToArray())
+                task.Contributions.Where(x => x.RemainingQuantity > 0)
+                    .SelectMany(x => queues[x.PickingAssemblyId]).ToArray())
             {
                 RecommendedSourceName = task.RecommendedSourceStorageLocationId is Guid sourceNameId
                     ? names.GetValueOrDefault(sourceNameId) : null,
@@ -404,41 +409,37 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
         }).ToArray();
     }
 
-    public async Task<ReplenishmentProposalState> LoadProposalStateAsync(
+    public async Task<IReadOnlyList<ReplenishmentLocation>> LoadLocationsAsync(
         ICommandExecutionContext context, Guid warehouseId,
         IReadOnlyList<StockAvailability> availability, CancellationToken ct)
     {
         var db = (context as CommandExecutionStore.Session)?.Db
             ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
         if (db.Database.CurrentTransaction is null)
-            throw new InvalidOperationException("Предложения Подпитки читаются в транзакции команды.");
+            throw new InvalidOperationException("Остатки для пересчёта подпитки читаются в транзакции команды.");
 
-        // Command route ranking uses the full address set.
-        return await ReadProposalStateCoreAsync(db, warehouseId, availability, [],
-            includeEmptyLocations: true, ct);
+        return await ReadLocationsCoreAsync(db, warehouseId, availability, ct);
     }
 
-    public async Task<ReplenishmentProposalState> ReadProposalStateAsync(
-        Guid warehouseId, IReadOnlyList<StockAvailability> availability,
-        IReadOnlyCollection<Guid> taskLocationIds, CancellationToken ct)
+    public async Task<IReadOnlyList<ReplenishmentLocation>> ReadLocationsAsync(
+        Guid warehouseId, IReadOnlyList<StockAvailability> availability, CancellationToken ct)
     {
-        await using var db = await factory.CreateDbContextAsync(ct);
-        return await ReadProposalStateCoreAsync(db, warehouseId, availability, taskLocationIds,
-            includeEmptyLocations: false, ct);
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await ReadLocationsCoreAsync(db, warehouseId, availability, ct);
     }
 
     public async Task<IReadOnlyList<ReplenishmentTask>> ReadAssemblyTasksAsync(
         Guid assemblyId, CancellationToken ct)
     {
-        await using var db = await factory.CreateDbContextAsync(ct);
-        return await db.ReplenishmentTasks.AsNoTracking()
-            .Where(x => x.PickingAssemblyId == assemblyId)
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
+            .Where(x => x.Contributions.Any(c => c.PickingAssemblyId == assemblyId))
             .OrderBy(x => x.OrderedAtUtc).ThenBy(x => x.Id).ToArrayAsync(ct);
     }
 
-    private static async Task<ReplenishmentProposalState> ReadProposalStateCoreAsync(
+    private static async Task<IReadOnlyList<ReplenishmentLocation>> ReadLocationsCoreAsync(
         ApplicationDbContext db, Guid warehouseId, IReadOnlyList<StockAvailability> availability,
-        IReadOnlyCollection<Guid> taskLocationIds, bool includeEmptyLocations, CancellationToken ct)
+        CancellationToken ct)
     {
         var stock = availability.Where(x => x.Group.WarehouseId == warehouseId).ToArray();
         var stockLocationIds = stock.Select(x => x.Group.StorageLocationId).Distinct().ToArray();
@@ -461,15 +462,10 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
 
         var warehouseLocations = db.StorageLocations.AsNoTracking()
             .Where(x => x.WarehouseId == warehouseId && !x.IsFolder);
-        var locationIds = stockLocationIds.Concat(taskLocationIds).Distinct().ToArray();
-        IEnumerable<Guid[]> locationBatches = includeEmptyLocations
-            ? new[] { Array.Empty<Guid>() } : locationIds.Chunk(500);
         var views = new List<ReplenishmentLocation>();
-        foreach (var batch in locationBatches)
+        foreach (var batch in stockLocationIds.Chunk(500))
         {
-            var query = warehouseLocations;
-            if (!includeEmptyLocations) query = query.Where(x => batch.Contains(x.Id));
-            var locations = await query.Select(x => new
+            var locations = await warehouseLocations.Where(x => batch.Contains(x.Id)).Select(x => new
             {
                 x.Id, x.Code, x.Name, x.AllowsMultipleSkus,
                 ZoneType = x.Zone == null ? ZoneType.Receiving : x.Zone.Type,
@@ -487,11 +483,6 @@ public sealed class ReplenishmentStore(IDbContextFactory<ApplicationDbContext> f
                     ? relevantSkusByLocation[x.Id].ToHashSet() : new HashSet<Guid>())
                 { Name = x.Name, HasPickingCommitment = x.HasPickingCommitment }));
         }
-        var tasks = await db.ReplenishmentTasks.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouseId
-                && (x.Status == ReplenishmentTaskStatus.Ordered
-                    || x.Status == ReplenishmentTaskStatus.InProgress))
-            .ToArrayAsync(ct);
-        return new ReplenishmentProposalState(views, tasks);
+        return views;
     }
 }

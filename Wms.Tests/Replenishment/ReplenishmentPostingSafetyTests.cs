@@ -31,13 +31,16 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
         var secondDate = firstDate.AddDays(30);
         var now = DateTimeOffset.UtcNow;
         var (assembly, shippingSource) = ActiveAssembly(warehouse.Id, sku.Id, 8);
-        var task = Value(ReplenishmentTask.Order(Guid.NewGuid(), assembly.Id,
-            warehouse.Id, sku.Id, 10, source.Id, destination.Id, Worker, now));
+        var (capacityOwner, capacitySource) = ActiveAssembly(warehouse.Id, sku.Id, WarehouseQuantity.Maximum);
+        var task = Value(ReplenishmentTask.Order(Guid.NewGuid(), warehouse.Id, sku.Id,
+            new Dictionary<Guid, decimal> { [assembly.Id] = 8 }, source.Id, destination.Id, Worker, now));
         var cycle = Value(task.StartSource(Guid.NewGuid(), source.Id, Worker, now));
         await using (var seed = database.CreateDbContext())
         {
             seed.AddRange(warehouse, sku, otherSku, reserve, storage, source,
-                fullDestination, destination, assembly, shippingSource, task,
+                fullDestination, destination, assembly, shippingSource, capacityOwner, capacitySource, task,
+                Value(PickingRouteReservation.Create(capacityOwner.Id, warehouse.Id,
+                    fullDestination.Id, sku.Id, firstDate, WarehouseQuantity.Maximum)),
                 Value(StorageLocationLock.CreateForReplenishment(source.Id,
                     task.Id, now, Worker)),
                 Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id,
@@ -58,7 +61,7 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
             new CommandExecutor(new CommandExecutionStore(database)),
             new ReplenishmentStore(database), stock,
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
-            Permission(), routeStock, TimeProvider.System);
+            Permission(), routeStock, TimeProvider.System, Dispatcher(database));
         var rejectedId = Guid.NewGuid();
         var rejected = await transfer.ExecuteAsync(new ConfirmReplenishmentTransferRequest(
             rejectedId, task.Id, cycle.Id, fullDestination.Code, sku.Id,

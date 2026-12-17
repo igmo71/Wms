@@ -153,7 +153,9 @@ and scans a destination. The command moves that quantity from the LPN's original
 location to an active unlocked Storage or Reserve location in the same warehouse. It
 checks both the unplaced quantity of that LPN and physical source balance,
 retains its SKU and expiration date, and commits the linked movement, history,
-audit, and command receipt together. Receiving orders have no placement status
+audit, and command receipt together. The same commit records the placement fact
+for the [replenishment dispatcher](inventory.md#replenishment).
+Receiving orders have no placement status
 or order-level putaway command. The destination also follows the
 [Storage location SKU-mixing rule](inventory.md).
 On the Mobile quantity screen, editing or focusing an amount revokes its

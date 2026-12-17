@@ -190,7 +190,6 @@ public sealed partial class EmployeeMotivationReportStore
             from transfer in db.ReplenishmentTransfers.AsNoTracking()
             join cycle in db.ReplenishmentSourceCycles.AsNoTracking() on transfer.ReplenishmentSourceCycleId equals cycle.Id
             join task in db.ReplenishmentTasks.AsNoTracking() on cycle.ReplenishmentTaskId equals task.Id
-            join assembly in db.PickingAssemblies.AsNoTracking() on task.PickingAssemblyId equals assembly.Id
             join movement in db.InventoryMovements.AsNoTracking() on transfer.InventoryMovementId equals movement.Id
             where movement.PostedAtUtc != null && movement.RecorderType == RecorderType.ReplenishmentTask
                 && transfer.ConfirmedAtUtc >= filter.FromUtc && transfer.ConfirmedAtUtc < filter.ToUtcExclusive
@@ -198,17 +197,15 @@ public sealed partial class EmployeeMotivationReportStore
                 && (filter.UserId == null || transfer.ConfirmedBy == filter.UserId)
             select new
             {
-                transfer.Id, transfer.ConfirmedBy, transfer.ConfirmedAtUtc, cycle.SourceStorageLocationId,
+                StepId = transfer.Id, transfer.ConfirmedBy, transfer.ConfirmedAtUtc, cycle.SourceStorageLocationId,
                 transfer.DestinationStorageLocationId, transfer.ExpirationDate, transfer.Quantity,
-                task.WarehouseId, task.StockKeepingUnitId, TaskId = task.Id, task.PickingAssemblyId, assembly.Number
+                task.WarehouseId, task.StockKeepingUnitId, movement.Id
             }).ToListAsync(ct);
 
         return transfers.Select(transfer => new EmployeeMotivationOperation(EmployeeMotivationMetric.Transfer,
-            transfer.Id, transfer.WarehouseId, transfer.ConfirmedBy, transfer.ConfirmedAtUtc,
-            EmployeeMotivationDocumentKind.Replenishment, transfer.PickingAssemblyId)
+            transfer.StepId, transfer.WarehouseId, transfer.ConfirmedBy, transfer.ConfirmedAtUtc,
+            EmployeeMotivationDocumentKind.Replenishment, transfer.Id)
         {
-            Reference = transfer.TaskId.ToString("D"),
-            DocumentNumber = transfer.Number,
             Facts = [new(transfer.StockKeepingUnitId, transfer.SourceStorageLocationId,
                 transfer.DestinationStorageLocationId, transfer.ExpirationDate, transfer.Quantity,
                 transfer.ConfirmedAtUtc, transfer.ConfirmedBy)]

@@ -53,6 +53,7 @@ BEGIN TRY
     DELETE FROM [dbo].[PickingRouteReservations];
     DELETE FROM [dbo].[ReplenishmentSourceCycles];
     DELETE FROM [dbo].[ReplenishmentTasks];
+    DELETE FROM [dbo].[ReplenishmentRechecks];
     DELETE FROM [dbo].[PickingEntries];
     DELETE FROM [dbo].[PickingClosures];
     DELETE FROM [dbo].[PickingAllocations];

@@ -23,7 +23,27 @@ else
             <MudSpacer />
             <MudButton Href="inventory-transfers" Variant="Variant.Text">К списку</MudButton>
         </MudStack>
-        <MudLink Href="@($"picking-assemblies/{step.AssemblyId:D}#replenishment-{step.TaskId:D}")">Сборка №@step.AssemblyNumber · Задание подпитки</MudLink>
+        <MudText>Задача @(step.TaskId.ToString("N")[..8]) · заказано @step.OrderedQuantity.ToString("N3")</MudText>
+        @if (step.Assemblies.Count > 0)
+        {
+            <MudTable T="ReplenishmentMovementAssembly" Items="step.Assemblies" Dense="true">
+                <HeaderContent><MudTh>Сборка</MudTh><MudTh>Закреплено этим шагом</MudTh></HeaderContent>
+                <RowTemplate>
+                    <MudTd><MudLink Href="@($"picking-assemblies/{context.Id:D}#replenishment-{step.TaskId:D}")">№@context.Number</MudLink></MudTd>
+                    <MudTd>@context.AllocatedQuantity.ToString("N3")</MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+        @if (step.OtherSteps.Count > 0)
+        {
+            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+                <MudText>Другие шаги задачи</MudText>
+                @foreach (var link in step.OtherSteps)
+                {
+                    <MudLink Href="@($"inventory-transfers/replenishment/{link.MovementId:D}")">№@link.LineNumber</MudLink>
+                }
+            </MudStack>
+        }
         <MudText>@movement.Warehouse?.Name · @step.OperatorName · @(movement.PostedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))</MudText>
         <MudText>@StorageLocationDisplay.FormatOrDash(movement.SourceStorageLocation) → @StorageLocationDisplay.FormatOrDash(movement.DestinationStorageLocation)</MudText>
         <MudText>@movement.StockKeepingUnit?.Name · срок @(movement.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан")</MudText>

@@ -79,11 +79,11 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
             .AsNoTracking()
             .Where(x => shippingOrderIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
-        var replenishmentTasks = await dbContext.ReplenishmentTasks.AsNoTracking()
+        var replenishmentTasks = await dbContext.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
             .Where(x => replenishmentTaskIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
         var relatedAssemblyIds = pickingAssemblyIds.Concat(replenishmentTasks.Values
-            .Select(x => x.PickingAssemblyId)).Distinct().ToArray();
+            .SelectMany(x => x.Contributions).Select(x => x.PickingAssemblyId)).Distinct().ToArray();
         var pickingAssemblies = await dbContext.PickingAssemblies.AsNoTracking()
             .Where(x => relatedAssemblyIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
@@ -112,7 +112,8 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
                         && pickingAssemblies.TryGetValue(recorderId, out var assembly) => assembly.Number,
                     RecorderType.ReplenishmentTask when movement.RecorderId is Guid recorderId
                         && replenishmentTasks.TryGetValue(recorderId, out var task) =>
-                            pickingAssemblies.GetValueOrDefault(task.PickingAssemblyId)?.Number,
+                            string.Join(", ", task.Contributions.Select(c => pickingAssemblies.GetValueOrDefault(c.PickingAssemblyId)?.Number)
+                                .OfType<string>().Order()),
                     RecorderType.InventoryCount when movement.RecorderId is Guid recorderId
                         && inventoryCounts.TryGetValue(recorderId, out var count) => count.Number,
                     RecorderType.InventoryTransfer when movement.RecorderId is Guid recorderId
@@ -154,13 +155,17 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
         if (movement?.RecorderId is not Guid taskId)
             return null;
 
-        var step = await db.ReplenishmentTransfers.AsNoTracking()
+        var step = await db.ReplenishmentTransfers.AsNoTracking().Include(x => x.Allocations)
             .SingleOrDefaultAsync(x => x.InventoryMovementId == movementId, ct);
-        var task = await db.ReplenishmentTasks.AsNoTracking().SingleOrDefaultAsync(x => x.Id == taskId, ct);
+        var task = await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions).SingleOrDefaultAsync(x => x.Id == taskId, ct);
         if (step is null || task is null)
             return null;
 
-        var assembly = await db.PickingAssemblies.AsNoTracking().SingleAsync(x => x.Id == task.PickingAssemblyId, ct);
+        var ids = task.Contributions.Select(x => x.PickingAssemblyId).ToArray();
+        var assemblies = await db.PickingAssemblies.AsNoTracking().Where(x => ids.Contains(x.Id))
+            .OrderBy(x => x.Number).Select(x => new { x.Id, x.Number }).ToArrayAsync(ct);
+        var allocations = step.Allocations.ToDictionary(x => x.PickingAssemblyId, x => x.Quantity);
+        var stepKey = step.Id.ToString("D");
         var actor = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == step.ConfirmedBy, ct);
         var corrections = await db.InventoryMovements.AsNoTracking()
             .Where(x => x.RecorderType == RecorderType.StockCorrection && x.RecorderId == step.Id && x.PostedAtUtc != null)
@@ -169,8 +174,7 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
         if (corrections.Length > 0)
         {
             var audit = await db.WarehouseAuditEvents.AsNoTracking()
-                .Where(x => x.PickingAssemblyId == assembly.Id && x.EventType == "replenishment.transfer.corrected"
-                    && x.AfterValuesJson != null)
+                .Where(x => x.StockKeepingUnitId == task.StockKeepingUnitId && x.EventType == "replenishment.transfer.corrected" && x.AfterValuesJson != null && x.AfterValuesJson.Contains(stepKey))
                 .Select(x => x.AfterValuesJson!).ToArrayAsync(ct);
             foreach (var json in audit)
             {
@@ -182,10 +186,17 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
             }
         }
 
-        return new(movement, task.Id, assembly.Id, assembly.Number, actor?.GetDisplayName() ?? step.ConfirmedBy,
+        var relatedSteps = await db.InventoryMovements.AsNoTracking()
+            .Where(x => x.RecorderType == RecorderType.ReplenishmentTask && x.RecorderId == taskId
+                && x.Id != movementId && x.PostedAtUtc != null)
+            .OrderBy(x => x.RecorderLineNumber).ThenBy(x => x.Id)
+            .Select(x => new ReplenishmentMovementLink(x.Id, x.RecorderLineNumber)).ToArrayAsync(ct);
+        return new(movement, task.Id, task.OrderedQuantity, actor?.GetDisplayName() ?? step.ConfirmedBy,
+            assemblies.Select(x => new ReplenishmentMovementAssembly(x.Id, x.Number,
+                allocations.GetValueOrDefault(x.Id))).ToArray(),
             corrections.Select(x => new ReplenishmentMovementCorrection(x.PostedAtUtc!.Value,
                 x.DestinationStorageLocationId == movement.DestinationStorageLocationId ? x.Quantity : -x.Quantity,
-                reasons.GetValueOrDefault(x.Id))).ToArray());
+                reasons.GetValueOrDefault(x.Id))).ToArray(), relatedSteps);
     }
 
     private static async Task<IQueryable<InventoryMovement>> ApplyFiltersAsync(
@@ -231,7 +242,7 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
                 .Where(x => x.Number.Contains(searchString))
                 .Select(x => x.Id).ToArrayAsync(ct);
             var replenishmentTaskIds = await dbContext.ReplenishmentTasks
-                .Where(x => pickingAssemblyIds.Contains(x.PickingAssemblyId))
+                .Where(x => x.Contributions.Any(c => pickingAssemblyIds.Contains(c.PickingAssemblyId)))
                 .Select(x => x.Id).ToArrayAsync(ct);
             var inventoryCountIds = await dbContext.InventoryCounts
                 .Where(x => x.Number.Contains(searchString))

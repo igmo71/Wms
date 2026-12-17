@@ -247,11 +247,24 @@ confirmed-pick reservations (`PickingReservation`), reported shortages
 A route reservation stores positive quantity for one assembly and stock group.
 Its unique index includes groups with an unknown expiration date.
 Each shortage has a required foreign key to its picking assembly.
-Picking and replenishment have separate hold owner types. Replenishment tasks own
-source cycles and immutable transfer records linked to inventory movements. Finishing
-the transferred quantity and confirming return of the source pallet are distinct
-transitions. Their EF mappings use the shared Infrastructure context. Application
-commands must coordinate these records with balances and audit in a command session.
+Picking and replenishment have separate hold owner types. The replenishment
+aggregate stores source cycles, dated transfers and per-assembly contributions.
+Each transfer links to one inventory movement and stores the original route
+allocation by assembly. SQL Server enforces at most one Ordered task per
+warehouse and SKU with a filtered unique index. A link from cancellation to
+an open replenishment source cycle persists until the source is returned.
+
+Picking start acquires the warehouse start lock, then replenishment pair locks
+in SKU order and the route location locks. It runs the replenishment dispatcher
+in the allocation transaction with the staged route and assembly. Commands
+that update the replenishment aggregate and the event consumer acquire the
+same pair lock before reading live stock and task state. Stock-changing
+commands without a synchronous reconciliation stage a durable fact in their
+own command session. The fact carries the source command key, resource and
+warehouse/SKU pair. A unique index guards against duplicate publication.
+The WebApi worker reads the shared database, reconciles from current state
+and records processing, audit and the receipt in one transaction. Failures
+leave the fact available for delayed retry.
 
 The shared stock-availability reader and reservation store live in Infrastructure,
 behind Application-owned interfaces. Reservation and hold writes use a transaction
@@ -268,31 +281,14 @@ and author, location ID/code/name, and hold
 owner/reason/author. Active shortage projections calculate blocked quantity
 as expected minus found; they omit report comments, lifecycle timestamps and
 row versions. Availability is assembled by warehouse, location, SKU and nullable
-expiration date using indexed in-memory lookups. Command-session reads retain
-tracking and include staged changes before the command's final save. Ordering
-replenishment reads the remaining SKU set in batches through that same session,
-sharing location and hold reads instead of repeating them for each SKU.
-The replenishment query reads assembly work and availability once, then builds
-its route and proposals from those inputs and the loaded replenishment location
-metadata. It invokes the pure route builder directly rather than calling the
-route query and repeating its database reads. Recommendations carry the loaded
-assembly revision; ordering rechecks current state in its command transaction.
-Read-only replenishment location metadata is limited to addresses from the
-loaded SKU availability and recommended addresses of this assembly's tasks,
-including cancelled tasks with empty cells. SQL counts distinct SKU with positive
-balances only for availability locations, in batches of at most 500 addresses;
-the count includes SKU outside the assembly and groups all expiration dates.
-The proposal model carries this count and positive membership of requested SKU
-from the loaded availability for active, unheld Storage destinations. It does not
-load the warehouse-wide cell/SKU composition. Command-session state retains the
-full address set for route ranking, but stock counts are likewise limited to
-availability locations. All location reads project only the needed fields.
-Route and replenishment query results also carry the work projection used in
-their calculation. Route results carry free stock for a SKU in each step's
-cell. Replenishment results carry per-SKU route coverage and free-stock totals
-by zone. The SKU totals and the single-SKU cell list use the same location
-selection calculation over the loaded availability. This lets the SKU screen
-show free stock and remaining route gaps from one response.
+expiration date using indexed in-memory lookups. Command-session reads retain tracking and include staged changes before the
+final save. Replenishment reads location metadata for the availability set
+and counts distinct SKU across all positive balances in those locations.
+The dispatcher and assembly read model share the calculation of FEFO coverage
+from free Storage stock. The assembly read model displays the currently usable
+route, live contributions and uncovered demand. Historical task and movement
+projections read the recorded contribution and allocation links.
+
 Mobile assembly lookups use a separate overview projection: header with worker
 display name, active source statuses with exchange errors, and the WMS plan.
 These are three read-only SQL projections without loading source JSON or imported

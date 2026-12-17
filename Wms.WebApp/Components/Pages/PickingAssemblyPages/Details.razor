@@ -25,8 +25,8 @@ else
     var canReviewClosure = canManagePicking
         && _pendingCloseRequest is null && _pendingCancelRequest is null;
     var cancellationPending = _assembly.Status == PickingAssemblyStatus.CancellationPending;
-    var activeReplenishments = cancellationPending
-        ? _replenishmentTasks.Count(task => task.Status == ReplenishmentTaskStatus.InProgress) : 0;
+    var openReplenishmentCycles = cancellationPending
+        ? _replenishmentTasks.Sum(task => task.OpenCyclesAwaitedByAssembly) : 0;
     <MudStack @key="_assembly.Id" Spacing="3">
         <MudText Typo="Typo.h5" Style="display: flex; gap: 2rem; white-space: nowrap; overflow-x: auto;">
             <span>Ордер № @_assembly.Number от @_assembly.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
@@ -88,9 +88,9 @@ else
             }
         }
         @if (_busy) { <MudProgressLinear Indeterminate="true" /> }
-        @if (activeReplenishments > 0)
+        @if (openReplenishmentCycles > 0)
         {
-            <MudAlert Severity="Severity.Info">Подпитки в работе (@activeReplenishments). Дождитесь их завершения.</MudAlert>
+            <MudAlert Severity="Severity.Info">Для отмены сборки подтвердите возврат поддонов подпитки (@openReplenishmentCycles).</MudAlert>
         }
         @if (canReviewClosure && !_busy && _check is null)
         {
@@ -336,7 +336,7 @@ else
                             InitiallyExpanded="@(_replenishmentTargetId.HasValue)">
             <MudTable T="ReplenishmentTaskSummary" Items="_replenishmentTasks" Dense="true" Elevation="0" Breakpoint="Breakpoint.None">
                 <HeaderContent>
-                    <MudTh>SKU</MudTh><MudTh>Статус</MudTh><MudTh>Заказано</MudTh><MudTh>Перемещено</MudTh><MudTh>Время заказа</MudTh>
+                    <MudTh>SKU</MudTh><MudTh>Статус</MudTh><MudTh>Заказано для сборки</MudTh><MudTh>Осталось для сборки</MudTh><MudTh>Время заказа</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd id="@($"replenishment-{context.Id:D}")">
@@ -360,8 +360,8 @@ else
                         }
                     </MudTd>
                     <MudTd><DocumentStatusText Status="@context.Status" Text="@ReplenishmentStatusText(context.Status)" /></MudTd>
-                    <MudTd>@context.OrderedQuantity.ToString("0.###")</MudTd>
-                    <MudTd>@context.TransferredQuantity.ToString("0.###")</MudTd>
+                    <MudTd>@context.AssemblyOrderedQuantity.ToString("0.###")</MudTd>
+                    <MudTd>@context.AssemblyRemainingQuantity.ToString("0.###")</MudTd>
                     <MudTd>@context.OrderedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
                 </RowTemplate>
                 <ChildRowContent Context="task">
@@ -372,16 +372,18 @@ else
                                 <MudTable T="ReplenishmentTransferView" Items="task.Transfers" Dense="true" Elevation="0">
                                     <HeaderContent>
                                         <MudTh>Источник → назначение</MudTh><MudTh>Срок</MudTh><MudTh>Исходный шаг</MudTh>
-                                        <MudTh>Текущий итог</MudTh><MudTh>Подпитал</MudTh><MudTh>Время</MudTh><MudTh></MudTh>
+                                        <MudTh>Текущий итог</MudTh><MudTh>Закреплено за сборкой</MudTh><MudTh>Подпитал</MudTh><MudTh>Время</MudTh><MudTh></MudTh>
                                     </HeaderContent>
                                     <RowTemplate>
                                         <MudTd DataLabel="Источник → назначение">@context.SourceLocationCode → @context.DestinationLocationCode</MudTd>
                                         <MudTd DataLabel="Срок">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                                         <MudTd DataLabel="Исходный шаг">@context.OriginalQuantity.ToString("0.###")</MudTd>
                                         <MudTd DataLabel="Текущий итог">@context.EffectiveQuantity.ToString("0.###")</MudTd>
+                                        <MudTd DataLabel="Закреплено за сборкой">@context.AllocatedToAssembly.ToString("0.###")</MudTd>
                                         <MudTd DataLabel="Подпитал">@PerformerName(context.ConfirmedBy)</MudTd>
                                         <MudTd DataLabel="Время">@context.ConfirmedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
                                         <MudTd>
+                                            <MudLink Href="@($"inventory-transfers/replenishment/{context.InventoryMovementId:D}")">Движение</MudLink>
                                             @if (_isManager)
                                             {
                                                 <MudButton Variant="Variant.Text" Disabled="@(_busy || _pendingCloseRequest is not null || _pendingCancelRequest is not null)"
@@ -416,7 +418,7 @@ else
                            OnClick="CancelAsync">Отменить сборку</MudButton>
             </OrderDetailSection>
         }
-        else if (cancellationPending && (_assembly.Sources.Count > 0 || activeReplenishments == 0))
+        else if (cancellationPending && (_assembly.Sources.Count > 0 || openReplenishmentCycles == 0))
         {
             <OrderDetailSection Title="Отмена сборки">
                 <MudStack Spacing="2">
@@ -431,7 +433,7 @@ else
                             </MudAlert>
                         }
                     }
-                    else if (activeReplenishments == 0)
+                    else if (openReplenishmentCycles == 0)
                     {
                         <MudText Typo="Typo.body2">Обновите карточку, чтобы проверить состояние отмены.</MudText>
                     }

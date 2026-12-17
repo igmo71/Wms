@@ -152,7 +152,7 @@ public partial class Details
         EmployeeMotivationDocumentKind.ReceivingOrder => $"/receiving-orders/{document.Id:D}",
         EmployeeMotivationDocumentKind.InventoryTransfer => $"/inventory-transfers/{document.Id:D}",
         EmployeeMotivationDocumentKind.InventoryCount => $"/inventory-counts/{document.Id:D}",
-        EmployeeMotivationDocumentKind.Replenishment => $"/picking-assemblies/{document.Id:D}#replenishment-{reference}",
+        EmployeeMotivationDocumentKind.Replenishment => $"/inventory-transfers/replenishment/{document.Id:D}",
         _ => $"/picking-assemblies/{document.Id:D}"
     };
 
@@ -163,7 +163,7 @@ public partial class Details
             EmployeeMotivationDocumentKind.ReceivingOrder => "Приходный ордер",
             EmployeeMotivationDocumentKind.InventoryTransfer => "Перемещение",
             EmployeeMotivationDocumentKind.InventoryCount => "Инвентаризация",
-            EmployeeMotivationDocumentKind.Replenishment => "Подпитка в сборке",
+            EmployeeMotivationDocumentKind.Replenishment => "Подпитка",
             _ => "Сборка"
         };
         return $"{kind} {document.Number ?? document.Id.ToString()}";

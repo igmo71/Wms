@@ -16,7 +16,7 @@ public sealed record ChangePickingPlanRequest(Guid RequestId, Guid PickingAssemb
     string ReviewedSourceJson, string Reason, string UserId);
 
 public sealed class ChangePickingPlan(CommandExecutor executor,
-    IPickingAssemblyStore assemblies, IReplenishmentStore replenishments,
+    IPickingAssemblyStore assemblies,
     WarehousePermission permission, AdjustPickingRouteStock routeStock, TimeProvider clock)
 {
     private const string CommandType = "picking.plan.change";
@@ -85,11 +85,8 @@ public sealed class ChangePickingPlan(CommandExecutor executor,
                     if (!adjusted.IsSuccess) return adjusted.Error!;
                 }
                 var now = clock.GetUtcNow();
-                var cancelled = await CancelUnneededReplenishments.ExecuteAsync(
-                    replenishments, session, assembly, work.Entries,
-                    skuIds,
-                    request.UserId, now, CommandType, request.RequestId, token);
-                if (!cancelled.IsSuccess) return cancelled.Error!;
+                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId, quantitiesChanged,
+                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
                 var reviewedHash = Convert.ToHexString(SHA256.HashData(
                     Encoding.UTF8.GetBytes(request.ReviewedSourceJson)));
                 var audits = new List<WarehouseAuditEvent>();
@@ -122,7 +119,6 @@ public sealed class ChangePickingPlan(CommandExecutor executor,
                     if (!lineAudit.IsSuccess) return lineAudit.Error!;
                     audits.Add(lineAudit.Value!);
                 }
-                audits.AddRange(cancelled.Value!);
                 return new CommandExecutionResult(assembly.Id, audits);
             }, ct);
     }

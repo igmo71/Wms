@@ -139,7 +139,7 @@ public partial class PickingEntryPage : ContentPage
         PlanLabel.Text = sku is null ? $"— {unit}" : $"{sku.PlannedQuantity:0.###} {unit}";
         FactLabel.Text = sku is null ? "—" : $"{sku.ConfirmedQuantity:0.###}";
         var receivingQuantity = sku?.ReceivingAccountingQuantity ?? 0;
-        ReceivingStockLabel.Text = $"К размещению {receivingQuantity:0.###}";
+        ReceivingStockLabel.Text = $"Ожидает размещения {receivingQuantity:0.###}";
         ReceivingStockLabel.IsVisible = receivingQuantity > 0;
         SkuCard.BackgroundColor = sku is null ? Colors.White
             : sku.ConfirmedQuantity == sku.PlannedQuantity ? Color.FromArgb("#E4F5E7")

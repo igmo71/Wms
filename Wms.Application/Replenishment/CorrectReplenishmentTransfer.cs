@@ -79,6 +79,8 @@ public sealed class CorrectReplenishmentTransfer(
                 var corrected = task.CorrectTransfer(transfer.Id, change, now);
                 if (!corrected.IsSuccess) return corrected.Error!;
 
+                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, request.UserId, request.RequestId, transfer.Id, now);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.transfer.corrected", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null,
@@ -91,8 +93,7 @@ public sealed class CorrectReplenishmentTransfer(
                         TaskTransferredQuantity = task.TransferredQuantity }),
                     movementIds: [movement.Value!.Id],
                     commandUserId: request.UserId, commandType: CommandType,
-                    requestId: request.RequestId,
-                    pickingAssemblyId: task.PickingAssemblyId);
+                    requestId: request.RequestId);
                 if (!audit.IsSuccess) return audit.Error!;
                 return new CommandExecutionResult(movement.Value!.Id, [audit.Value!]);
             }, ct);

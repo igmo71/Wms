@@ -6,6 +6,8 @@ public static class DatabaseObjectNames
     public const string PickingReservationsPrimaryKey = "PK_PickingReservations";
     public const string PickingRouteReservationsGroupIndex = "UX_PickingRouteReservations_Group";
     public const string StockShortagesActiveGroupIndex = "UX_StockShortages_ActiveGroup";
+    public const string ReplenishmentRecheckFactIndex = "UX_ReplenishmentRechecks_Fact";
+    public const string ReplenishmentOrderedIndex = "UX_ReplenishmentTasks_OrderedWarehouseSku";
     public const string ReplenishmentActiveSourceIndex = "UX_ReplenishmentSourceCycles_ActiveTask";
     public const string ReplenishmentTransferMovementIndex = "UX_ReplenishmentTransfers_Movement";
     public const string WarehouseOpeningImportsWarehouseIndex =

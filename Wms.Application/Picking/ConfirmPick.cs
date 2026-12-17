@@ -17,7 +17,7 @@ public sealed record ConfirmPickRequest(Guid RequestId, Guid PickingAssemblyId,
 
 public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore assemblies,
     IStockAvailabilityStore stock, IStockReservationStore reservations,
-    IReplenishmentStore replenishments, WarehousePermission permission,
+    WarehousePermission permission,
     AdjustPickingRouteStock routeStock, TimeProvider clock)
 {
     private const string CommandType = "picking.pick.confirm";
@@ -96,11 +96,8 @@ public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore 
                 var replacement = await routeStock.ReplaceAsync(session, state with { Entries = entries },
                     stockChange.Locations, request.StockKeepingUnitId, consumed.Value, today, token);
                 if (!replacement.IsSuccess) return replacement.Error!;
-                var cancelled = await CancelUnneededReplenishments.ExecuteAsync(
-                    replenishments, session, assembly, entries,
-                    [request.StockKeepingUnitId], request.UserId, now,
-                    CommandType, request.RequestId, token);
-                if (!cancelled.IsSuccess) return cancelled.Error!;
+                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId, [request.StockKeepingUnitId],
+                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
                 var audit = WarehouseAuditEvent.Create("picking.pick.confirmed",
                     now, request.UserId, null, null, null,
                     request.StockKeepingUnitId, null, null,
@@ -109,8 +106,7 @@ public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore 
                     commandUserId: request.UserId, commandType: CommandType,
                     requestId: request.RequestId, pickingAssemblyId: assembly.Id);
                 if (!audit.IsSuccess) return audit.Error!;
-                return new CommandExecutionResult(entry.Value!.Id,
-                    [audit.Value!, .. cancelled.Value!]);
+                return new CommandExecutionResult(entry.Value!.Id, [audit.Value!]);
             }, ct);
     }
 }

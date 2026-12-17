@@ -243,8 +243,7 @@ public sealed class RestoreShippingSourceStatus(
                     var recorded = source.RecordSourceCheck(restoredSource.RawDocumentJson, null, now);
                     if (!recorded.IsSuccess) return recorded.Error!;
 
-                    if (loaded.ActiveSources.Count == 0 && cancellation!.Replenishments.All(x =>
-                        x.Status != ReplenishmentTaskStatus.InProgress))
+                    if (loaded.ActiveSources.Count == 0 && !cancellation!.HasPendingReplenishmentCycles)
                     {
                         var completed = loaded.CompleteCancellation(now, false);
                         if (!completed.IsSuccess) return completed.Error!;

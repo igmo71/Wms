@@ -4,7 +4,10 @@ namespace Wms.Domain;
 
 public sealed class ReplenishmentTransfer
 {
+    private readonly List<ReplenishmentTransferAllocation> _allocations = [];
     private ReplenishmentTransfer() { }
+
+    public IReadOnlyCollection<ReplenishmentTransferAllocation> Allocations => _allocations;
 
     public Guid Id { get; private set; }
     public Guid ReplenishmentSourceCycleId { get; private set; }
@@ -37,5 +40,16 @@ public sealed class ReplenishmentTransfer
             ConfirmedBy = userId.Trim(),
             ConfirmedAtUtc = confirmedAtUtc
         };
+    }
+
+    internal OperationResult Allocate(Guid assemblyId, decimal quantity)
+    {
+        if (!WarehouseQuantity.IsPositive(quantity) || assemblyId == Guid.Empty
+            || _allocations.Any(x => x.PickingAssemblyId == assemblyId)
+            || _allocations.Sum(x => x.Quantity) + quantity > Quantity)
+            return OperationError.Invalid("Резерв сборок превышает факт шага Подпитки.");
+
+        _allocations.Add(new ReplenishmentTransferAllocation(Id, assemblyId, quantity));
+        return OperationResult.Success();
     }
 }

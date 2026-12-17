@@ -17,9 +17,12 @@ internal sealed class ReplenishmentTaskConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.AssignedTo).HasMaxLength(DefaultConfiguration.Guid);
         builder.Property(x => x.CancelledBy).HasMaxLength(DefaultConfiguration.Guid);
         builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => x.PickingAssemblyId);
-        builder.HasOne<PickingAssembly>().WithMany().HasForeignKey(x => x.PickingAssemblyId)
-            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => new { x.WarehouseId, x.StockKeepingUnitId })
+            .IsUnique().HasFilter("[Status] = 0").HasDatabaseName(DatabaseObjectNames.ReplenishmentOrderedIndex);
+        builder.HasMany(x => x.Contributions).WithOne().HasForeignKey(x => x.ReplenishmentTaskId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Contributions).HasField("_contributions")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.HasIndex(x => new { x.WarehouseId, x.Status, x.OrderedAtUtc });
         builder.HasOne<Warehouse>().WithMany().HasForeignKey(x => x.WarehouseId)
             .OnDelete(DeleteBehavior.Restrict);
@@ -32,6 +35,6 @@ internal sealed class ReplenishmentTaskConfiguration : IEntityTypeConfiguration<
         builder.Navigation(x => x.SourceCycles).HasField("_sourceCycles")
             .UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.ToTable(t => t.HasCheckConstraint("CK_ReplenishmentTasks_Quantity",
-            "[OrderedQuantity] > 0 AND [TransferredQuantity] >= 0 AND [TransferredQuantity] <= [OrderedQuantity]"));
+            "[OrderedQuantity] > 0 AND [TransferredQuantity] >= 0"));
     }
 }
