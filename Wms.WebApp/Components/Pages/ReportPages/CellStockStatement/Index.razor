@@ -25,7 +25,7 @@ else
     <MudPaper Class="pa-4 mb-4" Elevation="1">
         <MudGrid Spacing="2">
             <MudItem xs="12" sm="6" lg="3">
-                <MudSelect T="Guid?" Label="Склад" Value="_warehouseId" ValueChanged="ChangeWarehouseAsync" Clearable="true">
+                <MudSelect T="Guid?" Label="Склад" Value="_warehouseId" ValueChanged="ChangeWarehouse" Clearable="true">
                     @foreach (var warehouse in _warehouses)
                     {
                         <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">
