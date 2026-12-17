@@ -25,7 +25,6 @@ public partial class Index : IDisposable
     private DateTime? _to;
     private Guid? _warehouseId;
     private CellStockLocation? _location;
-    private CellStockStatementMode? _mode = CellStockStatementMode.Statement;
     private CellStockClosingFilter? _closingFilter = CellStockClosingFilter.Any;
     private CellStockStatementResult? _report;
     private IReadOnlyList<StatementGridRow> _statementRows = [];
@@ -33,15 +32,12 @@ public partial class Index : IDisposable
     private string? _warehouseError;
     private string? _reportError;
     private bool _loadingWarehouses;
-    private bool IsEmptyMode => _mode == CellStockStatementMode.EmptyCells;
     private string SkuSelectionLabel => _selectedSkus.Count switch
     {
         0 => "Все SKU",
         1 => CellStockSkuPicker.Label(_selectedSkus[0]),
         _ => $"Выбрано SKU: {_selectedSkus.Count}"
     };
-    private string LocationSelectionLabel => _location is not null ? CellStockLocationPicker.Label(_location)
-        : _warehouseId is not null ? "Весь склад" : "Выберите склад";
 
     protected override Task OnInitializedAsync()
     {
@@ -92,28 +88,6 @@ public partial class Index : IDisposable
         ClearReport();
     }
 
-    private async Task PickLocationAsync()
-    {
-        if (_warehouseId is not Guid warehouseId)
-            return;
-
-        var parameters = new DialogParameters<CellStockLocationPicker>
-        {
-            { x => x.UserId, _userId },
-            { x => x.WarehouseId, warehouseId },
-            { x => x.InitialLocationId, _location?.Id }
-        };
-        var dialog = await DialogService.ShowAsync<CellStockLocationPicker>("Адресная область", parameters,
-            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
-        var result = await dialog.Result;
-        if (result is { Canceled: false } && _warehouseId == warehouseId
-            && _location?.Id != (result.Data as CellStockLocation)?.Id)
-        {
-            _location = result.Data as CellStockLocation;
-            ClearReport();
-        }
-    }
-
     private async Task PickSkusAsync()
     {
         var parameters = new DialogParameters<CellStockSkuPicker>
@@ -129,12 +103,6 @@ public partial class Index : IDisposable
             _selectedSkus = selected;
             ClearReport();
         }
-    }
-
-    private void ClearLocation()
-    {
-        _location = null;
-        ClearReport();
     }
 
     private void ClearSkus()
@@ -164,7 +132,7 @@ public partial class Index : IDisposable
 
         var filter = new CellStockStatementFilter(warehouseId, DateOnly.FromDateTime(from), DateOnly.FromDateTime(to),
             _location?.Id, _zoneTypes.ToArray(), _selectedSkus.Select(x => x.Id).ToArray(),
-            _closingFilter ?? CellStockClosingFilter.Any, _mode ?? CellStockStatementMode.Statement);
+            _closingFilter ?? CellStockClosingFilter.Any);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _reportRequest = request;
         try

@@ -3,7 +3,7 @@
 @using Wms.Domain
 @using Wms.Domain.Enums
 
-<PageTitle>Складские позиции</PageTitle>
+<PageTitle>Топология</PageTitle>
 
 @if (!_warehouseInitialized)
 {
@@ -12,7 +12,7 @@
 }
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Складские позиции</MudText>
+    <MudText Typo="Typo.h5">Топология</MudText>
     <MudSpacer />
     <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add"
                Disabled="@(_warehouse is null)" OnClick="CreateRootAsync">Корневая группа</MudButton>
@@ -48,32 +48,26 @@ else if (_isLoading)
 }
 else
 {
-    @if (_mixedSkuViolations.Count > 0)
-    {
-        <MudAlert Severity="Severity.Warning" Class="mb-4">
-            В @_mixedSkuViolations.Count ячейках запрещено несколько SKU, но фактически они лежат вместе.
-            @if (!string.IsNullOrWhiteSpace(MixedViolationAddresses))
-            {
-                <span>Адреса: @MixedViolationAddresses.</span>
-            }
-            Нарушение исчезнет, когда останется не более одного SKU с ненулевым остатком.
-        </MudAlert>
-    }
     <MudGrid>
         <MudItem xs="12" md="7">
             <MudPaper Class="pa-3" Elevation="1">
-                @if (_locations.Count == 0)
+                @if (_treeItems.Count == 0)
                 {
                     <MudText>На складе пока нет складских позиций.</MudText>
                 }
                 else
                 {
-                    <MudTreeView T="StorageLocation" Hover="true" Dense="true"
+                    <MudTreeView T="StorageLocation" Items="_treeItems" Virtualize="true" MaxHeight="65vh"
+                                 Hover="true" Dense="true" AutoExpand="true"
                                  SelectedValue="_selectedLocation" SelectedValueChanged="OnSelectedLocationChanged">
-                        @foreach (var location in _rootLocations)
-                        {
-                            <StorageLocationTreeItem Location="location" ChildrenByParent="_childrenByParent" />
-                        }
+                        <ItemTemplate Context="item">
+                            @{ var location = item.Value!; }
+                            <MudTreeViewItem T="StorageLocation" Items="item.Children" Value="location"
+                                             @bind-Expanded="item.Expanded" @bind-Selected="item.Selected"
+                                             Visible="item.Visible" CanExpand="item.Expandable"
+                                             Text="@LocationLabel(location)" Icon="@LocationIcon(location)"
+                                             IconColor="@LocationIconColor(location)" />
+                        </ItemTemplate>
                     </MudTreeView>
                 }
             </MudPaper>
@@ -97,12 +91,6 @@ else
                         @if (!_selectedLocation.IsFolder && _selectedLocation.Zone?.Type is ZoneType.Storage or ZoneType.Reserve)
                         {
                             <MudText><b>Несколько SKU:</b> @(_selectedLocation.AllowsMultipleSkus ? "Разрешено" : "Запрещено")</MudText>
-                            @if (_mixedSkuViolations.TryGetValue(_selectedLocation.Id, out var skuCount))
-                            {
-                                <MudAlert Severity="Severity.Warning" Dense="true">
-                                    Фактически хранится @skuCount SKU с ненулевым остатком. Пополнение заблокировано до устранения смешения; вывод товара разрешён.
-                                </MudAlert>
-                            }
                         }
                         <MudText><b>Координаты:</b> @CoordinatesText</MudText>
                         <MudText><b>Порядок отбора:</b> @(_selectedLocation.PickSequence?.ToString() ?? "—")</MudText>

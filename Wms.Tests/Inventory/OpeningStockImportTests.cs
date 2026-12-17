@@ -151,8 +151,7 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
             Assert.Equal(1, await verify.CommandReceipts.CountAsync(x => x.RequestId == command.RequestId));
         }
 
-        var violations = await new OpeningImportStore(database)
-            .LoadViolationsAsync(warehouse.Id, default);
+        var violations = await new MixedStockViolationStore(database).ReadAsync(warehouse.Id, default);
         Assert.Equal(MixedAddresses.Length, violations.Count);
         Assert.All(MixedAddresses, address => Assert.Contains(violations,
             x => x.StorageLocationId == cells[address].Id && x.DistinctSkuCount == 2));

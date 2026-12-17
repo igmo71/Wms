@@ -1,0 +1,48 @@
+@using Wms.Application.Reports
+@inject IDialogService DialogService
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+    <MudButton Size="Size.Small" Variant="Variant.Outlined" Style="flex-shrink: 0;"
+               Disabled="@(WarehouseId is null)" OnClick="PickLocationAsync">Выбрать адрес</MudButton>
+    <MudText Typo="Typo.body2" Style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;"
+             title="@SelectionLabel">@SelectionLabel</MudText>
+    @if (Location is not null)
+    {
+        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="ClearLocationAsync"
+                       aria-label="Очистить адресную область" title="Очистить адресную область" />
+    }
+</MudStack>
+
+@code {
+    [Parameter] public string? UserId { get; set; }
+    [Parameter] public Guid? WarehouseId { get; set; }
+    [Parameter] public CellStockLocation? Location { get; set; }
+    [Parameter] public EventCallback<CellStockLocation?> LocationChanged { get; set; }
+
+    private string SelectionLabel => Location is not null ? CellStockLocationPicker.Label(Location)
+        : WarehouseId is not null ? "Весь склад" : "Выберите склад";
+
+    private async Task PickLocationAsync()
+    {
+        if (WarehouseId is not Guid warehouseId)
+            return;
+
+        var parameters = new DialogParameters<CellStockLocationPicker>
+        {
+            { x => x.UserId, UserId },
+            { x => x.WarehouseId, warehouseId },
+            { x => x.InitialLocationId, Location?.Id }
+        };
+        var dialog = await DialogService.ShowAsync<CellStockLocationPicker>("Адресная область", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false } && WarehouseId == warehouseId)
+        {
+            var selected = result.Data as CellStockLocation;
+            if (Location?.Id != selected?.Id)
+                await LocationChanged.InvokeAsync(selected);
+        }
+    }
+
+    private Task ClearLocationAsync() => LocationChanged.InvokeAsync(null);
+}

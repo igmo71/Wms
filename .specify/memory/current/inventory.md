@@ -326,6 +326,10 @@ without partial effects. A count may replace one SKU with another when its
 final state contains only the latter. Destination recommendations retain
 their existing scope; a scanned destination is checked at posting.
 
+The [mixed stock report](clients.md#mixed-stock-report) lists Storage and
+Reserve cells that disallow mixing and have more than one distinct SKU with
+a nonzero recorded balance. Multiple expiration groups for a SKU count once.
+
 ## Quantities and dimensions
 
 Inventory uses one canonical unit per SKU. Operational quantities are C#
@@ -396,10 +400,18 @@ The closing-quantity filter applies to address rows before totals by SKU.
 The known start of stock history is the posting time of the opening import
 when available. A period that ends before the start of known history yields
 an unavailable-data result.
-For an empty-cell check, the candidate set is the current active physical
-topology. An address is empty when every SKU and expiration group has zero
-accounting quantity at period end, including groups without an expiration
-date. An address with no recorded turnover qualifies as empty. Holds and
+
+## Empty cells report
+
+The [Web report](clients.md#empty-cells-report) uses the current active physical
+topology for the selected warehouse, address scope and location types. For a
+past date it sums posted turnover through the end of that local calendar day.
+For today it includes postings up to generation time. If the date ends before
+the known start of stock history, the report indicates that data is unavailable.
+
+An address is empty when every SKU and expiration group has zero accounting
+quantity, including groups without an expiration date. An address with no
+recorded turnover qualifies as empty once stock history is available. Holds and
 reservations leave accounting quantities intact.
 
 ## Stock reconciliation

@@ -24,14 +24,17 @@
                     <MudButton Size="Size.Small" OnClick="@(() => _selected = null)">Весь склад</MudButton>
                 }
             </MudStack>
-            @if (_childrenByParent.Contains(null))
+            @if (_treeItems.Count > 0)
             {
-                <MudPaper Outlined="true" Class="pa-2" Style="max-height: 55vh; overflow-y: auto;">
-                    <MudTreeView T="CellStockLocation" Dense="true" Hover="true" @bind-SelectedValue="_selected">
-                        @foreach (var root in _childrenByParent[null])
-                        {
-                            <CellStockLocationTreeItem @key="root.Id" Location="root" ChildrenByParent="_childrenByParent" />
-                        }
+                <MudPaper Outlined="true" Class="pa-2">
+                    <MudTreeView T="CellStockLocation" Items="_treeItems" Virtualize="true" MaxHeight="55vh"
+                                 Dense="true" Hover="true" AutoExpand="true" @bind-SelectedValue="_selected">
+                        <ItemTemplate Context="item">
+                            <MudTreeViewItem T="CellStockLocation" Items="item.Children" Value="item.Value"
+                                             @bind-Expanded="item.Expanded" @bind-Selected="item.Selected"
+                                             Visible="item.Visible" CanExpand="item.Expandable" Text="@Label(item.Value!)"
+                                             Icon="@(item.Value!.IsFolder ? Icons.Material.Filled.Folder : Icons.Material.Filled.Inventory2)" />
+                        </ItemTemplate>
                     </MudTreeView>
                 </MudPaper>
             }
@@ -51,7 +54,7 @@
     [Parameter] public Guid? InitialLocationId { get; set; }
 
     private readonly CancellationTokenSource _lifetime = new();
-    private ILookup<Guid?, CellStockLocation> _childrenByParent = Array.Empty<CellStockLocation>().ToLookup(x => x.ParentId);
+    private IReadOnlyCollection<ITreeItemData<CellStockLocation>> _treeItems = [];
     private CellStockLocation? _selected;
     private bool _loading = true;
     private string? _error;
@@ -75,7 +78,7 @@
             }
 
             var locations = result.Value!;
-            _childrenByParent = locations.ToLookup(location => location.ParentId);
+            _treeItems = StorageLocationTree.Build(locations, location => location.Id, location => location.ParentId);
             _selected = locations.FirstOrDefault(location => location.Id == InitialLocationId);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -83,7 +86,7 @@
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Failed to load the location tree for the cell stock statement.");
+            Logger.LogError(exception, "Failed to load the location tree for the stock report.");
             _error = "Не удалось загрузить дерево ячеек.";
         }
         finally

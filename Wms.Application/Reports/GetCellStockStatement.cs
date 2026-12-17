@@ -1,13 +1,12 @@
 using Wms.Application.Authorization;
 using Wms.Common;
+using Wms.Domain.Enums;
 
 namespace Wms.Application.Reports;
 
 public sealed class GetCellStockStatement(
     ICellStockStatementStore store, WarehousePermission permission, TimeProvider timeProvider)
 {
-    private const int SkuPageSize = 20;
-
     public DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
 
     public async Task<OperationResult<IReadOnlyList<CellStockWarehouse>>> ReadWarehousesAsync(
@@ -31,19 +30,19 @@ public sealed class GetCellStockStatement(
     }
 
     public async Task<OperationResult<CellStockSkuPage>> SearchSkusAsync(
-        string? userId, string? text, int page, CancellationToken ct = default)
+        string? userId, string? text, int skip, int take, bool includeTotal, CancellationToken ct = default)
     {
         var authorization = await permission.RequireManagerAsync(userId, ct);
         if (!authorization.IsSuccess)
             return authorization.Error!;
 
-        if (page < 0 || page > int.MaxValue / SkuPageSize)
-            return OperationError.Invalid("Некорректная страница поиска SKU.");
+        if (skip < 0 || take < 0)
+            return OperationError.Invalid("Некорректный диапазон поиска SKU.");
 
         if (string.IsNullOrWhiteSpace(text))
-            return new CellStockSkuPage([], false);
+            return new CellStockSkuPage([], 0);
 
-        return await store.SearchSkusAsync(text, page * SkuPageSize, SkuPageSize, ct);
+        return await store.SearchSkusAsync(text, skip, take, includeTotal, ct);
     }
 
     public async Task<OperationResult<CellStockStatementResult>> ExecuteAsync(
@@ -56,20 +55,14 @@ public sealed class GetCellStockStatement(
         if (filter.From == DateOnly.MinValue || filter.To == DateOnly.MaxValue || filter.From > filter.To)
             return OperationError.Invalid("Укажите корректные даты начала и окончания периода.");
 
-        if (filter.WarehouseId == Guid.Empty)
-            return OperationError.Invalid("Выберите склад.");
+        if (ValidateScope(filter.WarehouseId, filter.ZoneTypes) is { } scopeError)
+            return scopeError;
 
-        if (filter.ZoneTypes.Count == 0
-            || filter.ZoneTypes.Any(type => !CellStockStatementFilter.PhysicalZoneTypes.Contains(type)))
-            return OperationError.Invalid("Выберите один или несколько видов ячеек.");
-
-        if (!Enum.IsDefined(filter.Mode) || !Enum.IsDefined(filter.ClosingFilter))
+        if (!Enum.IsDefined(filter.ClosingFilter))
             return OperationError.Invalid("Некорректные параметры ведомости.");
 
-        var generatedAtUtc = timeProvider.GetUtcNow();
+        var toExclusiveUtc = EndExclusive(filter.To);
         var fromUtc = StartOfDay(filter.From);
-        var nextDayUtc = StartOfDay(filter.To.AddDays(1));
-        var toExclusiveUtc = nextDayUtc <= generatedAtUtc ? nextDayUtc : generatedAtUtc;
 
         filter = filter with
         {
@@ -77,7 +70,7 @@ public sealed class GetCellStockStatement(
             SkuIds = filter.SkuIds.Distinct().ToArray()
         };
 
-        var read = await store.ReadAsync(filter, fromUtc, toExclusiveUtc, ct);
+        var read = await store.ReadStatementAsync(filter, fromUtc, toExclusiveUtc, ct);
         if (!read.IsSuccess)
             return read.Error!;
 
@@ -88,8 +81,42 @@ public sealed class GetCellStockStatement(
             : [];
 
         return new CellStockStatementResult(
-            filter.Mode, isBeforeHistoryStart,
-            groups.Length == 0 ? data.Rows : [], groups, data.EmptyCells);
+            isBeforeHistoryStart, groups.Length == 0 ? data.Rows : [], groups);
+    }
+
+    public async Task<OperationResult<EmptyCellsReportResult>> ReadEmptyCellsAsync(
+        string? userId, EmptyCellsReportFilter filter, CancellationToken ct = default)
+    {
+        var authorization = await permission.RequireManagerAsync(userId, ct);
+        if (!authorization.IsSuccess)
+            return authorization.Error!;
+
+        if (filter.AsOf == DateOnly.MinValue || filter.AsOf == DateOnly.MaxValue)
+            return OperationError.Invalid("Укажите корректную дату.");
+
+        if (ValidateScope(filter.WarehouseId, filter.ZoneTypes) is { } scopeError)
+            return scopeError;
+
+        filter = filter with { ZoneTypes = filter.ZoneTypes.Distinct().ToArray() };
+        return await store.ReadEmptyCellsAsync(filter, EndExclusive(filter.AsOf), ct);
+    }
+
+    private static OperationError? ValidateScope(Guid warehouseId, IReadOnlyList<ZoneType> zoneTypes)
+    {
+        if (warehouseId == Guid.Empty)
+            return OperationError.Invalid("Выберите склад.");
+
+        if (zoneTypes.Count == 0 || zoneTypes.Any(type => !CellStockStatementFilter.PhysicalZoneTypes.Contains(type)))
+            return OperationError.Invalid("Выберите один или несколько видов ячеек.");
+
+        return null;
+    }
+
+    private DateTimeOffset EndExclusive(DateOnly date)
+    {
+        var now = timeProvider.GetUtcNow();
+        var nextDayUtc = StartOfDay(date.AddDays(1));
+        return nextDayUtc <= now ? nextDayUtc : now;
     }
 
     private static CellStockStatementGroup SumLocations(IGrouping<Guid, CellStockStatementRow> locations)
