@@ -80,7 +80,6 @@ public static class DependencyInjection
         services.AddScoped<IOpeningTopologyStore>(sp => sp.GetRequiredService<OpeningImportStore>());
         services.AddScoped<IOpeningStockStateStore>(sp => sp.GetRequiredService<OpeningImportStore>());
         services.AddScoped<IOpeningStockConfirmationStore>(sp => sp.GetRequiredService<OpeningImportStore>());
-        services.AddScoped<IOpeningMixedStockViolationStore>(sp => sp.GetRequiredService<OpeningImportStore>());
         services.AddScoped<IOpeningImportResultStore>(sp => sp.GetRequiredService<OpeningImportStore>());
         services.AddScoped<GetOpeningImportResult>();
         services.AddScoped<SkuBarcodeStore>();
@@ -194,6 +193,8 @@ public static class DependencyInjection
         services.AddScoped<IUndatedExpirationStockStore, UndatedExpirationStockStore>();
         services.AddScoped<IEmployeeMotivationReportStore, EmployeeMotivationReportStore>();
         services.AddScoped<GetUndatedExpirationStock>();
+        services.AddScoped<IMixedStockViolationStore, MixedStockViolationStore>();
+        services.AddScoped<GetMixedStockViolations>();
         services.AddScoped<ICellStockStatementStore, CellStockStatementStore>();
         services.AddScoped<GetCellStockStatement>();
         services.AddSingleton(TimeProvider.System);

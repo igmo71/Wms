@@ -326,6 +326,10 @@ without partial effects. A count may replace one SKU with another when its
 final state contains only the latter. Destination recommendations retain
 their existing scope; a scanned destination is checked at posting.
 
+The [mixed stock report](clients.md#mixed-stock-report) lists Storage and
+Reserve cells that disallow mixing and have more than one distinct SKU with
+a nonzero recorded balance. Multiple expiration groups for a SKU count once.
+
 ## Quantities and dimensions
 
 Inventory uses one canonical unit per SKU. Operational quantities are C#

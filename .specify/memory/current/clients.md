@@ -107,6 +107,14 @@ bar accompanies each of these counts when its total is positive.
 The inventory transfer card labels the action that opens a new step
 «+ Движение». «Переместить» confirms the selected quantity and route.
 
+## Web topology
+
+Administrators open «Топология» from «Справочники». The tree renders visible
+rows in a scrollable viewport. Locked cells show their status in the tree.
+The selected cell's card shows the lock reason and time, and resolves the
+employee name on selection. A lookup failure leaves the recorded account
+identifier visible.
+
 ## Web label printing
 
 LPN and storage location labels open in a separate preview tab. The tab closes
@@ -210,8 +218,8 @@ login, and destination cell address; filters can be combined.
 a warehouse, both dates, one address or a folder, location types and optional
 SKU selections. The location-type selector supports multiple values, with
 «Хранение» and «Комплектация» selected initially. The address and SKU pickers
-open in dialogs. «Применить» updates the filters on the page. Inline clear
-buttons reset individual filters. The SKU picker searches substrings of the
+open in dialogs. The address picker virtualizes the tree. «Применить» updates
+the filters on the page. Inline clear buttons reset individual filters. The SKU picker searches substrings of the
 name, code, article number and linked barcodes. It shows the total number of
 matching SKUs and lists each match once. The picker preloads the next batch
 as the list approaches it and reuses recent batches within the same search.
@@ -227,6 +235,13 @@ the warehouse, period, address scope and location types. It hides the SKU
 and closing-quantity filters and restores them on return to the statement.
 See the [calculation rules](inventory.md#cell-stock-statement) and
 [access rules](identity.md#identity-and-access).
+
+## Mixed stock report
+
+«Отчеты» → «Смешение SKU» shows the address and number of distinct SKUs for each
+cell with a [mixing violation](inventory.md#cell-holds-and-sku-mixing) on the
+selected warehouse. The report can be refreshed and the table supports sorting
+and paging. See [access rules](identity.md#identity-and-access).
 
 ## Stock reconciliation report
 

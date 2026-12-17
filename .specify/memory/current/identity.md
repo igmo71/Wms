@@ -36,6 +36,8 @@ The Web [stock reconciliation report](clients.md#stock-reconciliation-report)
 requires explicit `Manager` membership at the page and when reading balances.
 The Web [cell stock statement](clients.md#cell-stock-statement) requires
 explicit `Manager` membership for the page, report reads, and filter lookups.
+The Web [mixed stock report](clients.md#mixed-stock-report) requires
+`Manager` or `Administrator` membership for the page and report reads.
 The cutover topology confirmation command
 and the opening-stock confirmation command require explicit `Administrator`
 membership.

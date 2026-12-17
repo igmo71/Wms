@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Forms;
 using MudBlazor;
 using Wms.Application.OpeningImports;
+using Wms.Application.Reports;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
@@ -23,7 +24,7 @@ public partial class Index
     [Inject] private PreviewOpeningStock StockPreviewService { get; set; } = null!;
     [Inject] private ConfirmOpeningStock StockConfirmService { get; set; } = null!;
     [Inject] private GetOpeningImportResult ResultService { get; set; } = null!;
-    [Inject] private IOpeningMixedStockViolationStore MixedStockViolationStore { get; set; } = null!;
+    [Inject] private IMixedStockViolationStore MixedStockViolationStore { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
 
     [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
@@ -158,7 +159,7 @@ public partial class Index
             _savedResult = result.Value!;
             if (_savedResult.Stock is not null)
             {
-                var violations = await MixedStockViolationStore.LoadViolationsAsync(
+                var violations = await MixedStockViolationStore.ReadAsync(
                     warehouseId, CancellationToken.None);
                 if (_warehouse?.Id != warehouseId)
                     return;

@@ -11,7 +11,7 @@ namespace Wms.Data;
 public sealed class OpeningImportStore(IDbContextFactory<ApplicationDbContext> contextFactory)
     : IOpeningTopologyStateStore, IOpeningTopologyStore,
         IOpeningStockStateStore, IOpeningStockConfirmationStore,
-        IOpeningMixedStockViolationStore, IOpeningImportResultStore
+        IOpeningImportResultStore
 {
     public async Task<OpeningImportResultSnapshot?> LoadResultAsync(
         Guid warehouseId, CancellationToken ct)
@@ -25,31 +25,6 @@ public sealed class OpeningImportStore(IDbContextFactory<ApplicationDbContext> c
                 x.DeclaredSnapshotAt, x.StockImportedAtUtc, x.StockImportedBy,
                 x.TopologySummary, x.StockSummary))
             .SingleOrDefaultAsync(ct);
-    }
-
-    public async Task<IReadOnlyList<OpeningMixedStockViolation>> LoadViolationsAsync(
-        Guid warehouseId, CancellationToken ct)
-    {
-        await using var db = await contextFactory.CreateDbContextAsync(ct);
-        var occupied = await db.InventoryBalances.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouseId && x.Quantity != 0
-                && x.StorageLocation != null
-                && !x.StorageLocation.IsFolder
-                && !x.StorageLocation.AllowsMultipleSkus
-                && x.StorageLocation.Zone != null
-                && (x.StorageLocation.Zone.Type == ZoneType.Storage
-                    || x.StorageLocation.Zone.Type == ZoneType.Reserve))
-            .Select(x => new
-            {
-                x.StorageLocationId, x.StockKeepingUnitId,
-                Address = x.StorageLocation!.Code
-            })
-            .Distinct().ToArrayAsync(ct);
-        return occupied.GroupBy(x => x.StorageLocationId)
-            .Where(x => x.Count() > 1)
-            .Select(x => new OpeningMixedStockViolation(
-                x.Key, x.First().Address, x.Count()))
-            .OrderBy(x => x.Address, StringComparer.Ordinal).ToArray();
     }
 
     public async Task<OpeningTopologyImportState> LoadAsync(

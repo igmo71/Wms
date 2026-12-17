@@ -1,0 +1,169 @@
+@page "/reports/mixed-stock"
+@using System.Security.Claims
+@using Wms.Application.Reports
+@using Wms.Common
+@using Wms.Data
+@using Wms.Domain
+@attribute [Authorize(Roles = ApplicationRoles.ManagerOrAdministrator)]
+@implements IDisposable
+@inject GetMixedStockViolations Report
+@inject WarehouseQueries Warehouses
+@inject CurrentUserWarehouse CurrentUserWarehouse
+@inject AuthenticationStateProvider Authentication
+@inject ILogger<Index> Logger
+
+<PageTitle>Смешение SKU</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Смешение SKU</MudText>
+
+<MudPaper Class="pa-3 mb-4" Elevation="1">
+    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+        <MudAutocomplete T="Warehouse" Label="Склад" Value="_warehouse" ValueChanged="ChangeWarehouseAsync"
+                         SearchFunc="SearchWarehousesAsync" ToStringFunc="warehouse => warehouse?.Name ?? string.Empty"
+                         Clearable="true" />
+        <MudButton Variant="Variant.Outlined" OnClick="LoadAsync" Disabled="@(_warehouse is null || _loading)">
+            Обновить
+        </MudButton>
+    </MudStack>
+</MudPaper>
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Error">@_error</MudAlert>
+}
+else if (_warehouse is null)
+{
+    <MudText>Выберите склад.</MudText>
+}
+else
+{
+    <MudDataGrid T="MixedStockViolation" Items="_rows" SortMode="SortMode.Single"
+                 Filterable="false" Hover="true" Dense="true" Striped="true" RowsPerPage="25">
+        <Columns>
+            <PropertyColumn Property="x => x.Address" Title="Ячейка" CellStyle="white-space: nowrap;"
+                            InitialDirection="SortDirection.Ascending">
+                <CellTemplate>@StorageLocationAddress.Format(context.Item.Address)</CellTemplate>
+            </PropertyColumn>
+            <PropertyColumn Property="x => x.DistinctSkuCount" Title="Количество SKU" />
+        </Columns>
+        <PagerContent>
+            <MudDataGridPager T="MixedStockViolation" PageSizeOptions="new[] { 10, 25, 50 }" />
+        </PagerContent>
+        <NoRecordsContent>
+            <MudText Class="pa-4">Нарушений смешения SKU нет.</MudText>
+        </NoRecordsContent>
+    </MudDataGrid>
+}
+
+@code {
+    private readonly CancellationTokenSource _lifetime = new();
+    private CancellationTokenSource? _request;
+    private Warehouse? _warehouse;
+    private IReadOnlyList<MixedStockViolation> _rows = [];
+    private string? _userId;
+    private string? _error;
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var ct = _lifetime.Token;
+        try
+        {
+            _userId = (await Authentication.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var preferred = await CurrentUserWarehouse.ReadAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            await ChangeWarehouseAsync(preferred);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to get the default warehouse for the mixed stock report.");
+            _loading = false;
+            _error = "Не удалось загрузить склад по умолчанию.";
+        }
+    }
+
+    private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? text, CancellationToken ct)
+    {
+        var result = await Warehouses.ListAsync(new ListQuery
+        {
+            SearchString = text,
+            SortBy = "Name",
+            ExcludeDeleted = true,
+            Take = 20
+        }, ct);
+        return result.Items;
+    }
+
+    private Task ChangeWarehouseAsync(Warehouse? warehouse)
+    {
+        _warehouse = warehouse;
+        return LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        CancelRequest();
+        _rows = [];
+        _error = null;
+        if (_warehouse is null)
+        {
+            _loading = false;
+            return;
+        }
+
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _request = request;
+        _loading = true;
+        try
+        {
+            var result = await Report.ExecuteAsync(_userId, _warehouse.Id, request.Token);
+            if (!ReferenceEquals(_request, request))
+                return;
+
+            if (result.IsSuccess)
+                _rows = result.Value!;
+            else
+                _error = result.Error!.Message;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (!ReferenceEquals(_request, request))
+                return;
+
+            Logger.LogError(exception, "Failed to load mixed stock violations.");
+            _error = "Не удалось сформировать отчёт по смешению SKU.";
+        }
+        finally
+        {
+            if (ReferenceEquals(_request, request))
+            {
+                _request = null;
+                _loading = false;
+            }
+        }
+    }
+
+    private void CancelRequest()
+    {
+        var request = _request;
+        _request = null;
+        request?.Cancel();
+    }
+
+    public void Dispose()
+    {
+        CancelRequest();
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}
