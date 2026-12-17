@@ -143,7 +143,7 @@ posting under the [shared exchange rules](#warehouse-order-posting), WMS saves
 that checked snapshot to its local source projection. The HTTP calls run outside
 the warehouse transaction.
 
-Start exchanges for up to two different orders in the same assembly can overlap.
+Start exchanges for all unconfirmed orders in the same assembly can overlap.
 Each exchange keeps the per-document lock and the documented order of calls.
 A failed document leaves the assembly in preparation. A retry skips confirmed
 documents. With recorded PATCH intent and no outstanding POST, a fresh GET can

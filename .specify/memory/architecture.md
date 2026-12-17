@@ -165,9 +165,11 @@ lock. Mobile warehouse checks read the assembly's warehouse ID.
 New links and plan lines of an already tracked assembly are explicitly staged
 for insertion; source synchronization likewise stages newly added draft lines.
 The start use case records its freeze, short execution lease, source PATCH intent
-and per-source outcome through command receipts and audit. The start serializes
-progress writes for the assembly revision while exchange calls for distinct
-orders can overlap. The Integration writer owns the outbound PATCH
+and per-source outcome through command receipts and audit. During each start
+attempt the source projection and assembly progress writes share one gate
+because both access the assembly and its links. The gate covers local
+transactions, and 1C calls for distinct orders run concurrently. The
+Integration writer owns the outbound PATCH
 and POST protocol. Once confirmations are persisted, each allocation command
 takes a warehouse-scoped SQL application lock, selects the next ready assembly,
 then locks candidate locations in ID order before rereading stock. It commits

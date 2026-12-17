@@ -27,12 +27,21 @@ public sealed class SynchronizeShippingSource(
         return read.IsSuccess ? read.Value!.RefKey : read.Error!;
     }
 
-    internal async Task<OperationResult<ShippingSourceSnapshot>> ReadAndSaveAsync(Guid refKey, CancellationToken ct)
+    internal async Task<OperationResult<ShippingSourceSnapshot>> ReadAndSaveAsync(
+        Guid refKey, CancellationToken ct, PickingStartDatabaseWrites? databaseWrites = null)
     {
         if (refKey == Guid.Empty)
             return OperationError.Invalid("Ref_Key расходного документа 1С обязателен.");
 
         var read = await reader.ReadAsync(refKey, ct);
+        return databaseWrites is null
+            ? await SaveReadResultAsync(refKey, read, ct)
+            : await databaseWrites.ExecuteAsync(() => SaveReadResultAsync(refKey, read, ct), ct);
+    }
+
+    private async Task<OperationResult<ShippingSourceSnapshot>> SaveReadResultAsync(
+        Guid refKey, OperationResult<ShippingSourceSnapshot> read, CancellationToken ct)
+    {
         if (!read.IsSuccess)
         {
             await store.RecordFailureAsync(refKey, null, read.Error!.Message,

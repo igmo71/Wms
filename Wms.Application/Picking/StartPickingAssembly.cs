@@ -30,7 +30,6 @@ public sealed class StartPickingAssembly(
     private const string UnknownPost = "Результат POST неизвестен. Руководителю нужно проверить проведение ордера в 1С.";
     private const string ReleaseType = "picking.assembly.start.release";
     private const string ResponseType = "picking.assembly.start";
-    private const int MaxConcurrentSourceExchanges = 2;
 
     public async Task<OperationResult<StartPickingAssemblyResult>> ExecuteAsync(
         StartPickingAssemblyRequest request, CancellationToken ct = default)
@@ -134,13 +133,9 @@ public sealed class StartPickingAssembly(
             {
                 var current = await store.ReadStartStateAsync(request.PickingAssemblyId, ct)
                     ?? throw new InvalidOperationException("Сборка исчезла после фиксации начала.");
-                using var progressWrites = new SemaphoreSlim(1);
-                foreach (var batch in current.ActiveSources.Where(x => x.StartConfirmedAtUtc is null)
-                    .Chunk(MaxConcurrentSourceExchanges))
-                {
-                    await Task.WhenAll(batch.Select(link =>
-                        StartAndRecordSourceAsync(request, leaseId, current, link, progressWrites, ct)));
-                }
+                using var databaseWrites = new PickingStartDatabaseWrites();
+                await Task.WhenAll(current.ActiveSources.Where(x => x.StartConfirmedAtUtc is null)
+                    .Select(link => StartAndRecordSourceAsync(request, leaseId, current, link, databaseWrites, ct)));
             }
             finally
             {
@@ -208,18 +203,18 @@ public sealed class StartPickingAssembly(
 
     private async Task StartAndRecordSourceAsync(StartPickingAssemblyRequest request,
         Guid leaseId, PickingAssembly assembly, PickingAssemblySourceLink link,
-        SemaphoreSlim progressWrites, CancellationToken ct)
+        PickingStartDatabaseWrites databaseWrites, CancellationToken ct)
     {
         using var activity = PickingTracing.Source.StartActivity("Start picking for shipping order");
         activity?.SetTag("RefKey", link.ShippingOrderId);
-        var error = await StartSourceAsync(request, leaseId, assembly, link, progressWrites, ct);
-        await RecordSourceAsync(request, leaseId, link.ShippingOrderId, error, progressWrites, ct);
+        var error = await StartSourceAsync(request, leaseId, assembly, link, databaseWrites, ct);
+        await RecordSourceAsync(request, leaseId, link.ShippingOrderId, error, databaseWrites, ct);
         activity?.SetTag("Confirmed", error is null);
     }
 
     private async Task<string?> StartSourceAsync(StartPickingAssemblyRequest request,
         Guid leaseId, PickingAssembly assembly, PickingAssemblySourceLink link,
-        SemaphoreSlim progressWrites, CancellationToken ct)
+        PickingStartDatabaseWrites databaseWrites, CancellationToken ct)
     {
         var sourceId = link.ShippingOrderId;
         OperationResult<IAsyncDisposable> acquired;
@@ -232,7 +227,7 @@ public sealed class StartPickingAssembly(
             return acquired.Error!.Message;
         await using var exchangeLease = acquired.Value!;
 
-        var fresh = await synchronize.ReadAndSaveAsync(sourceId, ct);
+        var fresh = await synchronize.ReadAndSaveAsync(sourceId, ct, databaseWrites);
         if (!fresh.IsSuccess)
             return fresh.Error!.Message;
         var source = fresh.Value!;
@@ -250,7 +245,7 @@ public sealed class StartPickingAssembly(
         {
             if (link.StartPatchConfirmedAtUtc is not null)
                 return "РО 1С изменил статус после PATCH. Требуется разбор руководителем.";
-            await RecordExchangeProgressAsync(request, leaseId, sourceId, null, progressWrites, ct);
+            await RecordExchangeProgressAsync(request, leaseId, sourceId, null, databaseWrites, ct);
             var patched = await writer.SetReadyForPickingAsync(sourceId, ct);
             if (!patched.IsSuccess)
                 return patched.Error!.Message;
@@ -262,7 +257,7 @@ public sealed class StartPickingAssembly(
             {
                 using var activity = PickingTracing.Source.StartActivity("Recheck picking source after PATCH");
                 activity?.SetTag("RefKey", sourceId);
-                var verified = await synchronize.ReadAndSaveAsync(sourceId, ct);
+                var verified = await synchronize.ReadAndSaveAsync(sourceId, ct, databaseWrites);
                 if (!verified.IsSuccess)
                 {
                     activity?.SetTag("Result", verified.Error!.Type.ToString());
@@ -286,22 +281,22 @@ public sealed class StartPickingAssembly(
 
         if (link.StartPatchConfirmedAtUtc is null)
             await RecordExchangeProgressAsync(request, leaseId, sourceId,
-                PickingSourceStartMilestone.PatchConfirmed, progressWrites, ct);
+                PickingSourceStartMilestone.PatchConfirmed, databaseWrites, ct);
         await RecordExchangeProgressAsync(request, leaseId, sourceId,
-            PickingSourceStartMilestone.PostRequested, progressWrites, ct);
+            PickingSourceStartMilestone.PostRequested, databaseWrites, ct);
         var posted = await writer.PostAsync(sourceId, ct);
         if (!posted.IsSuccess)
         {
             if (posted.IsOutcomeUnknown)
                 return UnknownPost;
             await RecordExchangeProgressAsync(request, leaseId, sourceId,
-                PickingSourceStartMilestone.PostRejected, progressWrites, ct);
+                PickingSourceStartMilestone.PostRejected, databaseWrites, ct);
             return posted.Error!.Message;
         }
         await RecordExchangeProgressAsync(request, leaseId, sourceId,
-            PickingSourceStartMilestone.PostAccepted, progressWrites, ct);
+            PickingSourceStartMilestone.PostAccepted, databaseWrites, ct);
 
-        var saved = await synchronize.SaveReadAsync(source, ct);
+        var saved = await databaseWrites.ExecuteAsync(() => synchronize.SaveReadAsync(source, ct), ct);
         return saved.Error?.Message;
     }
 
@@ -326,14 +321,14 @@ public sealed class StartPickingAssembly(
 
     private async Task RecordExchangeProgressAsync(StartPickingAssemblyRequest request,
         Guid leaseId, Guid sourceId, PickingSourceStartMilestone? milestone,
-        SemaphoreSlim progressWrites, CancellationToken ct)
+        PickingStartDatabaseWrites databaseWrites, CancellationToken ct)
     {
         using var activity = PickingTracing.Source.StartActivity("Record picking exchange milestone");
         activity?.SetTag("Milestone", milestone?.ToString() ?? "PatchRequested");
         activity?.SetTag("RefKey", sourceId);
         var intentId = Guid.NewGuid();
         var commandType = milestone is null ? PatchIntentType : "picking.assembly.start.exchange";
-        await WriteStartProgressAsync(progressWrites, () => executor.ExecuteAsync(commandType, intentId,
+        await WriteStartProgressAsync(databaseWrites, () => executor.ExecuteAsync(commandType, intentId,
             CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{sourceId:N}:{leaseId:N}:{milestone}"),
             request.UserId, async (session, operationCt) =>
             {
@@ -378,13 +373,13 @@ public sealed class StartPickingAssembly(
     }
 
     private async Task RecordSourceAsync(StartPickingAssemblyRequest request,
-        Guid leaseId, Guid sourceId, string? error, SemaphoreSlim progressWrites, CancellationToken ct)
+        Guid leaseId, Guid sourceId, string? error, PickingStartDatabaseWrites databaseWrites, CancellationToken ct)
     {
         using var activity = PickingTracing.Source.StartActivity("Record picking source result");
         activity?.SetTag("RefKey", sourceId);
         activity?.SetTag("Confirmed", error is null);
         var progressId = Guid.NewGuid();
-        await WriteStartProgressAsync(progressWrites, () => executor.ExecuteAsync(SourceType, progressId,
+        await WriteStartProgressAsync(databaseWrites, () => executor.ExecuteAsync(SourceType, progressId,
             CommandExecutor.ComputeHash($"{request.PickingAssemblyId:N}:{sourceId:N}:{leaseId:N}"),
             request.UserId, async (session, operationCt) =>
             {
@@ -404,21 +399,12 @@ public sealed class StartPickingAssembly(
             }, ct, commitTracing: PickingTracing.Source), ct);
     }
 
-    private static async Task WriteStartProgressAsync(SemaphoreSlim progressWrites,
+    private static async Task WriteStartProgressAsync(PickingStartDatabaseWrites databaseWrites,
         Func<Task<OperationResult<Guid>>> write, CancellationToken ct)
     {
-        // Every source update also changes the assembly revision and lease.
-        await progressWrites.WaitAsync(ct);
-        try
-        {
-            var result = await write();
-            if (!result.IsSuccess)
-                throw new InvalidOperationException(result.Error!.Message);
-        }
-        finally
-        {
-            progressWrites.Release();
-        }
+        var result = await databaseWrites.ExecuteAsync(write, ct);
+        if (!result.IsSuccess)
+            throw new InvalidOperationException(result.Error!.Message);
     }
 
     private async Task ReleaseAsync(StartPickingAssemblyRequest request,

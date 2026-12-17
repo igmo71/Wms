@@ -209,35 +209,32 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);
-        var confirmedId = Guid.NewGuid();
+        var confirmedIds = new[] { Guid.NewGuid(), Guid.NewGuid() };
         var ambiguousId = Guid.NewGuid();
         var assembly = PickingAssembly(warehouse.Id, "operator");
         var now = assembly.CreatedAtUtc;
-        foreach (var sourceId in new[] { confirmedId, ambiguousId })
+        var sourceIds = confirmedIds.Append(ambiguousId).ToArray();
+        foreach (var sourceId in sourceIds)
             Value(assembly.AttachSource(sourceId, "{\"version\":1}",
                 new Dictionary<Guid, decimal> { [sku.Id] = 2 }, "operator", now));
         await using (var seed = database.CreateDbContext())
         {
             seed.AddRange(warehouse, sku, zone, location, assembly,
-                ShippingOrder(confirmedId, warehouse.Id, sku.Id, 2),
-                ShippingOrder(ambiguousId, warehouse.Id, sku.Id, 2),
                 Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, location.Id, sku.Id, 10, now)));
+            seed.AddRange(sourceIds.Select(id => ShippingOrder(id, warehouse.Id, sku.Id, 2)));
             await seed.SaveChangesAsync();
         }
 
-        var reader = new MutableReader([
-            Source(confirmedId, warehouse.Id, sku.Id, 2),
-            Source(ambiguousId, warehouse.Id, sku.Id, 2)
-        ]);
+        var reader = new MutableReader(sourceIds.Select(id => Source(id, warehouse.Id, sku.Id, 2)));
         var postsStarted = 0;
-        var bothPosting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allPosting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writer = new MutableWriter(reader, Guid.Empty)
         {
             PostResponse = async (id, ct) =>
             {
-                if (Interlocked.Increment(ref postsStarted) == 2)
-                    bothPosting.SetResult();
-                await bothPosting.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
+                if (Interlocked.Increment(ref postsStarted) == sourceIds.Length)
+                    allPosting.SetResult();
+                await allPosting.Task.WaitAsync(TimeSpan.FromSeconds(10), ct);
                 return id == ambiguousId
                     ? new ShippingPostResponse(gatewayStatus, OperationError.Failure("Ответ потерян на шлюзе."))
                     : new ShippingPostResponse(HttpStatusCode.NoContent, null);
@@ -248,7 +245,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 
         var partial = Value(await start.ExecuteAsync(request));
         Assert.Equal(PickingAssemblyStatus.Preparing, partial.Status);
-        Assert.True(partial.Sources.Single(x => x.ShippingOrderId == confirmedId).Confirmed);
+        Assert.All(confirmedIds, id => Assert.True(partial.Sources.Single(x => x.ShippingOrderId == id).Confirmed));
         var ambiguous = partial.Sources.Single(x => x.ShippingOrderId == ambiguousId);
         Assert.False(ambiguous.Confirmed);
         Assert.Contains("Результат POST неизвестен", ambiguous.Error!);
@@ -257,9 +254,8 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         Assert.Equal(PickingAssemblyStatus.Preparing, replay.Status);
         var retry = Value(await start.ExecuteAsync(request with { RequestId = Guid.NewGuid() }));
         Assert.Equal(PickingAssemblyStatus.Preparing, retry.Status);
-        Assert.Equal(2, writer.PostCalls);
-        Assert.Equal(1, writer.PatchCalls[confirmedId]);
-        Assert.Equal(1, writer.PatchCalls[ambiguousId]);
+        Assert.Equal(sourceIds.Length, writer.PostCalls);
+        Assert.All(sourceIds, id => Assert.Equal(1, writer.PatchCalls[id]));
         await using var verify = database.CreateDbContext();
         var link = await verify.PickingAssemblySourceLinks.SingleAsync(x => x.ShippingOrderId == ambiguousId);
         Assert.NotNull(link.StartPostRequestedAtUtc);
