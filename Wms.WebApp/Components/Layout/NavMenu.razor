@@ -44,7 +44,8 @@
                 <AuthorizeView Roles="@ApplicationRoles.ManagerOrAdministrator" Context="mixedStockContext">
                     <MudNavLink Href="reports/mixed-stock" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Смешение SKU</MudNavLink>
                 </AuthorizeView>
-                <AuthorizeView Roles="@ApplicationRoles.Manager" Context="stockReconciliationContext">
+                <AuthorizeView Roles="@ApplicationRoles.Manager" Context="managerReportsContext">
+                    <MudNavLink Href="reports/empty-cells" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory2">Пустые ячейки</MudNavLink>
                     <MudNavLink Href="reports/stock-reconciliation" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CompareArrows">Сверка остатков</MudNavLink>
                 </AuthorizeView>
             </MudNavGroup>

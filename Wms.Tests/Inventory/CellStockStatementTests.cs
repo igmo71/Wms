@@ -30,20 +30,17 @@ public sealed class CellStockStatementTests(SqlDatabase database)
             await db.SaveChangesAsync();
         }
 
-        var filter = new CellStockStatementFilter(
-            warehouse.Id, new DateOnly(2026, 12, 15), new DateOnly(2026, 12, 15), null,
-            [ZoneType.Storage], [], CellStockClosingFilter.Any, CellStockStatementMode.EmptyCells);
+        var filter = new EmptyCellsReportFilter(warehouse.Id, new DateOnly(2026, 12, 15), null, [ZoneType.Storage]);
         var store = new CellStockStatementStore(database);
 
-        var asOfEnd = Value(await store.ReadAsync(filter, nextDay.AddDays(-1), nextDay, default));
+        var asOfEnd = Value(await store.ReadEmptyCellsAsync(filter, nextDay, default));
 
-        Assert.Equal(new[] { neverUsed.Id, receivedAtEnd.Id }, asOfEnd.EmptyCells.Select(cell => cell.Id));
+        Assert.Equal(new[] { neverUsed.Id, receivedAtEnd.Id }, asOfEnd.Cells.Select(cell => cell.Id));
 
-        var nextDate = filter.To.AddDays(1);
-        var afterEnd = Value(await store.ReadAsync(
-            filter with { From = nextDate, To = nextDate }, nextDay, nextDay.AddDays(1), default));
+        var afterEnd = Value(await store.ReadEmptyCellsAsync(
+            filter with { AsOf = filter.AsOf.AddDays(1) }, nextDay.AddDays(1), default));
 
-        Assert.Equal(neverUsed.Id, Assert.Single(afterEnd.EmptyCells).Id);
+        Assert.Equal(neverUsed.Id, Assert.Single(afterEnd.Cells).Id);
     }
 
     private static void AddTurnover(

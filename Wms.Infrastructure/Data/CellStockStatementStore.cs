@@ -53,8 +53,33 @@ public sealed class CellStockStatementStore(
         return new CellStockSkuPage(items, totalCount);
     }
 
-    public async Task<OperationResult<CellStockStatementData>> ReadAsync(
-        CellStockStatementFilter filter, DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, CancellationToken ct)
+    public Task<OperationResult<CellStockStatementData>> ReadStatementAsync(
+        CellStockStatementFilter filter, DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, CancellationToken ct) =>
+        ReadAsync(filter.WarehouseId, filter.LocationId, filter.ZoneTypes, toExclusiveUtc, async scope =>
+        {
+            var turnovers = scope.Turnovers;
+            var skuIds = filter.SkuIds.ToArray();
+            if (skuIds.Length > 0)
+                turnovers = turnovers.Where(x => EF.Constant(skuIds).Contains(x.StockKeepingUnitId));
+
+            var rows = await ReadRowsAsync(scope.Db, scope.Cells, turnovers, fromUtc, filter.ClosingFilter, ct);
+            return new CellStockStatementData(scope.IsFolder, scope.HistoryStartUtc, rows);
+        }, ct);
+
+    public Task<OperationResult<EmptyCellsReportResult>> ReadEmptyCellsAsync(
+        EmptyCellsReportFilter filter, DateTimeOffset toExclusiveUtc, CancellationToken ct) =>
+        ReadAsync(filter.WarehouseId, filter.LocationId, filter.ZoneTypes, toExclusiveUtc, async scope =>
+        {
+            if (scope.HistoryStartUtc is { } start && toExclusiveUtc <= start)
+                return new EmptyCellsReportResult(true, []);
+
+            var cells = await QueryEmptyCellsAsync(scope.Cells, scope.Turnovers, ct);
+            return new EmptyCellsReportResult(false, cells);
+        }, ct);
+
+    private async Task<OperationResult<T>> ReadAsync<T>(
+        Guid warehouseId, Guid? selectedLocationId, IReadOnlyList<ZoneType> zoneTypes,
+        DateTimeOffset toExclusiveUtc, Func<ReportScope, Task<T>> readReport, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
         var snapshotState = await db.Database.SqlQueryRaw<int>(
@@ -63,14 +88,14 @@ public sealed class CellStockStatementStore(
         var isolation = snapshotState == 1 ? IsolationLevel.Snapshot : IsolationLevel.Serializable;
         await using var transaction = await db.Database.BeginTransactionAsync(isolation, ct);
 
-        if (!await AvailableWarehouses(db).AnyAsync(x => x.Id == filter.WarehouseId, ct))
+        if (!await AvailableWarehouses(db).AnyAsync(x => x.Id == warehouseId, ct))
             return OperationError.NotFound("Склад недоступен.");
 
-        var locations = PhysicalLocations(db, filter.WarehouseId);
+        var locations = PhysicalLocations(db, warehouseId);
         CellStockLocation? selected = null;
-        if (filter.LocationId is Guid locationId)
+        if (selectedLocationId is Guid locationId)
         {
-            var topology = await ReadTopologyAsync(db, filter.WarehouseId, ct);
+            var topology = await ReadTopologyAsync(db, warehouseId, ct);
             selected = topology.FirstOrDefault(x => x.Id == locationId);
             if (selected is null)
                 return OperationError.Invalid("Выберите ячейку или папку в указанном складе.");
@@ -81,34 +106,26 @@ public sealed class CellStockStatementStore(
                 : locations.Where(x => EF.Constant(scopeIds).Contains(x.Id));
         }
 
-        var zoneTypes = filter.ZoneTypes.ToArray();
-        var cells = locations.Where(x => !x.IsFolder && x.Zone != null && zoneTypes.Contains(x.Zone.Type));
+        var includedZoneTypes = zoneTypes.ToArray();
+        var cells = locations.Where(x => !x.IsFolder && x.Zone != null && includedZoneTypes.Contains(x.Zone.Type));
         var historyStart = await db.WarehouseOpeningImports.AsNoTracking()
-            .Where(x => x.WarehouseId == filter.WarehouseId)
+            .Where(x => x.WarehouseId == warehouseId)
             .Select(x => x.StockImportedAtUtc)
             .SingleOrDefaultAsync(ct);
 
         var turnovers = db.InventoryTurnovers.AsNoTracking()
-            .Where(x => x.WarehouseId == filter.WarehouseId && x.CreatedAtUtc < toExclusiveUtc);
-        CellStockStatementRow[] rows = [];
-        CellStockEmptyCell[] emptyCells = [];
-        if (filter.Mode == CellStockStatementMode.EmptyCells)
-        {
-            if (historyStart is null || toExclusiveUtc > historyStart.Value)
-                emptyCells = await ReadEmptyCellsAsync(cells, turnovers, ct);
-        }
-        else
-        {
-            var skuIds = filter.SkuIds.ToArray();
-            if (skuIds.Length > 0)
-                turnovers = turnovers.Where(x => EF.Constant(skuIds).Contains(x.StockKeepingUnitId));
-
-            rows = await ReadRowsAsync(db, cells, turnovers, fromUtc, filter.ClosingFilter, ct);
-        }
-
+            .Where(x => x.WarehouseId == warehouseId && x.CreatedAtUtc < toExclusiveUtc);
+        var result = await readReport(new ReportScope(db, cells, turnovers, selected?.IsFolder == true, historyStart));
         await transaction.CommitAsync(ct);
-        return new CellStockStatementData(selected?.IsFolder == true, historyStart, rows, emptyCells);
+        return OperationResult<T>.Success(result);
     }
+
+    private sealed record ReportScope(
+        ApplicationDbContext Db,
+        IQueryable<StorageLocation> Cells,
+        IQueryable<InventoryTurnover> Turnovers,
+        bool IsFolder,
+        DateTimeOffset? HistoryStartUtc);
 
     private static IQueryable<Warehouse> AvailableWarehouses(ApplicationDbContext db) =>
         db.Warehouses.AsNoTracking().Where(x => !x.DeletionMark);
@@ -188,7 +205,7 @@ public sealed class CellStockStatementStore(
         return rows.ToArrayAsync(ct);
     }
 
-    private static Task<CellStockEmptyCell[]> ReadEmptyCellsAsync(
+    private static Task<CellStockEmptyCell[]> QueryEmptyCellsAsync(
         IQueryable<StorageLocation> cells, IQueryable<InventoryTurnover> turnovers, CancellationToken ct)
     {
         var activeCells = cells.Where(x => !x.DeletionMark && !x.Zone!.DeletionMark);

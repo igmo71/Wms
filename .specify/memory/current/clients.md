@@ -218,22 +218,30 @@ login, and destination cell address; filters can be combined.
 a warehouse, both dates, one address or a folder, location types and optional
 SKU selections. The location-type selector supports multiple values, with
 «Хранение» and «Комплектация» selected initially. The address and SKU pickers
-open in dialogs. The address picker virtualizes the tree. «Применить» updates
-the filters on the page. Inline clear buttons reset individual filters. The SKU picker searches substrings of the
+open in dialogs. «Применить» updates the filters on the page. Inline clear
+buttons reset individual filters. The SKU picker searches substrings of the
 name, code, article number and linked barcodes. It shows the total number of
 matching SKUs and lists each match once. The picker preloads the next batch
 as the list approaches it and reuses recent batches within the same search.
 Changing the search starts the list at the top and preserves selected SKUs.
 
 «Сформировать» applies the filters. A filter change clears the previous result.
-Both tables sort by column and offer page sizes of 10, 25 and 50. Cell addresses
-stay on one line.
-For a selected folder, a SKU with one address after filtering appears as an
-address row. A SKU with several addresses appears as a collapsed total with
-address rows available on expansion. The separate «Пустые ячейки» mode shares
-the warehouse, period, address scope and location types. It hides the SKU
-and closing-quantity filters and restores them on return to the statement.
+The table sorts by column and offers page sizes of 10, 25 and 50. Cell
+addresses stay on one line. For a selected folder, a SKU with one address
+after filtering appears as an address row. A SKU with several addresses
+appears as a collapsed total with address rows available on expansion.
 See the [calculation rules](inventory.md#cell-stock-statement) and
+[access rules](identity.md#identity-and-access).
+
+## Empty cells report
+
+«Отчеты» → «Пустые ячейки» accepts a warehouse, «На дату», an address or folder,
+and one or more location types. The date defaults to today. The initial
+location types are «Хранение» and «Комплектация». Both inventory reports use
+the same virtualized «Адресная область» dialog. «Сформировать» applies the
+filters, and a filter change clears the result. The table shows the address and
+location type, sorts by column and offers page sizes of 10, 25 and 50.
+See the [calculation rules](inventory.md#empty-cells-report) and
 [access rules](identity.md#identity-and-access).
 
 ## Mixed stock report

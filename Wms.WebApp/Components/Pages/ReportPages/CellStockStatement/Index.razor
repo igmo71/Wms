@@ -24,7 +24,7 @@ else
 {
     <MudPaper Class="pa-4 mb-4" Elevation="1">
         <MudGrid Spacing="2">
-            <MudItem xs="12" sm="6" lg="3">
+            <MudItem xs="12" sm="6" lg="4">
                 <MudSelect T="Guid?" Label="Склад" Value="_warehouseId" ValueChanged="ChangeWarehouse" Clearable="true">
                     @foreach (var warehouse in _warehouses)
                     {
@@ -42,62 +42,34 @@ else
                 <MudDatePicker Label="Период по" @bind-Date="_to" @bind-Date:after="ClearReport"
                                DateFormat="dd.MM.yyyy" Clearable="true" />
             </MudItem>
-            <MudItem xs="12" sm="6" lg="3">
-                <MudSelect T="CellStockStatementMode?" Label="Режим отчёта" @bind-Value="_mode" @bind-Value:after="ClearReport"
-                           Clearable="true" Placeholder="Ведомость">
-                    <MudSelectItem T="CellStockStatementMode?" Value="@((CellStockStatementMode?)CellStockStatementMode.Statement)">
-                        Ведомость
-                    </MudSelectItem>
-                    <MudSelectItem T="CellStockStatementMode?" Value="@((CellStockStatementMode?)CellStockStatementMode.EmptyCells)">
-                        Пустые ячейки
-                    </MudSelectItem>
+            <MudItem xs="12" sm="6" lg="4">
+                <MudSelect T="CellStockClosingFilter?" Label="Конечный остаток" @bind-Value="_closingFilter"
+                           @bind-Value:after="ClearReport" Clearable="true" Placeholder="Любой">
+                    <MudSelectItem T="CellStockClosingFilter?" Value="@((CellStockClosingFilter?)CellStockClosingFilter.Any)">Любой</MudSelectItem>
+                    <MudSelectItem T="CellStockClosingFilter?" Value="@((CellStockClosingFilter?)CellStockClosingFilter.Zero)">Равен 0</MudSelectItem>
+                    <MudSelectItem T="CellStockClosingFilter?" Value="@((CellStockClosingFilter?)CellStockClosingFilter.Nonzero)">Не равен 0</MudSelectItem>
                 </MudSelect>
             </MudItem>
-            @if (!IsEmptyMode)
-            {
-                <MudItem xs="12" sm="6" lg="2">
-                    <MudSelect T="CellStockClosingFilter?" Label="Конечный остаток" @bind-Value="_closingFilter"
-                               @bind-Value:after="ClearReport" Clearable="true" Placeholder="Любой">
-                        <MudSelectItem T="CellStockClosingFilter?" Value="@((CellStockClosingFilter?)CellStockClosingFilter.Any)">Любой</MudSelectItem>
-                        <MudSelectItem T="CellStockClosingFilter?" Value="@((CellStockClosingFilter?)CellStockClosingFilter.Zero)">Равен 0</MudSelectItem>
-                        <MudSelectItem T="CellStockClosingFilter?" Value="@((CellStockClosingFilter?)CellStockClosingFilter.Nonzero)">Не равен 0</MudSelectItem>
-                    </MudSelect>
-                </MudItem>
-            }
         </MudGrid>
         <MudGrid Spacing="2" Class="mt-1 align-end">
-            @if (!IsEmptyMode)
-            {
-                <MudItem xs="12" sm="6" md="4">
-                    <MudText Typo="Typo.subtitle2" Class="mb-1">SKU</MudText>
-                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Style="flex-shrink: 0;"
-                                   OnClick="PickSkusAsync">Подобрать SKU</MudButton>
-                        <MudText Typo="Typo.body2" Style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;" title="@SkuSelectionLabel">
-                            @SkuSelectionLabel
-                        </MudText>
-                        @if (_selectedSkus.Count > 0)
-                        {
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="ClearSkus"
-                                           aria-label="Очистить выбранные SKU" title="Очистить выбранные SKU" />
-                        }
-                    </MudStack>
-                </MudItem>
-            }
-            <MudItem xs="12" sm="6" md="@(IsEmptyMode ? 7 : 3)">
-                <MudText Typo="Typo.subtitle2" Class="mb-1">Адресная область</MudText>
+            <MudItem xs="12" sm="6" md="4">
+                <MudText Typo="Typo.subtitle2" Class="mb-1">SKU</MudText>
                 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" Style="flex-shrink: 0;"
-                               Disabled="@(_warehouseId is null)" OnClick="PickLocationAsync">Выбрать адрес</MudButton>
-                    <MudText Typo="Typo.body2" Style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;" title="@LocationSelectionLabel">
-                        @LocationSelectionLabel
+                               OnClick="PickSkusAsync">Подобрать SKU</MudButton>
+                    <MudText Typo="Typo.body2" Style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;" title="@SkuSelectionLabel">
+                        @SkuSelectionLabel
                     </MudText>
-                    @if (_location is not null)
+                    @if (_selectedSkus.Count > 0)
                     {
-                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="ClearLocation"
-                                       aria-label="Очистить адресную область" title="Очистить адресную область" />
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="ClearSkus"
+                                       aria-label="Очистить выбранные SKU" title="Очистить выбранные SKU" />
                     }
                 </MudStack>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <CellStockAddressFilter UserId="@_userId" WarehouseId="_warehouseId"
+                                        @bind-Location="_location" @bind-Location:after="ClearReport" />
             </MudItem>
             <MudItem xs="12" sm="6" md="3">
                 <MudSelect T="ZoneType" Label="Виды ячеек" MultiSelection="true" @bind-SelectedValues="_zoneTypes"
@@ -131,28 +103,6 @@ else
         @if (report.IsBeforeHistoryStart)
         {
             <MudAlert Severity="Severity.Warning">За выбранный период нет данных складского учёта.</MudAlert>
-        }
-        else if (report.Mode == CellStockStatementMode.EmptyCells)
-        {
-            <MudDataGrid T="CellStockEmptyCell" Items="report.EmptyCells" SortMode="SortMode.Single"
-                         Filterable="false" Hover="true" Striped="true" Dense="true" RowsPerPage="25">
-                <Columns>
-                    <PropertyColumn Property="x => x.Code" Title="Ячейка" CellStyle="white-space: nowrap;"
-                                    InitialDirection="SortDirection.Ascending">
-                        <CellTemplate>@StorageLocationAddress.Format(context.Item.Code)</CellTemplate>
-                    </PropertyColumn>
-                    <PropertyColumn Property="x => x.ZoneType" Title="Вид ячейки"
-                                    SortBy="@(cell => cell.ZoneType.GetDisplayName())">
-                        <CellTemplate>@context.Item.ZoneType.GetDisplayName()</CellTemplate>
-                    </PropertyColumn>
-                </Columns>
-                <PagerContent>
-                    <MudDataGridPager T="CellStockEmptyCell" PageSizeOptions="new[] { 10, 25, 50 }" />
-                </PagerContent>
-                <NoRecordsContent>
-                    <MudText Class="pa-3">По указанным условиям пустых ячеек нет.</MudText>
-                </NoRecordsContent>
-            </MudDataGrid>
         }
         else
         {

@@ -1,0 +1,101 @@
+@page "/reports/empty-cells"
+@using Microsoft.AspNetCore.Authorization
+@using Wms.Application.Reports
+@using Wms.Common
+@using Wms.Data
+@using Wms.Domain
+@using Wms.Domain.Enums
+@attribute [Authorize(Roles = ApplicationRoles.Manager)]
+
+<PageTitle>Пустые ячейки</PageTitle>
+
+<MudText Typo="Typo.h5" Class="mb-4">Пустые ячейки</MudText>
+
+@if (_loadingWarehouses)
+{
+    <MudProgressLinear Indeterminate="true" />
+}
+else if (_warehouseError is not null)
+{
+    <MudAlert Severity="Severity.Warning">@_warehouseError</MudAlert>
+    <MudButton OnClick="LoadWarehousesAsync">Повторить</MudButton>
+}
+else
+{
+    <MudPaper Class="pa-4 mb-4" Elevation="1">
+        <MudGrid Spacing="2" Class="align-end">
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="Guid?" Label="Склад" Value="_warehouseId" ValueChanged="ChangeWarehouse" Clearable="true">
+                    @foreach (var warehouse in _warehouses)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">
+                            @(warehouse.Name ?? warehouse.Id.ToString())
+                        </MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MudDatePicker Label="На дату" @bind-Date="_asOf" @bind-Date:after="ClearReport"
+                               DateFormat="dd.MM.yyyy" Clearable="true" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <CellStockAddressFilter UserId="@_userId" WarehouseId="_warehouseId"
+                                        @bind-Location="_location" @bind-Location:after="ClearReport" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MudSelect T="ZoneType" Label="Виды ячеек" MultiSelection="true" @bind-SelectedValues="_zoneTypes"
+                           @bind-SelectedValues:after="ClearReport" Clearable="true" ToStringFunc="@(type => type.GetDisplayName())"
+                           Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var zoneType in CellStockStatementFilter.PhysicalZoneTypes)
+                    {
+                        <MudSelectItem T="ZoneType" Value="zoneType">@zoneType.GetDisplayName()</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2" Class="d-flex justify-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GenerateAsync"
+                           Disabled="@(_warehouseId is null || _reportRequest is not null)">
+                    Сформировать
+                </MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
+    @if (_reportRequest is not null)
+    {
+        <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+    }
+    else if (_reportError is not null)
+    {
+        <MudAlert Severity="Severity.Warning">@_reportError</MudAlert>
+    }
+    else if (_report is { } report)
+    {
+        @if (report.IsBeforeHistoryStart)
+        {
+            <MudAlert Severity="Severity.Warning">На выбранную дату нет данных складского учёта.</MudAlert>
+        }
+        else
+        {
+            <MudDataGrid T="CellStockEmptyCell" Items="report.Cells" SortMode="SortMode.Single"
+                         Filterable="false" Hover="true" Striped="true" Dense="true" RowsPerPage="25">
+                <Columns>
+                    <PropertyColumn Property="x => x.Code" Title="Ячейка" CellStyle="white-space: nowrap;"
+                                    InitialDirection="SortDirection.Ascending">
+                        <CellTemplate>@StorageLocationAddress.Format(context.Item.Code)</CellTemplate>
+                    </PropertyColumn>
+                    <PropertyColumn Property="x => x.ZoneType" Title="Вид ячейки"
+                                    SortBy="@(cell => cell.ZoneType.GetDisplayName())">
+                        <CellTemplate>@context.Item.ZoneType.GetDisplayName()</CellTemplate>
+                    </PropertyColumn>
+                </Columns>
+                <PagerContent>
+                    <MudDataGridPager T="CellStockEmptyCell" PageSizeOptions="new[] { 10, 25, 50 }" />
+                </PagerContent>
+                <NoRecordsContent>
+                    <MudText Class="pa-3">По указанным условиям пустых ячеек нет.</MudText>
+                </NoRecordsContent>
+            </MudDataGrid>
+        }
+    }
+}
