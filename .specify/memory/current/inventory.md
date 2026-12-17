@@ -381,6 +381,27 @@ Transfer and inventory-count boundaries are in
 [other warehouse workflows](other-workflows.md). The outbound stock rules are
 described above; the 1C exchange rules are in [integration](integration.md).
 
+## Cell stock statement
+
+The [Web statement](clients.md#cell-stock-statement) uses signed posted turnover
+for the selected warehouse and physical addresses. Opening quantity sums
+changes before the first local calendar day. Incoming and outgoing quantity
+sum positive changes and the magnitude of negative changes within the inclusive
+date range. Closing quantity is opening plus incoming minus outgoing. For the
+current day, the statement includes postings visible at generation time.
+Each row combines expiry groups of one SKU at one address. A row is included
+when either balance is nonzero or the period has incoming or outgoing quantity.
+The closing-quantity filter applies to address rows before totals by SKU.
+
+The known start of stock history is the posting time of the opening import
+when available. A period that ends before the start of known history yields
+an unavailable-data result.
+For an empty-cell check, the candidate set is the current active physical
+topology. An address is empty when every SKU and expiration group has zero
+accounting quantity at period end, including groups without an expiration
+date. An address with no recorded turnover qualifies as empty. Holds and
+reservations leave accounting quantities intact.
+
 ## Stock reconciliation
 
 Stock reconciliation compares accounting balances by warehouse and SKU. The

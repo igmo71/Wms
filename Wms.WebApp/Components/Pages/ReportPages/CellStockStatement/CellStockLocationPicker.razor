@@ -1,0 +1,113 @@
+@using Wms.Application.Reports
+@using Wms.Domain
+@implements IDisposable
+@inject GetCellStockStatement Report
+@inject ILogger<CellStockLocationPicker> Logger
+
+<MudDialog>
+    <DialogContent>
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+            <MudButton OnClick="LoadLocationsAsync">Повторить</MudButton>
+        }
+        else
+        {
+            <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-2">
+                <MudText Typo="Typo.body2">@(_selected is null ? "Весь склад" : Label(_selected))</MudText>
+                @if (_selected is not null)
+                {
+                    <MudButton Size="Size.Small" OnClick="@(() => _selected = null)">Весь склад</MudButton>
+                }
+            </MudStack>
+            @if (_childrenByParent.Contains(null))
+            {
+                <MudPaper Outlined="true" Class="pa-2" Style="max-height: 55vh; overflow-y: auto;">
+                    <MudTreeView T="CellStockLocation" Dense="true" Hover="true" @bind-SelectedValue="_selected">
+                        @foreach (var root in _childrenByParent[null])
+                        {
+                            <CellStockLocationTreeItem @key="root.Id" Location="root" ChildrenByParent="_childrenByParent" />
+                        }
+                    </MudTreeView>
+                </MudPaper>
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Отмена</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(_loading || _error is not null)"
+                   OnClick="Apply">Применить</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter] public string? UserId { get; set; }
+    [Parameter, EditorRequired] public Guid WarehouseId { get; set; }
+    [Parameter] public Guid? InitialLocationId { get; set; }
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private ILookup<Guid?, CellStockLocation> _childrenByParent = Array.Empty<CellStockLocation>().ToLookup(x => x.ParentId);
+    private CellStockLocation? _selected;
+    private bool _loading = true;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadLocationsAsync();
+
+    private async Task LoadLocationsAsync()
+    {
+        _loading = true;
+        _error = null;
+        var ct = _lifetime.Token;
+
+        try
+        {
+            var result = await Report.ReadLocationsAsync(UserId, WarehouseId, ct);
+            ct.ThrowIfCancellationRequested();
+            if (!result.IsSuccess)
+            {
+                _error = result.Error!.Message;
+                return;
+            }
+
+            var locations = result.Value!;
+            _childrenByParent = locations.ToLookup(location => location.ParentId);
+            _selected = locations.FirstOrDefault(location => location.Id == InitialLocationId);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to load the location tree for the cell stock statement.");
+            _error = "Не удалось загрузить дерево ячеек.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    internal static string Label(CellStockLocation location)
+    {
+        var address = StorageLocationAddress.Format(location.Code);
+        var label = location.IsFolder || string.Equals(location.Name, address, StringComparison.OrdinalIgnoreCase)
+            ? location.Name
+            : $"{address} · {location.Name}";
+        return location.IsActive ? label : $"{label} · неактивна";
+    }
+
+    private void Apply() => Dialog.Close(DialogResult.Ok(_selected));
+
+    private void Cancel() => Dialog.Cancel();
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

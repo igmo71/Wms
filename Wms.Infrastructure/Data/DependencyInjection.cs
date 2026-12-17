@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Wms.Application.Authorization;
@@ -194,6 +194,8 @@ public static class DependencyInjection
         services.AddScoped<IUndatedExpirationStockStore, UndatedExpirationStockStore>();
         services.AddScoped<IEmployeeMotivationReportStore, EmployeeMotivationReportStore>();
         services.AddScoped<GetUndatedExpirationStock>();
+        services.AddScoped<ICellStockStatementStore, CellStockStatementStore>();
+        services.AddScoped<GetCellStockStatement>();
         services.AddSingleton(TimeProvider.System);
 
         return services;

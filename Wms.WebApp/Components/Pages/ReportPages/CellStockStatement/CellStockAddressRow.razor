@@ -1,0 +1,17 @@
+@using Wms.Application.Reports
+@using Wms.Common
+@using Wms.Domain
+
+<tr class="mud-table-row">
+    <td class="mud-table-cell" style="white-space: nowrap;">@StorageLocationAddress.Format(Row.LocationCode)</td>
+    <td class="mud-table-cell">@Row.ZoneType.GetDisplayName()</td>
+    <td class="mud-table-cell" colspan="3"></td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Opening.ToString("N3")</td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Incoming.ToString("N3")</td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Outgoing.ToString("N3")</td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Closing.ToString("N3")</td>
+</tr>
+
+@code {
+    [Parameter, EditorRequired] public CellStockStatementRow Row { get; set; } = null!;
+}
