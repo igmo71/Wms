@@ -216,7 +216,8 @@ article number and linked barcodes. It shows each match once and preserves
 selected SKUs across searches.
 
 «Сформировать» applies the filters and shows their period and address scope.
-A folder selection shows collapsed totals by SKU with the corresponding
+For a selected folder, a SKU with one address after filtering appears as an
+address row. A SKU with several addresses appears as a collapsed total with
 address rows available on expansion. The separate «Пустые ячейки» mode shares
 the warehouse, period, address scope and location types. It hides the SKU
 and closing-quantity filters and restores them on return to the statement.

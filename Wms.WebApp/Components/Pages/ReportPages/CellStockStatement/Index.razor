@@ -177,6 +177,13 @@ else
                     {
                         @foreach (var group in report.Groups.Skip(Skip).Take(PageSize))
                         {
+                            if (group.Locations.Count == 1)
+                            {
+                                var row = group.Locations[0];
+                                <CellStockAddressRow @key="(row.LocationId, row.SkuId)" Row="row" Warehouse="@warehouse" ShowSku="true" />
+                                continue;
+                            }
+
                             var expanded = _expanded.Contains(group.SkuId);
                             <tr @key="group.SkuId">
                                 <td>@warehouse</td>
