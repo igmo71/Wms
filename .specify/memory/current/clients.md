@@ -112,6 +112,14 @@ The inventory transfer card labels the action that opens a new step
 LPN and storage location labels open in a separate preview tab. The tab closes
 when the browser's print dialog finishes, including when printing is cancelled.
 
+The LPN list is paginated by batch. Code search updates after a short pause in
+typing and works together with the closed-label filter. Each label row has A4
+and 100 × 50 mm roll print actions, and one shared cell offers both formats for
+the entire batch.
+The roll layout prints one label per page with the Code 128 barcode
+and LPN number centered on the label. The printer handles the gap between
+labels through its media settings.
+
 ## Inventory count
 
 Web and TSD «Инвентаризация» show signed accounting stock, confirmed picks

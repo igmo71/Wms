@@ -16,22 +16,22 @@ public partial class Index
     [Inject] private ApplicationUserQueryService Users { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
-    private MudDataGrid<LicensePlateNumber> _grid = null!;
+    private MudTable<IGrouping<Guid, LicensePlateNumber>> _table = null!;
     private int _quantity = 10;
     private bool _busy;
     private bool InputsLocked => _busy || _pending is not null;
     private (int Quantity, CommandContext Context)? _pending;
-    private Guid? _issuedBatch;
+    private bool _issued;
     private string? _error;
     private string? _search;
     private bool _includeClosed;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
 
-    private async Task<GridData<LicensePlateNumber>> LoadAsync(GridState<LicensePlateNumber> state, CancellationToken ct)
+    private async Task<TableData<IGrouping<Guid, LicensePlateNumber>>> LoadAsync(TableState state, CancellationToken ct)
     {
-        var result = await Labels.ListAsync(_search, _includeClosed, state.Page * state.PageSize, state.PageSize, ct);
+        var result = await Labels.ListByBatchAsync(_search, _includeClosed, state.Page * state.PageSize, state.PageSize, ct);
         _userNames = await Users.GetUserNamesAsync(result.Items.Select(x => x.Batch.IssuedBy), ct);
-        return new() { Items = result.Items, TotalItems = result.Total };
+        return new() { Items = result.Items.GroupBy(x => x.BatchId), TotalItems = result.TotalBatches };
     }
 
     private string UserName(string id) => _userNames.TryGetValue(id, out var name) ? name : id;
@@ -49,10 +49,10 @@ public partial class Index
 
     private Task ReloadFirstPageAsync()
     {
-        if (_grid.CurrentPage == 0)
-            return _grid.ReloadServerData();
+        if (_table.CurrentPage == 0)
+            return _table.ReloadServerData();
 
-        _grid.NavigateTo(Page.First);
+        _table.NavigateTo(Page.First);
         return Task.CompletedTask;
     }
 
@@ -74,13 +74,14 @@ public partial class Index
         if (_busy || _pending is not { } attempt) return;
         _busy = true;
         _error = null;
-        _issuedBatch = null;
+        _issued = false;
         try
         {
             var result = await IssueBatch.ExecuteAsync(attempt.Quantity, attempt.Context);
             _pending = null;
-            if (result.IsSuccess) _issuedBatch = result.Value;
-            else _error = result.Error!.Message;
+            _issued = result.IsSuccess;
+            if (!_issued)
+                _error = result.Error!.Message;
         }
         catch (Exception exception)
         {
@@ -89,13 +90,14 @@ public partial class Index
         }
         finally { _busy = false; }
 
-        if (_issuedBatch is not null)
+        if (_issued)
         {
-            try { await _grid.ReloadServerData(); }
+            _search = null;
+            try { await ReloadFirstPageAsync(); }
             catch (Exception exception)
             {
                 Logger.LogError(exception, "Failed to refresh issued LPN labels");
-                _error = "Пакет выпущен, но список не обновился. Макет доступен по ссылке выше; обновите страницу для просмотра списка.";
+                _error = "Пакет выпущен, но список не обновился. Обновите страницу для печати.";
             }
         }
     }

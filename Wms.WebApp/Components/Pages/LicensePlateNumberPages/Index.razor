@@ -2,43 +2,89 @@
 @using Wms.Domain
 
 <PageTitle>Этикетки LPN</PageTitle>
-<MudText Typo="Typo.h4" Class="mb-4">Этикетки LPN</MudText>
-<MudText Class="mb-4">Выпустите пакет заранее, откройте макет A4 и распечатайте. Привязка к ордеру пока недоступна.</MudText>
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudNumericField T="int" Label="Количество этикеток" @bind-Value="_quantity" Min="1" Max="LicensePlateNumberBatch.MaximumQuantity" Disabled="InputsLocked" />
-    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="InputsLocked" OnClick="IssueAsync">Выпустить пакет</MudButton>
-    @if (_pending is not null && !_busy)
-    {
-        <MudButton Color="Color.Warning" OnClick="ExecuteAsync">Повторить выпуск</MudButton>
-    }
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Этикетки LPN</MudText>
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Style="max-width:100%">
+        <div style="width:10rem;max-width:100%">
+            <MudNumericField T="int" Label="Количество этикеток" @bind-Value="_quantity" Min="1"
+                             Max="LicensePlateNumberBatch.MaximumQuantity" Disabled="InputsLocked" />
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="InputsLocked" OnClick="IssueAsync">Выпустить пакет</MudButton>
+        @if (_pending is not null && !_busy)
+        {
+            <MudButton Color="Color.Warning" OnClick="ExecuteAsync">Повторить выпуск</MudButton>
+        }
+    </MudStack>
+    <div style="width:16rem;max-width:100%">
+        <MudTextField T="string" Label="Поиск по коду" Value="@_search" ValueChanged="SearchAsync"
+                      Immediate="true" DebounceInterval="300" Clearable="true" />
+    </div>
+    <MudSwitch T="bool" Value="_includeClosed" ValueChanged="OnIncludeClosedChangedAsync"
+               Color="Color.Primary" Label="Показывать закрытые LPN" />
 </MudStack>
 @if (_error is not null)
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
 }
-@if (_issuedBatch is Guid batchId)
+@if (_issued)
 {
     <MudAlert Severity="Severity.Success" Class="mb-4">
         Пакет выпущен.
-        <a href="@($"lpn-labels/print/{batchId}?batch=true")" target="_blank" rel="noopener">Предпросмотр и печать A4</a>
     </MudAlert>
 }
-<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
-    <MudTextField T="string" Label="Поиск по коду" ValueChanged="SearchAsync" Immediate="false" Clearable="true" />
-    <MudSwitch T="bool" Value="_includeClosed" ValueChanged="OnIncludeClosedChangedAsync"
-               Color="Color.Primary" Label="Показывать закрытые LPN" />
-</MudStack>
-<MudDataGrid T="LicensePlateNumber" @ref="_grid" ServerData="LoadAsync" SortMode="SortMode.None" RowsPerPage="25" Dense="true" Hover="true">
-    <Columns>
-        <PropertyColumn Property="x => x.Code" Title="Код LPN" />
-        <TemplateColumn Title="Выпущена"><CellTemplate>@context.Item.Batch.IssuedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</CellTemplate></TemplateColumn>
-        <TemplateColumn Title="Сотрудник"><CellTemplate>@UserName(context.Item.Batch.IssuedBy)</CellTemplate></TemplateColumn>
-        <TemplateColumn Title="Печать"><CellTemplate>
-            <a href="@($"lpn-labels/print/{context.Item.Id}")" target="_blank" rel="noopener">Этикетка</a>
-            <span> · </span>
-            <a href="@($"lpn-labels/print/{context.Item.BatchId}?batch=true")" target="_blank" rel="noopener">Весь пакет</a>
-        </CellTemplate></TemplateColumn>
-    </Columns>
+<MudTable T="IGrouping<Guid, LicensePlateNumber>" @ref="_table" ServerData="LoadAsync" RowsPerPage="3"
+          Breakpoint="Breakpoint.None" Dense="true" Hover="true" RowClass="lpn-batch-start">
+    <HeaderContent>
+        <MudTh>Код LPN</MudTh>
+        <MudTh>Выпущена</MudTh>
+        <MudTh>Сотрудник</MudTh>
+        <MudTh>Лента 100×50 мм</MudTh>
+        <MudTh>Печать A4</MudTh>
+        <MudTh>Весь пакет</MudTh>
+    </HeaderContent>
+    <RowTemplate Context="batch">
+        @LabelCells(batch.First())
+        <MudTd rowspan="@batch.Count()" Style="vertical-align:top">
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
+                <MudButton StartIcon="@Icons.Material.Filled.Print" Size="Size.Small"
+                           Href="@($"lpn-labels/print/{batch.Key}?batch=true&roll=true")" Target="_blank" Rel="noopener"
+                           title="Распечатать весь пакет на ленте 100×50 мм">
+                    Лента
+                </MudButton>
+                <MudButton StartIcon="@Icons.Material.Filled.Print" Size="Size.Small"
+                           Href="@($"lpn-labels/print/{batch.Key}?batch=true")" Target="_blank" Rel="noopener"
+                           title="Распечатать весь пакет на A4">
+                    A4
+                </MudButton>
+            </MudStack>
+        </MudTd>
+    </RowTemplate>
+    <ChildRowContent Context="batch">
+        @foreach (var label in batch.Skip(1))
+        {
+            <MudTr @key="label.Id">@LabelCells(label)</MudTr>
+        }
+    </ChildRowContent>
     <NoRecordsContent><MudText>Этикетки не найдены.</MudText></NoRecordsContent>
-    <PagerContent><MudDataGridPager T="LicensePlateNumber" PageSizeOptions="new[] { 10, 25, 50 }" /></PagerContent>
-</MudDataGrid>
+    <PagerContent><MudTablePager PageSizeOptions="new[] { 1, 3, 5 }" RowsPerPageString="Пакетов на странице" /></PagerContent>
+</MudTable>
+
+@code {
+    private RenderFragment<LicensePlateNumber> LabelCells => label => @<text>
+        <MudTd>@label.Code</MudTd>
+        <MudTd>@label.Batch.IssuedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+        <MudTd>@UserName(label.Batch.IssuedBy)</MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
+                           Href="@($"lpn-labels/print/{label.Id}?roll=true")" Target="_blank" Rel="noopener"
+                           title="Распечатать этикетку на ленте 100×50 мм"
+                           aria-label="@($"Распечатать {label.Code} на ленте 100×50 мм")" />
+        </MudTd>
+        <MudTd>
+            <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
+                           Href="@($"lpn-labels/print/{label.Id}")" Target="_blank" Rel="noopener"
+                           title="Распечатать этикетку на A4"
+                           aria-label="@($"Распечатать {label.Code} на A4")" />
+        </MudTd>
+    </text>;
+}

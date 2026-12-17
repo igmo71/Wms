@@ -1,3 +1,7 @@
 .sku-name {
     white-space: pre-wrap;
 }
+
+.lpn-batch-start:not(:first-child) > td {
+    border-top: 2px solid var(--mud-palette-divider);
+}
