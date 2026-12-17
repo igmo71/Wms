@@ -1,7 +1,6 @@
 @using Wms.Application.Reports
 @inject IDialogService DialogService
 
-<MudText Typo="Typo.subtitle2" Class="mb-1">Адресная область</MudText>
 <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
     <MudButton Size="Size.Small" Variant="Variant.Outlined" Style="flex-shrink: 0;"
                Disabled="@(WarehouseId is null)" OnClick="PickLocationAsync">Выбрать адрес</MudButton>
