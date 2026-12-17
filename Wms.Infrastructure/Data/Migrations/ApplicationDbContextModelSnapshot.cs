@@ -1676,6 +1676,99 @@ namespace Wms.Data.Migrations
                     b.ToTable("ReceivingSourceVersions");
                 });
 
+            modelBuilder.Entity("Wms.Domain.ReplenishmentCancellationWait", b =>
+                {
+                    b.Property<Guid>("PickingAssemblyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReplenishmentSourceCycleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PickingAssemblyId", "ReplenishmentSourceCycleId");
+
+                    b.HasIndex("ReplenishmentSourceCycleId");
+
+                    b.ToTable("ReplenishmentCancellationWaits", (string)null);
+                });
+
+            modelBuilder.Entity("Wms.Domain.ReplenishmentContribution", b =>
+                {
+                    b.Property<Guid>("ReplenishmentTaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PickingAssemblyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("OrderedQuantity")
+                        .HasPrecision(15, 3)
+                        .HasColumnType("decimal(15,3)");
+
+                    b.Property<decimal>("RemainingQuantity")
+                        .HasPrecision(15, 3)
+                        .HasColumnType("decimal(15,3)");
+
+                    b.HasKey("ReplenishmentTaskId", "PickingAssemblyId");
+
+                    b.HasIndex("PickingAssemblyId");
+
+                    b.ToTable("ReplenishmentContributions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReplenishmentContributions_Quantity", "[OrderedQuantity] >= 0 AND [RemainingQuantity] >= 0 AND [RemainingQuantity] <= [OrderedQuantity]");
+                        });
+                });
+
+            modelBuilder.Entity("Wms.Domain.ReplenishmentRecheck", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("AvailableAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("CommandUserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Fact")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("ProcessedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StockKeepingUnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AvailableAtUtc", "Id")
+                        .HasFilter("[ProcessedAtUtc] IS NULL");
+
+                    b.HasIndex("Fact", "CommandUserId", "RequestId", "WarehouseId", "StockKeepingUnitId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ReplenishmentRechecks_Fact");
+
+                    b.ToTable("ReplenishmentRechecks", (string)null);
+                });
+
             modelBuilder.Entity("Wms.Domain.ReplenishmentSourceCycle", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1743,9 +1836,6 @@ namespace Wms.Data.Migrations
                         .HasPrecision(15, 3)
                         .HasColumnType("decimal(15,3)");
 
-                    b.Property<Guid>("PickingAssemblyId")
-                        .HasColumnType("uniqueidentifier");
-
                     b.Property<Guid?>("RecommendedDestinationStorageLocationId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1776,19 +1866,22 @@ namespace Wms.Data.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("PickingAssemblyId");
-
                     b.HasIndex("RecommendedDestinationStorageLocationId");
 
                     b.HasIndex("RecommendedSourceStorageLocationId");
 
                     b.HasIndex("StockKeepingUnitId");
 
+                    b.HasIndex("WarehouseId", "StockKeepingUnitId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ReplenishmentTasks_OrderedWarehouseSku")
+                        .HasFilter("[Status] = 0");
+
                     b.HasIndex("WarehouseId", "Status", "OrderedAtUtc");
 
                     b.ToTable("ReplenishmentTasks", t =>
                         {
-                            t.HasCheckConstraint("CK_ReplenishmentTasks_Quantity", "[OrderedQuantity] > 0 AND [TransferredQuantity] >= 0 AND [TransferredQuantity] <= [OrderedQuantity]");
+                            t.HasCheckConstraint("CK_ReplenishmentTasks_Quantity", "[OrderedQuantity] > 0 AND [TransferredQuantity] >= 0");
                         });
                 });
 
@@ -1835,6 +1928,28 @@ namespace Wms.Data.Migrations
                     b.ToTable("ReplenishmentTransfers", t =>
                         {
                             t.HasCheckConstraint("CK_ReplenishmentTransfers_Quantity", "[Quantity] > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Wms.Domain.ReplenishmentTransferAllocation", b =>
+                {
+                    b.Property<Guid>("ReplenishmentTransferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PickingAssemblyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Quantity")
+                        .HasPrecision(15, 3)
+                        .HasColumnType("decimal(15,3)");
+
+                    b.HasKey("ReplenishmentTransferId", "PickingAssemblyId");
+
+                    b.HasIndex("PickingAssemblyId");
+
+                    b.ToTable("ReplenishmentTransferAllocations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReplenishmentTransferAllocations_Quantity", "[Quantity] > 0");
                         });
                 });
 
@@ -3400,6 +3515,38 @@ namespace Wms.Data.Migrations
                     b.Navigation("ReceivingSourceDocument");
                 });
 
+            modelBuilder.Entity("Wms.Domain.ReplenishmentCancellationWait", b =>
+                {
+                    b.HasOne("Wms.Domain.PickingAssembly", null)
+                        .WithMany()
+                        .HasForeignKey("PickingAssemblyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.ReplenishmentSourceCycle", "Cycle")
+                        .WithMany()
+                        .HasForeignKey("ReplenishmentSourceCycleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cycle");
+                });
+
+            modelBuilder.Entity("Wms.Domain.ReplenishmentContribution", b =>
+                {
+                    b.HasOne("Wms.Domain.PickingAssembly", null)
+                        .WithMany()
+                        .HasForeignKey("PickingAssemblyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.ReplenishmentTask", null)
+                        .WithMany("Contributions")
+                        .HasForeignKey("ReplenishmentTaskId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Wms.Domain.ReplenishmentSourceCycle", b =>
                 {
                     b.HasOne("Wms.Domain.ReplenishmentTask", null)
@@ -3417,12 +3564,6 @@ namespace Wms.Data.Migrations
 
             modelBuilder.Entity("Wms.Domain.ReplenishmentTask", b =>
                 {
-                    b.HasOne("Wms.Domain.PickingAssembly", null)
-                        .WithMany()
-                        .HasForeignKey("PickingAssemblyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("Wms.Domain.StorageLocation", null)
                         .WithMany()
                         .HasForeignKey("RecommendedDestinationStorageLocationId")
@@ -3464,6 +3605,21 @@ namespace Wms.Data.Migrations
                         .WithMany("Transfers")
                         .HasForeignKey("ReplenishmentSourceCycleId")
                         .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Wms.Domain.ReplenishmentTransferAllocation", b =>
+                {
+                    b.HasOne("Wms.Domain.PickingAssembly", null)
+                        .WithMany()
+                        .HasForeignKey("PickingAssemblyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.ReplenishmentTransfer", null)
+                        .WithMany("Allocations")
+                        .HasForeignKey("ReplenishmentTransferId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
@@ -3831,7 +3987,14 @@ namespace Wms.Data.Migrations
 
             modelBuilder.Entity("Wms.Domain.ReplenishmentTask", b =>
                 {
+                    b.Navigation("Contributions");
+
                     b.Navigation("SourceCycles");
+                });
+
+            modelBuilder.Entity("Wms.Domain.ReplenishmentTransfer", b =>
+                {
+                    b.Navigation("Allocations");
                 });
 
             modelBuilder.Entity("Wms.Domain.ShippingOrder", b =>
