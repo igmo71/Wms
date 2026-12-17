@@ -94,7 +94,7 @@ public sealed class StorageLocationBatchService(IDbContextFactory<ApplicationDbC
         if (!await db.Warehouses.AnyAsync(x => x.Id == range.WarehouseId && !x.DeletionMark, ct))
             return OperationError.Invalid("Склад недоступен.");
         if (!await db.Zones.AnyAsync(x => x.Id == range.ZoneId
-            && x.WarehouseId == range.WarehouseId && !x.DeletionMark && x.Type != ZoneType.Transit, ct))
+            && x.WarehouseId == range.WarehouseId && !x.DeletionMark, ct))
             return OperationError.Invalid("Выберите активную зону этого склада.");
 
         var rowFrom = Letter(range.RowFrom);

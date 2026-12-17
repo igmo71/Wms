@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
@@ -9,267 +8,96 @@ using Wms.Domain.Enums;
 
 namespace Wms.Application.Inventory.Transfers;
 
-public sealed record MoveDirectTransferCommand(Guid TransferId, Guid SourceLocationId, Guid DestinationLocationId,
-    Guid SkuId, DateOnly? ExpirationDate, decimal Quantity);
+public sealed record DirectTransferLine(Guid SkuId, DateOnly? ExpirationDate, decimal Quantity);
 
-public sealed record TransitTransferMovementCommand(Guid TransferId, Guid LocationId, Guid SkuId,
-    DateOnly? ExpirationDate, decimal Quantity);
+public sealed record ConfirmDirectTransfer(Guid WarehouseId, Guid SourceId, string SourceVersion,
+    Guid DestinationId, IReadOnlyList<DirectTransferLine> Lines);
 
 public sealed class TransferInventoryCommands(CommandExecutor executor, IInventoryTransferStore store,
     PostInventoryMovement.Handler posting, WarehousePermission permission, TimeProvider clock)
 {
-    public Task<OperationResult<Guid>> CreateDirectAsync(Guid warehouseId, CommandContext context,
-        CancellationToken ct = default) =>
-        ExecuteAsync("create-direct", warehouseId.ToString("N"), context, async (session, now, token) =>
-        {
-            if (!await store.IsActiveWarehouseAsync(session, warehouseId, token))
-                return OperationError.NotFound("Действующий склад не найден.");
+    private const string CommandType = "inventory-transfer.confirm";
 
-            return CreateDraft(session, warehouseId, null, context.UserId, now);
-        }, ct);
-
-    public Task<OperationResult<Guid>> OpenTransitAsync(Guid warehouseId, CommandContext context,
-        CancellationToken ct = default) =>
-        ExecuteAsync("open-transit", warehouseId.ToString("N"), context, async (session, now, token) =>
-        {
-            if (await store.LockActiveWarehouseAsync(session, warehouseId, token) is null)
-                return OperationError.NotFound("Действующий склад не найден.");
-
-            var assignment = await store.FindTransitAssignmentAsync(session, warehouseId, context.UserId, token);
-            if (assignment is null)
-            {
-                var created = await CreateTransitAssignmentAsync(session, warehouseId, context.UserId, token);
-                if (!created.IsSuccess)
-                    return created.Error!;
-                return CreateDraft(session, warehouseId, created.Value!.StorageLocationId, context.UserId, now);
-            }
-
-            var activeId = await store.FindActiveTransitTransferIdAsync(session, assignment.StorageLocationId, token);
-            if (activeId is Guid id)
-            {
-                var active = await store.LockTransferAsync(session, id, token);
-                if (active is { Status: InventoryTransferStatus.Draft or InventoryTransferStatus.InProgress })
-                {
-                    if (active.WarehouseId != warehouseId || active.CreatedBy != context.UserId)
-                        return OperationError.Conflict("Транзитная ячейка занята другим перемещением.");
-                    return DocumentEffect(active, resumed: true);
-                }
-            }
-
-            if (await store.HasTransitStockAsync(session, warehouseId, assignment.StorageLocationId, token))
-                return OperationError.Conflict("Транзитная ячейка содержит остаток ранее открытого перемещения.");
-
-            return CreateDraft(session, warehouseId, assignment.StorageLocationId, context.UserId, now);
-        }, ct);
-
-    public Task<OperationResult<Guid>> MoveDirectAsync(MoveDirectTransferCommand command,
-        CommandContext context, CancellationToken ct = default, bool allowTransitDocument = false)
+    public async Task<OperationResult<Guid>> ConfirmAsync(ConfirmDirectTransfer request, CommandContext context,
+        CancellationToken ct = default)
     {
-        var expiration = command.ExpirationDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "null";
-        var payload = FormattableString.Invariant($"{command.TransferId:N}|{command.SourceLocationId:N}|{command.DestinationLocationId:N}|{command.SkuId:N}|{expiration}|{command.Quantity:G29}");
-        return ChangeAsync("move-direct", command.TransferId, payload, context,
-            async (session, transfer, now, token) =>
-            {
-                if (transfer.TransitStorageLocationId is not null && !allowTransitDocument)
-                    return OperationError.Invalid("Выберите документ прямого перемещения.");
+        var access = await permission.RequireOperatorAsync(context.UserId, ct);
+        if (!access.IsSuccess)
+            return access.Error!;
 
-                var route = transfer.CreateDirectRoute(command.SourceLocationId, command.DestinationLocationId);
-                if (!route.IsSuccess)
-                    return route.Error!;
+        if (request.WarehouseId == Guid.Empty || request.SourceId == Guid.Empty || request.DestinationId == Guid.Empty
+            || request.SourceId == request.DestinationId || string.IsNullOrWhiteSpace(request.SourceVersion)
+            || request.Lines is not { Count: > 0 } || request.Lines.Any(x =>
+                x is null || x.SkuId == Guid.Empty || !WarehouseQuantity.IsPositive(x.Quantity))
+            || request.Lines.DistinctBy(x => (x.SkuId, x.ExpirationDate)).Count() != request.Lines.Count)
+            return OperationError.Invalid("Выберите разные ячейки и укажите положительное количество для каждой группы товара.");
 
-                return await PostAsync(session, transfer, route.Value!, command.SkuId, command.ExpirationDate,
-                    command.Quantity, context.UserId, now, null, token);
-            }, ct);
+        var normalized = request with { Lines = request.Lines.OrderBy(x => x.SkuId).ThenBy(x => x.ExpirationDate).ToArray() };
+        var hash = CommandExecutor.ComputeHash(JsonSerializer.Serialize(normalized));
+        return await executor.ExecuteAsync(CommandType, context.RequestId, hash, context.UserId,
+            (session, token) => PostAsync(normalized, context, session, token), ct);
     }
 
-    public Task<OperationResult<Guid>> LoadTransitAsync(TransitTransferMovementCommand command, CommandContext context,
-        CancellationToken ct = default) => MoveTransitAsync(command, context, load: true, ct);
-
-    public Task<OperationResult<Guid>> UnloadTransitAsync(TransitTransferMovementCommand command, CommandContext context,
-        CancellationToken ct = default) => MoveTransitAsync(command, context, load: false, ct);
-
-    public Task<OperationResult<Guid>> CompleteAsync(Guid transferId, CommandContext context,
-        CancellationToken ct = default) =>
-        ChangeAsync("complete", transferId, transferId.ToString("N"), context, async (session, transfer, now, token) =>
-        {
-            if (transfer.TransitStorageLocationId is Guid transitId
-                && await store.HasTransitStockAsync(session, transfer.WarehouseId, transitId, token))
-                return OperationError.Conflict("Перед завершением полностью разгрузите транзит.");
-
-            var result = transfer.Complete(now, context.UserId);
-            return result.IsSuccess ? DocumentEffect(transfer) : result.Error!;
-        }, ct);
-
-    public Task<OperationResult<Guid>> DeleteDraftAsync(Guid transferId, CommandContext context,
-        CancellationToken ct = default) =>
-        ChangeAsync("delete-draft", transferId, transferId.ToString("N"), context, async (session, transfer, _, token) =>
-        {
-            var result = transfer.ValidateDeletion();
-            if (!result.IsSuccess)
-                return result.Error!;
-            if (transfer.TransitStorageLocationId is Guid transitId
-                && await store.HasTransitStockAsync(session, transfer.WarehouseId, transitId, token))
-                return OperationError.Conflict("Черновик можно удалить только с пустым транзитом.");
-
-            store.RemoveDraft(session, transfer);
-            return DocumentEffect(transfer);
-        }, ct);
-
-    private Task<OperationResult<Guid>> MoveTransitAsync(TransitTransferMovementCommand command, CommandContext context,
-        bool load, CancellationToken ct)
+    private async Task<OperationResult<CommandExecutionResult>> PostAsync(ConfirmDirectTransfer request,
+        CommandContext context, ICommandExecutionContext session, CancellationToken ct)
     {
-        var expiration = command.ExpirationDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "null";
-        var payload = FormattableString.Invariant($"{command.TransferId:N}|{command.LocationId:N}|{command.SkuId:N}|{expiration}|{command.Quantity:G29}");
-        return ChangeAsync(load ? "load-transit" : "unload-transit", command.TransferId, payload, context,
-            async (session, transfer, now, token) =>
+        var locations = await store.LockLocationsAsync(session, request.SourceId, request.DestinationId, ct);
+        var source = locations.GetValueOrDefault(request.SourceId);
+        var destination = locations.GetValueOrDefault(request.DestinationId);
+        if (source is null || destination is null || !TransferSource.IsPhysical(source, request.WarehouseId)
+            || !TransferSource.IsPhysical(destination, request.WarehouseId))
+            return OperationError.Invalid("Перемещение проводится между действующими ячейками Комплектации или Хранения выбранного склада.");
+        if (source.ActiveLock is not null || destination.ActiveLock is not null)
+            return OperationError.Conflict("Исходная ячейка или ячейка назначения удерживается другой операцией.");
+
+        var stock = await store.ReadSourceAsync(session, request.WarehouseId, source.Id, ct);
+        if (request.SourceVersion != TransferSource.ComputeVersion(request.WarehouseId, source.Id, stock))
+            return OperationError.Conflict("Состав или доступный остаток источника изменился. Обновите содержимое ячейки.");
+        var quantities = stock.ToDictionary(x => (x.Sku.Id, x.ExpirationDate), x => x.AvailableQuantity);
+        if (request.Lines.Any(x => x.Quantity > quantities.GetValueOrDefault((x.SkuId, x.ExpirationDate))))
+            return OperationError.Conflict("Количество превышает доступный остаток выбранной группы.");
+
+        if (!destination.AllowsMultipleSkus)
+        {
+            var balances = await store.ReadDestinationAsync(session, request.WarehouseId, destination.Id, ct);
+            var result = balances.ToDictionary(x => (x.SkuId, x.ExpirationDate), x => x.Quantity);
+            foreach (var line in request.Lines)
             {
-                var route = load ? transfer.CreatePickRoute(command.LocationId) : transfer.CreatePutRoute(command.LocationId);
-                if (!route.IsSuccess)
-                    return route.Error!;
+                var key = (line.SkuId, line.ExpirationDate);
+                result[key] = result.GetValueOrDefault(key) + line.Quantity;
+            }
 
-                return await PostAsync(session, transfer, route.Value!, command.SkuId, command.ExpirationDate,
-                    command.Quantity, context.UserId, now, transfer.TransitStorageLocationId, token);
-            }, ct);
-    }
-
-    private async Task<OperationResult<OperatorTransitLocation>> CreateTransitAssignmentAsync(
-        ICommandExecutionContext session, Guid warehouseId, string userId, CancellationToken ct)
-    {
-        var zone = await store.FindTransitZoneAsync(session, warehouseId, ct);
-        if (zone is null)
-        {
-            var created = Zone.Create(Guid.NewGuid(), warehouseId, OperatorTransitLocation.SystemZoneCode,
-                "Транзит", ZoneType.Transit);
-            if (!created.IsSuccess)
-                return created.Error!;
-            zone = created.Value!;
-            session.Stage(zone);
+            if (result.Where(x => x.Value != 0).Select(x => x.Key.SkuId).Distinct().Skip(1).Any())
+                return OperationError.Conflict($"В ячейке {destination.DisplayAddress} запрещено хранить несколько SKU.");
         }
-        if (zone.DeletionMark || zone.Code != OperatorTransitLocation.SystemZoneCode)
-            return OperationError.Conflict("Системная зона Транзит недоступна на выбранном складе.");
 
-        var details = StorageLocationDetails.Create("Транзит", false, LocationDimensions.Empty,
-            LocationCoordinates.Empty, null, allowsMultipleSkus: true);
-        if (!details.IsSuccess)
-            return details.Error!;
-
-        var locationId = Guid.NewGuid();
-        var location = StorageLocation.Create(locationId, warehouseId, zone.Id, null, locationId.ToString("N"), details.Value!);
-        if (!location.IsSuccess)
-            return location.Error!;
-        var assignment = OperatorTransitLocation.Create(zone, location.Value!, userId);
-        if (!assignment.IsSuccess)
-            return assignment.Error!;
-
-        session.Stage(location.Value!);
-        session.Stage(assignment.Value!);
-        return assignment;
-    }
-
-    private static OperationResult<TransferEffect> CreateDraft(ICommandExecutionContext session, Guid warehouseId,
-        Guid? transitLocationId, string userId, DateTimeOffset now)
-    {
-        var created = InventoryTransfer.Create(Guid.NewGuid(),
-            now.LocalDateTime.ToString("yyMMdd-HHmmss", CultureInfo.InvariantCulture), now.LocalDateTime.Date,
-            warehouseId, transitLocationId, now, userId);
+        var now = clock.GetUtcNow();
+        var created = InventoryTransfer.Create(Guid.NewGuid(), request.WarehouseId, now, context.UserId);
         if (!created.IsSuccess)
             return created.Error!;
-
         var transfer = created.Value!;
         session.Stage(transfer);
-        return DocumentEffect(transfer);
-    }
 
-    private async Task<OperationResult<TransferEffect>> PostAsync(ICommandExecutionContext session,
-        InventoryTransfer transfer, InventoryTransferRoute route, Guid skuId, DateOnly? expirationDate,
-        decimal quantity, string userId, DateTimeOffset now, Guid? transitLocationId, CancellationToken ct)
-    {
-        if (!WarehouseQuantity.IsPositive(quantity))
-            return OperationError.Invalid("Укажите положительное количество с точностью до трёх знаков.");
-        if (!await store.IsActiveSkuAsync(session, skuId, ct))
-            return OperationError.NotFound("Действующий SKU не найден.");
-
-        var line = await store.GetNextMovementLineAsync(session, transfer.Id, ct);
-        var recorded = transfer.RecordMovement(now, userId);
-        if (!recorded.IsSuccess)
-            return recorded.Error!;
-
-        var created = InventoryMovement.Create(Guid.NewGuid(), transfer.WarehouseId, route.SourceStorageLocationId,
-            route.DestinationStorageLocationId, skuId, quantity, now, RecorderType.InventoryTransfer, transfer.Id,
-            line, userId, expirationDate);
-        if (!created.IsSuccess)
-            return created.Error!;
-
-        var movement = created.Value!;
-        var result = await posting.HandleAsync(new(movement, InventoryPostingKind.InventoryTransfer, now,
-            TransferTransitLocationId: transitLocationId), session, ct);
-        if (!result.IsSuccess)
-            return result.Error!;
-
-        return new TransferEffect(movement.Id, transfer.Id, new
+        var movementIds = new List<Guid>(request.Lines.Count);
+        foreach (var line in request.Lines)
         {
-            transfer.WarehouseId, route.SourceStorageLocationId, route.DestinationStorageLocationId,
-            SkuId = skuId, ExpirationDate = expirationDate, Quantity = quantity, LineNumber = line
-        }, movement.Id, skuId, route.DestinationStorageLocationId);
+            var movement = InventoryMovement.Create(Guid.NewGuid(), request.WarehouseId, source.Id, destination.Id,
+                line.SkuId, line.Quantity, now, RecorderType.InventoryTransfer, transfer.Id, movementIds.Count + 1,
+                context.UserId, line.ExpirationDate);
+            if (!movement.IsSuccess)
+                return movement.Error!;
+
+            var posted = await posting.HandleAsync(new(movement.Value!, InventoryPostingKind.InventoryTransfer, now),
+                session, ct);
+            if (!posted.IsSuccess)
+                return posted.Error!;
+            movementIds.Add(movement.Value!.Id);
+        }
+
+        var audit = WarehouseAuditEvent.Create(CommandType, now, context.UserId, null, null, null, null, null, null,
+            JsonSerializer.Serialize(new { transfer.Number, request.WarehouseId, request.SourceId, request.DestinationId, request.Lines }),
+            movementIds, commandUserId: context.UserId, commandType: CommandType, requestId: context.RequestId,
+            storageLocationId: destination.Id, inventoryTransferId: transfer.Id);
+        return audit.IsSuccess ? new CommandExecutionResult(transfer.Id, [audit.Value!]) : audit.Error!;
     }
-
-    private Task<OperationResult<Guid>> ChangeAsync(string action, Guid transferId, string payload,
-        CommandContext context, Func<ICommandExecutionContext, InventoryTransfer, DateTimeOffset,
-            CancellationToken, Task<OperationResult<TransferEffect>>> change, CancellationToken ct) =>
-        ExecuteAsync(action, payload, context, async (session, now, token) =>
-        {
-            var transfer = await store.LockTransferAsync(session, transferId, token);
-            if (transfer is null)
-                return OperationError.NotFound("Перемещение не найдено.");
-            if (transfer.TransitStorageLocationId is Guid transitId)
-            {
-                if (transfer.CreatedBy != context.UserId)
-                    return OperationError.NotFound("Перемещение не найдено.");
-                var assignment = await store.FindTransitAssignmentAsync(session, transfer.WarehouseId, context.UserId, token);
-                if (assignment?.StorageLocationId != transitId)
-                    return OperationError.Conflict("Документ не связан с транзитной ячейкой оператора на этом складе.");
-            }
-
-            return await change(session, transfer, now, token);
-        }, ct);
-
-    private Task<OperationResult<Guid>> ExecuteAsync(string action, string payload, CommandContext context,
-        Func<ICommandExecutionContext, DateTimeOffset, CancellationToken, Task<OperationResult<TransferEffect>>> execute,
-        CancellationToken ct)
-    {
-        var commandType = $"inventory-transfer.{action}";
-        return executor.ExecuteAsync(commandType, context.RequestId, CommandExecutor.ComputeHash(payload), context.UserId,
-            async (session, token) =>
-            {
-                var access = await permission.RequireOperatorAsync(context.UserId, token);
-                if (!access.IsSuccess)
-                    return access.Error!;
-
-                var now = clock.GetUtcNow();
-                var result = await execute(session, now, token);
-                if (!result.IsSuccess)
-                    return result.Error!;
-
-                var effect = result.Value!;
-                var audit = WarehouseAuditEvent.Create(commandType, now, context.UserId, null, null, null,
-                    effect.SkuId, null, null,
-                    JsonSerializer.Serialize(new { InventoryTransferId = effect.TransferId, effect.Details }),
-                    effect.MovementId is Guid movementId ? [movementId] : null,
-                    commandUserId: context.UserId, commandType: commandType, requestId: context.RequestId,
-                    storageLocationId: effect.LocationId, inventoryTransferId: effect.TransferId);
-                if (!audit.IsSuccess)
-                    return audit.Error!;
-
-                return new CommandExecutionResult(effect.ResourceId, [audit.Value!]);
-            }, ct);
-    }
-
-    private static TransferEffect DocumentEffect(InventoryTransfer transfer, bool resumed = false) =>
-        new(transfer.Id, transfer.Id, new
-        {
-            transfer.WarehouseId, transfer.Number, transfer.Status, transfer.TransitStorageLocationId, Resumed = resumed
-        });
-
-    private sealed record TransferEffect(Guid ResourceId, Guid TransferId, object Details,
-        Guid? MovementId = null, Guid? SkuId = null, Guid? LocationId = null);
 }

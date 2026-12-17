@@ -74,7 +74,7 @@ public partial class Details
         }
 
         var manager = principal.IsInRole(ApplicationRoles.Manager);
-        _viewer = new EmployeeMotivationViewer(userId, manager || principal.IsInRole(ApplicationRoles.Operator), manager);
+        _viewer = new EmployeeMotivationViewer(userId, manager || principal.IsInRole(ApplicationRoles.Operator));
         var (warehouse, valid) = await EmployeeMotivationNavigation.GetWarehouseAsync(Report, Warehouse, userId);
         _warehouse = warehouse;
         if (!valid)

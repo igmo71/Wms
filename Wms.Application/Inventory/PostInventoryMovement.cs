@@ -49,8 +49,7 @@ public static class PostInventoryMovement
         DateTimeOffset PostedAtUtc,
         Guid? PickingEntryId = null,
         Guid? ShortageId = null,
-        InventoryPostingOwner? CorrectionHoldOwner = null,
-        Guid? TransferTransitLocationId = null);
+        InventoryPostingOwner? CorrectionHoldOwner = null);
 
     public sealed class Handler(IInventoryPostingStore store)
     {
@@ -172,9 +171,8 @@ public static class PostInventoryMovement
                 && state.Locations[(destinationId ?? sourceId)!.Value].Zone!.Type is not (ZoneType.Storage or ZoneType.Reserve))
                 return OperationError.Invalid("Инвентаризация проводится в Комплектации или Хранении.");
             if (command.Kind == InventoryPostingKind.InventoryTransfer
-                && !IsValidTransferRoute(state.Locations[sourceId!.Value], state.Locations[destinationId!.Value],
-                    command.TransferTransitLocationId))
-                return OperationError.Invalid("Перемещение проводится между Комплектацией, Хранением и транзитом документа.");
+                && !IsValidTransferRoute(state.Locations[sourceId!.Value], state.Locations[destinationId!.Value]))
+                return OperationError.Invalid("Перемещение проводится между ячейками Комплектации и Хранения.");
             if (command.Kind is InventoryPostingKind.PickingIssue or InventoryPostingKind.Replenishment
                 && movement.ExpirationDate is DateOnly expiry
                 && expiry < DateOnly.FromDateTime(command.PostedAtUtc.UtcDateTime))
@@ -236,8 +234,8 @@ public static class PostInventoryMovement
                     return destinationResult.Error!;
 
                 var location = state.Locations[destination];
-                // The count checks the final SKU composition of all its lines before posting them.
-                if (command.Kind != InventoryPostingKind.InventoryCount
+                // Count and transfer commands validate the final SKU composition for all their lines.
+                if (command.Kind is not (InventoryPostingKind.InventoryCount or InventoryPostingKind.InventoryTransfer)
                     && (location.Zone?.Type is ZoneType.Storage or ZoneType.Reserve)
                     && !location.AllowsMultipleSkus
                     && await store.HasMultipleNonzeroSkusAsync(
@@ -256,14 +254,9 @@ public static class PostInventoryMovement
             return movement.Id;
         }
 
-        private static bool IsValidTransferRoute(StorageLocation source, StorageLocation destination, Guid? transitLocationId) =>
-            (source.Zone!.Type, destination.Zone!.Type) switch
-            {
-                (ZoneType.Storage or ZoneType.Reserve, ZoneType.Storage or ZoneType.Reserve) => true,
-                (ZoneType.Storage or ZoneType.Reserve, ZoneType.Transit) => destination.Id == transitLocationId,
-                (ZoneType.Transit, ZoneType.Storage or ZoneType.Reserve) => source.Id == transitLocationId,
-                _ => false
-            };
+        private static bool IsValidTransferRoute(StorageLocation source, StorageLocation destination) =>
+            source.Zone!.Type is (ZoneType.Storage or ZoneType.Reserve)
+            && destination.Zone!.Type is (ZoneType.Storage or ZoneType.Reserve);
 
         private static OperationResult ApplySide(
             InventoryMovement movement,

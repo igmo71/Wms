@@ -19,7 +19,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             .FirstOrDefaultAsync(x => x.Id == id, ct);
         if (selected is null)
             return OperationError.NotFound("Складская позиция не найдена.");
-        if (selected.DeletionMark || selected.Warehouse?.DeletionMark != false || selected.Zone?.Type == ZoneType.Transit)
+        if (selected.DeletionMark || selected.Warehouse?.DeletionMark != false)
             return OperationError.Invalid("Складская позиция недоступна для печати.");
 
         if (!batch)
@@ -33,7 +33,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             return OperationError.Invalid("Для печати набора выберите папку.");
         var codes = await db.StorageLocations.AsNoTracking()
             .Where(x => x.ParentId == id && !x.DeletionMark && !x.IsFolder
-                && x.Zone != null && !x.Zone.DeletionMark && x.Zone.Type != ZoneType.Transit)
+                && x.Zone != null && !x.Zone.DeletionMark)
             .OrderBy(x => x.Code)
             .Select(x => x.Code)
             .ToListAsync(ct);
@@ -55,7 +55,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             .Include(x => x.Warehouse)
             .Include(x => x.Zone)
             .Include(x => x.ActiveLock)
-            .Where(x => x.WarehouseId == warehouseId && (x.Zone == null || x.Zone.Type != ZoneType.Transit));
+            .Where(x => x.WarehouseId == warehouseId);
 
         if (!includeDeleted)
         {

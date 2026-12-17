@@ -1,88 +1,79 @@
+using System.Text.Json;
 using Wms.Application.Authorization;
+using Wms.Application.CommandExecution;
 using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
 namespace Wms.Application.Inventory.Transfers;
 
-public sealed class TransferInventoryListQuery : ListQuery
+public sealed record TransferStockGroup(StockKeepingUnit Sku, DateOnly? ExpirationDate,
+    decimal AccountingQuantity, decimal AvailableQuantity);
+
+public sealed record TransferSource(StorageLocation Location, IReadOnlyList<TransferStockGroup> Groups)
 {
-    public Guid? WarehouseId { get; set; }
-    public InventoryTransferStatus? Status { get; set; }
-    public DateTime? DateFrom { get; set; }
-    public DateTime? DateTo { get; set; }
-    public string? OperatorSearch { get; set; }
-    public bool ActiveOnly { get; set; }
+    internal static bool IsPhysical(StorageLocation? location, Guid warehouseId) =>
+        location is { IsFolder: false, DeletionMark: false, Warehouse.DeletionMark: false,
+            Zone: { DeletionMark: false, Type: ZoneType.Storage or ZoneType.Reserve } }
+        && location.WarehouseId == warehouseId && location.Zone.WarehouseId == warehouseId;
+
+    public string Version => ComputeVersion(Location.WarehouseId, Location.Id, Groups);
+
+    internal static string ComputeVersion(Guid warehouseId, Guid locationId, IReadOnlyList<TransferStockGroup> groups) =>
+        CommandExecutor.ComputeHash(JsonSerializer.Serialize(new
+        {
+            warehouseId,
+            locationId,
+            Groups = groups.OrderBy(x => x.Sku.Id).ThenBy(x => x.ExpirationDate)
+                .Select(x => new { x.Sku.Id, x.ExpirationDate, x.AccountingQuantity, x.AvailableQuantity })
+        }));
 }
 
 public sealed record TransferInventoryDetails(InventoryTransfer Transfer, IReadOnlyList<InventoryMovement> Movements,
-    IReadOnlyList<TransferStockGroup> TransitBalances, IReadOnlyDictionary<string, string> UserNames);
-
-public sealed record TransferViewer(string UserId, bool CanReadOtherOperators);
-
-public sealed record TransferStockGroup(StockKeepingUnit Sku, DateOnly? ExpirationDate,
-    decimal AvailableQuantity, bool IsExactMatch);
+    string OperatorName);
 
 public interface IInventoryTransferQueryStore
 {
-    Task<ListResult<InventoryTransfer>> ListAsync(TransferInventoryListQuery query, TransferViewer viewer,
-        CancellationToken ct);
-
-    Task<TransferInventoryDetails?> GetDetailsAsync(Guid transferId, TransferViewer viewer, CancellationToken ct);
-
-    Task<OperationResult<IReadOnlyList<TransferStockGroup>>> GetPhysicalSourceGroupsAsync(Guid transferId,
-        Guid locationId, TransferViewer viewer, Guid? skuId, string? search, int limit, CancellationToken ct);
-
-    Task<OperationResult<IReadOnlyList<TransferStockGroup>>> GetTransitSourceGroupsAsync(Guid transferId,
-        TransferViewer viewer, Guid? skuId, string? search, int limit, CancellationToken ct);
+    Task<TransferSource?> ReadSourceAsync(Guid warehouseId, Guid locationId, CancellationToken ct);
+    Task<InventoryTransfer?> FindAsync(Guid id, CancellationToken ct);
+    Task<TransferInventoryDetails?> GetDetailsAsync(Guid id, CancellationToken ct);
 }
 
 public sealed class TransferInventoryQueries(IInventoryTransferQueryStore store, WarehousePermission permission)
 {
-    public async Task<OperationResult<ListResult<InventoryTransfer>>> ListAsync(TransferInventoryListQuery query,
-        string userId, CancellationToken ct = default, bool allowManager = false)
+    public async Task<OperationResult<TransferSource>> GetSourceAsync(Guid warehouseId, Guid locationId,
+        string userId, CancellationToken ct = default)
     {
-        var access = await GetViewerAsync(userId, allowManager, ct);
-        return access.IsSuccess ? await store.ListAsync(query, access.Value!, ct) : access.Error!;
-    }
-
-    public async Task<OperationResult<TransferInventoryDetails>> GetDetailsAsync(Guid transferId, string userId,
-        CancellationToken ct = default, bool allowManager = false)
-    {
-        var access = await GetViewerAsync(userId, allowManager, ct);
+        var access = await permission.RequireOperatorAsync(userId, ct);
         if (!access.IsSuccess)
             return access.Error!;
 
-        var details = await store.GetDetailsAsync(transferId, access.Value!, ct);
-        return details is null ? OperationError.NotFound("Перемещение не найдено.") : details;
+        var source = await store.ReadSourceAsync(warehouseId, locationId, ct);
+        return source is null
+            ? OperationError.Invalid("Выберите действующую ячейку Комплектации или Хранения на выбранном складе.")
+            : source;
     }
 
-    public async Task<OperationResult<IReadOnlyList<TransferStockGroup>>> GetPhysicalSourceGroupsAsync(Guid transferId,
-        Guid locationId, string userId, Guid? skuId = null, string? search = null, int limit = 50,
+    public async Task<OperationResult<InventoryTransfer>> GetConfirmedAsync(Guid id, string userId, CancellationToken ct)
+    {
+        var access = await permission.RequireOperatorAsync(userId, ct);
+        if (!access.IsSuccess)
+            return access.Error!;
+
+        var transfer = await store.FindAsync(id, ct);
+        return transfer is null || transfer.CreatedBy != userId
+            ? OperationError.NotFound("Перемещение не найдено.")
+            : transfer;
+    }
+
+    public async Task<OperationResult<TransferInventoryDetails>> GetDetailsAsync(Guid id, string userId,
         CancellationToken ct = default)
     {
-        var access = await permission.RequireOperatorAsync(userId, ct);
-        return access.IsSuccess
-            ? await store.GetPhysicalSourceGroupsAsync(transferId, locationId, new TransferViewer(userId, false),
-                skuId, search, limit, ct)
-            : access.Error!;
-    }
+        var access = await permission.RequireOperatorOrManagerAsync(userId, ct);
+        if (!access.IsSuccess)
+            return access.Error!;
 
-    public async Task<OperationResult<IReadOnlyList<TransferStockGroup>>> GetTransitSourceGroupsAsync(Guid transferId,
-        string userId, Guid? skuId = null, string? search = null, int limit = 50, CancellationToken ct = default)
-    {
-        var access = await permission.RequireOperatorAsync(userId, ct);
-        return access.IsSuccess
-            ? await store.GetTransitSourceGroupsAsync(transferId, new TransferViewer(userId, false), skuId, search, limit, ct)
-            : access.Error!;
-    }
-
-    private async Task<OperationResult<TransferViewer>> GetViewerAsync(string userId, bool allowManager, CancellationToken ct)
-    {
-        if (allowManager && (await permission.RequireManagerAsync(userId, ct)).IsSuccess)
-            return new TransferViewer(userId, true);
-
-        var access = await permission.RequireOperatorAsync(userId, ct);
-        return access.IsSuccess ? new TransferViewer(userId, false) : access.Error!;
+        var details = await store.GetDetailsAsync(id, ct);
+        return details is null ? OperationError.NotFound("Перемещение не найдено.") : details;
     }
 }

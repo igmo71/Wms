@@ -1,48 +1,31 @@
-<ContentPage
-    x:Class="Wms.Mobile.InventoryTransferPage"
-    xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
-    xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
-    Title="Перемещение">
-
+<ContentPage x:Class="Wms.Mobile.InventoryTransferPage"
+             xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
+             xmlns:local="clr-namespace:Wms.Mobile"
+             Title="Перемещение">
     <Grid Style="{StaticResource WorkflowLayout}" RowDefinitions="Auto,*,Auto" RowSpacing="8">
-        <Picker x:Name="WarehousePicker" ItemDisplayBinding="{Binding Name}"
-                SelectedIndexChanged="OnWarehouseChanged" Title="Выберите склад" />
-        <RefreshView x:Name="TransfersRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
-            <CollectionView x:Name="TransfersView">
-                <CollectionView.EmptyView>
-                    <Label HorizontalTextAlignment="Center" FontSize="13"
-                           Text="Незавершённых перемещений нет." />
-                </CollectionView.EmptyView>
-                <CollectionView.ItemTemplate>
-                    <DataTemplate>
-                        <Border Margin="0,0,0,5">
-                            <Border.GestureRecognizers>
-                                <TapGestureRecognizer CommandParameter="{Binding Transfer}" Tapped="OnTransferTapped" />
-                            </Border.GestureRecognizers>
-                            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
-                                  ColumnSpacing="8" RowSpacing="2">
-                                <Label Text="{Binding Number}" FontAttributes="Bold" />
-                                <Label Grid.Column="1" FormattedText="{Binding Status}" FontSize="13"
-                                       HorizontalTextAlignment="End" />
-                                <Label Grid.Row="1" Text="{Binding Context}" FontSize="12" />
-                                <Label Grid.Row="1" Grid.Column="1" Text="{Binding Date}" FontSize="12"
-                                       HorizontalTextAlignment="End" />
-                            </Grid>
-                        </Border>
-                    </DataTemplate>
-                </CollectionView.ItemTemplate>
-            </CollectionView>
-        </RefreshView>
+        <Picker x:Name="WarehousePicker" Title="Склад" ItemDisplayBinding="{Binding Name}"
+                SelectedIndexChanged="OnWarehouseChanged" />
+        <ScrollView Grid.Row="1">
+            <VerticalStackLayout Style="{StaticResource WorkflowContent}">
+                <Label x:Name="InstructionLabel" FontAttributes="Bold" />
+                <local:OperationalCameraScannerView x:Name="CameraScannerView" />
+                <Label x:Name="SourceLabel" FontSize="13" />
+                <Label x:Name="DestinationLabel" FontSize="13" />
+                <VerticalStackLayout x:Name="StockCards" Spacing="8" />
+            </VerticalStackLayout>
+        </ScrollView>
         <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
+            <Label x:Name="StatusLabel" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
-            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"
-                               IsRunning="False" IsVisible="False" />
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8">
-                <Button x:Name="NewDirectTransferButton" Text="Напрямую"
-                        Clicked="OnCreateDirectClicked" />
-                <Button x:Name="TransitButton" Grid.Column="1" Text="Через транзит"
-                        Clicked="OnOpenTransitClicked" />
-            </Grid>
+            <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
+            <Button x:Name="RefreshSourceButton" Text="Обновить содержимое" Clicked="OnRefreshSourceClicked"
+                    Style="{StaticResource WorkflowSecondaryButton}" IsVisible="False" />
+            <Button x:Name="ChangeDestinationButton" Text="Сменить назначение" Clicked="OnChangeDestinationClicked"
+                    Style="{StaticResource WorkflowSecondaryButton}" IsVisible="False" />
+            <Button x:Name="ResetButton" Text="Сменить источник" Clicked="OnResetClicked"
+                    Style="{StaticResource WorkflowSecondaryButton}" IsVisible="False" />
+            <Button x:Name="ConfirmButton" Text="Переместить" Clicked="OnConfirmClicked" IsVisible="False" />
         </VerticalStackLayout>
     </Grid>
 </ContentPage>

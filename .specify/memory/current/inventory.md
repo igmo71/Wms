@@ -315,7 +315,7 @@ The Manager controls the permission to hold several SKUs for Storage and Reserve
 locations through a separate Web action. The Manager can change it while a
 count holds the cell. It is off by default for manual creation and range generation.
 New receiving putaway applies it to both Storage and Reserve destinations;
-Receiving, Transit, and Shipping positions remain flow locations. With permission off,
+Receiving and Shipping positions remain flow locations. With permission off,
 the final recorded stock in a storage-purpose location may contain nonzero balances
 of only one distinct SKU. Different expiration dates of that SKU are allowed;
 retained zero rows do not occupy the location, while negative balances count
@@ -385,7 +385,7 @@ described above; the 1C exchange rules are in [integration](integration.md).
 
 Stock reconciliation compares accounting balances by warehouse and SKU. The
 WMS side sums signed `InventoryBalance` quantities across all cells and
-expiration dates, including stock in Receiving and Transit. Reservations and holds
+expiration dates, including stock in Receiving. Reservations and holds
 do not reduce the total. The 1C side sums the [register balances](integration.md#stock-reconciliation-source)
 by the same catalog GUIDs. One row represents each pair with a nonzero total on
 either side. An absent pair in a successfully read source contributes zero.

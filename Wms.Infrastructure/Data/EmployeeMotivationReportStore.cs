@@ -162,8 +162,6 @@ public sealed partial class EmployeeMotivationReportStore
             where movement.RecorderType == RecorderType.InventoryTransfer && movement.ReversedMovementId == null
                 && movement.PostedAtUtc >= filter.FromUtc && movement.PostedAtUtc < filter.ToUtcExclusive
                 && movement.ConfirmedBy != null && movement.DestinationStorageLocationId != null
-                && (transfer.TransitStorageLocationId == null
-                    || movement.DestinationStorageLocationId != transfer.TransitStorageLocationId)
                 && (filter.WarehouseId == null || movement.WarehouseId == filter.WarehouseId)
                 && (filter.UserId == null || movement.ConfirmedBy == filter.UserId)
             select new
@@ -173,16 +171,16 @@ public sealed partial class EmployeeMotivationReportStore
                 movement.ExpirationDate, movement.Quantity, movement.RecorderLineNumber, TransferId = transfer.Id, transfer.Number
             }).ToListAsync(ct);
 
-        return movements.Select(movement => new EmployeeMotivationOperation(EmployeeMotivationMetric.Transfer,
-            movement.Id, movement.WarehouseId, movement.ConfirmedBy!, movement.PostedAtUtc!.Value,
-            EmployeeMotivationDocumentKind.InventoryTransfer, movement.TransferId)
-        {
-            DocumentNumber = movement.Number,
-            Reference = movement.RecorderLineNumber is int line ? $"Шаг {line}" : null,
-            Facts = [new(movement.StockKeepingUnitId, movement.SourceStorageLocationId,
-                movement.DestinationStorageLocationId, movement.ExpirationDate, movement.Quantity,
-                movement.PostedAtUtc.Value, movement.ConfirmedBy)]
-        }).ToList();
+        return movements.GroupBy(x => new { x.TransferId, x.WarehouseId, x.ConfirmedBy, x.PostedAtUtc, x.Number })
+            .Select(group => new EmployeeMotivationOperation(EmployeeMotivationMetric.Transfer,
+                group.Key.TransferId, group.Key.WarehouseId, group.Key.ConfirmedBy!, group.Key.PostedAtUtc!.Value,
+                EmployeeMotivationDocumentKind.InventoryTransfer, group.Key.TransferId)
+            {
+                DocumentNumber = group.Key.Number,
+                Facts = group.OrderBy(x => x.RecorderLineNumber).Select(x => new EmployeeMotivationFact(
+                    x.StockKeepingUnitId, x.SourceStorageLocationId, x.DestinationStorageLocationId,
+                    x.ExpirationDate, x.Quantity, x.PostedAtUtc!.Value, x.ConfirmedBy)).ToArray()
+            }).ToList();
     }
 
     private static async Task<List<EmployeeMotivationOperation>> ReadReplenishmentsAsync(

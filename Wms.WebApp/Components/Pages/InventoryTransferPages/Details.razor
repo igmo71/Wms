@@ -1,16 +1,14 @@
 @page "/inventory-transfers/{Id:guid}"
 @attribute [Authorize(Roles = "Operator,Manager")]
-@using Wms.Common
 @using Wms.Domain
-@using Wms.Domain.Enums
 
-<PageTitle>Детали перемещения</PageTitle>
+<PageTitle>Перемещение</PageTitle>
 
 @if (_isLoading)
 {
     <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
 }
-else if (_transfer is null)
+else if (_details is not { } details)
 {
     <MudAlert Severity="Severity.Warning">@(_errorMessage ?? "Перемещение не найдено.")</MudAlert>
 }
@@ -18,59 +16,23 @@ else
 {
     <MudStack Spacing="3">
         <MudStack Row="true" AlignItems="AlignItems.Center">
-            <MudText Typo="Typo.h5">Перемещение №@_transfer.Number от @_transfer.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+            <MudText Typo="Typo.h5">Перемещение №@details.Transfer.Number</MudText>
             <MudSpacer />
             <MudButton Href="inventory-transfers" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">К списку</MudButton>
         </MudStack>
-
-        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-            <MudGrid Spacing="2">
-                <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.caption">Склад</MudText><MudText>@_transfer.Warehouse?.Name</MudText></MudItem>
-                <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.caption">Режим</MudText><MudText>@(_transfer.TransitStorageLocationId is null ? "Напрямую" : "Через транзит")</MudText></MudItem>
-                <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.caption">Статус</MudText><DocumentStatusText Status="@_transfer.Status" /></MudItem>
-                <MudItem xs="12" sm="6" md="3"><MudText Typo="Typo.caption">Вес размещённого</MudText><MudText>@WeightDisplay.FormatTotal(KnownPlacedWeightKg, IsPlacedWeightComplete)</MudText></MudItem>
-            </MudGrid>
-            <MudDivider Class="my-3" />
-            <MudGrid Spacing="2">
-                <DocumentOperationInfo Title="Создал" UserName="@GetUserName(_transfer.CreatedBy)" Timestamp="_transfer.CreatedAtUtc" Md="4" />
-                <DocumentOperationInfo Title="Начал" UserName="@GetUserName(_transfer.StartedBy)" Timestamp="_transfer.StartedAtUtc" Md="4" />
-                <DocumentOperationInfo Title="Завершил" UserName="@GetUserName(_transfer.CompletedBy)" Timestamp="_transfer.CompletedAtUtc" Md="4" />
-            </MudGrid>
-        </MudPaper>
-
-        @if (_transfer.TransitStorageLocationId.HasValue && _transfer.Status != InventoryTransferStatus.Completed)
-        {
-            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                <MudText Typo="Typo.h6">Остаток в транзите</MudText>
-                <MudTable Items="_transitBalances" Dense="true">
-                    <HeaderContent><MudTh>SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh></HeaderContent>
-                    <RowTemplate>
-                        <MudTd DataLabel="SKU"><span class="sku-name">@context.Sku.Name</span> · @(context.Sku.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
-                        <MudTd DataLabel="Срок">@FormatExpiration(context.ExpirationDate)</MudTd>
-                        <MudTd DataLabel="Количество">@FormatQuantity(context.AvailableQuantity)</MudTd>
-                    </RowTemplate>
-                    <NoRecordsContent><MudText>Транзит пуст.</MudText></NoRecordsContent>
-                </MudTable>
-            </MudPaper>
-        }
-
-        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-            <MudText Typo="Typo.h6" GutterBottom="true">История движений</MudText>
-            <MudTable Items="_movements" Dense="true" Hover="true" Striped="true">
-                <HeaderContent><MudTh>№</MudTh><MudTh>Время</MudTh><MudTh>Исполнитель</MudTh><MudTh>Из ячейки</MudTh><MudTh>В ячейку</MudTh><MudTh>SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Вес</MudTh></HeaderContent>
-                <RowTemplate>
-                    <MudTd DataLabel="№">@context.RecorderLineNumber</MudTd>
-                    <MudTd DataLabel="Время">@FormatDateTimeOffset(context.PostedAtUtc)</MudTd>
-                    <MudTd DataLabel="Исполнитель">@GetUserName(context.ConfirmedBy)</MudTd>
-                    <MudTd DataLabel="Из ячейки">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
-                    <MudTd DataLabel="В ячейку">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
-                    <MudTd DataLabel="SKU"><span class="sku-name">@context.StockKeepingUnit?.Name</span> · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
-                    <MudTd DataLabel="Срок">@FormatExpiration(context.ExpirationDate)</MudTd>
-                    <MudTd DataLabel="Количество">@FormatQuantity(context.Quantity)</MudTd>
-                    <MudTd DataLabel="Вес">@WeightDisplay.Format(context.WeightKg)</MudTd>
-                </RowTemplate>
-                <NoRecordsContent><MudText Class="pa-3">Движений нет.</MudText></NoRecordsContent>
-            </MudTable>
-        </MudPaper>
+        <MudText>@details.Transfer.Warehouse?.Name · @details.OperatorName · @details.Transfer.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+        <MudTable T="InventoryMovement" Items="details.Movements" Dense="true" Hover="true" Striped="true">
+            <HeaderContent><MudTh>№</MudTh><MudTh>Из ячейки</MudTh><MudTh>В ячейку</MudTh><MudTh>SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Ед. изм.</MudTh><MudTh>Вес</MudTh></HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="№">@context.RecorderLineNumber</MudTd>
+                <MudTd DataLabel="Из ячейки">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
+                <MudTd DataLabel="В ячейку">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
+                <MudTd DataLabel="SKU">@context.StockKeepingUnit?.Name</MudTd>
+                <MudTd DataLabel="Срок">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
+                <MudTd DataLabel="Количество">@context.Quantity.ToString("N3")</MudTd>
+                <MudTd DataLabel="Ед. изм.">@(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
+                <MudTd DataLabel="Вес">@WeightDisplay.Format(context.WeightKg)</MudTd>
+            </RowTemplate>
+        </MudTable>
     </MudStack>
 }

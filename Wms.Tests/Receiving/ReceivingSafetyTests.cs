@@ -733,9 +733,8 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             var now = DateTimeOffset.UtcNow;
             var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Cleanup warehouse" };
             var user = new ApplicationUser { UserName = "cleanup-operator", DefaultWarehouseId = warehouse.Id };
-            var zone = Zone(warehouse.Id, OperatorTransitLocation.SystemZoneCode, ZoneType.Transit);
+            var zone = Zone(warehouse.Id, "CL", ZoneType.Storage);
             var cell = Location(warehouse.Id, zone, 1, allowsMultipleSkus: true);
-            var assignment = Value(OperatorTransitLocation.Create(zone, cell, user.Id));
             var reason = Value(WarehouseQueueDiscrepancyReason.Create("Недостача", WarehouseQueueReasonApplicability.Both));
             var transition = Value(WarehouseQueueTransition.Create(new WarehouseQueueTransitionIntent(
                 WarehouseQueueOrderKind.Receiving, Guid.NewGuid(), warehouse.Id, WarehouseQueueTransitionAction.Start,
@@ -745,7 +744,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
 
             await using (var seed = isolated.CreateDbContext())
             {
-                seed.AddRange(warehouse, user, zone, cell, assignment, reason, transition, audit);
+                seed.AddRange(warehouse, user, zone, cell, reason, transition, audit);
                 await seed.SaveChangesAsync();
             }
 
@@ -757,7 +756,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             Assert.False(await verify.WarehouseQueueTransitions.AnyAsync());
             Assert.False(await verify.WarehouseAuditEvents.AnyAsync());
             Assert.Equal(keepsConfiguration, await verify.WarehouseQueueDiscrepancyReasons.AnyAsync(x => x.Id == reason.Id));
-            Assert.Equal(keepsConfiguration, await verify.OperatorTransitLocations.AnyAsync(x => x.StorageLocationId == cell.Id));
+            Assert.Equal(keepsConfiguration, await verify.StorageLocations.AnyAsync(x => x.Id == cell.Id));
             var retainedUser = await verify.Users.SingleAsync(x => x.Id == user.Id);
             Assert.Equal(keepsConfiguration ? warehouse.Id : (Guid?)null, retainedUser.DefaultWarehouseId);
         }

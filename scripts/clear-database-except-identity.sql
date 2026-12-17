@@ -78,7 +78,6 @@ BEGIN TRY
 
     -- Зависимые справочники и топология склада.
     DELETE FROM [dbo].[SkuBarcodes];
-    DELETE FROM [dbo].[OperatorTransitLocations];
 
     -- Разрываем самоссылку StorageLocations.ParentId (ON DELETE NO ACTION).
     UPDATE [dbo].[StorageLocations]

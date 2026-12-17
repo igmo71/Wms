@@ -52,7 +52,6 @@ public sealed class StorageLocationLookup(IDbContextFactory<ApplicationDbContext
             .Include(x => x.Zone)
             .Include(x => x.ActiveLock)
             .Where(x => x.Code == code
-                && (x.Zone == null || x.Zone.Type != ZoneType.Transit)
                 && (expectedWarehouseId == null || x.WarehouseId == expectedWarehouseId))
             .Take(2)
             .ToListAsync(ct);

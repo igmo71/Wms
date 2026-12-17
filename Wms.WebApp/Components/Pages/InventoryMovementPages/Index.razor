@@ -4,7 +4,7 @@
 @using Wms.Domain
 @using Wms.Domain.Enums
 
-<PageTitle>Движения</PageTitle>
+<PageTitle>@Title</PageTitle>
 
 @if (!_warehouseInitialized)
 {
@@ -13,11 +13,18 @@
 }
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Движения</MudText>
+    <MudText Typo="Typo.h5">@Title</MudText>
 </MudStack>
 
 <MudPaper Class="pa-3 mb-4" Elevation="1">
     <MudStack Row="true" AlignItems="AlignItems.Center">
+        @if (TransfersOnly)
+        {
+            <MudSelect T="RecorderType?" Label="Тип" Value="_transferType" ValueChanged="OnTransferTypeChangedAsync" Clearable="true">
+                <MudSelectItem T="RecorderType?" Value="@((RecorderType?)RecorderType.InventoryTransfer)">Ручное</MudSelectItem>
+                <MudSelectItem T="RecorderType?" Value="@((RecorderType?)RecorderType.ReplenishmentTask)">Подпитка</MudSelectItem>
+            </MudSelect>
+        }
         <MudTextField T="string"
                       Value="_documentSearchString"
                       ValueChanged="OnDocumentSearchChangedAsync"
@@ -44,6 +51,25 @@
 <MudDataGrid T="InventoryMovementListItem" @ref="_dataGrid" ServerData="LoadServerDataAsync" SortMode="SortMode.Single"
              Filterable="false" Hover="true" Striped="true" Dense="true" RowsPerPage="25">
     <Columns>
+        @if (TransfersOnly)
+        {
+            <TemplateColumn Title="Тип" Sortable="false">
+                <CellTemplate>
+                    @if (context.Item.RecorderType == RecorderType.ReplenishmentTask)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Info">Подпитка</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary">Ручное</MudChip>
+                    }
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn Title="Исполнитель" Sortable="false"><CellTemplate>@context.Item.OperatorName</CellTemplate></TemplateColumn>
+            <TemplateColumn Title="Срок" Sortable="false">
+                <CellTemplate>@(context.Item.Movement.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</CellTemplate>
+            </TemplateColumn>
+        }
         <PropertyColumn Property="x => x.PostedAtUtc" Title="Проведено" Format="dd.MM.yyyy HH:mm" Sortable="true" />
         <PropertyColumn Property="x => x.Warehouse!.Name" Title="Склад" Sortable="true" />
         <PropertyColumn Property="x => x.SourceStorageLocation == null ? string.Empty : x.SourceStorageLocation.Code" Title="Из ячейки" Sortable="true">

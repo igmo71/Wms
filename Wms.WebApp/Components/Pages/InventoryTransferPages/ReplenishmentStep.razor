@@ -1,0 +1,57 @@
+@page "/inventory-transfers/replenishment/{Id:guid}"
+@attribute [Authorize(Roles = "Operator,Manager")]
+@using Wms.Application.Inventory.Movements
+@using Wms.Data
+@inject InventoryMovementQueryService Queries
+
+<PageTitle>Шаг подпитки</PageTitle>
+
+@if (_loading)
+{
+    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
+}
+else if (_step is not { } step)
+{
+    <MudAlert Severity="Severity.Warning">Шаг подпитки не найден.</MudAlert>
+}
+else
+{
+    var movement = step.Movement;
+    <MudStack Spacing="3">
+        <MudStack Row="true" AlignItems="AlignItems.Center">
+            <MudText Typo="Typo.h5">Шаг подпитки №@movement.RecorderLineNumber</MudText>
+            <MudSpacer />
+            <MudButton Href="inventory-transfers" Variant="Variant.Text">К списку</MudButton>
+        </MudStack>
+        <MudLink Href="@($"picking-assemblies/{step.AssemblyId:D}#replenishment-{step.TaskId:D}")">Сборка №@step.AssemblyNumber · Задание подпитки</MudLink>
+        <MudText>@movement.Warehouse?.Name · @step.OperatorName · @(movement.PostedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))</MudText>
+        <MudText>@StorageLocationDisplay.FormatOrDash(movement.SourceStorageLocation) → @StorageLocationDisplay.FormatOrDash(movement.DestinationStorageLocation)</MudText>
+        <MudText>@movement.StockKeepingUnit?.Name · срок @(movement.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан")</MudText>
+        <MudText>Проведено @movement.Quantity.ToString("N3") @(movement.StockKeepingUnit?.BaseUnitOfMeasure?.Description)</MudText>
+        @if (step.Corrections.Count > 0)
+        {
+            <MudText Typo="Typo.h6">Коррекции</MudText>
+            <MudTable T="ReplenishmentMovementCorrection" Items="step.Corrections" Dense="true">
+                <HeaderContent><MudTh>Время</MudTh><MudTh>Изменение</MudTh><MudTh>Причина</MudTh></HeaderContent>
+                <RowTemplate>
+                    <MudTd>@context.PostedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
+                    <MudTd>@context.Change.ToString("+0.000;-0.000;0.000")</MudTd>
+                    <MudTd>@context.Reason</MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+    private ReplenishmentMovementHistory? _step;
+    private bool _loading = true;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _step = await Queries.ReadReplenishmentStepAsync(Id);
+        _loading = false;
+    }
+}

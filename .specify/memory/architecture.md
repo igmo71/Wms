@@ -375,14 +375,11 @@ document/SKU/nullable-expiration key. The count command validates the final cell
 composition before staging movements through the shared handler. Count and
 SKU-mixing audit events reference their cell.
 
-Intra-warehouse transfer commands and queries use Application and Infrastructure.
-The operator-to-transit assignment has a key by warehouse and user, plus a unique
-location. A warehouse row lock serializes opening and first provision. Movement,
-draft deletion and completion lock the document before reading its state. The
-shared posting handler then locks both locations. A read of live transit stock
-holds the document stable until stock has been read so a completed document
-cannot pick up quantities from a subsequent use of the same location.
-
+Direct transfers use one Application command with both locations locked in ID
+order. It compares the source composition snapshot and checks final SKU mixing
+before staging the transfer and all its rows through the shared posting handler.
+The command receipt points to the one transfer. Web transfer history uses posted
+inventory movements and their recorder links.
 LPN issuance uses the Application command executor. It stages the batch and
 its labels and records one issuance audit event with the command receipt.
 The audit references one label and records the batch ID and quantity.

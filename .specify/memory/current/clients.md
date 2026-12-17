@@ -135,36 +135,18 @@ permission from «Инвентаризация» by choosing the warehouse and c
 
 ## Inventory transfer
 
-On TSD, «Напрямую» opens a direct document and «Через транзит» opens the
-operator's current transit for the selected warehouse. The operator scans
-physical addresses and SKU barcodes, or selects a SKU group from search or
-transit contents. When a scanned SKU has several available expiration groups,
-the operator selects the group before entering quantity. For a direct movement,
-the quantity field starts with the available balance of the selected group in
-the source cell. The operator can edit it before continuing to the destination
-scan. Changing a selection retains the physical source or the transit context.
-An uncertain confirmation keeps its selection and request ID so the operator
-can retry it.
+TSD opens the transfer screen for the selected warehouse. The first cell scan
+shows SKU cards with accounting and available quantities by expiration group.
+The quantity starts with the available balance, and zero excludes that group.
+The second cell scan sets the destination. One confirmation posts the selected
+groups. During an uncertain result, TSD retains the exact request for retry.
+A stale source requires a fresh snapshot and confirmation.
 
-Tap anywhere on an active TSD document card to open «Перемещение · номер».
-The document operator is the creator, as in the Web «Оператор» column.
-The document and its list use the [shared layout](#mobile-document-screens).
-An operation card shows the full SKU name and expiration, the route, and the
-quantity with the base unit description. The direct, transit loading and
-transit unloading screens retain «Перемещение · номер» and show warehouse
-and status below it. Transit confirmations show «Транзит» on the automatic
-side of the route. Confirmed document completion returns to the active
-transfer list for the selected warehouse, including after a retry.
-
-Web shows the operator, mode, movement history and, for an open complex
-document, the current transit contents by group. Web also offers a direct
-movement within the operator's complex document. Each movement form uses
-one row on desktop for source, destination, SKU and expiration, quantity,
-calculated weight and confirmation. Transit forms show «Транзит» in the
-automatic source or destination field. Other operators' documents open
-in the Manager's read-only details. See the
-[transfer rules](other-workflows.md#intra-warehouse-transfer) for completion.
-
+Web «Перемещения» lists posted manual transfers and replenishment steps with
+type, operator, dates, locations, SKU, expiration, quantity and origin.
+Warehouse, period, location, SKU and type filters apply before pagination.
+A manual origin opens all rows of the transfer. A replenishment origin opens
+the posted step and its corrections, with a link to the assembly and task.
 ## Mobile stock information
 
 The TSD home screen opens «Информация» with the shared warehouse selection.

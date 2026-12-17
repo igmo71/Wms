@@ -146,6 +146,7 @@ public partial class Index
             RecorderType.PickingAssembly => $"picking-assemblies/{recorderId}",
             RecorderType.InventoryCount => $"inventory-counts/{recorderId}",
             RecorderType.InventoryTransfer => $"inventory-transfers/{recorderId}",
+            RecorderType.ReplenishmentTask => $"inventory-transfers/replenishment/{item.Turnover.InventoryMovementId:D}",
             _ => null
         };
     }

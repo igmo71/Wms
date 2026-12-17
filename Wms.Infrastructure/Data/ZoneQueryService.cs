@@ -42,7 +42,6 @@ public class ZoneQueryService(IDbContextFactory<ApplicationDbContext> dbContextF
         IQueryable<Zone> zones,
         ZoneListQuery query)
     {
-        zones = zones.Where(x => x.Type != Domain.Enums.ZoneType.Transit);
         if (!string.IsNullOrWhiteSpace(query.SearchString))
         {
             zones = zones.Where(x => x.Name!.Contains(query.SearchString)

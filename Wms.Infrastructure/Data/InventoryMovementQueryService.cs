@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.Inventory.Movements;
 using Wms.Common;
@@ -29,12 +30,19 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
 
         var totalItems = await query.CountAsync(ct);
 
-        query = ApplySorting(query, listQuery.SortBy, listQuery.SortDescending);
+        query = ApplySorting(query, listQuery.SortBy, listQuery.SortDescending).ThenBy(x => x.Id);
 
         var items = await query
             .Skip(listQuery.Skip)
             .Take(listQuery.Take)
             .ToListAsync(ct);
+
+        var actorIds = listQuery.InternalTransfersOnly
+            ? items.Select(x => x.ConfirmedBy).OfType<string>().Distinct().ToArray()
+            : Array.Empty<string>();
+        var actors = actorIds.Length == 0 ? new Dictionary<string, string>() :
+            (await dbContext.Users.AsNoTracking().Where(x => actorIds.Contains(x.Id)).ToListAsync(ct))
+            .ToDictionary(x => x.Id, x => x.GetDisplayName());
 
         var receivingOrderIds = items
             .Where(x => x.RecorderType == Domain.Enums.RecorderType.ReceivingOrder && x.RecorderId is not null)
@@ -93,6 +101,7 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
             Items = items.Select(movement => new InventoryMovementListItem
             {
                 Movement = movement,
+                OperatorName = movement.ConfirmedBy is { } actor ? actors.GetValueOrDefault(actor, actor) : null,
                 RecorderNumber = movement.RecorderType switch
                 {
                     Domain.Enums.RecorderType.ReceivingOrder when movement.RecorderId is Guid recorderId
@@ -131,12 +140,67 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
         };
     }
 
+    public async Task<ReplenishmentMovementHistory?> ReadReplenishmentStepAsync(Guid movementId,
+        CancellationToken ct = default)
+    {
+        await using var db = await dbContextFactory.CreateDbContextAsync(ct);
+        var movement = await db.InventoryMovements.AsNoTracking()
+            .Include(x => x.Warehouse)
+            .Include(x => x.SourceStorageLocation).ThenInclude(x => x!.Zone)
+            .Include(x => x.DestinationStorageLocation).ThenInclude(x => x!.Zone)
+            .Include(x => x.StockKeepingUnit).ThenInclude(x => x!.BaseUnitOfMeasure)
+            .SingleOrDefaultAsync(x => x.Id == movementId && x.RecorderType == RecorderType.ReplenishmentTask
+                && x.PostedAtUtc != null, ct);
+        if (movement?.RecorderId is not Guid taskId)
+            return null;
+
+        var step = await db.ReplenishmentTransfers.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.InventoryMovementId == movementId, ct);
+        var task = await db.ReplenishmentTasks.AsNoTracking().SingleOrDefaultAsync(x => x.Id == taskId, ct);
+        if (step is null || task is null)
+            return null;
+
+        var assembly = await db.PickingAssemblies.AsNoTracking().SingleAsync(x => x.Id == task.PickingAssemblyId, ct);
+        var actor = await db.Users.AsNoTracking().SingleOrDefaultAsync(x => x.Id == step.ConfirmedBy, ct);
+        var corrections = await db.InventoryMovements.AsNoTracking()
+            .Where(x => x.RecorderType == RecorderType.StockCorrection && x.RecorderId == step.Id && x.PostedAtUtc != null)
+            .OrderBy(x => x.PostedAtUtc).ThenBy(x => x.Id).ToArrayAsync(ct);
+        var reasons = new Dictionary<Guid, string>();
+        if (corrections.Length > 0)
+        {
+            var audit = await db.WarehouseAuditEvents.AsNoTracking()
+                .Where(x => x.PickingAssemblyId == assembly.Id && x.EventType == "replenishment.transfer.corrected"
+                    && x.AfterValuesJson != null)
+                .Select(x => x.AfterValuesJson!).ToArrayAsync(ct);
+            foreach (var json in audit)
+            {
+                using var details = JsonDocument.Parse(json);
+                var root = details.RootElement;
+                if (root.TryGetProperty("MovementId", out var id) && id.TryGetGuid(out var key)
+                    && root.TryGetProperty("Reason", out var reason) && reason.GetString() is string text)
+                    reasons[key] = text;
+            }
+        }
+
+        return new(movement, task.Id, assembly.Id, assembly.Number, actor?.GetDisplayName() ?? step.ConfirmedBy,
+            corrections.Select(x => new ReplenishmentMovementCorrection(x.PostedAtUtc!.Value,
+                x.DestinationStorageLocationId == movement.DestinationStorageLocationId ? x.Quantity : -x.Quantity,
+                reasons.GetValueOrDefault(x.Id))).ToArray());
+    }
+
     private static async Task<IQueryable<InventoryMovement>> ApplyFiltersAsync(
         IQueryable<InventoryMovement> query,
         InventoryMovementListQuery listQuery,
         ApplicationDbContext dbContext,
         CancellationToken ct)
     {
+        if (listQuery.InternalTransfersOnly)
+            query = query.Where(x => x.RecorderType == RecorderType.InventoryTransfer
+                || x.RecorderType == RecorderType.ReplenishmentTask);
+
+        if (listQuery.RecorderType is RecorderType type)
+            query = query.Where(x => x.RecorderType == type);
+
         if (listQuery.WarehouseId is Guid warehouseId)
             query = query.Where(x => x.WarehouseId == warehouseId);
 
@@ -196,7 +260,7 @@ public class InventoryMovementQueryService(IDbContextFactory<ApplicationDbContex
         return query;
     }
 
-    private static IQueryable<InventoryMovement> ApplySorting(
+    private static IOrderedQueryable<InventoryMovement> ApplySorting(
         IQueryable<InventoryMovement> query,
         string? sortBy,
         bool sortDescending)

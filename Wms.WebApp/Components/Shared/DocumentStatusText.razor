@@ -23,19 +23,19 @@
                 or PickingAssemblyStatus.Draft or ShippingOrderStatus.Prepared
                 or ShippingOrderStatus.ReadyForPicking or ShippingOrderStatus.ReadyForVerification
                 or ShippingOrderStatus.ReadyForShipment or InventoryCountStatus.Draft
-                or InventoryTransferStatus.Draft or ReplenishmentTaskStatus.Ordered
+                or ReplenishmentTaskStatus.Ordered
                 or WarehouseQueueTab.Initial
                 => ("◇", "var(--mud-palette-info)", true),
             ReceivingOrderStatus.InReceiving or LicensePlateNumberStatus.Open
                 or PickingAssemblyStatus.Preparing or PickingAssemblyStatus.InProgress
                 or PickingAssemblyStatus.CancellationPending or ShippingOrderStatus.InVerification
-                or ShippingOrderStatus.Verified or InventoryTransferStatus.InProgress
+                or ShippingOrderStatus.Verified
                 or ReplenishmentTaskStatus.InProgress or WarehouseQueueTab.Working
                 or ShippingExchangeStage.PendingPatch or ShippingExchangeStage.PatchConfirmed
                 => ("○", "var(--mud-palette-warning)", true),
             ReceivingOrderStatus.Received or LicensePlateNumberStatus.Closed
                 or PickingAssemblyStatus.Closed or ShippingOrderStatus.Shipped
-                or InventoryCountStatus.Posted or InventoryTransferStatus.Completed
+                or InventoryCountStatus.Posted
                 or ReplenishmentTaskStatus.Completed or ShippingExchangeStage.PostConfirmed
                 or WarehouseQueueTab.Completed
                 => ("✓", "var(--mud-palette-success)", false),
