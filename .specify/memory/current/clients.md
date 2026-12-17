@@ -209,9 +209,11 @@ login, and destination cell address; filters can be combined.
 Web opens «Ведомость по остаткам товаров в ячейках» from «Остатки и Обороты».
 The form accepts a warehouse, both dates, one address or a folder, location
 types and optional SKU selections. «Хранение» and «Комплектация» are selected
-initially. The SKU picker searches substrings of the name, code, article
-number and linked barcodes. It shows each match once and preserves selected
-SKUs across searches.
+initially. The address and SKU pickers open in dialogs. «Применить» updates
+the filters on the page, where the selected scope and a summary of the SKU
+selection are visible. The SKU picker searches substrings of the name, code,
+article number and linked barcodes. It shows each match once and preserves
+selected SKUs across searches.
 
 «Сформировать» applies the filters and shows their period and address scope.
 A folder selection shows collapsed totals by SKU with the corresponding

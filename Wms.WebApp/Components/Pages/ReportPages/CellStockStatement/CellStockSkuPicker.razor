@@ -3,69 +3,78 @@
 @inject GetCellStockStatement Report
 @inject ILogger<CellStockSkuPicker> Logger
 
-<MudTextField T="string" Label="Подбор SKU" Value="_text" ValueChanged="ChangeTextAsync"
-              Placeholder="Наименование, код, артикул или штрихкод" Immediate="true" Clearable="true" />
-@if (Selected.Count > 0)
-{
-    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-2">
-        @foreach (var sku in Selected)
+<MudDialog>
+    <DialogContent>
+        <MudTextField T="string" Label="Поиск SKU" Value="@_text" ValueChanged="ChangeTextAsync"
+                      Placeholder="Наименование, код, артикул или штрихкод" Immediate="true" Clearable="true" AutoFocus="true" />
+        @if (_selected.Count > 0)
         {
-            <MudButton @key="sku.Id" Variant="Variant.Outlined" Size="Size.Small"
-                       EndIcon="@Icons.Material.Filled.Close" OnClick="@(() => RemoveAsync(sku.Id))"
-                       aria-label="@($"Убрать {Label(sku)}")">
-                @Label(sku)
-            </MudButton>
-        }
-        <MudButton Size="Size.Small" OnClick="ClearAsync">Очистить выбор</MudButton>
-    </MudStack>
-}
-
-@if (_loading)
-{
-    <MudProgressLinear Indeterminate="true" Class="mt-2" />
-}
-else if (_error is not null)
-{
-    <MudAlert Severity="Severity.Warning" Class="mt-2">@_error</MudAlert>
-}
-else if (_matches is { } matches)
-{
-    @if (matches.Items.Count == 0)
-    {
-        <MudText Typo="Typo.body2" Class="mt-2">Совпадений нет.</MudText>
-    }
-    else
-    {
-        <MudPaper Outlined="true" Class="mt-2" Style="max-height: 15rem; overflow-y: auto;"
-                  role="group" aria-label="Найденные SKU">
-            <MudStack Spacing="0">
-                @foreach (var sku in matches.Items)
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-2" Style="max-height: 9rem; overflow-y: auto;">
+                @foreach (var sku in _selected)
                 {
-                    <MudButton @key="sku.Id" Class="justify-start" Disabled="@Selected.Any(x => x.Id == sku.Id)"
-                               OnClick="@(() => AddAsync(sku))">
+                    <MudButton @key="sku.Id" Variant="Variant.Outlined" Size="Size.Small"
+                               EndIcon="@Icons.Material.Filled.Close" OnClick="@(() => RemoveSku(sku.Id))"
+                               aria-label="@($"Убрать {Label(sku)}")">
                         @Label(sku)
                     </MudButton>
                 }
-            </MudStack>
-        </MudPaper>
-        @if (_page > 0 || matches.HasNext)
-        {
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
-                <MudButton Size="Size.Small" Disabled="@(_page == 0)"
-                           OnClick="@(() => SearchAsync(_page - 1))">Назад</MudButton>
-                <MudText Typo="Typo.caption">Страница @(_page + 1)</MudText>
-                <MudButton Size="Size.Small" Disabled="@(!matches.HasNext)"
-                           OnClick="@(() => SearchAsync(_page + 1))">Далее</MudButton>
+                <MudButton Size="Size.Small" OnClick="ClearSelection">Очистить выбор</MudButton>
             </MudStack>
         }
-    }
-}
+
+        @if (_loading)
+        {
+            <MudProgressLinear Indeterminate="true" Class="mt-2" />
+        }
+        else if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-2">@_error</MudAlert>
+        }
+        else if (_matches is { } matches)
+        {
+            @if (matches.Items.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2">Совпадений нет.</MudText>
+            }
+            else
+            {
+                <MudPaper Outlined="true" Class="mt-2" Style="max-height: 15rem; overflow-y: auto;"
+                          role="group" aria-label="Найденные SKU">
+                    <MudStack Spacing="0">
+                        @foreach (var sku in matches.Items)
+                        {
+                            <MudButton @key="sku.Id" Class="justify-start" Disabled="@_selected.Any(x => x.Id == sku.Id)"
+                                       OnClick="@(() => AddSku(sku))">
+                                @Label(sku)
+                            </MudButton>
+                        }
+                    </MudStack>
+                </MudPaper>
+                @if (_page > 0 || matches.HasNext)
+                {
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudButton Size="Size.Small" Disabled="@(_page == 0)"
+                                   OnClick="@(() => SearchAsync(_page - 1))">Назад</MudButton>
+                        <MudText Typo="Typo.caption">Страница @(_page + 1)</MudText>
+                        <MudButton Size="Size.Small" Disabled="@(!matches.HasNext)"
+                                   OnClick="@(() => SearchAsync(_page + 1))">Далее</MudButton>
+                    </MudStack>
+                }
+            }
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Cancel">Отмена</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Apply">Применить</MudButton>
+    </DialogActions>
+</MudDialog>
 
 @code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
     [Parameter] public string? UserId { get; set; }
-    [Parameter, EditorRequired] public IReadOnlyList<CellStockSku> Selected { get; set; } = [];
-    [Parameter] public EventCallback<IReadOnlyList<CellStockSku>> SelectedChanged { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<CellStockSku> InitialSelection { get; set; } = [];
 
+    private IReadOnlyList<CellStockSku> _selected = [];
     private string? _text;
     private CellStockSkuPage? _matches;
     private CancellationTokenSource? _request;
@@ -73,16 +82,24 @@ else if (_matches is { } matches)
     private string? _error;
     private int _page;
 
-    private Task AddAsync(CellStockSku sku) => Selected.Any(x => x.Id == sku.Id)
-        ? Task.CompletedTask
-        : SelectedChanged.InvokeAsync([.. Selected, sku]);
+    protected override void OnInitialized() => _selected = InitialSelection.ToArray();
 
-    private Task RemoveAsync(Guid id) =>
-        SelectedChanged.InvokeAsync(Selected.Where(x => x.Id != id).ToArray());
+    private void AddSku(CellStockSku sku)
+    {
+        if (!_selected.Any(x => x.Id == sku.Id))
+            _selected = [.. _selected, sku];
+    }
 
-    private Task ClearAsync() => SelectedChanged.InvokeAsync([]);
+    private void RemoveSku(Guid id) =>
+        _selected = _selected.Where(x => x.Id != id).ToArray();
 
-    private static string Label(CellStockSku sku) =>
+    private void ClearSelection() => _selected = [];
+
+    private void Apply() => Dialog.Close(DialogResult.Ok(_selected));
+
+    private void Cancel() => Dialog.Cancel();
+
+    internal static string Label(CellStockSku sku) =>
         string.Join(" · ", new[] { sku.Name ?? sku.Code ?? sku.Id.ToString(), sku.Name is null ? null : sku.Code,
             sku.ArticleNumber }.Where(x => !string.IsNullOrWhiteSpace(x)));
 

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
+using MudBlazor;
 using Wms.Application.Reports;
 using Wms.Domain.Enums;
 
@@ -13,13 +14,13 @@ public partial class Index : IDisposable
     [Inject] private GetCellStockStatement Report { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
+    [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
 
     private readonly CancellationTokenSource _lifetime = new();
     private readonly HashSet<ZoneType> _zoneTypes = [ZoneType.Reserve, ZoneType.Storage];
     private readonly HashSet<Guid> _expanded = [];
     private IReadOnlyList<CellStockWarehouse> _warehouses = [];
-    private IReadOnlyList<CellStockLocation> _locations = [];
     private IReadOnlyList<CellStockSku> _selectedSkus = [];
     private string? _userId;
     private DateTime? _from;
@@ -29,15 +30,19 @@ public partial class Index : IDisposable
     private CellStockStatementMode _mode;
     private CellStockClosingFilter _closingFilter;
     private CellStockStatementResult? _report;
-    private CancellationTokenSource? _locationRequest;
     private CancellationTokenSource? _reportRequest;
     private string? _warehouseError;
-    private string? _locationError;
     private string? _reportError;
     private bool _loadingWarehouses;
     private int _page;
 
     private bool IsEmptyMode => _mode == CellStockStatementMode.EmptyCells;
+    private string SkuSelectionLabel => _selectedSkus.Count switch
+    {
+        0 => "Все SKU",
+        1 => CellStockSkuPicker.Label(_selectedSkus[0]),
+        _ => $"Выбрано SKU: {_selectedSkus.Count}"
+    };
     private int Skip => _page * PageSize;
     private int RowCount => _report switch
     {
@@ -74,7 +79,7 @@ public partial class Index : IDisposable
             _warehouses = result.Value!;
             var preferred = await CurrentUserWarehouse.ReadAsync(ct);
             if (preferred is not null && _warehouses.Any(x => x.Id == preferred.Id))
-                await ChangeWarehouseAsync(preferred.Id);
+                ChangeWarehouse(preferred.Id);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -90,50 +95,43 @@ public partial class Index : IDisposable
         }
     }
 
-    private async Task ChangeWarehouseAsync(Guid? warehouseId)
+    private void ChangeWarehouse(Guid? warehouseId)
     {
         _warehouseId = warehouseId;
         _location = null;
-        _locations = [];
-        _locationError = null;
         ClearReport();
+    }
 
-        _locationRequest?.Cancel();
-        if (warehouseId is not Guid id)
-        {
-            _locationRequest = null;
+    private async Task PickLocationAsync()
+    {
+        if (_warehouseId is not Guid warehouseId)
             return;
-        }
 
-        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
-        _locationRequest = request;
-        try
+        var parameters = new DialogParameters<CellStockLocationPicker>
         {
-            var result = await Report.ReadLocationsAsync(_userId, id, request.Token);
-            if (!ReferenceEquals(_locationRequest, request))
-                return;
+            { x => x.UserId, _userId },
+            { x => x.WarehouseId, warehouseId },
+            { x => x.InitialLocationId, _location?.Id }
+        };
+        var dialog = await DialogService.ShowAsync<CellStockLocationPicker>("Адресная область", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false } && _warehouseId == warehouseId)
+            _location = result.Data as CellStockLocation;
+    }
 
-            if (result.IsSuccess)
-                _locations = result.Value!;
-            else
-                _locationError = result.Error!.Message;
-        }
-        catch (OperationCanceledException) when (request.IsCancellationRequested)
+    private async Task PickSkusAsync()
+    {
+        var parameters = new DialogParameters<CellStockSkuPicker>
         {
-        }
-        catch (Exception exception)
-        {
-            if (!ReferenceEquals(_locationRequest, request))
-                return;
-
-            Logger.LogError(exception, "Failed to load the location tree for the cell stock statement.");
-            _locationError = "Не удалось загрузить дерево ячеек.";
-        }
-        finally
-        {
-            if (ReferenceEquals(_locationRequest, request))
-                _locationRequest = null;
-        }
+            { x => x.UserId, _userId },
+            { x => x.InitialSelection, _selectedSkus }
+        };
+        var dialog = await DialogService.ShowAsync<CellStockSkuPicker>("Подбор SKU", parameters,
+            new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
+        var result = await dialog.Result;
+        if (result is { Canceled: false, Data: IReadOnlyList<CellStockSku> selected })
+            _selectedSkus = selected;
     }
 
     private void ChangeZoneType(ZoneType type, bool selected)
@@ -211,7 +209,6 @@ public partial class Index : IDisposable
 
     public void Dispose()
     {
-        _locationRequest = null;
         _reportRequest = null;
         _lifetime.Cancel();
         _lifetime.Dispose();

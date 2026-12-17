@@ -60,7 +60,7 @@ else
                     </MudSelect>
                 </MudItem>
             }
-            <MudItem xs="12" md="6">
+            <MudItem xs="12" lg="4">
                 <MudText Typo="Typo.subtitle2">Виды ячеек</MudText>
                 <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
                     @foreach (var zoneType in CellStockStatementFilter.PhysicalZoneTypes)
@@ -70,30 +70,25 @@ else
                     }
                 </MudStack>
             </MudItem>
-            <MudItem xs="12" md="6">
-                <MudText Typo="Typo.subtitle2" Class="mb-2">Адресная область</MudText>
-                @if (_locationRequest is not null)
-                {
-                    <MudProgressLinear Indeterminate="true" />
-                }
-                else if (_locationError is not null)
-                {
-                    <MudAlert Severity="Severity.Warning">@_locationError</MudAlert>
-                    <MudButton OnClick="@(() => ChangeWarehouseAsync(_warehouseId))">Повторить</MudButton>
-                }
-                else if (_locations.Count > 0)
-                {
-                    <CellStockLocationPicker Locations="_locations" @bind-Selected="_location" />
-                }
-                else
-                {
-                    <MudText Typo="Typo.body2">@(_warehouseId is null ? "Выберите склад." : "Весь склад")</MudText>
-                }
+            <MudItem xs="12" sm="6" lg="4">
+                <MudText Typo="Typo.subtitle2" Class="mb-1">Адресная область</MudText>
+                <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="1">
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AccountTree"
+                               Disabled="@(_warehouseId is null)" OnClick="PickLocationAsync">Выбрать адрес</MudButton>
+                    <MudText Typo="Typo.body2">
+                        @(_location is not null ? CellStockLocationPicker.Label(_location)
+                            : _warehouseId is not null ? "Весь склад" : "Выберите склад")
+                    </MudText>
+                </MudStack>
             </MudItem>
             @if (!IsEmptyMode)
             {
-                <MudItem xs="12" md="6">
-                    <CellStockSkuPicker UserId="@_userId" @bind-Selected="_selectedSkus" />
+                <MudItem xs="12" sm="6" lg="4">
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">SKU</MudText>
+                    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="PickSkusAsync">Подобрать SKU</MudButton>
+                        <MudText Typo="Typo.body2">@SkuSelectionLabel</MudText>
+                    </MudStack>
                 </MudItem>
             }
         </MudGrid>
