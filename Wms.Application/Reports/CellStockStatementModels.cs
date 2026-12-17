@@ -36,7 +36,7 @@ public sealed record CellStockLocation(
 
 public sealed record CellStockSku(Guid Id, string? Name, string? Code, string? ArticleNumber);
 
-public sealed record CellStockSkuPage(IReadOnlyList<CellStockSku> Items, bool HasNext);
+public sealed record CellStockSkuPage(IReadOnlyList<CellStockSku> Items, int TotalCount);
 
 public readonly record struct CellStockQuantities(decimal Opening, decimal Incoming, decimal Outgoing)
 {

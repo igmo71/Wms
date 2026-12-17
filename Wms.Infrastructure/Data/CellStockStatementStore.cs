@@ -32,16 +32,21 @@ public sealed class CellStockStatementStore(
     public async Task<CellStockSkuPage> SearchSkusAsync(string text, int skip, int take, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        var found = await db.StockKeepingUnits.AsNoTracking()
+        var query = db.StockKeepingUnits.AsNoTracking()
             .Where(sku => (sku.Name != null && sku.Name.Contains(text))
                 || (sku.Code != null && sku.Code.Contains(text))
                 || (sku.ArticleNumber != null && sku.ArticleNumber.Contains(text))
-                || sku.Barcodes.Any(barcode => barcode.Value != null && barcode.Value.Contains(text)))
-            .OrderBy(sku => sku.Name).ThenBy(sku => sku.Code).ThenBy(sku => sku.Id)
-            .Select(sku => new CellStockSku(sku.Id, sku.Name, sku.Code, sku.ArticleNumber))
-            .Skip(skip).Take(take + 1).ToArrayAsync(ct);
+                || sku.Barcodes.Any(barcode => barcode.Value != null && barcode.Value.Contains(text)));
 
-        return found.Length > take ? new CellStockSkuPage(found[..take], true) : new CellStockSkuPage(found, false);
+        var totalCount = await query.CountAsync(ct);
+        if (take == 0 || skip >= totalCount)
+            return new CellStockSkuPage([], totalCount);
+
+        var items = await query.OrderBy(sku => sku.Name).ThenBy(sku => sku.Code).ThenBy(sku => sku.Id)
+            .Select(sku => new CellStockSku(sku.Id, sku.Name, sku.Code, sku.ArticleNumber))
+            .Skip(skip).Take(take).ToArrayAsync(ct);
+
+        return new CellStockSkuPage(items, totalCount);
     }
 
     public async Task<OperationResult<CellStockStatementData>> ReadAsync(

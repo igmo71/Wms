@@ -6,8 +6,6 @@ namespace Wms.Application.Reports;
 public sealed class GetCellStockStatement(
     ICellStockStatementStore store, WarehousePermission permission, TimeProvider timeProvider)
 {
-    private const int SkuPageSize = 20;
-
     public DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
 
     public async Task<OperationResult<IReadOnlyList<CellStockWarehouse>>> ReadWarehousesAsync(
@@ -31,19 +29,19 @@ public sealed class GetCellStockStatement(
     }
 
     public async Task<OperationResult<CellStockSkuPage>> SearchSkusAsync(
-        string? userId, string? text, int page, CancellationToken ct = default)
+        string? userId, string? text, int skip, int take, CancellationToken ct = default)
     {
         var authorization = await permission.RequireManagerAsync(userId, ct);
         if (!authorization.IsSuccess)
             return authorization.Error!;
 
-        if (page < 0 || page > int.MaxValue / SkuPageSize)
-            return OperationError.Invalid("Некорректная страница поиска SKU.");
+        if (skip < 0 || take < 0)
+            return OperationError.Invalid("Некорректный диапазон поиска SKU.");
 
         if (string.IsNullOrWhiteSpace(text))
-            return new CellStockSkuPage([], false);
+            return new CellStockSkuPage([], 0);
 
-        return await store.SearchSkusAsync(text, page * SkuPageSize, SkuPageSize, ct);
+        return await store.SearchSkusAsync(text, skip, take, ct);
     }
 
     public async Task<OperationResult<CellStockStatementResult>> ExecuteAsync(

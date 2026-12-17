@@ -212,8 +212,9 @@ SKU selections. The location-type selector supports multiple values, with
 «Хранение» and «Комплектация» selected initially. The address and SKU pickers
 open in dialogs. «Применить» updates the filters on the page. Inline clear
 buttons reset individual filters. The SKU picker searches substrings of the
-name, code, article number and linked barcodes. It shows each match once and
-preserves selected SKUs across searches.
+name, code, article number and linked barcodes. It shows the total number of
+matching SKUs, lists each match once and loads results as the list is scrolled.
+Changing the search starts the list at the top and preserves selected SKUs.
 
 «Сформировать» applies the filters. A filter change clears the previous result.
 Both tables sort by column and offer page sizes of 10, 25 and 50. Cell addresses
