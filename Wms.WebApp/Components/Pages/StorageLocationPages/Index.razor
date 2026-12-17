@@ -3,7 +3,7 @@
 @using Wms.Domain
 @using Wms.Domain.Enums
 
-<PageTitle>Складские позиции</PageTitle>
+<PageTitle>Топология</PageTitle>
 
 @if (!_warehouseInitialized)
 {
@@ -12,7 +12,7 @@
 }
 
 <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4">
-    <MudText Typo="Typo.h5">Складские позиции</MudText>
+    <MudText Typo="Typo.h5">Топология</MudText>
     <MudSpacer />
     <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Add"
                Disabled="@(_warehouse is null)" OnClick="CreateRootAsync">Корневая группа</MudButton>
