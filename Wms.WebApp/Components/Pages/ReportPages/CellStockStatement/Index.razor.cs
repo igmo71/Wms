@@ -3,14 +3,13 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using Wms.Application.Reports;
+using Wms.Common;
 using Wms.Domain.Enums;
 
 namespace Wms.WebApp.Components.Pages.ReportPages.CellStockStatement;
 
 public partial class Index : IDisposable
 {
-    private const int PageSize = 25;
-
     [Inject] private GetCellStockStatement Report { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
@@ -19,7 +18,6 @@ public partial class Index : IDisposable
 
     private readonly CancellationTokenSource _lifetime = new();
     private IReadOnlyCollection<ZoneType> _zoneTypes = [ZoneType.Reserve, ZoneType.Storage];
-    private readonly HashSet<Guid> _expanded = [];
     private IReadOnlyList<CellStockWarehouse> _warehouses = [];
     private IReadOnlyList<CellStockSku> _selectedSkus = [];
     private string? _userId;
@@ -27,15 +25,14 @@ public partial class Index : IDisposable
     private DateTime? _to;
     private Guid? _warehouseId;
     private CellStockLocation? _location;
-    private CellStockStatementMode _mode;
-    private CellStockClosingFilter _closingFilter;
+    private CellStockStatementMode? _mode = CellStockStatementMode.Statement;
+    private CellStockClosingFilter? _closingFilter = CellStockClosingFilter.Any;
     private CellStockStatementResult? _report;
+    private IReadOnlyList<StatementGridRow> _statementRows = [];
     private CancellationTokenSource? _reportRequest;
     private string? _warehouseError;
     private string? _reportError;
     private bool _loadingWarehouses;
-    private int _page;
-
     private bool IsEmptyMode => _mode == CellStockStatementMode.EmptyCells;
     private string SkuSelectionLabel => _selectedSkus.Count switch
     {
@@ -45,15 +42,6 @@ public partial class Index : IDisposable
     };
     private string LocationSelectionLabel => _location is not null ? CellStockLocationPicker.Label(_location)
         : _warehouseId is not null ? "Весь склад" : "Выберите склад";
-    private int Skip => _page * PageSize;
-    private int RowCount => _report switch
-    {
-        { Filter.Mode: CellStockStatementMode.EmptyCells } report => report.EmptyCells.Count,
-        { Location.IsFolder: true } report => report.Groups.Count,
-        { } report => report.Rows.Count,
-        _ => 0
-    };
-    private int PageCount => (RowCount + PageSize - 1) / PageSize;
 
     protected override Task OnInitializedAsync()
     {
@@ -118,8 +106,12 @@ public partial class Index : IDisposable
         var dialog = await DialogService.ShowAsync<CellStockLocationPicker>("Адресная область", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
         var result = await dialog.Result;
-        if (result is { Canceled: false } && _warehouseId == warehouseId)
+        if (result is { Canceled: false } && _warehouseId == warehouseId
+            && _location?.Id != (result.Data as CellStockLocation)?.Id)
+        {
             _location = result.Data as CellStockLocation;
+            ClearReport();
+        }
     }
 
     private async Task PickSkusAsync()
@@ -132,13 +124,22 @@ public partial class Index : IDisposable
         var dialog = await DialogService.ShowAsync<CellStockSkuPicker>("Подбор SKU", parameters,
             new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true });
         var result = await dialog.Result;
-        if (result is { Canceled: false, Data: IReadOnlyList<CellStockSku> selected })
+        if (result is { Canceled: false, Data: IReadOnlyList<CellStockSku> selected } && !_selectedSkus.SequenceEqual(selected))
+        {
             _selectedSkus = selected;
+            ClearReport();
+        }
     }
 
-    private void ChangeMode(CellStockStatementMode mode)
+    private void ClearLocation()
     {
-        _mode = mode;
+        _location = null;
+        ClearReport();
+    }
+
+    private void ClearSkus()
+    {
+        _selectedSkus = [];
         ClearReport();
     }
 
@@ -149,8 +150,7 @@ public partial class Index : IDisposable
         request?.Cancel();
         _report = null;
         _reportError = null;
-        _page = 0;
-        _expanded.Clear();
+        _statementRows = [];
     }
 
     private async Task GenerateAsync()
@@ -163,7 +163,8 @@ public partial class Index : IDisposable
         }
 
         var filter = new CellStockStatementFilter(warehouseId, DateOnly.FromDateTime(from), DateOnly.FromDateTime(to),
-            _location?.Id, _zoneTypes.ToArray(), _selectedSkus.Select(x => x.Id).ToArray(), _closingFilter, _mode);
+            _location?.Id, _zoneTypes.ToArray(), _selectedSkus.Select(x => x.Id).ToArray(),
+            _closingFilter ?? CellStockClosingFilter.Any, _mode ?? CellStockStatementMode.Statement);
         using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
         _reportRequest = request;
         try
@@ -173,9 +174,14 @@ public partial class Index : IDisposable
                 return;
 
             if (result.IsSuccess)
-                _report = result.Value;
+            {
+                _report = result.Value!;
+                _statementRows = CreateStatementRows(_report);
+            }
             else
+            {
                 _reportError = result.Error!.Message;
+            }
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
         {
@@ -195,11 +201,31 @@ public partial class Index : IDisposable
         }
     }
 
-    private void ToggleGroup(Guid skuId)
+    private static IReadOnlyList<StatementGridRow> CreateStatementRows(CellStockStatementResult report)
     {
-        if (!_expanded.Add(skuId))
-            _expanded.Remove(skuId);
+        if (report.Groups.Count == 0)
+            return report.Rows.Select(ToGridRow).ToArray();
+
+        return report.Groups.Select(group => group.Locations.Count == 1
+            ? ToGridRow(group.Locations[0])
+            : new StatementGridRow(group.SkuId, null, null, group.SkuCode ?? "—",
+                group.SkuName ?? group.SkuCode ?? group.SkuId.ToString(), group.Unit ?? "Не указана",
+                group.Quantities, group.Locations)).ToArray();
     }
+
+    private static StatementGridRow ToGridRow(CellStockStatementRow row) =>
+        new(row.SkuId, row.LocationCode, row.ZoneType.GetDisplayName(), row.SkuCode ?? "—",
+            row.SkuName ?? row.SkuCode ?? row.SkuId.ToString(), row.Unit ?? "Не указана", row.Quantities, []);
+
+    private sealed record StatementGridRow(
+        Guid SkuId,
+        string? LocationCode,
+        string? ZoneName,
+        string SkuCode,
+        string SkuName,
+        string Unit,
+        CellStockQuantities Quantities,
+        IReadOnlyList<CellStockStatementRow> Children);
 
     public void Dispose()
     {

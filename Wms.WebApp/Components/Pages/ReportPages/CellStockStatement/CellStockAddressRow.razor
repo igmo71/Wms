@@ -2,19 +2,16 @@
 @using Wms.Common
 @using Wms.Domain
 
-<tr>
-    <td style="white-space: nowrap;">@StorageLocationAddress.Format(Row.LocationCode)</td>
-    <td>@Row.ZoneType.GetDisplayName()</td>
-    <td>@(ShowSku ? Row.SkuCode ?? "—" : null)</td>
-    <td>@(ShowSku ? Row.SkuName ?? Row.SkuCode ?? Row.SkuId.ToString() : null)</td>
-    <td>@(ShowSku ? Row.Unit ?? "Не указана" : null)</td>
-    <td class="text-right">@Row.Quantities.Opening.ToString("N3")</td>
-    <td class="text-right">@Row.Quantities.Incoming.ToString("N3")</td>
-    <td class="text-right">@Row.Quantities.Outgoing.ToString("N3")</td>
-    <td class="text-right">@Row.Quantities.Closing.ToString("N3")</td>
+<tr class="mud-table-row">
+    <td class="mud-table-cell" style="white-space: nowrap;">@StorageLocationAddress.Format(Row.LocationCode)</td>
+    <td class="mud-table-cell">@Row.ZoneType.GetDisplayName()</td>
+    <td class="mud-table-cell" colspan="3"></td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Opening.ToString("N3")</td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Incoming.ToString("N3")</td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Outgoing.ToString("N3")</td>
+    <td class="mud-table-cell text-right">@Row.Quantities.Closing.ToString("N3")</td>
 </tr>
 
 @code {
     [Parameter, EditorRequired] public CellStockStatementRow Row { get; set; } = null!;
-    [Parameter] public bool ShowSku { get; set; }
 }

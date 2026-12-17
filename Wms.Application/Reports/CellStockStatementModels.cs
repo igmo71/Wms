@@ -15,14 +15,6 @@ public enum CellStockClosingFilter
     Nonzero
 }
 
-public enum CellStockHistoryStatus
-{
-    UnknownStart,
-    Available,
-    Partial,
-    BeforeStart
-}
-
 public sealed record CellStockStatementFilter(
     Guid WarehouseId,
     DateOnly From,
@@ -62,12 +54,8 @@ public sealed record CellStockStatementGroup(
 public sealed record CellStockEmptyCell(Guid Id, string Code, ZoneType ZoneType);
 
 public sealed record CellStockStatementResult(
-    CellStockStatementFilter Filter,
-    CellStockWarehouse Warehouse,
-    CellStockLocation? Location,
-    DateTimeOffset GeneratedAtUtc,
-    DateTimeOffset? HistoryStartUtc,
-    CellStockHistoryStatus History,
+    CellStockStatementMode Mode,
+    bool IsBeforeHistoryStart,
     IReadOnlyList<CellStockStatementRow> Rows,
     IReadOnlyList<CellStockStatementGroup> Groups,
     IReadOnlyList<CellStockEmptyCell> EmptyCells);

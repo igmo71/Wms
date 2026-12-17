@@ -10,9 +10,6 @@ public sealed class GetCellStockStatement(
 
     public DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
 
-    public DateTimeOffset ToLocalTime(DateTimeOffset utc) =>
-        TimeZoneInfo.ConvertTime(utc, timeProvider.LocalTimeZone);
-
     public async Task<OperationResult<IReadOnlyList<CellStockWarehouse>>> ReadWarehousesAsync(
         string? userId, CancellationToken ct = default)
     {
@@ -85,19 +82,13 @@ public sealed class GetCellStockStatement(
             return read.Error!;
 
         var data = read.Value!;
-        var history = data.HistoryStartUtc switch
-        {
-            null => CellStockHistoryStatus.UnknownStart,
-            DateTimeOffset start when toExclusiveUtc <= start => CellStockHistoryStatus.BeforeStart,
-            DateTimeOffset start when fromUtc < start => CellStockHistoryStatus.Partial,
-            _ => CellStockHistoryStatus.Available
-        };
-        CellStockStatementGroup[] groups = data.Location is { IsFolder: true }
+        var isBeforeHistoryStart = data.HistoryStartUtc is { } start && toExclusiveUtc <= start;
+        CellStockStatementGroup[] groups = data.IsFolder
             ? data.Rows.GroupBy(row => row.SkuId).Select(SumLocations).ToArray()
             : [];
 
         return new CellStockStatementResult(
-            filter, data.Warehouse, data.Location, generatedAtUtc, data.HistoryStartUtc, history,
+            filter.Mode, isBeforeHistoryStart,
             groups.Length == 0 ? data.Rows : [], groups, data.EmptyCells);
     }
 

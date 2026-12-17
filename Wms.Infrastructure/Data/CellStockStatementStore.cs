@@ -54,16 +54,14 @@ public sealed class CellStockStatementStore(
         var isolation = snapshotState == 1 ? IsolationLevel.Snapshot : IsolationLevel.Serializable;
         await using var transaction = await db.Database.BeginTransactionAsync(isolation, ct);
 
-        var warehouse = await AvailableWarehouses(db).Where(x => x.Id == filter.WarehouseId)
-            .Select(x => new CellStockWarehouse(x.Id, x.Name)).SingleOrDefaultAsync(ct);
-        if (warehouse is null)
+        if (!await AvailableWarehouses(db).AnyAsync(x => x.Id == filter.WarehouseId, ct))
             return OperationError.NotFound("Склад недоступен.");
 
-        var locations = PhysicalLocations(db, warehouse.Id);
+        var locations = PhysicalLocations(db, filter.WarehouseId);
         CellStockLocation? selected = null;
         if (filter.LocationId is Guid locationId)
         {
-            var topology = await ReadTopologyAsync(db, warehouse.Id, ct);
+            var topology = await ReadTopologyAsync(db, filter.WarehouseId, ct);
             selected = topology.FirstOrDefault(x => x.Id == locationId);
             if (selected is null)
                 return OperationError.Invalid("Выберите ячейку или папку в указанном складе.");
@@ -77,12 +75,12 @@ public sealed class CellStockStatementStore(
         var zoneTypes = filter.ZoneTypes.ToArray();
         var cells = locations.Where(x => !x.IsFolder && x.Zone != null && zoneTypes.Contains(x.Zone.Type));
         var historyStart = await db.WarehouseOpeningImports.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouse.Id)
+            .Where(x => x.WarehouseId == filter.WarehouseId)
             .Select(x => x.StockImportedAtUtc)
             .SingleOrDefaultAsync(ct);
 
         var turnovers = db.InventoryTurnovers.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouse.Id && x.CreatedAtUtc < toExclusiveUtc);
+            .Where(x => x.WarehouseId == filter.WarehouseId && x.CreatedAtUtc < toExclusiveUtc);
         CellStockStatementRow[] rows = [];
         CellStockEmptyCell[] emptyCells = [];
         if (filter.Mode == CellStockStatementMode.EmptyCells)
@@ -100,7 +98,7 @@ public sealed class CellStockStatementStore(
         }
 
         await transaction.CommitAsync(ct);
-        return new CellStockStatementData(warehouse, selected, historyStart, rows, emptyCells);
+        return new CellStockStatementData(selected?.IsFolder == true, historyStart, rows, emptyCells);
     }
 
     private static IQueryable<Warehouse> AvailableWarehouses(ApplicationDbContext db) =>

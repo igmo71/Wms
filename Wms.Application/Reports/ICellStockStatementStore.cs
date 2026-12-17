@@ -15,8 +15,7 @@ public interface ICellStockStatementStore
 }
 
 public sealed record CellStockStatementData(
-    CellStockWarehouse Warehouse,
-    CellStockLocation? Location,
+    bool IsFolder,
     DateTimeOffset? HistoryStartUtc,
     IReadOnlyList<CellStockStatementRow> Rows,
     IReadOnlyList<CellStockEmptyCell> EmptyCells);

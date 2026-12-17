@@ -394,8 +394,8 @@ when either balance is nonzero or the period has incoming or outgoing quantity.
 The closing-quantity filter applies to address rows before totals by SKU.
 
 The known start of stock history is the posting time of the opening import
-when available. The statement flags periods that start before that time.
-An empty-cell check before the start of known history is unavailable.
+when available. A period that ends before the start of known history yields
+an unavailable-data result.
 For an empty-cell check, the candidate set is the current active physical
 topology. An address is empty when every SKU and expiration group has zero
 accounting quantity at period end, including groups without an expiration

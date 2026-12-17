@@ -206,18 +206,18 @@ login, and destination cell address; filters can be combined.
 
 ## Cell stock statement
 
-The «Ведомость» link under «Остатки и Обороты» opens the cell stock statement.
-The form accepts a warehouse, both dates, one address or a folder, location
-types and optional SKU selections. The location-type selector supports multiple
-values, with «Хранение» and «Комплектация» selected initially. The address and
-SKU pickers open in dialogs. «Применить» updates
-the filters on the page, where the selected scope and a summary of the SKU
-selection are visible. The SKU picker searches substrings of the name, code,
-article number and linked barcodes. It shows each match once and preserves
-selected SKUs across searches.
+«Ведомость» is the first link under «Остатки и Обороты». The form accepts
+a warehouse, both dates, one address or a folder, location types and optional
+SKU selections. The location-type selector supports multiple values, with
+«Хранение» and «Комплектация» selected initially. The address and SKU pickers
+open in dialogs. «Применить» updates the filters on the page. Inline clear
+buttons reset individual filters. The SKU picker searches substrings of the
+name, code, article number and linked barcodes. It shows each match once and
+preserves selected SKUs across searches.
 
-«Сформировать» applies the filters. The result heading shows the warehouse,
-period and address scope. Cell addresses in both tables stay on one line.
+«Сформировать» applies the filters. A filter change clears the previous result.
+Both tables sort by column and offer page sizes of 10, 25 and 50. Cell addresses
+stay on one line.
 For a selected folder, a SKU with one address after filtering appears as an
 address row. A SKU with several addresses appears as a collapsed total with
 address rows available on expansion. The separate «Пустые ячейки» mode shares
