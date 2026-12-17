@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Wms.Application.Authorization;
@@ -58,7 +59,11 @@ public sealed class InventoryTransferSafetyTests(SqlDatabase database)
         Assert.Equal(new int?[] { 1, 2, 3 }, movements.Select(x => x.RecorderLineNumber));
         var movementIds = movements.Select(x => x.Id).ToArray();
         Assert.Equal(6, await verify.InventoryTurnovers.CountAsync(x => movementIds.Contains(x.InventoryMovementId)));
-        Assert.Equal(1, await verify.WarehouseAuditEvents.CountAsync(x => x.RequestId == context.RequestId));
+        var audit = await verify.WarehouseAuditEvents.SingleAsync(x => x.RequestId == context.RequestId);
+        using var after = JsonDocument.Parse(audit.AfterValuesJson!);
+        Assert.Equal(id, after.RootElement.GetProperty("InventoryTransferId").GetGuid());
+        Assert.Equal(movements.Length, after.RootElement.GetProperty("LineCount").GetInt32());
+        Assert.Equal(JsonSerializer.Serialize(movementIds), audit.MovementIdsJson);
         Assert.Equal(8m, (await verify.InventoryBalances.SingleAsync(x =>
             x.StorageLocationId == setup.Source && x.ExpirationDate == dated)).Quantity);
     }

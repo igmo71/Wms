@@ -95,7 +95,15 @@ public sealed class TransferInventoryCommands(CommandExecutor executor, IInvento
         }
 
         var audit = WarehouseAuditEvent.Create(CommandType, now, context.UserId, null, null, null, null, null, null,
-            JsonSerializer.Serialize(new { transfer.Number, request.WarehouseId, request.SourceId, request.DestinationId, request.Lines }),
+            JsonSerializer.Serialize(new
+            {
+                InventoryTransferId = transfer.Id,
+                transfer.Number,
+                request.WarehouseId,
+                request.SourceId,
+                request.DestinationId,
+                LineCount = movementIds.Count
+            }),
             movementIds, commandUserId: context.UserId, commandType: CommandType, requestId: context.RequestId,
             storageLocationId: destination.Id, inventoryTransferId: transfer.Id);
         return audit.IsSuccess ? new CommandExecutionResult(transfer.Id, [audit.Value!]) : audit.Error!;
