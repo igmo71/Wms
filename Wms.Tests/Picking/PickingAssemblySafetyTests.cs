@@ -211,8 +211,8 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         var location = Location(warehouse.Id, zone, 1);
         var confirmedId = Guid.NewGuid();
         var ambiguousId = Guid.NewGuid();
-        var now = DateTimeOffset.UtcNow;
         var assembly = PickingAssembly(warehouse.Id, "operator");
+        var now = assembly.CreatedAtUtc;
         foreach (var sourceId in new[] { confirmedId, ambiguousId })
             Value(assembly.AttachSource(sourceId, "{\"version\":1}",
                 new Dictionary<Guid, decimal> { [sku.Id] = 2 }, "operator", now));
