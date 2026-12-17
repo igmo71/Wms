@@ -118,13 +118,14 @@ public class Program
         app.UseAntiforgery();
 
         app.MapStaticAssets();
-        app.MapGet("/lpn-labels/print/{id:guid}", async (Guid id, bool? batch,
+        app.MapGet("/lpn-labels/print/{id:guid}", async (Guid id, bool? batch, bool? roll,
             LicensePlateNumberQueries labels, HttpContext context, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             var items = await labels.GetForPrintAsync(id, batch == true, ct);
             return items.Count == 0 ? Results.NotFound("Этикетки не найдены.")
-                : Results.Content(Printing.LicensePlateNumberPrintDocument.Render(items), "text/html; charset=utf-8");
+                : Results.Content(Printing.LicensePlateNumberPrintDocument.Render(items, roll == true),
+                    "text/html; charset=utf-8");
         }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator, ApplicationRoles.Administrator));
         app.MapGet("/storage-locations/print/{id:guid}", async Task<IResult> (Guid id, bool? batch,
             StorageLocationQueryService locations,
