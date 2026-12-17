@@ -1,0 +1,153 @@
+@using Wms.Application.Reports
+@implements IDisposable
+@inject GetCellStockStatement Report
+@inject ILogger<CellStockSkuPicker> Logger
+
+<MudTextField T="string" Label="Подбор SKU" Value="_text" ValueChanged="ChangeTextAsync"
+              Placeholder="Наименование, код, артикул или штрихкод" Immediate="true" Clearable="true" />
+@if (Selected.Count > 0)
+{
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1" Class="mt-2">
+        @foreach (var sku in Selected)
+        {
+            <MudButton @key="sku.Id" Variant="Variant.Outlined" Size="Size.Small"
+                       EndIcon="@Icons.Material.Filled.Close" OnClick="@(() => RemoveAsync(sku.Id))"
+                       aria-label="@($"Убрать {Label(sku)}")">
+                @Label(sku)
+            </MudButton>
+        }
+        <MudButton Size="Size.Small" OnClick="ClearAsync">Очистить выбор</MudButton>
+    </MudStack>
+}
+
+@if (_loading)
+{
+    <MudProgressLinear Indeterminate="true" Class="mt-2" />
+}
+else if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mt-2">@_error</MudAlert>
+}
+else if (_matches is { } matches)
+{
+    @if (matches.Items.Count == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mt-2">Совпадений нет.</MudText>
+    }
+    else
+    {
+        <MudPaper Outlined="true" Class="mt-2" Style="max-height: 15rem; overflow-y: auto;"
+                  role="group" aria-label="Найденные SKU">
+            <MudStack Spacing="0">
+                @foreach (var sku in matches.Items)
+                {
+                    <MudButton @key="sku.Id" Class="justify-start" Disabled="@Selected.Any(x => x.Id == sku.Id)"
+                               OnClick="@(() => AddAsync(sku))">
+                        @Label(sku)
+                    </MudButton>
+                }
+            </MudStack>
+        </MudPaper>
+        @if (_page > 0 || matches.HasNext)
+        {
+            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                <MudButton Size="Size.Small" Disabled="@(_page == 0)"
+                           OnClick="@(() => SearchAsync(_page - 1))">Назад</MudButton>
+                <MudText Typo="Typo.caption">Страница @(_page + 1)</MudText>
+                <MudButton Size="Size.Small" Disabled="@(!matches.HasNext)"
+                           OnClick="@(() => SearchAsync(_page + 1))">Далее</MudButton>
+            </MudStack>
+        }
+    }
+}
+
+@code {
+    [Parameter] public string? UserId { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<CellStockSku> Selected { get; set; } = [];
+    [Parameter] public EventCallback<IReadOnlyList<CellStockSku>> SelectedChanged { get; set; }
+
+    private string? _text;
+    private CellStockSkuPage? _matches;
+    private CancellationTokenSource? _request;
+    private bool _loading;
+    private string? _error;
+    private int _page;
+
+    private Task AddAsync(CellStockSku sku) => Selected.Any(x => x.Id == sku.Id)
+        ? Task.CompletedTask
+        : SelectedChanged.InvokeAsync([.. Selected, sku]);
+
+    private Task RemoveAsync(Guid id) =>
+        SelectedChanged.InvokeAsync(Selected.Where(x => x.Id != id).ToArray());
+
+    private Task ClearAsync() => SelectedChanged.InvokeAsync([]);
+
+    private static string Label(CellStockSku sku) =>
+        string.Join(" · ", new[] { sku.Name ?? sku.Code ?? sku.Id.ToString(), sku.Name is null ? null : sku.Code,
+            sku.ArticleNumber }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    private Task ChangeTextAsync(string? value)
+    {
+        _text = value;
+        return SearchAsync(0, debounce: true);
+    }
+
+    private async Task SearchAsync(int page, bool debounce = false)
+    {
+        _request?.Cancel();
+        _matches = null;
+        _error = null;
+        _page = page;
+        var text = _text;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            _request = null;
+            _loading = false;
+            return;
+        }
+
+        using var request = new CancellationTokenSource();
+        _request = request;
+        _loading = true;
+        try
+        {
+            if (debounce)
+                await Task.Delay(250, request.Token);
+
+            var result = await Report.SearchSkusAsync(UserId, text, page, request.Token);
+            if (!ReferenceEquals(_request, request))
+                return;
+
+            if (result.IsSuccess)
+                _matches = result.Value;
+            else
+                _error = result.Error!.Message;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (!ReferenceEquals(_request, request))
+                return;
+
+            Logger.LogError(exception, "Failed to search for SKUs in the cell stock statement.");
+            _error = "Не удалось выполнить поиск SKU. Повторите запрос.";
+        }
+        finally
+        {
+            if (ReferenceEquals(_request, request))
+            {
+                _request = null;
+                _loading = false;
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        var request = _request;
+        _request = null;
+        request?.Cancel();
+    }
+}

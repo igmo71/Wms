@@ -1,0 +1,219 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Authorization;
+using Wms.Application.Reports;
+using Wms.Domain.Enums;
+
+namespace Wms.WebApp.Components.Pages.ReportPages.CellStockStatement;
+
+public partial class Index : IDisposable
+{
+    private const int PageSize = 25;
+
+    [Inject] private GetCellStockStatement Report { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
+    [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
+    [Inject] private ILogger<Index> Logger { get; set; } = null!;
+
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly HashSet<ZoneType> _zoneTypes = [ZoneType.Reserve, ZoneType.Storage];
+    private readonly HashSet<Guid> _expanded = [];
+    private IReadOnlyList<CellStockWarehouse> _warehouses = [];
+    private IReadOnlyList<CellStockLocation> _locations = [];
+    private IReadOnlyList<CellStockSku> _selectedSkus = [];
+    private string? _userId;
+    private DateTime? _from;
+    private DateTime? _to;
+    private Guid? _warehouseId;
+    private CellStockLocation? _location;
+    private CellStockStatementMode _mode;
+    private CellStockClosingFilter _closingFilter;
+    private CellStockStatementResult? _report;
+    private CancellationTokenSource? _locationRequest;
+    private CancellationTokenSource? _reportRequest;
+    private string? _warehouseError;
+    private string? _locationError;
+    private string? _reportError;
+    private bool _loadingWarehouses;
+    private int _page;
+
+    private bool IsEmptyMode => _mode == CellStockStatementMode.EmptyCells;
+    private int Skip => _page * PageSize;
+    private int RowCount => _report switch
+    {
+        { Filter.Mode: CellStockStatementMode.EmptyCells } report => report.EmptyCells.Count,
+        { Location.IsFolder: true } report => report.Groups.Count,
+        { } report => report.Rows.Count,
+        _ => 0
+    };
+    private int PageCount => (RowCount + PageSize - 1) / PageSize;
+
+    protected override Task OnInitializedAsync()
+    {
+        _from = _to = Report.Today.ToDateTime(TimeOnly.MinValue);
+        return LoadWarehousesAsync();
+    }
+
+    private async Task LoadWarehousesAsync()
+    {
+        _loadingWarehouses = true;
+        _warehouseError = null;
+        var ct = _lifetime.Token;
+
+        try
+        {
+            var authentication = await Authentication.GetAuthenticationStateAsync();
+            _userId = authentication.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var result = await Report.ReadWarehousesAsync(_userId, ct);
+            if (!result.IsSuccess)
+            {
+                _warehouseError = result.Error!.Message;
+                return;
+            }
+
+            _warehouses = result.Value!;
+            var preferred = await CurrentUserWarehouse.ReadAsync(ct);
+            if (preferred is not null && _warehouses.Any(x => x.Id == preferred.Id))
+                await ChangeWarehouseAsync(preferred.Id);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to load warehouses for the cell stock statement.");
+            _warehouseError = "Не удалось загрузить список складов.";
+        }
+        finally
+        {
+            _loadingWarehouses = false;
+        }
+    }
+
+    private async Task ChangeWarehouseAsync(Guid? warehouseId)
+    {
+        _warehouseId = warehouseId;
+        _location = null;
+        _locations = [];
+        _locationError = null;
+        ClearReport();
+
+        _locationRequest?.Cancel();
+        if (warehouseId is not Guid id)
+        {
+            _locationRequest = null;
+            return;
+        }
+
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _locationRequest = request;
+        try
+        {
+            var result = await Report.ReadLocationsAsync(_userId, id, request.Token);
+            if (!ReferenceEquals(_locationRequest, request))
+                return;
+
+            if (result.IsSuccess)
+                _locations = result.Value!;
+            else
+                _locationError = result.Error!.Message;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (!ReferenceEquals(_locationRequest, request))
+                return;
+
+            Logger.LogError(exception, "Failed to load the location tree for the cell stock statement.");
+            _locationError = "Не удалось загрузить дерево ячеек.";
+        }
+        finally
+        {
+            if (ReferenceEquals(_locationRequest, request))
+                _locationRequest = null;
+        }
+    }
+
+    private void ChangeZoneType(ZoneType type, bool selected)
+    {
+        if (selected)
+            _zoneTypes.Add(type);
+        else
+            _zoneTypes.Remove(type);
+    }
+
+    private void ChangeMode(CellStockStatementMode mode)
+    {
+        _mode = mode;
+        ClearReport();
+    }
+
+    private void ClearReport()
+    {
+        var request = _reportRequest;
+        _reportRequest = null;
+        request?.Cancel();
+        _report = null;
+        _reportError = null;
+        _page = 0;
+        _expanded.Clear();
+    }
+
+    private async Task GenerateAsync()
+    {
+        ClearReport();
+        if (_warehouseId is not Guid warehouseId || _from is not DateTime from || _to is not DateTime to)
+        {
+            _reportError = "Выберите склад и укажите обе даты периода.";
+            return;
+        }
+
+        var filter = new CellStockStatementFilter(warehouseId, DateOnly.FromDateTime(from), DateOnly.FromDateTime(to),
+            _location?.Id, _zoneTypes.ToArray(), _selectedSkus.Select(x => x.Id).ToArray(), _closingFilter, _mode);
+        using var request = CancellationTokenSource.CreateLinkedTokenSource(_lifetime.Token);
+        _reportRequest = request;
+        try
+        {
+            var result = await Report.ExecuteAsync(_userId, filter, request.Token);
+            if (!ReferenceEquals(_reportRequest, request))
+                return;
+
+            if (result.IsSuccess)
+                _report = result.Value;
+            else
+                _reportError = result.Error!.Message;
+        }
+        catch (OperationCanceledException) when (request.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (!ReferenceEquals(_reportRequest, request))
+                return;
+
+            Logger.LogError(exception, "Failed to generate the cell stock statement.");
+            _reportError = "Не удалось сформировать ведомость. Повторите попытку.";
+        }
+        finally
+        {
+            if (ReferenceEquals(_reportRequest, request))
+                _reportRequest = null;
+        }
+    }
+
+    private void ToggleGroup(Guid skuId)
+    {
+        if (!_expanded.Add(skuId))
+            _expanded.Remove(skuId);
+    }
+
+    public void Dispose()
+    {
+        _locationRequest = null;
+        _reportRequest = null;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

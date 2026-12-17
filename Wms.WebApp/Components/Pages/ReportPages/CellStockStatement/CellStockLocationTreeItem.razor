@@ -1,0 +1,22 @@
+@using Wms.Application.Reports
+
+@if (ChildrenByParent.Contains(Location.Id))
+{
+    <MudTreeViewItem T="CellStockLocation" Value="Location" Text="@CellStockLocationPicker.Label(Location)"
+                     Icon="@Icons.Material.Filled.Folder">
+        @foreach (var child in ChildrenByParent[Location.Id])
+        {
+            <CellStockLocationTreeItem @key="child.Id" Location="child" ChildrenByParent="ChildrenByParent" />
+        }
+    </MudTreeViewItem>
+}
+else
+{
+    <MudTreeViewItem T="CellStockLocation" Value="Location" Text="@CellStockLocationPicker.Label(Location)"
+                     Icon="@(Location.IsFolder ? Icons.Material.Filled.Folder : Icons.Material.Filled.Inventory2)" />
+}
+
+@code {
+    [Parameter, EditorRequired] public CellStockLocation Location { get; set; } = null!;
+    [Parameter, EditorRequired] public ILookup<Guid?, CellStockLocation> ChildrenByParent { get; set; } = null!;
+}

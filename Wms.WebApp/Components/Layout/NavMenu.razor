@@ -1,4 +1,4 @@
-﻿@implements IDisposable
+@implements IDisposable
 
 @using Wms.Data
 @inject NavigationManager NavigationManager
@@ -33,6 +33,9 @@
                 <MudNavLink Href="inventory-balances" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory">Остатки</MudNavLink>
                 <MudNavLink Href="inventory-movements" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SwapHoriz">Движения</MudNavLink>
                 <MudNavLink Href="inventory-turnovers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.History">Обороты</MudNavLink>
+                <AuthorizeView Roles="@ApplicationRoles.Manager" Context="cellStockStatementContext">
+                    <MudNavLink Href="reports/cell-stock-statement" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Ведомость по остаткам товаров в ячейках</MudNavLink>
+                </AuthorizeView>
             </MudNavGroup>
             <MudNavGroup Title="Отчеты" Icon="@Icons.Material.Filled.Assessment">
                 <MudNavLink Href="reports/employee-performance" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Groups">Производительность сотрудников</MudNavLink>

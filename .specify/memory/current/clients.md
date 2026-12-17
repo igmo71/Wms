@@ -204,6 +204,23 @@ newest first, with server paging. The page filters
 by inclusive local date range, LPN number, SKU name substring, user name or
 login, and destination cell address; filters can be combined.
 
+## Cell stock statement
+
+Web opens «Ведомость по остаткам товаров в ячейках» from «Остатки и Обороты».
+The form accepts a warehouse, both dates, one address or a folder, location
+types and optional SKU selections. «Хранение» and «Комплектация» are selected
+initially. The SKU picker searches substrings of the name, code, article
+number and linked barcodes. It shows each match once and preserves selected
+SKUs across searches.
+
+«Сформировать» applies the filters and shows their period and address scope.
+A folder selection shows collapsed totals by SKU with the corresponding
+address rows available on expansion. The separate «Пустые ячейки» mode shares
+the warehouse, period, address scope and location types. It hides the SKU
+and closing-quantity filters and restores them on return to the statement.
+See the [calculation rules](inventory.md#cell-stock-statement) and
+[access rules](identity.md#identity-and-access).
+
 ## Stock reconciliation report
 
 Web opens «Сверка остатков» from «Отчеты». «Сформировать» and «Обновить» read

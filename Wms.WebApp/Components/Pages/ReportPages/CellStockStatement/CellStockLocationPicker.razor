@@ -1,0 +1,61 @@
+@using Wms.Application.Reports
+
+@if (Locations.Count > 0)
+{
+    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AccountTree" OnClick="ToggleTree">
+        @(Selected is null ? "Выбрать ячейку или папку" : Label(Selected))
+    </MudButton>
+    @if (Selected is not null)
+    {
+        <MudButton OnClick="@(() => SelectAsync(null))">Весь склад</MudButton>
+    }
+    @if (_showTree)
+    {
+        <MudPaper Outlined="true" Class="pa-2 mt-2" Style="max-height: 20rem; overflow-y: auto;">
+            <MudTreeView T="CellStockLocation" Dense="true" Hover="true"
+                         SelectedValue="Selected" SelectedValueChanged="SelectAsync">
+                @foreach (var root in _childrenByParent[null])
+                {
+                    <CellStockLocationTreeItem @key="root.Id" Location="root" ChildrenByParent="_childrenByParent" />
+                }
+            </MudTreeView>
+        </MudPaper>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<CellStockLocation> Locations { get; set; } = [];
+    [Parameter] public CellStockLocation? Selected { get; set; }
+    [Parameter] public EventCallback<CellStockLocation?> SelectedChanged { get; set; }
+
+    private ILookup<Guid?, CellStockLocation> _childrenByParent = Array.Empty<CellStockLocation>().ToLookup(x => x.ParentId);
+    private IReadOnlyList<CellStockLocation>? _loadedLocations;
+    private bool _showTree;
+
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(Locations, _loadedLocations))
+            return;
+
+        _loadedLocations = Locations;
+        _childrenByParent = Locations.ToLookup(location => location.ParentId);
+        _showTree = false;
+    }
+
+    internal static string Label(CellStockLocation location)
+    {
+        var address = StorageLocationAddress.Format(location.Code);
+        var label = location.IsFolder || string.Equals(location.Name, address, StringComparison.OrdinalIgnoreCase)
+            ? location.Name
+            : $"{address} · {location.Name}";
+        return location.IsActive ? label : $"{label} · неактивна";
+    }
+
+    private void ToggleTree() => _showTree = !_showTree;
+
+    private Task SelectAsync(CellStockLocation? location)
+    {
+        _showTree = false;
+        return SelectedChanged.InvokeAsync(location);
+    }
+}
