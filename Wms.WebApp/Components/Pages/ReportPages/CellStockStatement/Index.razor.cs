@@ -18,7 +18,7 @@ public partial class Index : IDisposable
     [Inject] private ILogger<Index> Logger { get; set; } = null!;
 
     private readonly CancellationTokenSource _lifetime = new();
-    private readonly HashSet<ZoneType> _zoneTypes = [ZoneType.Reserve, ZoneType.Storage];
+    private IReadOnlyCollection<ZoneType> _zoneTypes = [ZoneType.Reserve, ZoneType.Storage];
     private readonly HashSet<Guid> _expanded = [];
     private IReadOnlyList<CellStockWarehouse> _warehouses = [];
     private IReadOnlyList<CellStockSku> _selectedSkus = [];
@@ -43,6 +43,8 @@ public partial class Index : IDisposable
         1 => CellStockSkuPicker.Label(_selectedSkus[0]),
         _ => $"Выбрано SKU: {_selectedSkus.Count}"
     };
+    private string LocationSelectionLabel => _location is not null ? CellStockLocationPicker.Label(_location)
+        : _warehouseId is not null ? "Весь склад" : "Выберите склад";
     private int Skip => _page * PageSize;
     private int RowCount => _report switch
     {
@@ -132,14 +134,6 @@ public partial class Index : IDisposable
         var result = await dialog.Result;
         if (result is { Canceled: false, Data: IReadOnlyList<CellStockSku> selected })
             _selectedSkus = selected;
-    }
-
-    private void ChangeZoneType(ZoneType type, bool selected)
-    {
-        if (selected)
-            _zoneTypes.Add(type);
-        else
-            _zoneTypes.Remove(type);
     }
 
     private void ChangeMode(CellStockStatementMode mode)

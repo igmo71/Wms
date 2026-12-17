@@ -60,42 +60,47 @@ else
                     </MudSelect>
                 </MudItem>
             }
-            <MudItem xs="12" lg="4">
-                <MudText Typo="Typo.subtitle2">Виды ячеек</MudText>
-                <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="1">
-                    @foreach (var zoneType in CellStockStatementFilter.PhysicalZoneTypes)
-                    {
-                        <MudCheckBox T="bool" Dense="true" Label="@zoneType.GetDisplayName()" Value="@_zoneTypes.Contains(zoneType)"
-                                     ValueChanged="@(selected => ChangeZoneType(zoneType, selected))" />
-                    }
-                </MudStack>
-            </MudItem>
-            <MudItem xs="12" sm="6" lg="4">
-                <MudText Typo="Typo.subtitle2" Class="mb-1">Адресная область</MudText>
-                <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="1">
-                    <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.AccountTree"
-                               Disabled="@(_warehouseId is null)" OnClick="PickLocationAsync">Выбрать адрес</MudButton>
-                    <MudText Typo="Typo.body2">
-                        @(_location is not null ? CellStockLocationPicker.Label(_location)
-                            : _warehouseId is not null ? "Весь склад" : "Выберите склад")
-                    </MudText>
-                </MudStack>
-            </MudItem>
+        </MudGrid>
+        <MudGrid Spacing="2" Class="mt-1 align-end">
             @if (!IsEmptyMode)
             {
-                <MudItem xs="12" sm="6" lg="4">
+                <MudItem xs="12" sm="6" md="4">
                     <MudText Typo="Typo.subtitle2" Class="mb-1">SKU</MudText>
-                    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="1">
-                        <MudButton Size="Size.Small" Variant="Variant.Outlined" OnClick="PickSkusAsync">Подобрать SKU</MudButton>
-                        <MudText Typo="Typo.body2">@SkuSelectionLabel</MudText>
+                    <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Style="flex-shrink: 0;"
+                                   OnClick="PickSkusAsync">Подобрать SKU</MudButton>
+                        <MudText Typo="Typo.body2" Style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;" title="@SkuSelectionLabel">
+                            @SkuSelectionLabel
+                        </MudText>
                     </MudStack>
                 </MudItem>
             }
+            <MudItem xs="12" sm="6" md="@(IsEmptyMode ? 7 : 3)">
+                <MudText Typo="Typo.subtitle2" Class="mb-1">Адресная область</MudText>
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Style="flex-shrink: 0;"
+                               Disabled="@(_warehouseId is null)" OnClick="PickLocationAsync">Выбрать адрес</MudButton>
+                    <MudText Typo="Typo.body2" Style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;" title="@LocationSelectionLabel">
+                        @LocationSelectionLabel
+                    </MudText>
+                </MudStack>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudSelect T="ZoneType" Label="Виды ячеек" MultiSelection="true" @bind-SelectedValues="_zoneTypes"
+                           ToStringFunc="@(type => type.GetDisplayName())" Variant="Variant.Outlined" Margin="Margin.Dense">
+                    @foreach (var zoneType in CellStockStatementFilter.PhysicalZoneTypes)
+                    {
+                        <MudSelectItem T="ZoneType" Value="zoneType">@zoneType.GetDisplayName()</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2" Class="d-flex justify-end">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="GenerateAsync"
+                           Disabled="@(_warehouseId is null || _reportRequest is not null)">
+                    Сформировать
+                </MudButton>
+            </MudItem>
         </MudGrid>
-        <MudButton Class="mt-4" Variant="Variant.Filled" Color="Color.Primary" OnClick="GenerateAsync"
-                   Disabled="@(_warehouseId is null || _reportRequest is not null)">
-            Сформировать
-        </MudButton>
     </MudPaper>
 
     @if (_reportRequest is not null)
@@ -147,14 +152,13 @@ else
         {
             <MudSimpleTable Dense="true" Striped="true" Hover="true">
                 <thead>
-                    <tr><th>Склад</th><th>Ячейка</th><th>Вид ячейки</th></tr>
+                    <tr><th>Ячейка</th><th>Вид ячейки</th></tr>
                 </thead>
                 <tbody>
                     @foreach (var cell in report.EmptyCells.Skip(Skip).Take(PageSize))
                     {
                         <tr @key="cell.Id">
-                            <td>@warehouse</td>
-                            <td>@StorageLocationAddress.Format(cell.Code)</td>
+                            <td style="white-space: nowrap;">@StorageLocationAddress.Format(cell.Code)</td>
                             <td>@cell.ZoneType.GetDisplayName()</td>
                         </tr>
                     }
@@ -166,7 +170,7 @@ else
             <MudSimpleTable Dense="true" Striped="true" Hover="true">
                 <thead>
                     <tr>
-                        <th>Склад</th><th>Ячейка</th><th>Вид ячейки</th><th>Код SKU</th>
+                        <th>Ячейка</th><th>Вид ячейки</th><th>Код SKU</th>
                         <th>Наименование</th><th>Ед. изм.</th>
                         <th class="text-right">Начальный остаток</th><th class="text-right">Приход</th>
                         <th class="text-right">Расход</th><th class="text-right">Конечный остаток</th>
@@ -180,13 +184,12 @@ else
                             if (group.Locations.Count == 1)
                             {
                                 var row = group.Locations[0];
-                                <CellStockAddressRow @key="(row.LocationId, row.SkuId)" Row="row" Warehouse="@warehouse" ShowSku="true" />
+                                <CellStockAddressRow @key="(row.LocationId, row.SkuId)" Row="row" ShowSku="true" />
                                 continue;
                             }
 
                             var expanded = _expanded.Contains(group.SkuId);
                             <tr @key="group.SkuId">
-                                <td>@warehouse</td>
                                 <td colspan="2">
                                     <MudButton Size="Size.Small" OnClick="@(() => ToggleGroup(group.SkuId))"
                                                StartIcon="@(expanded ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)"
@@ -206,7 +209,7 @@ else
                             {
                                 @foreach (var row in group.Locations)
                                 {
-                                    <CellStockAddressRow @key="(row.LocationId, row.SkuId)" Row="row" Warehouse="@warehouse" ShowSku="false" />
+                                    <CellStockAddressRow @key="(row.LocationId, row.SkuId)" Row="row" ShowSku="false" />
                                 }
                             }
                         }
@@ -215,7 +218,7 @@ else
                     {
                         @foreach (var row in report.Rows.Skip(Skip).Take(PageSize))
                         {
-                            <CellStockAddressRow @key="(row.LocationId, row.SkuId)" Row="row" Warehouse="@warehouse" ShowSku="true" />
+                            <CellStockAddressRow @key="(row.LocationId, row.SkuId)" Row="row" ShowSku="true" />
                         }
                     }
                 </tbody>

@@ -3,8 +3,7 @@
 @using Wms.Domain
 
 <tr>
-    <td>@(ShowSku ? Warehouse : null)</td>
-    <td>@StorageLocationAddress.Format(Row.LocationCode)</td>
+    <td style="white-space: nowrap;">@StorageLocationAddress.Format(Row.LocationCode)</td>
     <td>@Row.ZoneType.GetDisplayName()</td>
     <td>@(ShowSku ? Row.SkuCode ?? "—" : null)</td>
     <td>@(ShowSku ? Row.SkuName ?? Row.SkuCode ?? Row.SkuId.ToString() : null)</td>
@@ -17,6 +16,5 @@
 
 @code {
     [Parameter, EditorRequired] public CellStockStatementRow Row { get; set; } = null!;
-    [Parameter, EditorRequired] public string Warehouse { get; set; } = string.Empty;
     [Parameter] public bool ShowSku { get; set; }
 }

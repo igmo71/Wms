@@ -34,7 +34,7 @@
                 <MudNavLink Href="inventory-movements" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SwapHoriz">Движения</MudNavLink>
                 <MudNavLink Href="inventory-turnovers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.History">Обороты</MudNavLink>
                 <AuthorizeView Roles="@ApplicationRoles.Manager" Context="cellStockStatementContext">
-                    <MudNavLink Href="reports/cell-stock-statement" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Ведомость по остаткам товаров в ячейках</MudNavLink>
+                    <MudNavLink Href="reports/cell-stock-statement" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Ведомость</MudNavLink>
                 </AuthorizeView>
             </MudNavGroup>
             <MudNavGroup Title="Отчеты" Icon="@Icons.Material.Filled.Assessment">
