@@ -129,7 +129,10 @@ Initial allocation applies FEFO to free stock. The working route applies the
 same order to the assembly's reservations, earliest known expiration first,
 then unknown dates. It excludes expired groups, can recommend an eligible
 whole one-SKU Reserve cell before Storage top-up, and reports unmet demand
-separately. Picking can inspect a selected or scanned
+separately. The picking route's physical address order is room descending,
+row ascending, section ascending, level descending, then cell ascending.
+The horizontal components follow the distribution center's right-to-left labels.
+Picking can inspect a selected or scanned
 Storage or Reserve cell. Only active Storage and Reserve cells participate in
 the expiration order for picking, including scan validation and whole-pallet
 checks. An unknown date prompts a visual expiry check for a
