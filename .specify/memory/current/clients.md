@@ -556,7 +556,8 @@ expiration groups of eligible whole pallets in «Хранение». Each row sh
 expired stock. Shelf and pallet icons distinguish the two zones in the SKU
 totals, route cards and cell list. The cell list sorts by
 expiration ascending with unknown dates last, then by available quantity
-descending and warehouse address descending. The info button opens the full
+descending and the [picking route's physical address order](inventory.md#picking).
+The info button opens the full
 stock-by-cell report. «Доступно» is red when the row can be
 picked now and its available quantity is below the remaining SKU demand.
 Tapping a row uses the same source check as scanning its cell. The fact input

@@ -14,10 +14,13 @@ public sealed class PickingAddressComparer : IComparer<PickingAddress>
             return leftStandard ? -1 : 1;
         if (leftStandard)
         {
+            // Routes follow descending rank. Horizontal labels run in the opposite direction
+            // to room and level numbering.
             foreach (var part in new[] { 0, 1, 2, 3, 5, 4 })
             {
                 var comparison = left.Code[part].CompareTo(right.Code[part]);
-                if (comparison != 0) return comparison;
+                if (comparison != 0)
+                    return part is 0 or 5 ? comparison : -comparison;
             }
         }
         var codeComparison = StringComparer.Ordinal.Compare(left.Code, right.Code);

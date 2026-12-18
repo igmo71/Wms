@@ -55,7 +55,7 @@ public sealed class PickingRouteSafetyTests
              Stock(warehouse, otherStorage, otherSku, new DateOnly(2026, 5, 4), 1)],
             [earlyStorage, laterPallet, otherStorage])));
 
-        Assert.Equal(new[] { otherStorage.Id, earlyStorage.Id },
+        Assert.Equal(new[] { earlyStorage.Id, otherStorage.Id },
             route.Steps.Select(x => x.StorageLocationId));
         Assert.DoesNotContain(route.Steps, x => x.StorageLocationId == laterPallet.Id);
         Assert.Contains(route.Gaps, x => x.StockKeepingUnitId == firstSku
