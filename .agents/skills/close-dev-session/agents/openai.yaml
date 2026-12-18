@@ -1,0 +1,14 @@
+interface:
+  display_name: Завершение сессии разработки
+  short_description: Краткие итоги и точка продолжения для нового чата
+  default_prompt: Используй $close-dev-session и подготовь Markdown-резюме для продолжения
+    разработки в другом чате.
+  icon_small: assets/icon.svg
+  icon_large: assets/icon.svg
+policy:
+  products:
+  - chatgpt
+  - codex
+  - api
+  - atlas
+  allow_implicit_invocation: true
