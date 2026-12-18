@@ -177,8 +177,13 @@ balances shows «Учётных остатков нет».
 
 ## Stock correction
 
-«Корректировка» opens the cell scanner on the TSD home screen and the warehouse
-and cell selectors from Web navigation. Both screens show each SKU and expiration
+Manual stock correction («Корректировка») is temporarily hidden from the Web
+navigation and the TSD session menu. The Web page remains available at
+`/stock-corrections` under its existing authorization. The TSD page and the
+Mobile API retain their implementation.
+
+The retained TSD screen opens the cell scanner; the Web screen offers warehouse
+and cell selectors. Both screens show each SKU and expiration
 group with accounting stock, confirmed picks, route reservations, shortage blocks
 and free stock. A held cell shows the reason. The user selects a row or finds a
 SKU and chooses its expiration group. TSD accepts barcode scans, and Web searches
@@ -847,7 +852,7 @@ scope as the screens they open. Counts refresh after sign-in, session restoratio
 and returning to the menu. A count is hidden when the queue is empty, the
 current warehouse is unknown or the queue cannot be loaded.
 
-«Корректировка» is absent from the session menu.
+See [stock correction](#stock-correction) for the availability of «Корректировка».
 
 The home screen hides «Диагностика сканера» and «Проверить подключение» by
 default. Set `ShowDiagnostics` to `true` in `Resources/Raw/mobile-api.json`

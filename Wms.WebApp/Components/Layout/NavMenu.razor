@@ -26,7 +26,6 @@
             </AuthorizeView>
             <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager" Context="inventoryContext">
                 <MudNavLink Href="inventory-counts" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Инвентаризация</MudNavLink>
-                <MudNavLink Href="stock-corrections" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Tune">Корректировка</MudNavLink>
                 <MudNavLink Href="inventory-transfers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.MoveUp">Перемещения</MudNavLink>
             </AuthorizeView>
             <MudNavGroup Title="Остатки и Обороты" Icon="@Icons.Material.Filled.Inventory">

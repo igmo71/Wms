@@ -14,12 +14,14 @@ operational inventory by storage location. Outbound exchange with 1C depends on
 the workflow, as described in [integration](integration.md).
 
 WMS supports receiving, putaway, picking with shipment at assembly closure,
-replenishment, location inventory counts, manual cell stock correction and
+replenishment, location inventory counts and
 [direct transfers](other-workflows.md#intra-warehouse-transfer)
 by exact expiration group. WMS also provides stock history, employee-performance
 reports including the [motivation report](other-workflows.md#employee-motivation-report),
 topology administration, synchronized catalogs, and user administration.
 The Web app provides [store receiving and shipping queues and an address warehouse monitor](other-workflows.md#store-warehouse-queues).
+The [manual cell stock correction](clients.md#stock-correction) implementation
+is retained with its navigation entries temporarily hidden.
 
 The supported interactive clients are `Wms.WebApp` and Android `Wms.Mobile`.
 `Wms.WebApi` exposes authenticated Mobile V1 plus separate 1C integration
