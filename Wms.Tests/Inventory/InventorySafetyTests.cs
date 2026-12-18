@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Wms.Application.Authorization;
 using Wms.Application.Inventory;
 using Wms.Application.Inventory.Counts;
+using Wms.Application.StorageLocations;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
@@ -225,10 +226,15 @@ public sealed class InventorySafetyTests(SqlDatabase database)
         Assert.Equal(InventoryCountStatus.Draft,
             (await verify.InventoryCounts.SingleAsync(x => x.Id == secondId)).Status);
         Assert.False(await verify.InventoryMovements.AnyAsync(x => x.RecorderId == secondId));
-        Error(await service.SetSkuMixingAsync(setup.LocationId, true, Command("count-mixed")), OperationErrorType.Conflict);
-        Value(await service.SetSkuMixingAsync(setup.LocationId, true, Command("count-manager")));
+        var mixing = new SetStorageLocationSkuMixing(
+            new Wms.Application.CommandExecution.CommandExecutor(new CommandExecutionStore(database)),
+            new InventoryPostingStore(), new WarehousePermission(new CountPermission()), TimeProvider.System);
+        Error(await mixing.ExecuteAsync(setup.LocationId, true, Command("count-mixed")), OperationErrorType.Conflict);
+        var allowMixing = Command("count-manager");
+        Value(await mixing.ExecuteAsync(setup.LocationId, true, allowMixing));
+        Value(await mixing.ExecuteAsync(setup.LocationId, true, allowMixing));
         Value(await service.PostAsync(secondId, Command("count-mixed")));
-        Error(await service.SetSkuMixingAsync(setup.LocationId, false, Command("count-manager")),
+        Error(await mixing.ExecuteAsync(setup.LocationId, false, Command("count-manager")),
             OperationErrorType.Conflict);
         Assert.Equal(1m, await verify.InventoryBalances.Where(x => x.StorageLocationId == setup.LocationId
             && x.StockKeepingUnitId == setup.ExpectedSkuId).Select(x => x.Quantity).SingleAsync());

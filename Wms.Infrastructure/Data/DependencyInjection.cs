@@ -14,6 +14,7 @@ using Wms.Application.Receiving;
 using Wms.Application.Replenishment;
 using Wms.Application.Reports;
 using Wms.Application.SkuBarcodes;
+using Wms.Application.StorageLocations;
 using Wms.Application.StockKeepingUnits;
 using Wms.Application.WarehouseQueues;
 using Wms.Domain;
@@ -94,6 +95,8 @@ public static class DependencyInjection
         services.AddScoped<RemoveLocalSkuBarcode>();
         services.AddScoped<IInventoryPostingStore, InventoryPostingStore>();
         services.AddScoped<IOpeningInventoryPostingStore, InventoryPostingStore>();
+        services.AddScoped<IStorageLocationSkuMixingStore, InventoryPostingStore>();
+        services.AddScoped<SetStorageLocationSkuMixing>();
         services.AddScoped<PostInventoryMovement.Handler>();
         services.AddScoped<IInventoryCountStore, InventoryCountStore>();
         services.AddScoped<InventoryCountCommandService>();

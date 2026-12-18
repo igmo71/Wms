@@ -2,13 +2,23 @@ using Microsoft.EntityFrameworkCore;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Application.OpeningImports;
+using Wms.Application.StorageLocations;
 using Wms.Domain;
 
 namespace Wms.Data;
 
 public sealed class InventoryPostingStore : IInventoryPostingStore,
-    IOpeningInventoryPostingStore
+    IOpeningInventoryPostingStore, IStorageLocationSkuMixingStore
 {
+    public async Task<StorageLocation?> LockLocationAsync(ICommandExecutionContext context,
+        Guid locationId, CancellationToken ct)
+    {
+        if (context is not CommandExecutionStore.Session session)
+            throw new InvalidOperationException("Настройка ячейки требует сессию команды.");
+
+        return (await InventoryLocationLock.AcquireAsync(session.Db, [locationId], ct)).GetValueOrDefault(locationId);
+    }
+
     public async Task<OpeningInventoryPostingState> LoadOpeningAsync(
         ICommandExecutionContext context, Guid warehouseId,
         IReadOnlyCollection<Guid> locationIds, CancellationToken ct)

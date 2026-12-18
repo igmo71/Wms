@@ -220,27 +220,6 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
             return new CountEffect(count.Id, location.Id, new { InventoryCountId = count.Id });
         }, ct);
 
-    public Task<OperationResult<Guid>> SetSkuMixingAsync(Guid locationId, bool allowed, CommandContext context,
-        CancellationToken ct = default) =>
-        ExecuteAsync("set-sku-mixing", new { locationId, allowed }, context, async (session, _, token) =>
-        {
-            var location = await store.LockLocationAsync(session, locationId, token);
-            if (location is null)
-                return OperationError.NotFound("Ячейка не найдена.");
-            if (!IsCountLocation(location))
-                return OperationError.Invalid("Выберите активную ячейку Комплектации или Хранения.");
-            if (!allowed)
-            {
-                var balances = await store.LoadBalancesAsync(session, location.WarehouseId, location.Id, token);
-                if (balances.Select(x => x.SkuId).Distinct().Skip(1).Any())
-                    return OperationError.Conflict("Нельзя запретить смешение, пока в ячейке есть остатки разных SKU.");
-            }
-            var previous = location.AllowsMultipleSkus;
-            location.SetSkuMixing(allowed);
-            return new CountEffect(location.Id, location.Id, new { AllowsMultipleSkus = allowed },
-                Before: new { AllowsMultipleSkus = previous });
-        }, ct, manager: true);
-
     public static bool RequiresExpiration(InventoryCount count, StockKeepingUnit sku, DateOnly? expirationDate) =>
         sku.TracksExpirationDate || expirationDate.HasValue
         || count.Items.Any(x => x.StockKeepingUnitId == sku.Id && x.ExpirationDate.HasValue);
@@ -285,15 +264,13 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
 
     private Task<OperationResult<Guid>> ExecuteAsync(string action, object payload, CommandContext context,
         Func<ICommandExecutionContext, DateTimeOffset, CancellationToken, Task<OperationResult<CountEffect>>> execute,
-        CancellationToken ct, bool manager = false)
+        CancellationToken ct)
     {
         var commandType = $"inventory-count.{action}";
         var hash = CommandExecutor.ComputeHash(JsonSerializer.Serialize(payload));
         return executor.ExecuteAsync(commandType, context.RequestId, hash, context.UserId, async (session, token) =>
         {
-            var access = manager
-                ? await permission.RequireManagerAsync(context.UserId, token)
-                : await permission.RequireOperatorAsync(context.UserId, token);
+            var access = await permission.RequireOperatorAsync(context.UserId, token);
             if (!access.IsSuccess)
                 return access.Error!;
             var now = clock.GetUtcNow();
@@ -302,7 +279,7 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
                 return result.Error!;
             var effect = result.Value!;
             var audit = WarehouseAuditEvent.Create(commandType, now, context.UserId, null, null, null, null, null,
-                effect.Before is null ? null : JsonSerializer.Serialize(effect.Before),
+                null,
                 JsonSerializer.Serialize(effect.After), effect.MovementIds, commandUserId: context.UserId,
                 commandType: commandType, requestId: context.RequestId, storageLocationId: effect.LocationId);
             return audit.IsSuccess ? new CommandExecutionResult(effect.Id, [audit.Value!]) : audit.Error!;
@@ -342,5 +319,5 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
         && location.Zone.WarehouseId == location.WarehouseId;
 
     private sealed record CountEffect(Guid Id, Guid LocationId, object After,
-        IReadOnlyCollection<Guid>? MovementIds = null, object? Before = null);
+        IReadOnlyCollection<Guid>? MovementIds = null);
 }

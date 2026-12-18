@@ -36,7 +36,9 @@ Location lookup criteria belong to Application.
 Web inventory balance, movement, and turnover lists and the employee
 performance report use Infrastructure queries and Application read contracts.
 Web topology administration, manual location holds, and address printing use
-Infrastructure services with Application topology contracts.
+Infrastructure services with Application topology contracts. The SKU-mixing
+operation uses the Application command executor and the inventory posting store
+to lock the same cell row as stock posting and check its nonzero balances.
 Web user administration uses an Infrastructure service and Application
 contracts. Identity writes resolve UserManager and the EF context in the
 same scope so they share the transaction.

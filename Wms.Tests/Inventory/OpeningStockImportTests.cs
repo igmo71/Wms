@@ -27,6 +27,60 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
     private static readonly string[] MixedAddresses = ["3C07B1", "3E07B1"];
 
     [Fact]
+    public async Task Stock_import_uses_current_mixing_permissions_and_rejects_stale_preview()
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Opening stock with edited topology" };
+        var firstSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First" };
+        var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second" };
+        const string allowedAddress = "1A01A1";
+        const string restrictedAddress = "1C09A1";
+        var rows = new[]
+        {
+            Row(2, allowedAddress, "Комплектация", firstSku.Id, 1m),
+            Row(3, allowedAddress, "Комплектация", secondSku.Id, 1m),
+            Row(4, restrictedAddress, "Комплектация", firstSku.Id, 1m),
+            Row(5, restrictedAddress, "Комплектация", secondSku.Id, 1m)
+        };
+        var cells = await SeedAsync(warehouse, firstSku, secondSku, rows);
+        await using (var seed = database.CreateDbContext())
+        {
+            var location = await seed.StorageLocations.SingleAsync(x => x.Id == cells[restrictedAddress].Id);
+            location.SetSkuMixing(true);
+            await seed.SaveChangesAsync();
+        }
+        var reader = new FixedReader(rows);
+        var preview = new PreviewOpeningStock(reader, new OpeningImportStore(database));
+        var original = await preview.BuildPlanAsync(warehouse.Id, StockWorkbook, SnapshotAt);
+        Assert.True(original.CanConfirm);
+
+        await using (var edit = database.CreateDbContext())
+        {
+            var allowed = await edit.StorageLocations.SingleAsync(x => x.Id == cells[allowedAddress].Id);
+            var restricted = await edit.StorageLocations.SingleAsync(x => x.Id == cells[restrictedAddress].Id);
+            allowed.SetSkuMixing(true);
+            restricted.SetSkuMixing(false);
+            await edit.SaveChangesAsync();
+        }
+
+        var confirm = Confirm(reader, database);
+        var command = new ConfirmOpeningStockCommand(Guid.NewGuid(), warehouse.Id,
+            "stock.xlsx", StockWorkbook, SnapshotAt, original.Signature, Actor);
+        Error(await confirm.ExecuteAsync(command), OperationErrorType.Conflict);
+
+        var updated = await preview.BuildPlanAsync(warehouse.Id, StockWorkbook, SnapshotAt);
+        Assert.True(updated.CanConfirm);
+        Assert.Equal(restrictedAddress, Assert.Single(updated.Issues.Where(x => x.IsMixedCell)).Address);
+        Value(await confirm.ExecuteAsync(command with { RequestId = Guid.NewGuid(), PreviewSignature = updated.Signature }));
+
+        await using var verify = database.CreateDbContext();
+        Assert.Equal(4, await verify.InventoryBalances.CountAsync(x => x.WarehouseId == warehouse.Id));
+        Assert.True((await verify.StorageLocations.SingleAsync(x => x.Id == cells[allowedAddress].Id)).AllowsMultipleSkus);
+        Assert.False((await verify.StorageLocations.SingleAsync(x => x.Id == cells[restrictedAddress].Id)).AllowsMultipleSkus);
+        var violations = await new MixedStockViolationStore(database).ReadAsync(warehouse.Id, default);
+        Assert.Equal(restrictedAddress, Assert.Single(violations).Address);
+    }
+
+    [Fact]
     public async Task Signed_dated_duplicates_and_mixed_cells_post_once_without_inflow_bypass()
     {
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Opening stock" };

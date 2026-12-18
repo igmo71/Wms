@@ -17,8 +17,6 @@ public interface IInventoryCountStore
         Guid locationId, CancellationToken ct);
     Task<(InventoryCount Count, StorageLocation Location)?> LoadDraftAsync(
         ICommandExecutionContext session, Guid countId, CancellationToken ct);
-    Task<IReadOnlyList<InventoryCountBalance>> LoadBalancesAsync(ICommandExecutionContext session,
-        Guid warehouseId, Guid locationId, CancellationToken ct);
     Task<IReadOnlyList<InventoryCountBalance>> LoadSnapshotAsync(ICommandExecutionContext session,
         Guid warehouseId, Guid locationId, CancellationToken ct);
     Task<IReadOnlyDictionary<(Guid SkuId, DateOnly? ExpirationDate), decimal>> LoadRouteReservationsAsync(

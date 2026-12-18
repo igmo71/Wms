@@ -27,7 +27,8 @@ disables an already enabled flag. Inventory count commands require `Operator`,
 including posting with differences. Manual cell stock correction requires
 `Operator` on TSD and either `Operator` or `Manager` in Web. Web count documents are visible to
 `Operator` and `Manager`. The [cell mixing permission](inventory.md) requires
-`Manager` at execution. Zone and cell topology require `Administrator`.
+`Manager` at execution. Zone and cell topology, manual cell holds and address
+label printing require `Manager`.
 Inventory transfer commands require `Operator`. For a complex transfer only
 its assigned operator can post movements, complete the document or delete its
 draft. Mobile limits complex transfer lists, detail and group lookup to that

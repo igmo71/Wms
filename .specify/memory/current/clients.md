@@ -36,9 +36,6 @@ counts, approved exceptions, and each imported mixed cell's current violation
 status. It is available after selecting the warehouse again. A new stock preview
 requires selecting the file again. See the
 [opening stock rules](inventory.md#opening-stock-cutover).
-The storage-location page shows the addresses and count of cells with a current
-prohibited mixed-SKU balance, and the selected cell shows its distinct SKU count.
-The location detail shows whether the cell allows multiple SKUs.
 
 Operator SKU cards and lists in receiving, putaway and picking provide an «i»
 action for [availability for new work](inventory.md#stock-availability) by cell
@@ -115,8 +112,15 @@ includes a progress bar when the ordered quantity is positive.
 
 ## Web topology
 
-Administrators open «Топология» from «Справочники». The tree renders visible
-rows in a scrollable viewport. Locked cells show their status in the tree.
+Managers open «Топология» from «Справочники». The tree renders visible rows
+in a scrollable viewport. «Только мульти-SKU» displays cells permitting several
+SKUs with their expanded parent paths and follows the deactivated-cell filter.
+For an active Комплектация or Хранение cell, the card displays and edits the
+[mixing permission](inventory.md#cell-holds-and-sku-mixing) through the
+«Разрешить несколько SKU» switch. A rejected change restores its saved value.
+A confirmed change refreshes the tree, removing a cell from the
+filtered view when its permission is disabled. Locked cells show their status
+in the tree.
 The selected cell's card shows the lock reason and time, and resolves the
 employee name on selection. A lookup failure leaves the recorded account
 identifier visible.
@@ -154,9 +158,7 @@ draft deletion and quantity confirmation stay below the scrolling content.
 The loading indicator has a fixed space above those actions. Posting opens a
 read-only, compact preview of the same SKU cards. On success, TSD returns to
 the inventory count list.
-A Web Manager can change the cell's SKU-mixing
-permission from «Инвентаризация» by choosing the warehouse and cell. See the
-[count rules](other-workflows.md#inventory-count).
+See the [count rules](other-workflows.md#inventory-count).
 
 ## Inventory transfer
 

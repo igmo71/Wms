@@ -139,7 +139,7 @@ public class Program
                     : Results.BadRequest(result.Error.Message);
             return Results.Content(Printing.StorageLocationPrintDocument.Render(result.Value!),
                 "text/html; charset=utf-8");
-        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Administrator));
+        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Manager));
         app.MapGet("/warehouse-queues/print/{kind}/{refKey:guid}", async Task<IResult> (string kind, Guid refKey,
             GetWarehouseQueueOrders orders, HttpContext context, CancellationToken ct) =>
         {

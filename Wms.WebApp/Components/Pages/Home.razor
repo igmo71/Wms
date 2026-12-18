@@ -150,12 +150,14 @@
                 Настраивайте зоны и ячейки, печатайте этикетки адресов и управляйте доступом сотрудников.
                 При переходе со старой WMS можно загрузить топологию и начальные остатки из выгрузки XLSX.
             </p>
-            <AuthorizeView Roles="@ApplicationRoles.Administrator">
-                <div class="home-links">
+            <div class="home-links">
+                <AuthorizeView Roles="@ApplicationRoles.Manager">
                     <a href="storage-locations">Топология</a>
+                </AuthorizeView>
+                <AuthorizeView Roles="@ApplicationRoles.Administrator">
                     <a href="users">Пользователи</a>
-                </div>
-            </AuthorizeView>
+                </AuthorizeView>
+            </div>
         </section>
     </div>
 </div>

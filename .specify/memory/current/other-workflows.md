@@ -32,8 +32,9 @@ Posting commits the document, movements, balances, turnovers, audit,
 repeat-safe command receipt and release of the hold together. A repeat of the
 same command does not duplicate movements. A rejected posting retains the
 draft and hold.
-If mixing caused the rejection, a Manager can allow mixing and the Operator
-can post the same draft. To redistribute the goods first, the Operator deletes
+If mixing caused the rejection, a Manager can allow mixing in
+[Web topology](clients.md#web-topology) and the Operator can post the same draft.
+To redistribute the goods first, the Operator deletes
 the draft, the warehouse moves the goods and the Operator recounts the cell.
 
 ## Intra-warehouse transfer

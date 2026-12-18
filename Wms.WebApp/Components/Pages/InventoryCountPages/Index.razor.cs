@@ -28,12 +28,11 @@ public partial class Index
     private StorageLocation? _storageLocation;
     private bool _isCreating;
     private (StartInventoryCountCommand Command, CommandContext Context)? _pendingStart;
-    private (Guid LocationId, bool Allowed, CommandContext Context)? _pendingMixing;
 
     private bool _createFailed;
     private string? _errorMessage;
     private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
-    private bool InputsLocked => _isCreating || _pendingStart is not null || _pendingMixing is not null;
+    private bool InputsLocked => _isCreating || _pendingStart is not null;
 
     protected override async Task OnInitializedAsync()
     {
@@ -101,44 +100,6 @@ public partial class Index
 
     private static string GetLocationText(StorageLocation? location) =>
         location is null ? string.Empty : $"{StorageLocationDisplay.Format(location)} · {location.Zone?.Name}";
-
-    private async Task ChangeMixingAsync()
-    {
-        if (_isCreating || _pendingStart is not null || _storageLocation is not { } location)
-            return;
-        _isCreating = true;
-        _createFailed = false;
-        try
-        {
-            var userId = await GetCurrentUserIdAsync();
-            if (userId is null)
-            {
-                SetError("Не удалось определить текущего пользователя.");
-                return;
-            }
-            _pendingMixing ??= (location.Id, !location.AllowsMultipleSkus, new(Guid.NewGuid(), userId));
-            var pending = _pendingMixing.Value;
-            if (pending.Context.UserId != userId)
-            {
-                SetError("Повторите операцию под пользователем, который её начал.");
-                return;
-            }
-            var result = await InventoryCountCommandService.SetSkuMixingAsync(
-                pending.LocationId, pending.Allowed, pending.Context);
-            if (result.IsSuccess || result.Error?.Type != OperationErrorType.Failure)
-                _pendingMixing = null;
-            if (result.IsSuccess)
-                location.SetSkuMixing(pending.Allowed);
-            else
-                SetError(result.Error?.Message ?? "Не удалось изменить разрешение смешения.");
-        }
-        catch (Exception exception)
-        {
-            Logger.LogError(exception, "Failed to change SKU mixing for {StorageLocationId}.", location.Id);
-            SetError("Не удалось изменить разрешение смешения.");
-        }
-        finally { _isCreating = false; }
-    }
 
     private async Task CreateAsync()
     {

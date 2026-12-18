@@ -47,7 +47,7 @@ of its warehouse.
   as receiving are eligible for import. The preview also shows the excluded
   `0A00A0`, `0A00A1` and virtual addresses and the empty mismatched-room `4A10A1`.
   Stock at `4A10A1` blocks confirmation until its disposition is decided.
-- Administrators can generate up to 1,000 five-segment location addresses into
+- Managers can generate up to 1,000 five-segment location addresses into
   a selected active folder. The preview expands room, row, section, cell, and
   level ranges, checks warehouse-wide code conflicts, and blocks creation when
   any imported folder in the physical path disagrees with the generated address.
@@ -264,10 +264,12 @@ Accepted zero rows make no movement. The import status, declared time, stock
 file name and hash, source summary, stock effects, SKU flags, audit and command
 receipt commit together; failed confirmation leaves the topology-only stage intact.
 
-The imported topology permits several SKUs in these cells: `1C09A1`, `1G09A1`,
+The initial topology import permits several SKUs in these cells: `1C09A1`, `1G09A1`,
 `1K09A1`, `1M09A1`, `1O09A1`, `1Q09A1`, `1U11A1`, `2O01A1`, `2O02A1`,
-`2O03A1`, `2O04A1`, `2O05A1`, `2O06A1`, `2O07A1`, `2O08A1`. In the opening
-snapshot, a Комплектация or Хранение cell with mixing disabled may retain
+`2O03A1`, `2O04A1`, `2O05A1`, `2O06A1`, `2O07A1`, `2O08A1`. The stock stage
+uses the current cell permissions to identify mixing violations, including
+when they have been edited since the topology stage. In the opening snapshot,
+a Комплектация or Хранение cell with mixing disabled may retain
 several SKUs with nonzero balances across dates. The preview warns about each
 such cell for manual correction after cutover, and confirmation records the
 addresses in the import summary and audit. Receiving cells may contain several
@@ -280,13 +282,13 @@ enables mixing.
 
 An active operational location may have one active lock. A lock keeps the
 location visible and excludes it from competing warehouse work.
-A locked location cannot be deactivated or converted to a folder. Administrators
+A locked location cannot be deactivated or converted to a folder. Managers
 own manual locks; an inventory-count draft owns its lock until posting or
 explicit deletion. Lock release removes the active record; separate lock
 history is not retained.
 
 The Manager controls the permission to hold several SKUs for Storage and Reserve
-locations through a separate Web action. The Manager can change it while a
+locations through a separate Web topology action. The Manager can change it while a
 count holds the cell. It is off by default for manual creation and range generation.
 New receiving putaway applies it to both Storage and Reserve destinations;
 Receiving and Shipping positions remain flow locations. With permission off,

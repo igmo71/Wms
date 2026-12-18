@@ -51,7 +51,7 @@
             <AuthorizeView Roles="@ApplicationRoles.ManagerOrAdministrator" Context="catalogContext">
                 <MudNavGroup Title="Справочники" Icon="@Icons.Material.Filled.Settings">
                     <MudNavLink Href="warehouses" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Warehouse">Склады</MudNavLink>
-                    <AuthorizeView Roles="@ApplicationRoles.Administrator" Context="configurationContext">
+                    <AuthorizeView Roles="@ApplicationRoles.Manager" Context="topologyContext">
                         <MudNavLink Href="zones" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.GridView">Зоны</MudNavLink>
                         <MudNavLink Href="storage-locations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory2">Топология</MudNavLink>
                     </AuthorizeView>

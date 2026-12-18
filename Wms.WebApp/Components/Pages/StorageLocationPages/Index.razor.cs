@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using MudBlazor;
 using System.Security.Claims;
+using Wms.Application.Commands;
 using Wms.Application.StorageLocations;
 using Wms.Common;
 using Wms.Data;
@@ -14,6 +15,7 @@ public partial class Index : IDisposable
 {
     [Inject] private StorageLocationCommandService StorageLocationCommandService { get; set; } = null!;
     [Inject] private StorageLocationLockCommandService StorageLocationLockCommandService { get; set; } = null!;
+    [Inject] private SetStorageLocationSkuMixing SetStorageLocationSkuMixing { get; set; } = null!;
     [Inject] private StorageLocationQueryService StorageLocationQueryService { get; set; } = null!;
     [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
     [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
@@ -30,8 +32,13 @@ public partial class Index : IDisposable
     private IReadOnlyDictionary<Guid, IReadOnlyList<StorageLocation>> _childrenByParent =
         new Dictionary<Guid, IReadOnlyList<StorageLocation>>();
     private bool _includeDeleted;
+    private bool _onlyMultipleSkus;
     private bool _isLoading;
     private bool _isChangingLock;
+    private bool _isChangingMixing;
+    private int _mixingSwitchVersion;
+    private (Guid LocationId, bool Allowed, CommandContext Context)? _pendingMixing;
+    private bool MixingInputsLocked => _isChangingMixing || _pendingMixing is not null;
     private string _lockReason = string.Empty;
     private string? _errorMessage;
     private readonly Dictionary<string, string> _lockUserNames = new(StringComparer.Ordinal);
@@ -83,6 +90,12 @@ public partial class Index : IDisposable
     private async Task OnIncludeDeletedChangedAsync(bool includeDeleted)
     {
         _includeDeleted = includeDeleted;
+        await LoadTreeAsync();
+    }
+
+    private async Task OnOnlyMultipleSkusChangedAsync(bool onlyMultipleSkus)
+    {
+        _onlyMultipleSkus = onlyMultipleSkus;
         await LoadTreeAsync();
     }
 
@@ -149,6 +162,49 @@ public partial class Index : IDisposable
             return;
         var result = await StorageLocationCommandService.UnMarkDeleteAsync(_selectedLocation.Id);
         await HandleActionResultAsync(result);
+    }
+
+    private async Task ChangeMixingAsync(bool allowed)
+    {
+        if (_isChangingMixing || _isChangingLock || _selectedLocation is not { } location)
+            return;
+
+        _isChangingMixing = true;
+        _errorMessage = null;
+        try
+        {
+            var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+            var userId = authenticationState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+            {
+                _errorMessage = "Не удалось определить текущего пользователя.";
+                return;
+            }
+            _pendingMixing ??= (location.Id, allowed, new(Guid.NewGuid(), userId));
+            var pending = _pendingMixing.Value;
+            if (pending.Context.UserId != userId)
+            {
+                _errorMessage = "Повторите операцию под пользователем, который её начал.";
+                return;
+            }
+            var result = await SetStorageLocationSkuMixing.ExecuteAsync(pending.LocationId, pending.Allowed, pending.Context);
+            if (result.IsSuccess || result.Error?.Type != OperationErrorType.Failure)
+                _pendingMixing = null;
+            if (result.IsSuccess)
+                await LoadTreeAsync();
+            else
+                _errorMessage = result.Error?.Message ?? "Не удалось изменить разрешение смешения.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Failed to change SKU mixing for {StorageLocationId}.", location.Id);
+            _errorMessage = "Не удалось изменить разрешение смешения.";
+        }
+        finally
+        {
+            _isChangingMixing = false;
+            _mixingSwitchVersion++;
+        }
     }
 
     private async Task LockSelectedAsync()
@@ -247,12 +303,14 @@ public partial class Index : IDisposable
                 return;
 
             var ordered = locations.OrderBy(location => location.Code).ToArray();
-            _treeItems = StorageLocationTree.Build(ordered, location => location.Id, location => location.ParentId);
+            var visible = _onlyMultipleSkus ? FilterMultipleSkuLocations(ordered) : ordered;
+            _treeItems = StorageLocationTree.Build(visible, location => location.Id, location => location.ParentId,
+                expand: _onlyMultipleSkus);
             _childrenByParent = ordered.Where(location => location.ParentId.HasValue)
                 .GroupBy(location => location.ParentId!.Value)
                 .ToDictionary(group => group.Key, group => (IReadOnlyList<StorageLocation>)group.ToArray());
             _selectedLocation = selectedLocationId is Guid id
-                ? ordered.FirstOrDefault(location => location.Id == id)
+                ? visible.FirstOrDefault(location => location.Id == id)
                 : null;
         }
         catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -290,6 +348,22 @@ public partial class Index : IDisposable
         _treeItems = [];
         _childrenByParent = new Dictionary<Guid, IReadOnlyList<StorageLocation>>();
         _selectedLocation = null;
+    }
+
+    private static StorageLocation[] FilterMultipleSkuLocations(StorageLocation[] locations)
+    {
+        var byId = locations.ToDictionary(location => location.Id);
+        var visibleIds = new HashSet<Guid>();
+        foreach (var location in locations.Where(location => !location.IsFolder && location.AllowsMultipleSkus
+            && location.Zone?.Type is ZoneType.Storage or ZoneType.Reserve))
+        {
+            var current = location;
+            while (visibleIds.Add(current.Id) && current.ParentId is Guid parentId
+                && byId.TryGetValue(parentId, out var parent))
+                current = parent;
+        }
+
+        return locations.Where(location => visibleIds.Contains(location.Id)).ToArray();
     }
 
     private async Task LoadSelectedLockNameAsync()

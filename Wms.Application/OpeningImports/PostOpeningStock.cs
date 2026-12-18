@@ -71,8 +71,7 @@ public sealed class PostOpeningStock(IOpeningInventoryPostingStore store)
                 || location.Warehouse is null || location.Warehouse.DeletionMark
                 || location.Zone is null || location.Zone.DeletionMark
                 || location.Zone.Type != row.Purpose
-                || location.AllowsMultipleSkus !=
-                    (row.MixingPolicy == OpeningImportMixingPolicy.ApprovedMultipleSkus))
+                || location.AllowsMultipleSkus != snapshotLocations[row.Address!].AllowsMultipleSkus)
                 return OperationError.Conflict(
                     $"Ячейка строки {row.RowNumber} изменилась после проверки снимка.");
         }

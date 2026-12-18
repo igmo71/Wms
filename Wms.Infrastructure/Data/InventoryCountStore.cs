@@ -39,7 +39,7 @@ public sealed class InventoryCountStore : IInventoryCountStore
         return count is null ? null : (count, location);
     }
 
-    public async Task<IReadOnlyList<InventoryCountBalance>> LoadBalancesAsync(ICommandExecutionContext session,
+    private static async Task<IReadOnlyList<InventoryCountBalance>> LoadBalancesAsync(ICommandExecutionContext session,
         Guid warehouseId, Guid locationId, CancellationToken ct) =>
         await Db(session).InventoryBalances.AsNoTracking()
             .Where(x => x.WarehouseId == warehouseId && x.StorageLocationId == locationId && x.Quantity != 0)

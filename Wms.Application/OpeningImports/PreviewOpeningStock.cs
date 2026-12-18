@@ -33,7 +33,7 @@ public sealed record OpeningStockRowPlan(
     int RowNumber, string? SourceAddress, string? Address, ZoneType? Purpose,
     Guid? StockKeepingUnitId, string? SourceSkuName, string? SourceUnitOfMeasure,
     decimal? Quantity, DateOnly? ExpirationDate,
-    bool? RequiresExpirationDate, OpeningImportMixingPolicy MixingPolicy,
+    bool? RequiresExpirationDate,
     OpeningImportRowOutcome Outcome, string? Reason);
 
 public sealed record OpeningStockTotal(
@@ -197,9 +197,6 @@ public static class OpeningStockPlanBuilder
                 else if (location.DeletionMark || location.IsFolder || location.ZoneDeleted
                     || location.HasActiveLock || location.Purpose != interpreted.Purpose)
                     validationError = "Ячейка отключена, заблокирована или имеет другое назначение.";
-                else if (location.AllowsMultipleSkus !=
-                    (interpreted.MixingPolicy == OpeningImportMixingPolicy.ApprovedMultipleSkus))
-                    validationError = "Разрешение нескольких SKU отличается от согласованной топологии.";
                 else if (!skus.TryGetValue(skuId, out sku))
                 {
                     validationError = "Номенклатура отсутствует в каталоге WMS.";
@@ -260,7 +257,7 @@ public static class OpeningStockPlanBuilder
                 interpreted.Address, interpreted.Purpose, sourceRow.SkuId,
                 sourceRow.SkuName?.Trim(), sourceRow.UnitOfMeasure?.Trim(),
                 sourceRow.Quantity, sourceRow.ExpirationDate,
-                sourceRow.RequiresExpirationDate, interpreted.MixingPolicy, outcome, reason);
+                sourceRow.RequiresExpirationDate, outcome, reason);
             decisions.Add(row);
             if (hasStock && outcome == OpeningImportRowOutcome.Accepted)
                 validStockRows.Add((row, location!, sku!));
