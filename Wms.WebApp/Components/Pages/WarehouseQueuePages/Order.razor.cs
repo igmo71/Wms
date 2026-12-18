@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using Wms.Application.WarehouseQueues;
+using Wms.Common;
 using Wms.Domain;
 
 namespace Wms.WebApp.Components.Pages.WarehouseQueuePages;
@@ -321,6 +322,27 @@ public partial class Order : IAsyncDisposable
         var key = LineKey(line);
         var draft = _draft.GetValueOrDefault(key) ?? new DraftLine(ProductName(line), null, null, null);
         _draft[key] = draft with { QuantityText = text ?? string.Empty };
+    }
+
+    private bool TryStepQuantity(WarehouseQueueOrderLine line, decimal step, out decimal quantity)
+    {
+        quantity = 0;
+        if (_submitting) return false;
+
+        var text = QuantityText(line);
+        var isEmpty = string.IsNullOrWhiteSpace(text);
+        var value = isEmpty ? 0m : ParseQuantity(text);
+        if (value is not decimal current || !WarehouseQuantity.IsNonNegative(current))
+            return false;
+
+        quantity = Math.Max(0, current + step);
+        return WarehouseQuantity.IsNonNegative(quantity) && (isEmpty || current != quantity);
+    }
+
+    private void StepQuantity(WarehouseQueueOrderLine line, decimal step)
+    {
+        if (TryStepQuantity(line, step, out var quantity))
+            EditQuantity(line, quantity.ToString("0.###", CultureInfo.CurrentCulture));
     }
 
     private void EditReason(WarehouseQueueOrderLine line, Guid? reasonId)

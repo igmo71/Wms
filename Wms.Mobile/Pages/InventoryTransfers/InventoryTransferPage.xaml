@@ -86,11 +86,13 @@
                                                     <VerticalStackLayout Grid.Column="1" Spacing="0" VerticalOptions="Center">
                                                         <Label Text="К переносу" Style="{StaticResource WorkflowCaption}"
                                                                HorizontalTextAlignment="End" />
-                                                        <Entry Text="{Binding QuantityText, Mode=TwoWay}" IsEnabled="{Binding CanEdit}"
-                                                               Style="{StaticResource WorkflowQuantity}" Keyboard="Numeric"
-                                                               MinimumWidthRequest="80" HorizontalTextAlignment="End"
-                                                               SemanticProperties.Description="{Binding QuantityDescription}"
-                                                               BindingContextChanged="OnQuantityContextChanged" />
+                                                        <local:QuantityInput Maximum="{Binding AvailableQuantity}">
+                                                            <Entry Text="{Binding QuantityText, Mode=TwoWay}" IsEnabled="{Binding CanEdit}"
+                                                                   Style="{StaticResource WorkflowQuantity}" Keyboard="Numeric"
+                                                                   MinimumWidthRequest="80"
+                                                                   SemanticProperties.Description="{Binding QuantityDescription}"
+                                                                   BindingContextChanged="OnQuantityContextChanged" />
+                                                        </local:QuantityInput>
                                                     </VerticalStackLayout>
                                                 </Grid>
                                             </DataTemplate>

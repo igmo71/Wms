@@ -159,10 +159,20 @@
                 <MudTd DataLabel="Факт">
                     @if (editFact)
                     {
-                        <MudTextField T="string" Value="@QuantityText(context)"
-                                      ValueChanged="@((string text) => EditQuantity(context, text))"
-                                      Immediate="true" Disabled="_submitting" Variant="Variant.Outlined" Margin="Margin.Dense"
-                                      aria-label="@($"Факт для строки {context.LineNumber}")" InputMode="@(InputMode.@decimal)" />
+                        <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                            <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small"
+                                           aria-label="Уменьшить количество на один"
+                                           Disabled="@(!TryStepQuantity(context, -1, out _))"
+                                           OnClick="@(() => StepQuantity(context, -1))" />
+                            <MudTextField T="string" Value="@QuantityText(context)"
+                                          ValueChanged="@((string text) => EditQuantity(context, text))"
+                                          Immediate="true" Disabled="_submitting" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                          aria-label="@($"Факт для строки {context.LineNumber}")" InputMode="@(InputMode.@decimal)" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small"
+                                           aria-label="Увеличить количество на один"
+                                           Disabled="@(!TryStepQuantity(context, 1, out _))"
+                                           OnClick="@(() => StepQuantity(context, 1))" />
+                        </MudStack>
                     }
                     else
                     {

@@ -28,9 +28,11 @@
                            IsVisible="False" HorizontalTextAlignment="End" />
                 </Grid>
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="Количество"
-                           ReturnType="Done" Focused="OnQuantityFocused" TextChanged="OnQuantityTextChanged"
-                           Completed="OnQuantityCompleted" Unfocused="OnQuantityUnfocused" />
+                    <local:QuantityInput x:Name="QuantityInputView" Stepped="OnQuantityStepped">
+                        <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="Количество"
+                               ReturnType="Done" Focused="OnQuantityFocused" TextChanged="OnQuantityTextChanged"
+                               Completed="OnQuantityCompleted" Unfocused="OnQuantityUnfocused" />
+                    </local:QuantityInput>
                     <Button x:Name="EntireRemainderButton" Grid.Column="1" Clicked="OnEntireRemainderClicked"
                             Loaded="OnNonScanControlLoaded" Padding="6,0"
                             SemanticProperties.Hint="Выбрать весь остаток" />

@@ -7,7 +7,7 @@
 
 <PageTitle>Инвентаризация</PageTitle>
 
-@if (_pendingOperation is { } pending)
+@if (!_isBusy && _pendingOperation is { } pending)
 {
     <MudAlert Severity="Severity.Info" Class="mb-3">
         Операция «@pending.Label» ожидает подтверждения результата.
@@ -19,7 +19,7 @@
     <MudAlert Severity="Severity.Error" Class="mb-3">@_errorMessage</MudAlert>
 }
 
-@if (_isLoading)
+@if (_isLoading && _inventoryCount?.Id != Id)
 {
     <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
 }
@@ -126,9 +126,8 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
                                          @bind-Value="_manualQuantity"
                                          Label="Фактически"
                                          Format="0.###"
-                                         Min="0"
-                                         Disabled="@InputsLocked"
-                                         HideSpinButtons="true" />
+                                         Min="0" Step="1"
+                                         Disabled="@InputsLocked" />
                     </MudItem>
                     <MudItem xs="12" sm="6" md="2">
                         <MudButton Color="Color.Primary"
@@ -187,10 +186,9 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
                                          Value="context.CountedQuantity"
                                          ValueChanged="quantity => UpdateQuantityAsync(context, quantity)"
                                          Format="0.###"
-                                         Min="0"
+                                         Min="0" Step="1"
                                          Disabled="@InputsLocked"
                                          Placeholder="Не пересчитано"
-                                         HideSpinButtons="true"
                                          Variant="Variant.Text" />
                     }
                     else

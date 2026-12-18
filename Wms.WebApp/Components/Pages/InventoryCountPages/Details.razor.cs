@@ -36,7 +36,7 @@ public partial class Details
     private bool _isBusy;
     private bool _isConfirming;
     private PendingCountOperation? _pendingOperation;
-    private bool InputsLocked => _isBusy || _isConfirming || _pendingOperation is not null;
+    private bool InputsLocked => _isLoading || _isBusy || _isConfirming || _pendingOperation is not null;
     private bool _operationFailed;
     private string? _errorMessage;
 
@@ -56,8 +56,11 @@ public partial class Details
     private async Task ReloadAsync()
     {
         _isLoading = true;
-        _details = await InventoryCountQueryService.GetAsync(Id);
-        _isLoading = false;
+        try
+        {
+            _details = await InventoryCountQueryService.GetAsync(Id);
+        }
+        finally { _isLoading = false; }
     }
 
     private async Task<IEnumerable<InventoryCountSkuSearchResult>> SearchSkusAsync(

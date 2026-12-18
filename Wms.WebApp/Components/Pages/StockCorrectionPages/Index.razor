@@ -85,7 +85,7 @@
                     <MudItem xs="12" sm="6" md="2">
                         <MudNumericField T="decimal?" @bind-Value="_quantity" Label="Количество"
                                          Adornment="Adornment.End" AdornmentText="@GetUnitText(_sku)"
-                                         Format="0.###" Min="0" Step="@(0.001m)" Immediate="true" HideSpinButtons="true"
+                                         Format="0.###" Min="0" Step="1" Immediate="true"
                                          Disabled="@(InputsLocked || _sku is null)" />
                     </MudItem>
                     <MudItem xs="12" md="2">

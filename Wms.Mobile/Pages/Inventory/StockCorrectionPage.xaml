@@ -35,8 +35,10 @@
                 <Border x:Name="EditPanel" IsVisible="False">
                     <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                         <Label x:Name="SelectedGroupLabel" FontFamily="OpenSansSemibold" />
-                        <Entry x:Name="QuantityEntry" Style="{StaticResource WorkflowQuantity}"
-                               Keyboard="Numeric" Placeholder="Количество" />
+                        <local:QuantityInput>
+                            <Entry x:Name="QuantityEntry" Style="{StaticResource WorkflowQuantity}"
+                                   Keyboard="Numeric" Placeholder="Количество" />
+                        </local:QuantityInput>
                         <Label x:Name="QuantityErrorLabel" IsVisible="False" Style="{StaticResource WorkflowError}" />
                     </VerticalStackLayout>
                 </Border>

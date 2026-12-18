@@ -140,6 +140,7 @@ public partial class ReplenishmentTaskPage : ContentPage
             var index = selectedGroup is null ? -1 : Array.FindIndex(groups,
                 x => x.ExpirationDate == selectedGroup.ExpirationDate);
             GroupPicker.SelectedIndex = index >= 0 ? index : groups.Length > 0 ? 0 : -1;
+            QuantityInputView.Maximum = SelectedGroup?.Available ?? 0;
             StockRows = _task.ActiveSourceStock
                 .Where(x => x.SkuId != _task.SkuId && x.AvailableQuantity > 0)
                 .Select(x => new ReplenishmentStockRow(x.SkuName ?? x.SkuId.ToString(),
@@ -167,6 +168,7 @@ public partial class ReplenishmentTaskPage : ContentPage
 
     private void OnGroupChanged(object? sender, EventArgs e)
     {
+        QuantityInputView.Maximum = SelectedGroup?.Available ?? 0;
         if (SelectedGroup is { } group)
             QuantityEntry.Text = Math.Min(Remaining, group.Available)
                 .ToString("0.###", CultureInfo.CurrentCulture);
@@ -305,6 +307,7 @@ public partial class ReplenishmentTaskPage : ContentPage
         _busy = busy;
         var canSelectAddress = !busy && !_process.HasPendingCommand && CanOperate;
         ReserveAddressButton.IsEnabled = DestinationAddressButton.IsEnabled = canSelectAddress;
+        GroupPicker.IsEnabled = QuantityEntry.IsEnabled = canSelectAddress;
         ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         RetryButton.IsVisible = !busy && _process.HasPendingCommand;

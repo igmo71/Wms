@@ -42,8 +42,10 @@
                             <Label x:Name="UnitLabel" Grid.Row="3" Grid.Column="1" FontAttributes="Bold" />
                         </Grid>
                         <Label Margin="0,6,0,0" Text="Количество в LPN" />
-                        <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="0"
-                               Completed="OnQuantityCompleted" />
+                        <local:QuantityInput>
+                            <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="0"
+                                   Completed="OnQuantityCompleted" />
+                        </local:QuantityInput>
                         <VerticalStackLayout x:Name="ExpirationPanel" IsVisible="False" Spacing="3">
                             <Label x:Name="ExpirationHintLabel" Style="{StaticResource WorkflowCaption}" />
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">

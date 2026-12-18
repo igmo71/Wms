@@ -150,11 +150,13 @@ public partial class PickingEntryPage : ContentPage
         LocationChoices.IsVisible = choosingLocation && _source is null;
         LocationChoices.IsEnabled = canInteract;
         QuantityCaptionLabel.IsVisible = !choosingLocation || _source is not null;
-        QuantityEntry.IsVisible = QuantityCaptionLabel.IsVisible;
+        QuantityInputView.IsVisible = QuantityCaptionLabel.IsVisible;
         ConfirmButton.IsVisible = QuantityCaptionLabel.IsVisible;
         InfoButton.IsEnabled = canInteract;
         QuantityEntry.IsEnabled = canInteract && !_needsPalletReturn
             && (_returnEntry is not null || _source is not null);
+        QuantityInputView.Maximum = _returnEntry?.Quantity
+            ?? (_source is { FromReserve: true } palletSource ? palletSource.SuggestedQuantity : decimal.MaxValue);
         HoldPalletButton.IsEnabled = canInteract;
         ReturnPalletButton.IsEnabled = canInteract;
         ShortageHintLabel.IsVisible = _returnEntry is null && _source is not null;

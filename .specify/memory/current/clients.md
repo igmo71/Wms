@@ -13,6 +13,15 @@ explicit sort chosen by the user. Lists of inventory movements and other event
 history retain their event order.
 Search fields provide a clear button. Clearing removes the current search
 filter or resets the search results when a query is required.
+SKU quantity editors accept manual decimal entry and provide controls that add
+or subtract one unit. Web uses numeric spin buttons and the warehouse queue fact
+editor offers adjacent increment and decrement buttons. TSD places a minus and
+plus button around the quantity field. Increasing an empty field enters one,
+and decreasing is bounded at zero. TSD prevents an increment past the known
+quantity limit for putaway, transfers, replenishment, whole-pallet picking and
+a return from picking. The controls follow the editor's availability and
+pending-command state. In putaway, a button adjustment confirms the edited
+quantity and enables the destination scan when the quantity is valid.
 The Web SKU catalog and document views preserve spaces in displayed SKU names
 so operators can copy a name into the catalog search. The catalog matches a
 substring of the stored name, including its spaces, before server paging.
@@ -134,6 +143,9 @@ that the hold delays shipment when there are confirmed picks. TSD shows that
 the draft holds the cell and separately notes any confirmed picks. The displayed
 expected shelf quantity has a minimum of zero. On TSD, a scan adds one to the
 confirmed group.
+Web keeps the existing inventory count table visible while saving and reloading
+the draft. The retry banner appears when the operation has returned without a
+confirmed result.
 When a date is required, the operator can choose an existing date, enter the
 label date or select «Срок неизвестен». On TSD, manual search opens from the
 toolbar and can add a discovered group and set its quantity. The SKU cards

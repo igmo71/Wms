@@ -481,6 +481,8 @@ for their clients.
 
 MAUI pages are grouped by operator workflow. Scanner adapters, feature HTTP
 clients, session handling, and platform helpers remain technical components.
+The shared `QuantityInput` layout adds decimal quantity step buttons around each
+workflow's native `Entry` and preserves its data bindings and input events.
 The Mobile project is the source of truth for build profiles. It embeds the API
 origin and environment label in assembly metadata alongside the build's Android
 identity. Navigation titles show the label in the page title or in the

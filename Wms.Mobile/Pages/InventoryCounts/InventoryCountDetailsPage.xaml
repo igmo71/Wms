@@ -91,15 +91,17 @@
                                             </Label>
                                         </HorizontalStackLayout>
 
-                                        <Entry Style="{StaticResource WorkflowQuantity}" IsVisible="{Binding IsEditing}" IsReadOnly="{Binding IsQuantityLocked}"
-                                               Keyboard="Numeric" Placeholder="Фактическое количество"
-                                               Text="{Binding QuantityText, Mode=TwoWay}">
-                                            <Entry.Triggers>
-                                                <DataTrigger Binding="{Binding HasQuantityError}" TargetType="Entry" Value="True">
-                                                    <Setter Property="TextColor" Value="Red" />
-                                                </DataTrigger>
-                                            </Entry.Triggers>
-                                        </Entry>
+                                        <local:QuantityInput IsVisible="{Binding IsEditing}">
+                                            <Entry Style="{StaticResource WorkflowQuantity}" IsReadOnly="{Binding IsQuantityLocked}"
+                                                   Keyboard="Numeric" Placeholder="Фактическое количество"
+                                                   Text="{Binding QuantityText, Mode=TwoWay}">
+                                                <Entry.Triggers>
+                                                    <DataTrigger Binding="{Binding HasQuantityError}" TargetType="Entry" Value="True">
+                                                        <Setter Property="TextColor" Value="Red" />
+                                                    </DataTrigger>
+                                                </Entry.Triggers>
+                                            </Entry>
+                                        </local:QuantityInput>
                                     </VerticalStackLayout>
                                 </Border>
                             </DataTemplate>

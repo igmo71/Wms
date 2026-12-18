@@ -343,6 +343,7 @@ public sealed class InventoryTransferQuantityRow(MobileInventoryTransferStockGro
 
     internal MobileInventoryTransferStockGroup Group { get; } = group;
     internal Entry? Input { get; set; }
+    public decimal AvailableQuantity => Group.AvailableQuantity;
     public bool CanEdit => Group.AvailableQuantity > 0;
     public string ExpirationText => $"Срок {Group.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан"}";
     public string AccountingText => $"Остаток {Group.AccountingQuantity:0.###}";

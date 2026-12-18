@@ -93,8 +93,10 @@
                 <Label x:Name="StockLabel" Style="{StaticResource WorkflowCaption}" />
                 <Label x:Name="ExpiryLabel" FontSize="13" />
                 <Label x:Name="QuantityCaptionLabel" Text="Количество" FontSize="12" />
-                <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
-                       Placeholder="Количество" />
+                <local:QuantityInput x:Name="QuantityInputView">
+                    <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
+                           Placeholder="Количество" />
+                </local:QuantityInput>
                 <Label x:Name="ShortageHintLabel" Text="Если найдено меньше предложенного, укажите весь фактический остаток этого SKU и срока в ячейке, включая ноль."
                        Style="{StaticResource WorkflowCaption}" />
             </VerticalStackLayout>

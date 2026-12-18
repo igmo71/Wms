@@ -157,6 +157,12 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     private async void OnQuantityUnfocused(object? sender, FocusEventArgs e) =>
         await ConfirmQuantityAsync();
 
+    private async void OnQuantityStepped(object? sender, EventArgs e)
+    {
+        QuantityEntry.Unfocus();
+        await ConfirmQuantityAsync();
+    }
+
     private async void OnEntireRemainderClicked(object? sender, EventArgs e)
     {
         if (_busy || _pending is not null || _item is null) return;
@@ -199,6 +205,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     private void UpdateRemainder()
     {
         if (_item is null) return;
+        QuantityInputView.Maximum = _item.RemainingQuantity;
         RemainingLabel.Text = $"Осталось {_item.RemainingQuantity:0.###} {_item.UnitOfMeasure ?? "—"}";
         EntireRemainderButton.Text = _item.RemainingQuantity.ToString("0.###");
     }

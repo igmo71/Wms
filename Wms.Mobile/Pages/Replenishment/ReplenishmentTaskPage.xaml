@@ -57,8 +57,10 @@
                             <Picker x:Name="GroupPicker" Title="Срок годности"
                                     ItemDisplayBinding="{Binding DisplayText}"
                                     SelectedIndexChanged="OnGroupChanged" />
-                            <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
-                                   Placeholder="Фактически перенесено" />
+                            <local:QuantityInput x:Name="QuantityInputView">
+                                <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
+                                       Placeholder="Фактически перенесено" />
+                            </local:QuantityInput>
                             <Button x:Name="DestinationAddressButton" Style="{StaticResource LocationAddressCard}"
                                     SemanticProperties.Hint="Открыть подтверждение переноса"
                                     Clicked="OnDestinationAddressClicked" />
