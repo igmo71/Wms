@@ -78,7 +78,7 @@
                     Смотрите остатки по складам, ячейкам и срокам годности, проверяйте
                     доступное для отбора количество, историю движений и обороты.
                 </p>
-                <AuthorizeView Roles="@ApplicationRoles.WmsUser">
+                <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager">
                     <div class="home-links">
                         <a href="inventory-balances">Остатки</a>
                         <a href="inventory-movements">Движения</a>
@@ -123,7 +123,7 @@
                     вошли в отчёт по мотивации. Проверяйте остатки без указанного срока годности
                     и сверяйте остатки WMS с 1С.
                 </p>
-                <AuthorizeView Roles="@ApplicationRoles.WmsUser">
+                <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager">
                     <div class="home-links">
                         <a href="reports/employee-performance">Производительность</a>
                         <a href="reports/employee-motivation">Отчёт по мотивации</a>

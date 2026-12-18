@@ -41,6 +41,23 @@ public sealed class UserRoleSafetyTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Mobile_login_accounts_require_a_warehouse_role()
+    {
+        await CreateAsync("administrator", ApplicationRoles.Administrator);
+        await CreateAsync("operator", ApplicationRoles.Operator);
+        await CreateAsync("manager", ApplicationRoles.Manager);
+        await CreateAsync("combined", ApplicationRoles.Administrator, ApplicationRoles.Manager);
+
+        var users = new ApplicationUserQueryService(_database);
+        var webAccounts = await users.GetLoginAccountsAsync();
+        Assert.Equal(4, webAccounts.Length);
+        var mobileAccounts = await users.GetLoginAccountsAsync(warehouseWorkOnly: true);
+        Assert.Equal(3, mobileAccounts.Length);
+        Assert.DoesNotContain(mobileAccounts, x => x.Email == "administrator@example.test");
+        Assert.Contains(mobileAccounts, x => x.Email == "combined@example.test");
+    }
+
+    [Fact]
     public async Task Concurrent_demotion_and_block_preserve_one_active_multi_role_administrator()
     {
         var first = await CreateAsync("first", ApplicationRoles.Administrator, ApplicationRoles.Manager);

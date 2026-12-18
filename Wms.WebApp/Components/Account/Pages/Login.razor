@@ -93,7 +93,7 @@
         Input ??= new();
         editContext = new EditContext(Input);
         HttpContext.Response.Headers.CacheControl = "no-store";
-        loginAccounts = await UserQueries.GetLoginAccountsAsync(HttpContext.RequestAborted);
+        loginAccounts = await UserQueries.GetLoginAccountsAsync(ct: HttpContext.RequestAborted);
 
         if (HttpMethods.IsGet(HttpContext.Request.Method))
         {

@@ -767,6 +767,18 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
     }
 
     [Fact]
+    public async Task Lpn_issuance_requires_a_warehouse_role()
+    {
+        var context = Command("lpn-administrator");
+        var issuer = LpnIssuer(database);
+        Error(await issuer.ExecuteAsync(1, context), OperationErrorType.Conflict);
+
+        await using var verify = database.CreateDbContext();
+        Assert.False(await verify.LicensePlateNumberBatches.AnyAsync(x => x.IssuedBy == context.UserId));
+        Assert.False(await verify.CommandReceipts.AnyAsync(x => x.RequestId == context.RequestId));
+    }
+
+    [Fact]
     public async Task Concurrent_lpn_issuance_is_unique_and_duplicate_request_is_once_only()
     {
         var duplicateContext = Command("lpn-race");
@@ -812,7 +824,17 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
     }
 
     private static IssueLicensePlateNumberBatch LpnIssuer(IDbContextFactory<ApplicationDbContext> factory) =>
-        new(new NewCommandExecutor(new CommandExecutionStore(factory)), TimeProvider.System);
+        new(new NewCommandExecutor(new CommandExecutionStore(factory)),
+            new WarehousePermission(new LpnIssuancePermission()), TimeProvider.System);
+
+    private sealed class LpnIssuancePermission : IWarehousePermissionStore
+    {
+        public Task<bool> HasManagerRoleAsync(string userId, CancellationToken ct) =>
+            Task.FromResult(userId == "lpn-independent-b");
+
+        public Task<bool> HasOperatorRoleAsync(string userId, CancellationToken ct) =>
+            Task.FromResult(userId is "lpn-cleanup" or "lpn-race" or "lpn-independent-a");
+    }
 
     private sealed record NewCloseState(
         Guid WarehouseId, Guid OrderId, Guid LocationId, Guid SkuId, Guid LpnId);

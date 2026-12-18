@@ -1,6 +1,6 @@
 @page "/reports/undated-expiration-stock"
 @using Microsoft.AspNetCore.Authorization
-@attribute [Authorize(Roles = ApplicationRoles.WmsUser)]
+@attribute [Authorize(Roles = ApplicationRoles.OperatorOrManager)]
 @using Wms.Application.Reports
 @using Wms.Data
 @using Wms.Domain

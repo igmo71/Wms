@@ -5,14 +5,25 @@ namespace Wms.Data;
 
 public sealed class ApplicationUserQueryService(IDbContextFactory<ApplicationDbContext> dbContextFactory)
 {
-    public async Task<(string DisplayName, string Email)[]> GetLoginAccountsAsync(CancellationToken ct = default)
+    public async Task<(string DisplayName, string Email)[]> GetLoginAccountsAsync(
+        bool warehouseWorkOnly = false, CancellationToken ct = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
-        var accounts = await dbContext.Users
+        var query = dbContext.Users
             .AsNoTracking()
             .Where(user => user.EmailConfirmed && user.Email != null && user.Email != ""
-                && (!user.LockoutEnabled || user.LockoutEnd != DateTimeOffset.MaxValue))
+                && (!user.LockoutEnabled || user.LockoutEnd != DateTimeOffset.MaxValue));
+        if (warehouseWorkOnly)
+        {
+            query = query.Where(user => (from membership in dbContext.UserRoles
+                join role in dbContext.Roles on membership.RoleId equals role.Id
+                where membership.UserId == user.Id
+                    && (role.Name == ApplicationRoles.Operator || role.Name == ApplicationRoles.Manager)
+                select membership).Any());
+        }
+
+        var accounts = await query
             .Select(user => new { user.DisplayName, Email = user.Email! })
             .ToListAsync(ct);
 

@@ -1,4 +1,5 @@
 @page "/inventory-balances"
+@attribute [Authorize(Roles = ApplicationRoles.OperatorOrManager)]
 @using Wms.Domain
 
 <PageTitle>Остатки</PageTitle>

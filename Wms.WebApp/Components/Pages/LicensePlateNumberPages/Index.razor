@@ -1,4 +1,5 @@
 @page "/lpn-labels"
+@attribute [Authorize(Roles = ApplicationRoles.OperatorOrManager)]
 @using Wms.Domain
 
 <PageTitle>Этикетки LPN</PageTitle>

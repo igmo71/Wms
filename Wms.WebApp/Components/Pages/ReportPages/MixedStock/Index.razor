@@ -4,7 +4,7 @@
 @using Wms.Common
 @using Wms.Data
 @using Wms.Domain
-@attribute [Authorize(Roles = ApplicationRoles.ManagerOrAdministrator)]
+@attribute [Authorize(Roles = ApplicationRoles.Manager)]
 @implements IDisposable
 @inject GetMixedStockViolations Report
 @inject WarehouseQueries Warehouses

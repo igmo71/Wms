@@ -4,8 +4,11 @@
 
 WebApp uses ASP.NET Core Identity with three independent roles. `Operator`
 performs ordinary warehouse operations; `Manager` makes receiving control
-decisions and handles exceptions; `Administrator` manages configuration and
-users. Combined duties require explicit membership in each relevant role.
+decisions and handles exceptions; `Administrator` grants access to the
+«Конфигурация» group (user administration, badge printing and cutover from the
+legacy WMS). Combined duties require explicit membership in each relevant role.
+The home page, Web sign-in and personal account management are shared account
+features.
 Receiving manager actions require explicit `Manager` membership, including
 for an administrator. Mobile
 receiving and putaway require `Operator`; approving a Mobile manager exception
@@ -16,7 +19,7 @@ LPN, correct or delete a closed LPN, delete an unplaced receiving order,
 and reopen an order without `Operator`.
 An `Operator` with `Manager` may edit, clear, or cancel another user's open LPN
 in Mobile.
-Imported catalog lists are visible to `Manager` and `Administrator`; manual
+Imported catalog lists are visible to `Manager`; manual
 synchronization from WebApp or the catalog import API requires `Manager` at
 execution. Removing a local barcode association on the Web barcode page also
 requires `Manager` at execution; imported associations cannot be removed there.
@@ -39,7 +42,12 @@ The Web [cell stock statement](clients.md#cell-stock-statement) and
 [empty cells report](clients.md#empty-cells-report) require explicit
 `Manager` membership for the pages, report reads, and filter lookups.
 The Web [mixed stock report](clients.md#mixed-stock-report) requires
-`Manager` or `Administrator` membership for the page and report reads.
+`Manager` membership for the page and report reads. The cutover protocol shows
+its own mixed-stock information as part of configuration.
+Web balances, movements, turnovers, undated-expiration stock, employee performance
+and employee motivation (including breakdowns) require `Operator` or `Manager`.
+The Web LPN list and batch issuance require `Operator` or `Manager`; the label
+printing endpoint requires `Operator`.
 The cutover topology confirmation command
 and the opening-stock confirmation command require explicit `Administrator`
 membership.
@@ -58,7 +66,10 @@ excluding accounts blocked by an administrator. The list sorts by display name
 and then by email. Matching names appear as separate options with the same
 label. The selected email identifies the account in the sign-in request.
 Mobile reads the names and emails before sign-in using
-`GET /api/mobile/v1/auth/accounts`.
+`GET /api/mobile/v1/auth/accounts`. The list contains accounts with `Operator`
+or `Manager` membership, which also authorizes Mobile login, session refresh
+and common warehouse lookups. Individual warehouse workflows have their own
+role checks.
 
 Web and Mobile use the same Identity password. Setting or changing a password
 requires only a length of 3 to 100 characters. Existing passwords are verified

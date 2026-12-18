@@ -61,7 +61,7 @@ public class Program
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy(
                 MobileAuthorization.WarehouseOperatorPolicy,
-                policy => policy.RequireRole(ApplicationRoles.All))
+                policy => policy.RequireRole(ApplicationRoles.Operator, ApplicationRoles.Manager))
             .AddPolicy(
                 MobileAuthorization.ReceivingWorkerPolicy,
                 policy => policy.RequireRole(ApplicationRoles.Operator))

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Commands;
 using Wms.Common;
@@ -7,16 +8,20 @@ using Wms.Domain;
 
 namespace Wms.Application.LicensePlateNumbers;
 
-public sealed class IssueLicensePlateNumberBatch(CommandExecutor executor, TimeProvider clock)
+public sealed class IssueLicensePlateNumberBatch(CommandExecutor executor, WarehousePermission permission, TimeProvider clock)
 {
     public const string CommandType = "lpn-label.issue-batch";
     public const string IssuedEventType = "lpn-label.batch-issued";
 
-    public Task<OperationResult<Guid>> ExecuteAsync(
+    public async Task<OperationResult<Guid>> ExecuteAsync(
         int quantity, CommandContext context, CancellationToken ct = default)
     {
+        var access = await permission.RequireOperatorOrManagerAsync(context.UserId, ct);
+        if (!access.IsSuccess)
+            return access.Error!;
+
         var hash = CommandExecutor.ComputeHash(quantity.ToString(CultureInfo.InvariantCulture));
-        return executor.ExecuteAsync(CommandType, context.RequestId, hash, context.UserId,
+        return await executor.ExecuteAsync(CommandType, context.RequestId, hash, context.UserId,
             (session, _) => Task.FromResult(StageBatch(session, quantity, context)), ct);
     }
 

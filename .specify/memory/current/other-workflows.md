@@ -89,7 +89,7 @@ Clearing the warehouse in details also returns to the all-warehouses summary.
 ## Employee motivation report
 
 The Web «Отчет по мотивации» follows the employee-performance report's
-access rules, including Operators and Managers. It has one row per employee
+[access rules](identity.md#identity-and-access). It has one row per employee
 and filters by calendar period, warehouse and employee. A selectable default
 warehouse from the signed-in user's profile initializes the filter on a fresh
 open. An explicit selection or an explicitly cleared filter survives a trip

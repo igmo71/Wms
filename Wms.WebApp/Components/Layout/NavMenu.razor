@@ -28,33 +28,31 @@
                 <MudNavLink Href="inventory-counts" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Инвентаризация</MudNavLink>
                 <MudNavLink Href="inventory-transfers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.MoveUp">Перемещения</MudNavLink>
             </AuthorizeView>
-            <MudNavGroup Title="Остатки и Обороты" Icon="@Icons.Material.Filled.Inventory">
-                <AuthorizeView Roles="@ApplicationRoles.Manager" Context="cellStockStatementContext">
-                    <MudNavLink Href="reports/cell-stock-statement" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Ведомость</MudNavLink>
-                </AuthorizeView>
-                <MudNavLink Href="inventory-balances" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory">Остатки</MudNavLink>
-                <MudNavLink Href="inventory-movements" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SwapHoriz">Движения</MudNavLink>
-                <MudNavLink Href="inventory-turnovers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.History">Обороты</MudNavLink>
-            </MudNavGroup>
-            <MudNavGroup Title="Отчеты" Icon="@Icons.Material.Filled.Assessment">
-                <MudNavLink Href="reports/employee-performance" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Groups">Производительность сотрудников</MudNavLink>
-                <MudNavLink Href="reports/employee-motivation" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Отчет по мотивации</MudNavLink>
-                <MudNavLink Href="reports/undated-expiration-stock" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.EventBusy">Остатки без срока</MudNavLink>
-                <AuthorizeView Roles="@ApplicationRoles.ManagerOrAdministrator" Context="mixedStockContext">
-                    <MudNavLink Href="reports/mixed-stock" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Смешение SKU</MudNavLink>
-                </AuthorizeView>
-                <AuthorizeView Roles="@ApplicationRoles.Manager" Context="managerReportsContext">
-                    <MudNavLink Href="reports/empty-cells" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory2">Пустые ячейки</MudNavLink>
-                    <MudNavLink Href="reports/stock-reconciliation" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CompareArrows">Сверка остатков</MudNavLink>
-                </AuthorizeView>
-            </MudNavGroup>
-            <AuthorizeView Roles="@ApplicationRoles.ManagerOrAdministrator" Context="catalogContext">
+            <AuthorizeView Roles="@ApplicationRoles.OperatorOrManager" Context="warehouseReportsContext">
+                <MudNavGroup Title="Остатки и Обороты" Icon="@Icons.Material.Filled.Inventory">
+                    <AuthorizeView Roles="@ApplicationRoles.Manager" Context="cellStockStatementContext">
+                        <MudNavLink Href="reports/cell-stock-statement" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Ведомость</MudNavLink>
+                    </AuthorizeView>
+                    <MudNavLink Href="inventory-balances" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory">Остатки</MudNavLink>
+                    <MudNavLink Href="inventory-movements" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.SwapHoriz">Движения</MudNavLink>
+                    <MudNavLink Href="inventory-turnovers" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.History">Обороты</MudNavLink>
+                </MudNavGroup>
+                <MudNavGroup Title="Отчеты" Icon="@Icons.Material.Filled.Assessment">
+                    <MudNavLink Href="reports/employee-performance" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Groups">Производительность сотрудников</MudNavLink>
+                    <MudNavLink Href="reports/employee-motivation" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Assessment">Отчет по мотивации</MudNavLink>
+                    <MudNavLink Href="reports/undated-expiration-stock" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.EventBusy">Остатки без срока</MudNavLink>
+                    <AuthorizeView Roles="@ApplicationRoles.Manager" Context="managerReportsContext">
+                        <MudNavLink Href="reports/mixed-stock" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Смешение SKU</MudNavLink>
+                        <MudNavLink Href="reports/empty-cells" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory2">Пустые ячейки</MudNavLink>
+                        <MudNavLink Href="reports/stock-reconciliation" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.CompareArrows">Сверка остатков</MudNavLink>
+                    </AuthorizeView>
+                </MudNavGroup>
+            </AuthorizeView>
+            <AuthorizeView Roles="@ApplicationRoles.Manager" Context="catalogContext">
                 <MudNavGroup Title="Справочники" Icon="@Icons.Material.Filled.Settings">
                     <MudNavLink Href="warehouses" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Warehouse">Склады</MudNavLink>
-                    <AuthorizeView Roles="@ApplicationRoles.Manager" Context="topologyContext">
-                        <MudNavLink Href="zones" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.GridView">Зоны</MudNavLink>
-                        <MudNavLink Href="storage-locations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory2">Топология</MudNavLink>
-                    </AuthorizeView>
+                    <MudNavLink Href="zones" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.GridView">Зоны</MudNavLink>
+                    <MudNavLink Href="storage-locations" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Inventory2">Топология</MudNavLink>
                     <MudNavLink Href="stock-keeping-units" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Category">SKU</MudNavLink>
                     <MudNavLink Href="partners" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Handshake">Партнёры</MudNavLink>
                     <MudNavLink Href="individuals" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Person">Физические лица</MudNavLink>
@@ -62,9 +60,7 @@
                     <MudNavLink Href="sku-barcodes" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.QrCode">Штрихкоды</MudNavLink>
                     <MudNavLink Href="units-of-measure" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Straighten">Единицы измерения</MudNavLink>
                     <MudNavLink Href="delivery-directions" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.AccountTree">Направления доставки</MudNavLink>
-                    <AuthorizeView Roles="@ApplicationRoles.Manager" Context="warehouseQueueReasonsContext">
-                        <MudNavLink Href="warehouse-queue-reasons" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Причины расхождений СО</MudNavLink>
-                    </AuthorizeView>
+                    <MudNavLink Href="warehouse-queue-reasons" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.FactCheck">Причины расхождений СО</MudNavLink>
                 </MudNavGroup>
             </AuthorizeView>
             @* <MudNavLink Href="auth" Match="NavLinkMatch.Prefix" Icon="@Icons.Material.Filled.Lock">Auth Required</MudNavLink> *@

@@ -126,7 +126,7 @@ public class Program
             return items.Count == 0 ? Results.NotFound("Этикетки не найдены.")
                 : Results.Content(Printing.LicensePlateNumberPrintDocument.Render(items, roll == true),
                     "text/html; charset=utf-8");
-        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator, ApplicationRoles.Administrator));
+        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator));
         app.MapGet("/storage-locations/print/{id:guid}", async Task<IResult> (Guid id, bool? batch,
             StorageLocationQueryService locations,
             HttpContext context, CancellationToken ct) =>

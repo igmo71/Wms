@@ -1,4 +1,5 @@
 @page "/inventory-movements"
+@attribute [Authorize(Roles = ApplicationRoles.OperatorOrManager)]
 @using Wms.Application.Inventory.Movements
 @using Wms.Common
 @using Wms.Domain

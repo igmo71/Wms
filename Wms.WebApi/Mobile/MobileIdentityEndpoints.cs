@@ -46,7 +46,7 @@ internal static class MobileIdentityEndpoints
         CancellationToken ct)
     {
         context.Response.Headers.CacheControl = "no-store";
-        var accounts = await users.GetLoginAccountsAsync(ct);
+        var accounts = await users.GetLoginAccountsAsync(warehouseWorkOnly: true, ct: ct);
         return TypedResults.Ok(accounts.Select(account =>
             new MobileLoginAccount(account.DisplayName, account.Email)).ToArray());
     }
@@ -66,7 +66,9 @@ internal static class MobileIdentityEndpoints
         }
 
         var user = await userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null)
+        if (user is null
+            || (!await userManager.IsInRoleAsync(user, ApplicationRoles.Operator)
+                && !await userManager.IsInRoleAsync(user, ApplicationRoles.Manager)))
         {
             return AuthenticationFailed();
         }
@@ -119,6 +121,9 @@ internal static class MobileIdentityEndpoints
         }
 
         var principal = await signInManager.CreateUserPrincipalAsync(user);
+        if (!principal.IsInRole(ApplicationRoles.Operator) && !principal.IsInRole(ApplicationRoles.Manager))
+            return TypedResults.Unauthorized();
+
 
         return TypedResults.SignIn(
             principal,

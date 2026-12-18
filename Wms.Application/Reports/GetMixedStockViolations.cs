@@ -12,16 +12,14 @@ public interface IMixedStockViolationStore
 
 public sealed class GetMixedStockViolations(
     IMixedStockViolationStore store,
-    IWarehousePermissionStore permissions,
-    IWarehouseAdministratorPermissionStore administrators)
+    WarehousePermission permission)
 {
     public async Task<OperationResult<IReadOnlyList<MixedStockViolation>>> ExecuteAsync(
         string? userId, Guid warehouseId, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(userId)
-            || (!await permissions.HasManagerRoleAsync(userId, ct)
-                && !await administrators.HasAdministratorRoleAsync(userId, ct)))
-            return OperationError.Conflict("Для просмотра отчёта требуется роль Manager или Administrator.");
+        var access = await permission.RequireManagerAsync(userId, ct);
+        if (!access.IsSuccess)
+            return access.Error!;
 
         if (warehouseId == Guid.Empty)
             return OperationError.Invalid("Выберите склад.");
