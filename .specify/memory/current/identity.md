@@ -7,6 +7,9 @@ performs ordinary warehouse operations; `Manager` makes receiving control
 decisions and handles exceptions; `Administrator` grants access to the
 «Конфигурация» group (user administration, badge printing and cutover from the
 legacy WMS). Combined duties require explicit membership in each relevant role.
+`Operator` and `Manager` may intentionally share permissions for operations or
+information required by both warehouse roles. Review and change individual
+grants in response to a concrete business or access-control need.
 The home page, Web sign-in and personal account management are shared account
 features.
 Receiving manager actions require explicit `Manager` membership, including
