@@ -6,15 +6,14 @@ using Wms.Domain.Enums;
 namespace Wms.Application.Replenishment;
 
 public sealed record ReplenishmentTaskListItem(
-    Guid Id, Guid PickingAssemblyId, string AssemblyNumber,
+    Guid Id, IReadOnlyList<string> AssemblyNumbers,
     Guid StockKeepingUnitId, string? SkuCode, string? SkuName,
-    decimal OrderedQuantity, decimal TransferredQuantity,
+    decimal OrderedQuantity, decimal TransferredQuantity, decimal RemainingQuantity,
     ReplenishmentTaskStatus Status, string? AssignedTo,
     DateTimeOffset OrderedAtUtc, ShippingOrderQueue PriorityQueue,
     Guid? RecommendedSourceLocationId, string? RecommendedSourceCode,
     Guid? RecommendedDestinationLocationId, string? RecommendedDestinationCode)
 {
-    public decimal RemainingQuantity => OrderedQuantity - TransferredQuantity;
     public string? RecommendedSourceName { get; init; }
     public string? RecommendedDestinationName { get; init; }
 }
@@ -32,9 +31,8 @@ public sealed class GetReplenishmentTasks(
 
         var entries = await store.ReadQueueAsync(warehouseId, ct);
         var ordered = entries.Select(x =>
-            new ReplenishmentTaskListItem(x.Id, x.PickingAssemblyId,
-                x.AssemblyNumber, x.StockKeepingUnitId, x.SkuCode, x.SkuName,
-                x.OrderedQuantity, x.TransferredQuantity, x.Status, x.AssignedTo,
+            new ReplenishmentTaskListItem(x.Id, x.AssemblyNumbers, x.StockKeepingUnitId, x.SkuCode, x.SkuName,
+                x.OrderedQuantity, x.TransferredQuantity, x.RemainingQuantity, x.Status, x.AssignedTo,
                 x.OrderedAtUtc, x.SourceQueues.OrderBy(ShippingQueuePriority.Rank).FirstOrDefault(),
                 x.RecommendedSourceLocationId, x.RecommendedSourceCode,
                 x.RecommendedDestinationLocationId,

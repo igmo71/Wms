@@ -7,9 +7,6 @@ public enum ZoneType
     [Display(Name = "Комплектация")]
     Storage = 1,
 
-    [Display(Name = "Транзит")]
-    Transit = 2,
-
     [Display(Name = "Приёмка")]
     Receiving = 3,
 

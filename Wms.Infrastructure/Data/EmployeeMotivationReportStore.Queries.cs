@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Wms.Application.Inventory.Transfers;
 using Wms.Application.Reports;
 using Wms.Domain;
 
@@ -168,19 +167,9 @@ public sealed partial class EmployeeMotivationReportStore(IDbContextFactory<Appl
         var warehouseIds = operations.Select(x => x.WarehouseId).Distinct().ToArray();
         var warehouseNames = await db.Warehouses.AsNoTracking().Where(x => warehouseIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
-        var transferIds = operations.Where(x => x.DocumentKind == EmployeeMotivationDocumentKind.InventoryTransfer)
-            .Select(x => x.DocumentId).Distinct().ToArray();
-        HashSet<Guid> visibleTransfers = viewer.CanOpenWarehouseDocuments && transferIds.Length > 0
-            ? (await InventoryTransferQueryStore.Visible(db, db.InventoryTransfers.AsNoTracking(),
-                new TransferViewer(viewer.UserId, viewer.CanOpenOtherTransit))
-                .Where(x => transferIds.Contains(x.Id)).Select(x => x.Id).ToArrayAsync(ct)).ToHashSet()
-            : [];
+        var canOpen = viewer.CanOpenWarehouseDocuments;
 
-        bool CanOpen(EmployeeMotivationOperation operation) => viewer.CanOpenWarehouseDocuments
-            && (operation.DocumentKind != EmployeeMotivationDocumentKind.InventoryTransfer
-                || visibleTransfers.Contains(operation.DocumentId));
-
-        var visibleFacts = operations.Where(CanOpen).SelectMany(x => x.Facts).ToArray();
+        var visibleFacts = canOpen ? operations.SelectMany(x => x.Facts).ToArray() : [];
         var skuIds = visibleFacts.Select(x => x.SkuId).OfType<Guid>().Distinct().ToArray();
         var skuNames = await db.StockKeepingUnits.AsNoTracking().Where(x => skuIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.ArticleNumber ?? x.Code, ct);
@@ -197,7 +186,6 @@ public sealed partial class EmployeeMotivationReportStore(IDbContextFactory<Appl
         return groups.Select(group =>
         {
             var operation = group[0];
-            var canOpen = CanOpen(operation);
             var totals = Summarize(group);
             EmployeeMotivationFactDetail[] details = canOpen
                 ? group.SelectMany(x => x.Facts).OrderBy(x => x.OccurredAtUtc).Select(fact =>

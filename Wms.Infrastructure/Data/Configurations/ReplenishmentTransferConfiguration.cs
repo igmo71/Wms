@@ -10,6 +10,10 @@ internal sealed class ReplenishmentTransferConfiguration : IEntityTypeConfigurat
     public void Configure(EntityTypeBuilder<ReplenishmentTransfer> builder)
     {
         builder.HasKey(x => x.Id);
+        builder.HasMany(x => x.Allocations).WithOne().HasForeignKey(x => x.ReplenishmentTransferId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.Navigation(x => x.Allocations).HasField("_allocations")
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
         builder.Property(x => x.Quantity).HasPrecision(WarehouseQuantity.Precision, WarehouseQuantity.Scale);
         builder.Property(x => x.ExpirationDate).HasColumnType("date");
         builder.Property(x => x.ConfirmedBy).HasMaxLength(DefaultConfiguration.Guid).IsRequired();

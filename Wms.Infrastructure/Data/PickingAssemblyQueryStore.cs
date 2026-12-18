@@ -222,10 +222,12 @@ public sealed class PickingAssemblyQueryStore(
             .Include(x => x.BaseUnitOfMeasure)
             .Where(x => skuIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
+        var today = DateOnly.FromDateTime(DateTime.Today);
         var receivingStock = await db.InventoryBalances.AsNoTracking()
             .Where(x => x.WarehouseId == assembly.WarehouseId
                 && skuIds.Contains(x.StockKeepingUnitId)
-                && x.StorageLocation!.Zone!.Type == ZoneType.Receiving)
+                && x.StorageLocation!.Zone!.Type == ZoneType.Receiving
+                && (x.ExpirationDate == null || x.ExpirationDate >= today))
             .GroupBy(x => x.StockKeepingUnitId)
             .Select(group => new { SkuId = group.Key, Quantity = group.Sum(x => x.Quantity) })
             .ToDictionaryAsync(x => x.SkuId, x => x.Quantity, ct);

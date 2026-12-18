@@ -130,9 +130,12 @@ public sealed class CellStockStatementStore(
     private static IQueryable<Warehouse> AvailableWarehouses(ApplicationDbContext db) =>
         db.Warehouses.AsNoTracking().Where(x => !x.DeletionMark);
 
-    private static IQueryable<StorageLocation> PhysicalLocations(ApplicationDbContext db, Guid warehouseId) =>
-        db.StorageLocations.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouseId && (x.Zone == null || x.Zone.Type != ZoneType.Transit));
+    private static IQueryable<StorageLocation> PhysicalLocations(ApplicationDbContext db, Guid warehouseId)
+    {
+        var zoneTypes = CellStockStatementFilter.PhysicalZoneTypes.ToArray();
+        return db.StorageLocations.AsNoTracking()
+            .Where(x => x.WarehouseId == warehouseId && (x.Zone == null || EF.Constant(zoneTypes).Contains(x.Zone.Type)));
+    }
 
     private static Task<CellStockLocation[]> ReadTopologyAsync(
         ApplicationDbContext db, Guid warehouseId, CancellationToken ct) =>

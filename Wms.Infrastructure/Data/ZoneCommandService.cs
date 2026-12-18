@@ -20,10 +20,6 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
             return OperationError.NotFound($"Зона '{command.Id}' не найдена.");
         }
 
-        if (zone?.Type == ZoneType.Transit || command.Type == ZoneType.Transit
-            || string.Equals(command.Code?.Trim(), OperatorTransitLocation.SystemZoneCode, StringComparison.OrdinalIgnoreCase))
-            return OperationError.Invalid("Зона Транзит управляется системой.");
-
         Guid? originalWarehouseId = zone?.WarehouseId;
         var originalType = zone?.Type;
 
@@ -72,8 +68,6 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
 
         if (!zone.DeletionMark)
         {
-            if (zone.Type == ZoneType.Transit)
-                return OperationError.Invalid("Зона Транзит управляется системой.");
             zone.Deactivate();
             await AdvanceLocationRevisionsAsync(dbContext, zone.Id, ct);
         }
@@ -93,8 +87,6 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
             return OperationError.NotFound($"Зона '{id}' не найдена.");
         }
 
-        if (zone.Type == ZoneType.Transit)
-            return OperationError.Invalid("Зона Транзит управляется системой.");
         if (zone.Warehouse is null || zone.Warehouse.DeletionMark)
         {
             return OperationError.Invalid("Зону можно активировать только в активном складе.");

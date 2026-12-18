@@ -39,8 +39,7 @@ public partial class ReplenishmentTaskPage : ContentPage
         _task?.Cycles.SingleOrDefault(x => x.CompletedAtUtc is null);
     private ReplenishmentGroupRow? SelectedGroup =>
         GroupPicker.SelectedItem as ReplenishmentGroupRow;
-    private decimal Remaining => Math.Max(0, (_task?.OrderedQuantity ?? 0)
-        - (_task?.TransferredQuantity ?? 0));
+    private decimal Remaining => _task?.RemainingQuantity ?? 0m;
     private bool CanOperate => _task is not null &&
         (_task.AssignedTo is null || _task.AssignedTo == _selection.CurrentUserId);
 
@@ -96,9 +95,9 @@ public partial class ReplenishmentTaskPage : ContentPage
         if (_task is null) return;
         var cycle = ActiveCycle;
         SkuLabel.Text = _task.SkuName ?? _task.SkuId.ToString();
-        var progress = $"Проведено {_task.TransferredQuantity:0.###} из "
-            + $"{_task.OrderedQuantity:0.###}; осталось {Remaining:0.###}";
-        var match = _task.TransferredQuantity > 0 && _task.TransferredQuantity == _task.OrderedQuantity;
+        var progress = $"Заказано {_task.OrderedQuantity:0.###} · Перенесено {_task.TransferredQuantity:0.###}"
+            + $" · Осталось {Remaining:0.###}";
+        var match = _task.Status == MobileReplenishmentTaskStatus.Completed;
         ProgressLabel.FormattedText = match
             ? DocumentStatusSymbols.ForSku(_task.OrderedQuantity, _task.TransferredQuantity).Format(progress)
             : new FormattedString { Spans = { new Span { Text = progress } } };
@@ -150,7 +149,7 @@ public partial class ReplenishmentTaskPage : ContentPage
             if (string.IsNullOrWhiteSpace(QuantityEntry.Text) && SelectedGroup is { } group)
                 QuantityEntry.Text = Math.Min(Remaining, group.Available)
                     .ToString("0.###", CultureInfo.CurrentCulture);
-            TransferPanel.IsVisible = CanOperate && Remaining > 0 && groups.Length > 0;
+            TransferPanel.IsVisible = CanOperate && groups.Length > 0;
         }
         else
         {
@@ -237,9 +236,9 @@ public partial class ReplenishmentTaskPage : ContentPage
             return Task.CompletedTask;
         }
         if (!TryQuantity(QuantityEntry.Text, out var quantity)
-            || quantity > Remaining || quantity > group.Available)
+            || quantity > group.Available)
         {
-            ErrorLabel.Text = "Укажите положительное количество с точностью до 0,001 в пределах остатка заказа и группы срока.";
+            ErrorLabel.Text = "Укажите положительное количество с точностью до 0,001 в пределах доступного количества группы срока.";
             return Task.CompletedTask;
         }
 

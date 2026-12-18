@@ -19,7 +19,6 @@ public sealed record ClosePickingAssemblyRequest(
 public sealed class ClosePickingAssembly(CommandExecutor executor,
     IPickingAssemblyStore assemblies, CheckPickingClosure checker,
     AllocatePickingFact allocator, PostInventoryMovement.Handler posting,
-    IReplenishmentStore replenishments,
     IShippingSourceWriter shippingWriter,
     WarehousePermission permission, TimeProvider clock)
 {
@@ -145,15 +144,9 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                             + buildable.Error!.Message);
                     targets.Add(target.Value!);
                 }
-                var cancelledReplenishments = 0;
-                foreach (var task in await replenishments.LoadForAssemblyAsync(
-                    session, assembly.Id, token))
-                {
-                    if (task.Status != ReplenishmentTaskStatus.Ordered) continue;
-                    var cancelled = task.Cancel(request.UserId, now);
-                    if (!cancelled.IsSuccess) return cancelled.Error!;
-                    cancelledReplenishments++;
-                }
+                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId,
+                    assembly.PlanLines.Select(x => x.StockKeepingUnitId),
+                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
                 var movements = new List<Guid>();
                 var picked = state.Entries.Where(x => x.Quantity > 0)
                     .OrderBy(x => x.StorageLocationId)
@@ -203,7 +196,6 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                         Status = assembly.Status.ToString(),
                         EntryCount = picked.Length,
                         DocumentCount = review.Sources.Count,
-                        CancelledReplenishments = cancelledReplenishments,
                         ReleasedRouteReservations = releasedRouteReservations,
                         ManagerOverride = request.ManagerOverride,
                         Reason = request.DecisionReason?.Trim() }),

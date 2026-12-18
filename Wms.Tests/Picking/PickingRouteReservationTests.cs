@@ -62,7 +62,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
 
         var work = new GetPickingWork(new PickingAssemblyQueryStore(database), Permission());
         var skuView = Value(await new GetPickingReplenishments(work, new BuildPickingRoute(), stock,
-            new ReplenishmentStore(database), new BuildReplenishmentProposals(), TimeProvider.System)
+            new ReplenishmentStore(database), TimeProvider.System, Dispatcher(database))
             .ExecuteAsync(assembly.Id, Worker));
         Assert.Equal(3m, skuView.StockBySku[sku.Id].FreeStorageQuantity);
         var sourceAfterCorrection = Value(await scan.ExecuteAsync(assembly.Id, sku.Id, cell.Code, Worker));
@@ -232,7 +232,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
         var stock = new StockAvailabilityStore(database);
         var routeStock = new AdjustPickingRouteStock(assemblies, stock, new BuildPickingRoute());
         var change = new ChangePickingPlan(new CommandExecutor(new CommandExecutionStore(database)),
-            assemblies, new ReplenishmentStore(database), Permission(), routeStock, TimeProvider.System);
+            assemblies, Permission(), routeStock, TimeProvider.System);
         var request = new ChangePickingPlanRequest(Guid.NewGuid(), assembly.Id, source.Id, assembly.OperationalRevision,
             new Dictionary<Guid, decimal> { [sku.Id] = 5, [addedSku.Id] = 2 }, reviewed, "Изменение заказа", Manager);
         Value(await change.ExecuteAsync(request));
@@ -305,7 +305,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
         var routeStock = new AdjustPickingRouteStock(assemblies, stock, new BuildPickingRoute());
         var permission = Permission();
         return (new GetPickingSource(assemblies, stock, permission, TimeProvider.System),
-            new ConfirmPick(executor, assemblies, stock, stock, new ReplenishmentStore(database),
+            new ConfirmPick(executor, assemblies, stock, stock,
                 permission, routeStock, TimeProvider.System),
             new ReportPickingShortage(executor, assemblies, stock, stock, stock,
                 permission, routeStock, TimeProvider.System));

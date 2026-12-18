@@ -11,6 +11,11 @@ namespace Wms.WebApp.Components.Pages.InventoryMovementPages;
 
 public partial class Index
 {
+    [Parameter] public bool TransfersOnly { get; set; }
+
+    private string Title => TransfersOnly ? "Перемещения" : "Движения";
+    private RecorderType? _transferType;
+
     [Inject] private InventoryMovementQueryService InventoryMovementQueryService { get; set; } = null!;
     [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
     [Inject] private StorageLocationLookup StorageLocationLookup { get; set; } = null!;
@@ -39,6 +44,8 @@ public partial class Index
         var sortDefinition = state.SortDefinitions.FirstOrDefault();
         var result = await InventoryMovementQueryService.ListAsync(new InventoryMovementListQuery
         {
+            InternalTransfersOnly = TransfersOnly,
+            RecorderType = _transferType,
             DateFrom = _dateFrom,
             DateTo = _dateTo,
             DocumentSearchString = _documentSearchString,
@@ -122,6 +129,12 @@ public partial class Index
         return _dataGrid.ReloadServerData();
     }
 
+    private Task OnTransferTypeChangedAsync(RecorderType? value)
+    {
+        _transferType = value;
+        return _dataGrid.ReloadServerData();
+    }
+
     private static string? GetRecorderHref(InventoryMovementListItem item)
     {
         if (item.RecorderId is not Guid recorderId)
@@ -133,6 +146,7 @@ public partial class Index
             RecorderType.PickingAssembly => $"picking-assemblies/{recorderId}",
             RecorderType.InventoryCount => $"inventory-counts/{recorderId}",
             RecorderType.InventoryTransfer => $"inventory-transfers/{recorderId}",
+            RecorderType.ReplenishmentTask => $"inventory-transfers/replenishment/{item.Movement.Id:D}",
             _ => null
         };
     }

@@ -101,11 +101,8 @@ The workflow can still ask for confirmation before submitting the action.
 
 Receiving shows progress by the number of current SKU lines with recorded fact.
 Inventory counting shows counted lines out of the total. Replenishment shows
-posted quantity against the ordered quantity for the task's SKU. A progress
-bar accompanies each of these counts when its total is positive.
-
-The inventory transfer card labels the action that opens a new step
-«+ Движение». «Переместить» confirms the selected quantity and route.
+the order, actual transferred quantity and remaining contributions. Task detail
+includes a progress bar when the ordered quantity is positive.
 
 ## Web topology
 
@@ -151,36 +148,21 @@ permission from «Инвентаризация» by choosing the warehouse and c
 
 ## Inventory transfer
 
-On TSD, «Напрямую» opens a direct document and «Через транзит» opens the
-operator's current transit for the selected warehouse. The operator scans
-physical addresses and SKU barcodes, or selects a SKU group from search or
-transit contents. When a scanned SKU has several available expiration groups,
-the operator selects the group before entering quantity. For a direct movement,
-the quantity field starts with the available balance of the selected group in
-the source cell. The operator can edit it before continuing to the destination
-scan. Changing a selection retains the physical source or the transit context.
-An uncertain confirmation keeps its selection and request ID so the operator
-can retry it.
+TSD opens the transfer screen for the selected warehouse. The first cell scan
+shows SKU cards with accounting and available quantities by expiration group.
+The quantity starts with the available balance, and zero excludes that group.
+The second cell scan sets the destination. The route uses the replenishment
+direction icons and large addresses, with a change action beside each cell.
+One confirmation posts the selected
+groups. During an uncertain result, TSD retains the exact request for retry.
+A stale source requires a fresh snapshot and confirmation.
 
-Tap anywhere on an active TSD document card to open «Перемещение · номер».
-The document operator is the creator, as in the Web «Оператор» column.
-The document and its list use the [shared layout](#mobile-document-screens).
-An operation card shows the full SKU name and expiration, the route, and the
-quantity with the base unit description. The direct, transit loading and
-transit unloading screens retain «Перемещение · номер» and show warehouse
-and status below it. Transit confirmations show «Транзит» on the automatic
-side of the route. Confirmed document completion returns to the active
-transfer list for the selected warehouse, including after a retry.
-
-Web shows the operator, mode, movement history and, for an open complex
-document, the current transit contents by group. Web also offers a direct
-movement within the operator's complex document. Each movement form uses
-one row on desktop for source, destination, SKU and expiration, quantity,
-calculated weight and confirmation. Transit forms show «Транзит» in the
-automatic source or destination field. Other operators' documents open
-in the Manager's read-only details. See the
-[transfer rules](other-workflows.md#intra-warehouse-transfer) for completion.
-
+Web «Перемещения» lists posted manual transfers and replenishment steps with
+type, operator, dates, locations, SKU, expiration, quantity and origin.
+Warehouse, period, location, SKU and type filters apply before pagination.
+A manual origin opens all rows of the transfer. A replenishment origin opens
+the posted step, its per-assembly allocation and corrections, with links to the
+contributing assemblies and other steps of the same task.
 ## Mobile stock information
 
 The TSD home screen opens «Информация» with the shared warehouse selection.
@@ -443,8 +425,8 @@ SKU if needed, and close with a reason or wait for further picking. The cancella
 requires a reason and zero remaining picked fact. The server also checks
 reservations and returned pallets. «Отменить сборку» starts the return of
 linked documents through the [1C exchange](integration.md#outbound-source-and-exchange).
-The Web card shows how many replenishments are still in progress and lists
-each document still linked, with any return error and an action to retry the
+The Web card shows the source pallets still awaiting return for this assembly
+and lists each linked document with any return error and an action to retry the
 return. The TSD displays «Отменяется» while cancellation is pending and
 «Отменена» once it finishes. The TSD 1C section directs the operator to the
 Web card while cancellation is pending.
@@ -551,25 +533,16 @@ cells or expiration groups stay separate without repeating the SKU name in a
 second list. Tapping the name/quantity block opens picking; action buttons and fact
 rows do not open it. The card uses 36-by-36 action buttons with 24-by-24 symbols.
 
-The SKU list and picking fact card show «К размещению» when the signed accounting
-total for the SKU in the assembly warehouse's Receiving zone is positive. This
-quantity is informational and separate from the reserve, free stock and shortage.
-The info view opened from either screen labels Receiving rows as accounting stock.
+The SKU list and picking fact card show «Ожидает размещения» for positive
+accounting stock with a valid or unknown expiration date in Receiving. The
+quantity is informational and separate from picking and replenishment coverage.
 
-A replenishment icon on SKU and on the first route card for that SKU uses
-blue for an available order action, yellow for ordered,
-orange for in progress, and green only when currently pickable quantity covers
-the whole remaining SKU plan and this SKU has a non-cancelled replenishment
-task. The icon is absent when the SKU was already fully pickable without
-replenishment. On SKU it sits beside the information action. When the
-remaining plan is not yet covered, in-progress tasks take precedence over
-ordered tasks, and both retain their status color when another proposal exists.
-Tapping that status opens a dialog with «Заказать ещё» when applicable.
-A gray icon with a crossed arrow means no further replenishment is available;
-tapping it shows a short explanation. The icon is hidden when the SKU plan is
-confirmed or free Комплектация stock covers the route gap and there is no
-order proposal or active replenishment. The picking worker
-does not see a separate replenishment section or individual task details.
+The replenishment icons on the SKU and first route card show ordered in yellow,
+in progress in orange, ready to pick in green, and uncovered with no active
+order in gray. They open an information dialog with the quantities available
+to pick, ordered, in progress and uncovered for the assembly's SKU. The first
+read after a successful start shows the automatic order.
+
 ### Cell selection, confirmation and return
 
 Unavailable demand may require a Manager decision, and a wrong-cell message
@@ -617,35 +590,20 @@ plan or source discrepancies.
 
 ## Mobile replenishment
 
-Mobile V1 exposes Operator-only replenishment proposals and existing tasks
-for a picking assembly, an explicit order command, the replenisher's ordered
-and active queue, and task detail with source cycles, actual addresses, dated
-transfer history and available stock groups on the currently held source.
-Source scans, dated transfers and source completion use separate commands.
-Each mutation carries a client request ID. Callers retain the exact request
-for an explicit retry after an uncertain response. From SKU, the operator
-orders the current proposals for one SKU in one action.
-The home screen opens the replenisher's warehouse queue in shipping priority
-order. Queue cards show the priority icon and label next to the small assembly
-number, then the SKU, separate address rows with outgoing and incoming icons,
-posted quantity out of ordered quantity, and status. Mobile V1 provides the
-assignee's display name in the queue response. The card shows «В работе» on
-the left and the assignee on the right when a name is available.
+Mobile V1 exposes assembly coverage, the replenisher's ordered and active queue,
+and task detail with source cycles, dated transfers and stock available on the
+held source. The queue opens in picking priority order for the selected warehouse.
+Each card shows the SKU, linked assembly numbers, source and destination, order,
+actual transfer, remaining demand, status and assigned operator. The shipping
+queue type uses the caption style alongside its 20-unit icon.
 
-Task detail shows the held source, available quantities by expiration
-for the requested SKU, other SKU for information, and posted transfers. The
-«Хранение» card shows the recommended address before removal and then the
-actual source address for return. A separate card shows the recommended
-«Комплектация» destination. A scan or a tap on an address card opens the
-confirmation dialog for that step. The worker verifies the expiration group
-and transferred quantity on the page before scanning or tapping the
-destination. When a recommendation is absent, the worker scans the address.
-While the source is held, scanning its address opens source completion,
-including after a partial transfer or when the pallet has no goods left.
-Additional scans are ignored while the dialog or command is active. If the
-task still has a remaining quantity, the page prompts for the next source. It
-retains the same command ID for explicit retry after an uncertain response and
-reconstructs unfinished work from server detail.
+Task detail shows the actual address for returning a held pallet and the
+available quantity by expiration group. The replenisher can enter a quantity
+above the order within the available stock of the selected group. A scan or a
+tap on the suggested address opens confirmation for the step. Rescanning the
+held source prompts for return. The page then prompts for the next source if
+there is live demand. Each mutation retains the exact request and client request
+ID for retry after an uncertain response.
 
 ## Mobile receiving
 

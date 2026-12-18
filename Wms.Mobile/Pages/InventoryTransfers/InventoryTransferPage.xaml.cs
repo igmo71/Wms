@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text.Json;
 using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Scanning;
 using Wms.Mobile.Services;
@@ -6,204 +8,356 @@ namespace Wms.Mobile;
 
 public partial class InventoryTransferPage : ContentPage
 {
-    private readonly MobileInventoryTransferClient _transferClient;
-    private readonly MobileReferenceDataClient _referenceDataClient;
+    private readonly MobileInventoryTransferClient _transfers;
+    private readonly MobileReferenceDataClient _reference;
     private readonly MobileWarehouseSelection _warehouseSelection;
     private readonly IOperationalBarcodeScanner _scanner;
-    private bool _warehousesLoaded;
+    private readonly List<InventoryTransferQuantityRow> _rows = [];
+    private MobileInventoryTransferSource? _source;
+    private MobileStorageLocationResponse? _destination;
+    private MobileConfirmInventoryTransferRequest? _pending;
+    private string? _sourceCode;
+    private bool _visible;
     private bool _busy;
-    private Guid? _pendingCreateRequestId;
-    private Guid? _pendingCreateWarehouseId;
-    private MobileInventoryTransferMode? _pendingCreateMode;
+    private bool _refreshRequired;
 
-    public InventoryTransferPage(
-        MobileInventoryTransferClient transferClient,
-        MobileReferenceDataClient referenceDataClient,
-        MobileWarehouseSelection warehouseSelection,
-        IOperationalBarcodeScanner scanner)
+    public InventoryTransferPage(MobileInventoryTransferClient transfers, MobileReferenceDataClient reference,
+        MobileWarehouseSelection warehouseSelection, IOperationalBarcodeScanner scanner)
     {
         InitializeComponent();
-        _transferClient = transferClient;
-        _referenceDataClient = referenceDataClient;
+        _transfers = transfers;
+        _reference = reference;
         _warehouseSelection = warehouseSelection;
         _scanner = scanner;
+        CameraScannerView.Configure(scanner);
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        await RefreshAsync();
+        _visible = true;
+        _scanner.ScanReceived += OnScanReceived;
+        if (WarehousePicker.ItemsSource is null)
+        {
+            await RunAsync(async () =>
+            {
+                var warehouses = await _reference.GetWarehousesAsync();
+                WarehousePicker.ItemsSource = warehouses.ToList();
+                var (index, warning) = _warehouseSelection.Resolve(warehouses);
+                var saved = _transfers.Pending;
+                if (saved is not null && saved.UserId == _warehouseSelection.CurrentUserId)
+                {
+                    var pendingIndex = warehouses.ToList().FindIndex(x => x.Id == saved.Request.WarehouseId);
+                    if (pendingIndex >= 0)
+                    {
+                        index = pendingIndex;
+                        warning = "Результат не получен. Повторите подтверждение.";
+                        ApplySource(saved.Source, saved.SourceCode);
+                        _destination = saved.Destination;
+                        _pending = saved.Request;
+                        foreach (var row in _rows)
+                            row.QuantityText = Format(saved.Request.Lines.FirstOrDefault(x =>
+                                x.SkuId == row.Group.SkuId && x.ExpirationDate == row.Group.ExpirationDate)?.Quantity ?? 0m);
+                    }
+                }
+                WarehousePicker.SelectedIndex = index;
+                ErrorLabel.Text = warning ?? string.Empty;
+            });
+        }
+        else
+            await UpdateAsync();
     }
 
-    private async Task LoadWarehousesAsync()
+    protected override void OnDisappearing()
     {
-        var warehouses = await _referenceDataClient.GetWarehousesAsync();
-        WarehousePicker.ItemsSource = warehouses.ToList();
-        var (index, warning) = _warehouseSelection.Resolve(warehouses);
-        WarehousePicker.SelectedIndex = index;
-        if (warning is not null)
-            ErrorLabel.Text = warning;
-        _warehousesLoaded = true;
+        _visible = false;
+        _scanner.ScanReceived -= OnScanReceived;
+        CameraScannerView.Stop();
+        base.OnDisappearing();
+    }
+
+    protected override bool OnBackButtonPressed()
+    {
+        if (_pending is null && !_busy)
+            return base.OnBackButtonPressed();
+
+        ErrorLabel.Text = "Дождитесь результата или повторите подтверждение.";
+        return true;
     }
 
     private async void OnWarehouseChanged(object? sender, EventArgs e)
     {
         if (WarehousePicker.SelectedItem is MobileWarehouseResponse warehouse)
             _warehouseSelection.Select(warehouse.Id);
-
-        await RefreshAsync();
+        if (!_busy)
+            await ResetAsync();
     }
 
-    private async void OnRefreshing(object? sender, EventArgs e)
+    private void OnScanReceived(object? sender, BarcodeScanEvent e) =>
+        MainThread.BeginInvokeOnMainThread(() => _ = ScanAsync(e.Value));
+
+    private async Task ScanAsync(string code)
     {
-        try
-        {
-            await RefreshAsync();
-        }
-        finally
-        {
-            TransfersRefreshView.IsRefreshing = false;
-        }
-    }
-
-    private async void OnCreateDirectClicked(object? sender, EventArgs e) =>
-        await OpenAsync(MobileInventoryTransferMode.Direct);
-
-    private async void OnOpenTransitClicked(object? sender, EventArgs e) =>
-        await OpenAsync(MobileInventoryTransferMode.Transit);
-
-    private async Task OpenAsync(MobileInventoryTransferMode mode)
-    {
-        if (_busy || (_pendingCreateMode is { } pendingMode && pendingMode != mode))
+        if (!_visible || _busy || _pending is not null || _destination is not null || _refreshRequired
+            || WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
             return;
-        if (WarehousePicker.SelectedItem is not MobileWarehouseResponse selectedWarehouse)
+
+        if (_source is null)
         {
-            ErrorLabel.Text = "Выберите склад.";
+            StatusLabel.Text = string.Empty;
+            await RunAsync(async () => ApplySource(await _transfers.GetSourceAsync(warehouse.Id, code), code));
             return;
         }
 
-        var warehouseId = _pendingCreateWarehouseId ?? selectedWarehouse.Id;
-        _pendingCreateRequestId ??= Guid.NewGuid();
-        _pendingCreateWarehouseId ??= warehouseId;
-        _pendingCreateMode ??= mode;
-
-        SetBusy(true);
-        ErrorLabel.Text = string.Empty;
-
-        try
-        {
-            var transfer = await _transferClient.CreateAsync(
-                warehouseId,
-                _pendingCreateRequestId.Value, mode);
-            ClearPendingCreate();
-            await OpenTransferAsync(transfer);
-        }
-        catch (MobileApiException exception)
-        {
-            ClearPendingCreate();
-            ErrorLabel.Text = exception.Message;
-        }
-        catch (HttpRequestException)
-        {
-            ErrorLabel.Text = "Ответ сервера не получен. Нажмите «Повторить».";
-            var button = mode == MobileInventoryTransferMode.Direct ? NewDirectTransferButton : TransitButton;
-            button.Text = "Повторить";
-        }
-        finally
-        {
-            SetBusy(false);
-        }
-    }
-
-    private async Task RefreshAsync()
-    {
-        if (_busy)
+        if (!_rows.Any(x => x.Group.AvailableQuantity > 0))
             return;
-
-        SetBusy(true);
-        ErrorLabel.Text = string.Empty;
-
-        try
+        await RunAsync(async () =>
         {
-            if (!_warehousesLoaded)
-                await LoadWarehousesAsync();
-            if (WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
+            var destination = await _reference.ResolveStorageLocationAsync(code, warehouse.Id,
+                MobileStorageLocationContext.TransferCell);
+            if (destination.Id == _source!.LocationId)
             {
-                TransfersView.ItemsSource = null;
+                ErrorLabel.Text = "Отсканируйте ячейку, отличную от исходной.";
                 return;
             }
 
-            var transfers = await _transferClient.GetListAsync(warehouse.Id);
-            TransfersView.ItemsSource = transfers.Select(x => new TransferListItem(
-                x,
-                x.Number,
-                x.Date.ToString("dd.MM.yyyy"),
-                DocumentStatusSymbols.ForTransfer(x.Status).Format(),
-                x.Mode == MobileInventoryTransferMode.Direct ? "Напрямую" : "Через транзит"))
-                .ToList();
-        }
-        catch (MobileApiException exception)
-        {
-            ErrorLabel.Text = exception.Message;
-            TransfersView.ItemsSource = null;
-        }
-        catch (HttpRequestException)
-        {
-            ErrorLabel.Text = "Сервер WMS недоступен.";
-            TransfersView.ItemsSource = null;
-        }
-        finally
-        {
-            SetBusy(false);
-        }
+            _destination = destination;
+        });
     }
 
-    private void SetBusy(bool isBusy)
+    private void ApplySource(MobileInventoryTransferSource source, string code)
     {
-        _busy = isBusy;
-        ProgressIndicator.IsRunning = isBusy && !TransfersRefreshView.IsRefreshing;
-        ProgressIndicator.IsVisible = ProgressIndicator.IsRunning;
-        WarehousePicker.IsEnabled = !isBusy && _pendingCreateRequestId is null;
-        NewDirectTransferButton.IsEnabled = !isBusy && _pendingCreateMode is null or MobileInventoryTransferMode.Direct;
-        TransitButton.IsEnabled = !isBusy && _pendingCreateMode is null or MobileInventoryTransferMode.Transit;
+        _source = source;
+        _sourceCode = code;
+        _refreshRequired = false;
+        _rows.Clear();
+        var cards = new List<InventoryTransferSkuCard>();
+        foreach (var sku in source.Groups.GroupBy(x => x.SkuId))
+        {
+            var first = sku.First();
+            var groups = sku.Select(group => new InventoryTransferQuantityRow(group,
+                Format(group.AvailableQuantity))).ToArray();
+            _rows.AddRange(groups);
+            cards.Add(new(first.SkuName, first.BaseUnit ?? "Ед. изм. не указана", groups));
+        }
+        BindableLayout.SetItemsSource(StockCards, cards);
+
+        if (!_rows.Any(x => x.Group.AvailableQuantity > 0))
+            ErrorLabel.Text = "В исходной ячейке нет доступного остатка.";
     }
 
-    private void ClearPendingCreate()
+    private async void OnConfirmClicked(object? sender, EventArgs e)
     {
-        _pendingCreateRequestId = null;
-        _pendingCreateWarehouseId = null;
-        _pendingCreateMode = null;
-        NewDirectTransferButton.Text = "Напрямую";
-        TransitButton.Text = "Через транзит";
-    }
-
-    private async void OnTransferTapped(object? sender, TappedEventArgs e)
-    {
-        if (_busy || e.Parameter is not MobileInventoryTransferSummaryResponse transfer)
+        if (_busy || _source is null || _destination is null || _refreshRequired
+            || WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
             return;
 
-        SetBusy(true);
+        if (_pending is null)
+        {
+            var lines = new List<MobileInventoryTransferLine>();
+            foreach (var row in _rows)
+            {
+                var group = row.Group;
+                if (!decimal.TryParse(row.QuantityText?.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                        CultureInfo.InvariantCulture, out var quantity)
+                    || quantity < 0 || decimal.Round(quantity, 3) != quantity || quantity > group.AvailableQuantity)
+                {
+                    ErrorLabel.Text = $"Проверьте количество для «{group.SkuName}» в пределах доступного остатка.";
+                    row.Input?.Focus();
+                    return;
+                }
+                if (quantity > 0)
+                    lines.Add(new(group.SkuId, group.ExpirationDate, quantity));
+            }
+            if (lines.Count == 0)
+            {
+                ErrorLabel.Text = "Укажите количество хотя бы для одной группы.";
+                return;
+            }
+
+            _pending = new(Guid.NewGuid(), warehouse.Id, _source.LocationId, _source.Version, _destination.Id, lines);
+            if (_warehouseSelection.CurrentUserId is { } userId)
+                _transfers.Pending = new(userId, _pending, _source, _sourceCode!, _destination);
+        }
+
+        await RunAsync(async () =>
+        {
+            try
+            {
+                var result = await _transfers.ConfirmAsync(_pending!);
+                ForgetPending();
+                Clear();
+                StatusLabel.Text = $"Перемещение №{result.Number} проведено.";
+            }
+            catch (MobileApiException e) when ((int)e.StatusCode is 400 or 404 or 409 or 422)
+            {
+                ForgetPending();
+                _pending = null;
+                _refreshRequired = true;
+                ErrorLabel.Text = e.Message;
+            }
+        });
+    }
+
+    private async void OnRefreshSourceClicked(object? sender, EventArgs e)
+    {
+        if (_busy || _pending is not null || _sourceCode is not { } code
+            || WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse)
+            return;
+
+        var entered = _rows.ToDictionary(x => (x.Group.SkuId, x.Group.ExpirationDate), x => x.QuantityText);
+        await RunAsync(async () =>
+        {
+            ApplySource(await _transfers.GetSourceAsync(warehouse.Id, code), code);
+            foreach (var row in _rows)
+            {
+                var group = row.Group;
+                var old = entered.GetValueOrDefault((group.SkuId, group.ExpirationDate));
+                row.QuantityText = decimal.TryParse(old?.Replace(',', '.'), NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var value)
+                    ? Format(Math.Clamp(value, 0, group.AvailableQuantity))
+                    : "0";
+            }
+        });
+    }
+
+    private async void OnChangeDestinationClicked(object? sender, EventArgs e)
+    {
+        if (_busy || _pending is not null)
+            return;
+
+        _destination = null;
+        ErrorLabel.Text = string.Empty;
+        await UpdateAsync();
+    }
+
+    private async void OnResetClicked(object? sender, EventArgs e) => await ResetAsync();
+
+    private async Task ResetAsync()
+    {
+        if (_pending is not null || _busy)
+            return;
+        Clear();
+        StatusLabel.Text = string.Empty;
+        ErrorLabel.Text = string.Empty;
+        await UpdateAsync();
+    }
+
+    private void ForgetPending()
+    {
+        if (_transfers.Pending?.Request.ClientRequestId == _pending?.ClientRequestId)
+            _transfers.Pending = null;
+    }
+
+    private void Clear()
+    {
+        _pending = null;
+        _source = null;
+        _sourceCode = null;
+        _destination = null;
+        _refreshRequired = false;
+        _rows.Clear();
+        BindableLayout.SetItemsSource(StockCards, null);
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        if (_busy)
+            return;
+        _busy = true;
+        ErrorLabel.Text = string.Empty;
+        UpdateControls();
+        CameraScannerView.Stop();
         try
         {
-            await OpenTransferAsync(transfer);
+            await action();
+        }
+        catch (MobileApiException e)
+        {
+            ErrorLabel.Text = _pending is null ? e.Message : $"{e.Message} Повторите подтверждение.";
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            ErrorLabel.Text = _pending is null ? "Не удалось получить ответ WMS." : "Результат не получен. Повторите подтверждение.";
         }
         finally
         {
-            SetBusy(false);
+            _busy = false;
+            await UpdateAsync();
         }
     }
 
-    private Task OpenTransferAsync(MobileInventoryTransferSummaryResponse transfer) =>
-        Navigation.PushAsync(new InventoryTransferDetailsPage(
-            _transferClient,
-            _referenceDataClient,
-            _scanner,
-            transfer));
+    private void UpdateControls()
+    {
+        WarehousePicker.IsEnabled = !_busy && _pending is null;
+        ProgressIndicator.IsRunning = ProgressIndicator.IsVisible = _busy;
+        StockCards.IsEnabled = !_busy && _pending is null;
+        ChangeDestinationButton.IsVisible = _destination is not null && _pending is null;
+        ChangeDestinationButton.IsEnabled = !_busy;
+        ResetButton.IsVisible = _source is not null && _pending is null;
+        ResetButton.IsEnabled = !_busy;
+        RefreshSourceButton.IsVisible = _refreshRequired && _source is not null;
+        RefreshSourceButton.IsEnabled = !_busy;
+        ConfirmButton.IsVisible = _destination is not null && !_refreshRequired;
+        ConfirmButton.IsEnabled = !_busy;
+        ConfirmButton.Text = _pending is null ? "Переместить" : "Повторить подтверждение";
+        RouteCard.IsVisible = _source is not null;
+        SourceLabel.Text = _source?.Address;
+        DestinationRow.IsVisible = _destination is not null;
+        DestinationLabel.Text = _destination?.Address;
+        InstructionLabel.Text = WarehousePicker.SelectedItem is null ? "Выберите склад."
+            : _source is null ? "Отсканируйте исходную ячейку."
+            : _refreshRequired ? "Обновите содержимое ячейки перед подтверждением."
+            : _destination is null ? "Отсканируйте ячейку назначения."
+            : "Проверьте и подтвердите перемещение.";
+    }
 
-    private sealed record TransferListItem(
-        MobileInventoryTransferSummaryResponse Transfer,
-        string Number,
-        string Date,
-        FormattedString Status,
-        string Context);
+    private async Task UpdateAsync()
+    {
+        UpdateControls();
+        if (_visible && !_busy && !_refreshRequired && _destination is null
+            && WarehousePicker.SelectedItem is not null
+            && (_source is null || _rows.Any(x => x.Group.AvailableQuantity > 0))
+            && _scanner.ActiveSource == BarcodeScanSource.Camera)
+            await CameraScannerView.StartAsync();
+        else
+            CameraScannerView.Stop();
+    }
+
+    private void OnQuantityContextChanged(object? sender, EventArgs e)
+    {
+        if (sender is Entry { BindingContext: InventoryTransferQuantityRow row } entry)
+            row.Input = entry;
+    }
+
+    private static string Format(decimal quantity) => quantity.ToString("0.###", CultureInfo.CurrentCulture);
+}
+
+public sealed record InventoryTransferSkuCard(string SkuName, string Unit,
+    IReadOnlyList<InventoryTransferQuantityRow> Groups);
+
+public sealed class InventoryTransferQuantityRow(MobileInventoryTransferStockGroup group, string quantityText)
+    : BindableObject
+{
+    private string? _quantityText = quantityText;
+
+    internal MobileInventoryTransferStockGroup Group { get; } = group;
+    internal Entry? Input { get; set; }
+    public bool CanEdit => Group.AvailableQuantity > 0;
+    public string ExpirationText => $"Срок {Group.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан"}";
+    public string AccountingText => $"Остаток {Group.AccountingQuantity:0.###}";
+    public string AvailableText => $"Доступно {Group.AvailableQuantity:0.###}";
+    public string QuantityDescription => $"К переносу. {Group.SkuName}. {ExpirationText}.";
+
+    public string? QuantityText
+    {
+        get => _quantityText;
+        set
+        {
+            if (_quantityText == value)
+                return;
+            _quantityText = value;
+            OnPropertyChanged();
+        }
+    }
 }

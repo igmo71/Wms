@@ -275,11 +275,14 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         var holds = await db.StorageLocationLocks
             .Where(x => x.OwnerType == StorageLocationLockOwnerType.PickingAssembly
                 && x.OwnerId == assemblyId).ToArrayAsync(ct);
-        var replenishments = await db.ReplenishmentTasks
-            .Include(x => x.SourceCycles)
-            .Where(x => x.PickingAssemblyId == assemblyId).ToArrayAsync(ct);
-        return new PickingCancellationState(work.Assembly, work.Entries,
-            reservations, holds, replenishments);
+        var replenishments = await db.ReplenishmentTasks.Include(x => x.Contributions)
+            .Include(x => x.SourceCycles).ThenInclude(x => x.Transfers).ThenInclude(x => x.Allocations)
+            .Where(x => x.Contributions.Any(c => c.PickingAssemblyId == assemblyId)
+                && x.Status == ReplenishmentTaskStatus.InProgress)
+            .AsSplitQuery().ToArrayAsync(ct);
+        var waits = await db.Set<ReplenishmentCancellationWait>()
+            .AnyAsync(x => x.PickingAssemblyId == assemblyId && x.Cycle!.CompletedAtUtc == null, ct);
+        return new PickingCancellationState(work.Assembly, work.Entries, reservations, holds, replenishments, waits);
     }
 
     public async Task<OperationResult> ReleasePickingHoldAsync(
@@ -461,7 +464,7 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         }
     }
 
-    private static async Task<bool> AcquireApplicationLockAsync(
+    internal static async Task<bool> AcquireApplicationLockAsync(
         ApplicationDbContext db, string resource, CancellationToken ct)
     {
         var transaction = db.Database.CurrentTransaction

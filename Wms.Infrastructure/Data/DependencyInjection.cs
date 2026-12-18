@@ -148,9 +148,11 @@ public static class DependencyInjection
         services.AddScoped<CloseAndShipPickingAssembly>();
         services.AddScoped<ApproveShippingExchange>();
         services.AddScoped<RestoreShippingSourceStatus>();
-        services.AddScoped<IReplenishmentStore, ReplenishmentStore>();
-        services.AddScoped<BuildReplenishmentProposals>();
-        services.AddScoped<OrderReplenishment>();
+        services.AddScoped<ReplenishmentStore>();
+        services.AddScoped<IReplenishmentStore>(sp => sp.GetRequiredService<ReplenishmentStore>());
+        services.AddScoped<IReplenishmentDispatchStore>(sp => sp.GetRequiredService<ReplenishmentStore>());
+        services.AddScoped<ReplenishmentDispatcher>();
+        services.AddScoped<ProcessReplenishmentRecheck>();
         services.AddScoped<GetReplenishmentTasks>();
         services.AddScoped<GetReplenishmentTask>();
         services.AddScoped<GetPickingReplenishments>();

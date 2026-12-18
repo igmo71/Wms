@@ -6,15 +6,15 @@ namespace Wms.Domain;
 public sealed class ReplenishmentTask
 {
     private readonly List<ReplenishmentSourceCycle> _sourceCycles = [];
+    private readonly List<ReplenishmentContribution> _contributions = [];
     private ReplenishmentTask() { }
 
     public Guid Id { get; private set; }
-    public Guid PickingAssemblyId { get; private set; }
     public Guid WarehouseId { get; private set; }
     public Guid StockKeepingUnitId { get; private set; }
     public decimal OrderedQuantity { get; private set; }
     public decimal TransferredQuantity { get; private set; }
-    public decimal RemainingQuantity => OrderedQuantity - TransferredQuantity;
+    public decimal RemainingQuantity => _contributions.Sum(x => x.RemainingQuantity);
     public Guid? RecommendedSourceStorageLocationId { get; private set; }
     public Guid? RecommendedDestinationStorageLocationId { get; private set; }
     public ReplenishmentTaskStatus Status { get; private set; }
@@ -27,34 +27,72 @@ public sealed class ReplenishmentTask
     public string? CancelledBy { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public IReadOnlyCollection<ReplenishmentSourceCycle> SourceCycles => _sourceCycles;
+    public IReadOnlyCollection<ReplenishmentContribution> Contributions => _contributions;
 
-    public static OperationResult<ReplenishmentTask> Order(
-        Guid id, Guid assemblyId, Guid warehouseId, Guid skuId, decimal quantity,
-        Guid? recommendedSourceId, Guid? recommendedDestinationId,
-        string userId, DateTimeOffset orderedAtUtc)
+    public static OperationResult<ReplenishmentTask> Order(Guid id, Guid warehouseId, Guid skuId,
+        IReadOnlyDictionary<Guid, decimal> contributions, Guid? sourceId, Guid? destinationId,
+        string userId, DateTimeOffset now)
     {
-        if (id == Guid.Empty || assemblyId == Guid.Empty || warehouseId == Guid.Empty || skuId == Guid.Empty
-            || recommendedSourceId == Guid.Empty || recommendedDestinationId == Guid.Empty)
-            return OperationError.Invalid("Идентификаторы задания Подпитки указаны некорректно.");
-        if (!WarehouseQuantity.IsPositive(quantity))
-            return OperationError.Invalid("Заказ Подпитки должен быть положительным с точностью до 0,001.");
-        if (string.IsNullOrWhiteSpace(userId) || userId.Length > 36 || orderedAtUtc == default)
-            return OperationError.Invalid("Для заказа Подпитки обязательны пользователь и время.");
+        if (id == Guid.Empty || warehouseId == Guid.Empty || skuId == Guid.Empty
+            || string.IsNullOrWhiteSpace(userId) || userId.Length > 36 || now == default)
+            return OperationError.Invalid("Укажите склад, SKU, исполнителя и время заказа Подпитки.");
 
-        return new ReplenishmentTask
+        var task = new ReplenishmentTask
         {
             Id = id,
-            PickingAssemblyId = assemblyId,
             WarehouseId = warehouseId,
             StockKeepingUnitId = skuId,
-            OrderedQuantity = quantity,
-            RecommendedSourceStorageLocationId = recommendedSourceId,
-            RecommendedDestinationStorageLocationId = recommendedDestinationId,
             OrderedBy = userId.Trim(),
-            OrderedAtUtc = orderedAtUtc,
-            UpdatedAtUtc = orderedAtUtc,
+            OrderedAtUtc = now,
             Status = ReplenishmentTaskStatus.Ordered
         };
+        var updated = task.UpdateOrder(contributions, sourceId, destinationId, now);
+        return updated.IsSuccess ? task : updated.Error!;
+    }
+
+    public OperationResult UpdateOrder(IReadOnlyDictionary<Guid, decimal> contributions,
+        Guid? sourceId, Guid? destinationId, DateTimeOffset now)
+    {
+        if (Status != ReplenishmentTaskStatus.Ordered)
+            return OperationError.Conflict("Состав начатой Подпитки уже зафиксирован.");
+        if (now == default || now < UpdatedAtUtc || sourceId == Guid.Empty || destinationId == Guid.Empty
+            || contributions.Any(x => x.Key == Guid.Empty || !WarehouseQuantity.IsPositive(x.Value))
+            || !WarehouseQuantity.IsPositive(contributions.Values.Sum()))
+            return OperationError.Invalid("Состав заказа Подпитки недопустим.");
+
+        var total = contributions.Values.Sum();
+        if (total == OrderedQuantity && sourceId == RecommendedSourceStorageLocationId
+            && destinationId == RecommendedDestinationStorageLocationId
+            && _contributions.All(x => x.OrderedQuantity == contributions.GetValueOrDefault(x.PickingAssemblyId)))
+            return OperationResult.Success();
+
+        foreach (var existing in _contributions)
+            existing.UpdateOrder(contributions.GetValueOrDefault(existing.PickingAssemblyId));
+        var existingIds = _contributions.Select(x => x.PickingAssemblyId).ToHashSet();
+        foreach (var (assemblyId, quantity) in contributions)
+        {
+            if (existingIds.Contains(assemblyId))
+                continue;
+            var contribution = new ReplenishmentContribution(Id, assemblyId);
+            contribution.UpdateOrder(quantity);
+            _contributions.Add(contribution);
+        }
+
+        OrderedQuantity = total;
+        RecommendedSourceStorageLocationId = sourceId;
+        RecommendedDestinationStorageLocationId = destinationId;
+        UpdatedAtUtc = now;
+        return OperationResult.Success();
+    }
+
+    public void ReduceStartedDemand(IReadOnlyDictionary<Guid, decimal> outstanding, DateTimeOffset now)
+    {
+        if (Status != ReplenishmentTaskStatus.InProgress)
+            return;
+
+        foreach (var contribution in _contributions)
+            contribution.ReduceTo(outstanding.GetValueOrDefault(contribution.PickingAssemblyId));
+        FinishIfSatisfied(now);
     }
 
     public OperationResult<ReplenishmentSourceCycle> StartSource(
@@ -84,26 +122,14 @@ public sealed class ReplenishmentTask
         return result.Value!;
     }
 
-    public OperationResult UpdateRecommendedSource(Guid? sourceId,
-        DateTimeOffset updatedAtUtc)
-    {
-        if (Status != ReplenishmentTaskStatus.Ordered || sourceId == Guid.Empty)
-            return OperationError.Conflict("Рекомендацию можно изменить только до начала Подпитки.");
-        if (updatedAtUtc == default || updatedAtUtc < UpdatedAtUtc)
-            return OperationError.Invalid("Время пересчёта рекомендации недопустимо.");
-        RecommendedSourceStorageLocationId = sourceId;
-        UpdatedAtUtc = updatedAtUtc;
-        return OperationResult.Success();
-    }
-
     public OperationResult<ReplenishmentTransfer> ConfirmTransfer(
         Guid transferId, Guid cycleId, Guid destinationId, DateOnly? expirationDate,
         decimal quantity, Guid movementId, string userId, DateTimeOffset confirmedAtUtc)
     {
         if (Status != ReplenishmentTaskStatus.InProgress || AssignedTo != userId)
             return OperationError.Conflict("Подтвердить Подпитку может исполнитель начатого задания.");
-        if (!WarehouseQuantity.IsPositive(quantity) || quantity > RemainingQuantity)
-            return OperationError.Invalid("Количество превышает невыполненную часть Подпитки или имеет неверную точность.");
+        if (!WarehouseQuantity.IsPositive(quantity) || !WarehouseQuantity.IsPositive(TransferredQuantity + quantity))
+            return OperationError.Invalid("Количество переноса или итог Подпитки превышает допустимую точность.");
         if (confirmedAtUtc == default || confirmedAtUtc < UpdatedAtUtc)
             return OperationError.Invalid("Время подтверждения предшествует последнему действию задания.");
         var cycle = _sourceCycles.SingleOrDefault(x => x.Id == cycleId);
@@ -117,82 +143,85 @@ public sealed class ReplenishmentTask
             expirationDate, quantity, movementId, userId, confirmedAtUtc);
         if (!result.IsSuccess)
             return result.Error!;
-        var addResult = cycle.AddTransfer(result.Value!);
-        if (!addResult.IsSuccess)
-            return addResult.Error!;
+        var added = cycle.AddTransfer(result.Value!);
+        if (!added.IsSuccess)
+            return added.Error!;
 
         TransferredQuantity += quantity;
         UpdatedAtUtc = confirmedAtUtc;
         return result.Value!;
     }
 
-    public OperationResult CompleteSource(
-        Guid cycleId, Guid scannedSourceId, string userId, DateTimeOffset completedAtUtc)
+    public OperationResult Allocate(ReplenishmentTransfer transfer, Guid assemblyId, decimal quantity)
+    {
+        var contribution = _contributions.SingleOrDefault(x => x.PickingAssemblyId == assemblyId);
+        if (contribution is null || quantity > contribution.RemainingQuantity
+            || !_sourceCycles.Any(x => x.Transfers.Contains(transfer)))
+            return OperationError.Conflict("Резерв превышает актуальный вклад сборки.");
+
+        var allocated = transfer.Allocate(assemblyId, quantity);
+        if (!allocated.IsSuccess)
+            return allocated;
+        contribution.ReduceTo(contribution.RemainingQuantity - quantity);
+        return OperationResult.Success();
+    }
+
+    public OperationResult CompleteSource(Guid cycleId, Guid scannedSourceId, string userId, DateTimeOffset now)
     {
         if (Status != ReplenishmentTaskStatus.InProgress || AssignedTo != userId)
             return OperationError.Conflict("Завершить работу с поддоном может исполнитель задания.");
-        if (completedAtUtc == default || completedAtUtc < UpdatedAtUtc)
+        if (now == default || now < UpdatedAtUtc)
             return OperationError.Invalid("Время завершения предшествует последнему действию задания.");
         var cycle = _sourceCycles.SingleOrDefault(x => x.Id == cycleId);
         if (cycle is null)
             return OperationError.NotFound("Цикл источника Подпитки не найден.");
 
-        var result = cycle.Complete(scannedSourceId, completedAtUtc);
-        if (!result.IsSuccess)
-            return result;
-        UpdatedAtUtc = completedAtUtc;
-        if (RemainingQuantity == 0)
-        {
-            Status = ReplenishmentTaskStatus.Completed;
-            CompletedAtUtc = completedAtUtc;
-        }
-        else
-        {
-            RecommendedSourceStorageLocationId = null;
-        }
+        var completed = cycle.Complete(scannedSourceId, now);
+        if (!completed.IsSuccess)
+            return completed;
+        UpdatedAtUtc = now;
+        RecommendedSourceStorageLocationId = null;
+        FinishIfSatisfied(now);
         return OperationResult.Success();
     }
 
-    public OperationResult CorrectTransfer(Guid transferId, decimal quantityChange,
-        DateTimeOffset correctedAtUtc)
+    public OperationResult CorrectTransfer(Guid transferId, decimal quantityChange, DateTimeOffset now)
     {
         if (Status is not (ReplenishmentTaskStatus.InProgress or ReplenishmentTaskStatus.Completed)
             || !_sourceCycles.SelectMany(x => x.Transfers).Any(x => x.Id == transferId))
             return OperationError.Conflict("Проведённый шаг Подпитки не принадлежит заданию.");
-        if (quantityChange == 0 || !WarehouseQuantity.IsPositive(Math.Abs(quantityChange))
-            || correctedAtUtc == default || correctedAtUtc < UpdatedAtUtc)
-            return OperationError.Invalid("Изменение количества или время корректировки недопустимы.");
         var total = TransferredQuantity + quantityChange;
-        if (total < 0 || total > OrderedQuantity)
-            return OperationError.Conflict("Итог Подпитки выйдет за пределы заказа.");
+        if (quantityChange == 0 || !WarehouseQuantity.IsSupported(quantityChange)
+            || !WarehouseQuantity.IsNonNegative(total) || now == default || now < UpdatedAtUtc)
+            return OperationError.Invalid("Изменение количества или время корректировки недопустимы.");
 
         TransferredQuantity = total;
-        UpdatedAtUtc = correctedAtUtc;
-        if (total == OrderedQuantity && _sourceCycles.All(x => x.CompletedAtUtc is not null))
-        {
-            Status = ReplenishmentTaskStatus.Completed;
-            CompletedAtUtc = correctedAtUtc;
-        }
-        else
-        {
-            Status = ReplenishmentTaskStatus.InProgress;
-            CompletedAtUtc = null;
-        }
+        UpdatedAtUtc = now;
         return OperationResult.Success();
     }
 
-    public OperationResult Cancel(string userId, DateTimeOffset cancelledAtUtc)
+    public OperationResult Cancel(string userId, DateTimeOffset now)
     {
-        if (Status != ReplenishmentTaskStatus.Ordered || _sourceCycles.Count != 0)
+        if (Status != ReplenishmentTaskStatus.Ordered)
             return OperationError.Conflict("Отменить можно только ещё не начатую Подпитку.");
-        if (string.IsNullOrWhiteSpace(userId) || userId.Length > 36
-            || cancelledAtUtc == default || cancelledAtUtc < UpdatedAtUtc)
+        if (string.IsNullOrWhiteSpace(userId) || userId.Length > 36 || now == default || now < UpdatedAtUtc)
             return OperationError.Invalid("Для отмены обязательны пользователь и корректное время.");
 
+        foreach (var contribution in _contributions)
+            contribution.ReduceTo(0);
         Status = ReplenishmentTaskStatus.Cancelled;
         CancelledBy = userId.Trim();
-        CancelledAtUtc = cancelledAtUtc;
-        UpdatedAtUtc = cancelledAtUtc;
+        CancelledAtUtc = now;
+        UpdatedAtUtc = now;
         return OperationResult.Success();
+    }
+
+    private void FinishIfSatisfied(DateTimeOffset now)
+    {
+        if (RemainingQuantity != 0 || _sourceCycles.Any(x => x.CompletedAtUtc is null))
+            return;
+        Status = ReplenishmentTaskStatus.Completed;
+        CompletedAtUtc = now;
+        UpdatedAtUtc = now;
     }
 }

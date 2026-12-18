@@ -18,12 +18,6 @@ public sealed class MobileReplenishmentClient
         GetAsync<MobilePickingReplenishmentsResponse>(
             $"{AssembliesRoute}/{assemblyId:D}/replenishments?warehouseId={warehouseId:D}", ct);
 
-    public Task<MobileReplenishmentResourceIdResponse> OrderAsync(
-        Guid assemblyId, MobileReplenishmentOrderRequest request,
-        CancellationToken ct = default) =>
-        PostAsync<MobileReplenishmentOrderRequest>(
-            $"{AssembliesRoute}/{assemblyId:D}/replenishments/order", request, ct);
-
     public async Task<IReadOnlyList<MobileReplenishmentQueueItemResponse>> QueueAsync(
         Guid warehouseId, CancellationToken ct = default)
     {

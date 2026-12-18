@@ -1,4 +1,5 @@
 using System.Data.Common;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Wms.Application.Authorization;
@@ -18,203 +19,135 @@ namespace Wms.Tests.Inventory;
 public sealed class InventoryTransferSafetyTests(SqlDatabase database)
 {
     [Fact]
-    public async Task Transfer_preserves_exact_expiration_group_and_its_reservation()
+    public async Task One_confirmation_moves_multiple_groups_and_replays_the_same_operation()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Reserved transfer stock" };
-        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Reserved transfer SKU" };
-        var picking = Zone(warehouse.Id, "TR", ZoneType.Storage);
-        var reserve = Zone(warehouse.Id, "RS", ZoneType.Reserve);
-        var source = Location(warehouse.Id, picking, 1);
-        var destination = Location(warehouse.Id, reserve, 1);
-        var assembly = PickingAssembly(warehouse.Id, "route-picker");
-        var expiration = new DateOnly(2024, 1, 1);
+        var setup = await SeedAsync();
+        var dated = new DateOnly(2024, 1, 1);
+        var assembly = PickingAssembly(setup.Warehouse, "route-picker");
         await using (var seed = database.CreateDbContext())
         {
-            seed.AddRange(warehouse, sku, picking, reserve, source, destination, assembly,
-                Balance(warehouse.Id, source.Id, sku.Id, 3m),
-                Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, source.Id, sku.Id, 10m,
-                    DateTimeOffset.UtcNow, expiration)),
-                Value(PickingRouteReservation.Create(assembly.Id, warehouse.Id, source.Id, sku.Id, expiration, 8m)));
+            seed.AddRange(assembly,
+                Value(InventoryBalance.Create(Guid.NewGuid(), setup.Warehouse, setup.Source, setup.Sku, 10m,
+                    DateTimeOffset.UtcNow, dated)),
+                Value(PickingRouteReservation.Create(assembly.Id, setup.Warehouse, setup.Source, setup.Sku, dated, 8m)));
             await seed.SaveChangesAsync();
         }
 
-        var commands = TransferService(database);
-        var transfer = Value(await commands.CreateDirectAsync(warehouse.Id, Command("transfer-worker")));
-        var queries = new TransferInventoryQueries(new InventoryTransferQueryStore(database), Permission());
-        var groups = Value(await queries.GetPhysicalSourceGroupsAsync(transfer, source.Id,
-            "transfer-worker", sku.Id));
-        Assert.Equal(2m, Assert.Single(groups, group => group.ExpirationDate == expiration).AvailableQuantity);
-        Assert.Equal(3m, Assert.Single(groups, group => group.ExpirationDate is null).AvailableQuantity);
+        var source = await SourceAsync(setup);
+        var group = Assert.Single(source.Groups, x => x.ExpirationDate == dated);
+        Assert.Equal(10m, group.AccountingQuantity);
+        Assert.Equal(2m, group.AvailableQuantity);
 
-        var move = new MoveDirectTransferCommand(transfer, source.Id, destination.Id, sku.Id, expiration, 2m);
-        Error(await commands.MoveDirectAsync(move with { Quantity = 3m }, Command("transfer-worker")),
-            OperationErrorType.Conflict);
+        var command = new ConfirmDirectTransfer(setup.Warehouse, setup.Source, source.Version, setup.Destination,
+            [new(setup.Sku, null, 2m), new(setup.Sku, dated, 2m), new(setup.OtherSku, null, 3m)]);
         var context = Command("transfer-worker");
-        var movementId = Value(await commands.MoveDirectAsync(move, context));
-        Assert.Equal(movementId, Value(await commands.MoveDirectAsync(move, context)));
-        Error(await commands.MoveDirectAsync(move with { ExpirationDate = null }, context), OperationErrorType.Conflict);
+        var service = Service(database);
+        Error(await service.ConfirmAsync(command with
+        {
+            Lines = [new(setup.Sku, null, 2m), new(setup.Sku, dated, 3m)]
+        }, Command("transfer-worker")), OperationErrorType.Conflict);
+
+        var id = Value(await service.ConfirmAsync(command, context));
+        Assert.Equal(id, Value(await service.ConfirmAsync(command with { Lines = command.Lines.Reverse().ToArray() }, context)));
+        Error(await service.ConfirmAsync(command with { Lines = [new(setup.Sku, null, 1m)] }, context),
+            OperationErrorType.Conflict);
 
         await using var verify = database.CreateDbContext();
-        var balances = await verify.InventoryBalances.Where(x => x.WarehouseId == warehouse.Id).ToListAsync();
-        Assert.Equal(8m, Assert.Single(balances, x => x.StorageLocationId == source.Id
-            && x.ExpirationDate == expiration).Quantity);
-        Assert.Equal(3m, Assert.Single(balances, x => x.ExpirationDate is null).Quantity);
-        Assert.Equal(2m, Assert.Single(balances, x => x.StorageLocationId == destination.Id
-            && x.ExpirationDate == expiration).Quantity);
-        Assert.Equal(expiration, Assert.Single(await verify.InventoryMovements
-            .Where(x => x.RecorderId == transfer).ToArrayAsync()).ExpirationDate);
-        Assert.Equal(2, await verify.InventoryTurnovers.CountAsync(x => x.InventoryMovementId == movementId));
-        Assert.Equal(1, await verify.WarehouseAuditEvents.CountAsync(x => x.RequestId == context.RequestId));
+        var movements = await verify.InventoryMovements.Where(x => x.RecorderId == id)
+            .OrderBy(x => x.RecorderLineNumber).ToArrayAsync();
+        Assert.Equal(3, movements.Length);
+        Assert.Equal(new int?[] { 1, 2, 3 }, movements.Select(x => x.RecorderLineNumber));
+        var movementIds = movements.Select(x => x.Id).ToArray();
+        Assert.Equal(6, await verify.InventoryTurnovers.CountAsync(x => movementIds.Contains(x.InventoryMovementId)));
+        var audit = await verify.WarehouseAuditEvents.SingleAsync(x => x.RequestId == context.RequestId);
+        using var after = JsonDocument.Parse(audit.AfterValuesJson!);
+        Assert.Equal(id, after.RootElement.GetProperty("InventoryTransferId").GetGuid());
+        Assert.Equal(movements.Length, after.RootElement.GetProperty("LineCount").GetInt32());
+        Assert.Equal(JsonSerializer.Serialize(movementIds), audit.MovementIdsJson);
+        Assert.Equal(8m, (await verify.InventoryBalances.SingleAsync(x =>
+            x.StorageLocationId == setup.Source && x.ExpirationDate == dated)).Quantity);
     }
 
     [Fact]
-    public async Task Concurrent_transfers_cannot_withdraw_the_same_stock_twice()
+    public async Task A_line_that_fails_during_posting_rolls_back_the_already_prepared_line()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Transfer race" };
-        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Transfer SKU" };
-        var zone = Zone(warehouse.Id, "TR", ZoneType.Storage);
-        var source = Location(warehouse.Id, zone, 1);
-        var firstDestination = Location(warehouse.Id, zone, 2);
-        var secondDestination = Location(warehouse.Id, zone, 3);
+        var setup = await SeedAsync();
+        var first = new[] { setup.Sku, setup.OtherSku }.Order().First();
+        var last = first == setup.Sku ? setup.OtherSku : setup.Sku;
         await using (var seed = database.CreateDbContext())
         {
-            seed.AddRange(warehouse, sku, zone, source, firstDestination, secondDestination,
-                Balance(warehouse.Id, source.Id, sku.Id, 1m));
+            seed.Add(Balance(setup.Warehouse, setup.Destination, last, WarehouseQuantity.Maximum));
             await seed.SaveChangesAsync();
         }
 
-        var commands = TransferService(database);
-        var firstTransfer = Value(await commands.CreateDirectAsync(warehouse.Id, Command("transfer-a")));
-        var secondTransfer = Value(await commands.CreateDirectAsync(warehouse.Id, Command("transfer-b")));
-        var racing = TransferService(database.WithInterceptor(new CommandLockBarrier("StorageLocations")));
-        var results = await Task.WhenAll(
-            racing.MoveDirectAsync(new(firstTransfer, source.Id, firstDestination.Id, sku.Id, null, 1m), Command("transfer-a")),
-            racing.MoveDirectAsync(new(secondTransfer, source.Id, secondDestination.Id, sku.Id, null, 1m), Command("transfer-b")));
-
-        Assert.Single(results, result => result.IsSuccess);
-        Error(results.Single(result => !result.IsSuccess), OperationErrorType.Conflict);
+        var source = await SourceAsync(setup);
+        var result = await Service(database).ConfirmAsync(new(setup.Warehouse, setup.Source, source.Version,
+            setup.Destination, [new(first, null, 1m), new(last, null, 1m)]), Command("transfer-worker"));
+        Assert.False(result.IsSuccess);
         await using var verify = database.CreateDbContext();
-        var balances = await verify.InventoryBalances.Where(x => x.WarehouseId == warehouse.Id).ToListAsync();
-        Assert.DoesNotContain(balances, balance => balance.Quantity < 0);
-        Assert.Equal(1m, balances.Sum(balance => balance.Quantity));
-        Assert.Equal(1, await verify.InventoryMovements.CountAsync(x =>
-            (x.RecorderId == firstTransfer || x.RecorderId == secondTransfer) && x.PostedAtUtc != null));
+        Assert.False(await verify.InventoryTransfers.AnyAsync(x => x.WarehouseId == setup.Warehouse));
+        Assert.False(await verify.InventoryMovements.AnyAsync(x => x.WarehouseId == setup.Warehouse));
+        Assert.False(await verify.InventoryTurnovers.AnyAsync(x => x.WarehouseId == setup.Warehouse));
+        Assert.False(await verify.InventoryBalances.AnyAsync(x => x.StorageLocationId == setup.Destination
+            && x.StockKeepingUnitId == first));
+        Assert.Equal(5m, await verify.InventoryBalances.Where(x => x.StorageLocationId == setup.Source).SumAsync(x => x.Quantity));
     }
 
     [Fact]
-    public async Task Concurrent_transfers_cannot_mix_distinct_skus_in_restricted_location()
+    public async Task Multiple_skus_cannot_be_posted_together_to_a_restricted_destination()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Destination race" };
-        var firstSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First SKU" };
-        var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
-        var zone = Zone(warehouse.Id, "RM", ZoneType.Storage);
-        var firstSource = Location(warehouse.Id, zone, 1);
-        var secondSource = Location(warehouse.Id, zone, 2);
-        var destination = Location(warehouse.Id, zone, 3);
-        await using (var seed = database.CreateDbContext())
-        {
-            seed.AddRange(warehouse, firstSku, secondSku, zone, firstSource, secondSource, destination,
-                Balance(warehouse.Id, firstSource.Id, firstSku.Id, 1m),
-                Balance(warehouse.Id, secondSource.Id, secondSku.Id, 1m));
-            await seed.SaveChangesAsync();
-        }
+        var setup = await SeedAsync(mixing: false);
+        var source = await SourceAsync(setup);
 
-        var commands = TransferService(database);
-        var firstTransfer = Value(await commands.CreateDirectAsync(warehouse.Id, Command("mix-a")));
-        var secondTransfer = Value(await commands.CreateDirectAsync(warehouse.Id, Command("mix-b")));
-        var racing = TransferService(database.WithInterceptor(new CommandLockBarrier("StorageLocations")));
-        var results = await Task.WhenAll(
-            racing.MoveDirectAsync(new(firstTransfer, firstSource.Id, destination.Id, firstSku.Id, null, 1m), Command("mix-a")),
-            racing.MoveDirectAsync(new(secondTransfer, secondSource.Id, destination.Id, secondSku.Id, null, 1m), Command("mix-b")));
+        Error(await Service(database).ConfirmAsync(new(setup.Warehouse, setup.Source, source.Version, setup.Destination,
+            [new(setup.Sku, null, 1m), new(setup.OtherSku, null, 1m)]), Command("transfer-worker")), OperationErrorType.Conflict);
 
-        Assert.Single(results, result => result.IsSuccess);
-        Error(results.Single(result => !result.IsSuccess), OperationErrorType.Conflict);
         await using var verify = database.CreateDbContext();
-        var destinationBalances = await verify.InventoryBalances
-            .Where(x => x.StorageLocationId == destination.Id && x.Quantity != 0).ToListAsync();
-        Assert.Equal(1m, Assert.Single(destinationBalances).Quantity);
-        Assert.Equal(2m, await verify.InventoryBalances.Where(x => x.WarehouseId == warehouse.Id).SumAsync(x => x.Quantity));
+        Assert.False(await verify.InventoryTransfers.AnyAsync(x => x.WarehouseId == setup.Warehouse));
+        Assert.False(await verify.InventoryBalances.AnyAsync(x => x.StorageLocationId == setup.Destination));
     }
 
     [Fact]
-    public async Task Concurrent_transit_opens_share_the_assignment_and_reuse_it_after_completion()
+    public async Task Concurrent_confirmations_with_the_same_source_snapshot_cannot_both_post()
     {
-        var (warehouseId, sourceId, destinationId, skuId, userId) = await SeedTransitAsync();
-        var racing = TransferService(database.WithInterceptor(new CommandLockBarrier("Warehouses")));
-        var opened = await Task.WhenAll(racing.OpenTransitAsync(warehouseId, Command(userId)),
-            racing.OpenTransitAsync(warehouseId, Command(userId)));
-        var firstId = Value(opened[0]);
-        Assert.Equal(firstId, Value(opened[1]));
+        var setup = await SeedAsync();
+        var source = await SourceAsync(setup);
+        var service = Service(database.WithInterceptor(new CommandLockBarrier()));
+        var command = new ConfirmDirectTransfer(setup.Warehouse, setup.Source, source.Version, setup.Destination,
+            [new(setup.Sku, null, 2m)]);
+        var results = await Task.WhenAll(service.ConfirmAsync(command, Command("transfer-a")),
+            service.ConfirmAsync(command, Command("transfer-b")));
 
-        var commands = TransferService(database);
-        var expiration = new DateOnly(2024, 1, 1);
-        Value(await commands.LoadTransitAsync(new(firstId, sourceId, skuId, expiration, 2m), Command(userId)));
-        Value(await commands.UnloadTransitAsync(new(firstId, destinationId, skuId, expiration, 1m), Command(userId)));
-        Error(await commands.CompleteAsync(firstId, Command(userId)), OperationErrorType.Conflict);
-        Value(await commands.UnloadTransitAsync(new(firstId, destinationId, skuId, expiration, 1m), Command(userId)));
-        Value(await commands.CompleteAsync(firstId, Command(userId)));
-        var secondId = Value(await commands.OpenTransitAsync(warehouseId, Command(userId)));
-        Assert.NotEqual(firstId, secondId);
-        Value(await commands.LoadTransitAsync(new(secondId, sourceId, skuId, expiration, 1m), Command(userId)));
-
-        var queries = new TransferInventoryQueries(new InventoryTransferQueryStore(database), Permission());
-        Assert.Empty(Value(await queries.GetDetailsAsync(firstId, userId)).TransitBalances);
-        Assert.Equal(1m, Assert.Single(Value(await queries.GetDetailsAsync(secondId, "transfer-manager",
-            allowManager: true)).TransitBalances).AvailableQuantity);
-        Error(await queries.GetDetailsAsync(secondId, "other-operator"), OperationErrorType.NotFound);
-        Error(await queries.GetTransitSourceGroupsAsync(secondId, "other-operator"), OperationErrorType.NotFound);
-        Error(await commands.CompleteAsync(secondId, Command("transfer-manager")), OperationErrorType.Conflict);
-
-        await using var verify = database.CreateDbContext();
-        Assert.Equal(1, await verify.Zones.CountAsync(x => x.WarehouseId == warehouseId && x.Type == ZoneType.Transit));
-        var assignment = await verify.OperatorTransitLocations.SingleAsync(x => x.WarehouseId == warehouseId);
-        var transfers = await verify.InventoryTransfers.Where(x => x.WarehouseId == warehouseId).ToListAsync();
-        Assert.Equal(2, transfers.Count);
-        Assert.All(transfers, transfer => Assert.Equal(assignment.StorageLocationId, transfer.TransitStorageLocationId));
-        Assert.Equal(secondId, Assert.Single(transfers, x => x.Status != InventoryTransferStatus.Completed).Id);
-    }
-
-    [Fact]
-    public async Task Concurrent_transit_load_and_completion_cannot_leave_stock_in_a_closed_document()
-    {
-        var (warehouseId, sourceId, destinationId, skuId, userId) = await SeedTransitAsync();
-        var commands = TransferService(database);
-        var transferId = Value(await commands.OpenTransitAsync(warehouseId, Command(userId)));
-        var expiration = new DateOnly(2024, 1, 1);
-        var load = new TransitTransferMovementCommand(transferId, sourceId, skuId, expiration, 1m);
-        Value(await commands.LoadTransitAsync(load, Command(userId)));
-        Value(await commands.UnloadTransitAsync(new(transferId, destinationId, skuId, expiration, 1m), Command(userId)));
-
-        var racing = TransferService(database.WithInterceptor(new CommandLockBarrier("InventoryTransfers")));
-        var results = await Task.WhenAll(racing.LoadTransitAsync(load, Command(userId)),
-            racing.CompleteAsync(transferId, Command(userId)));
         Assert.Single(results, x => x.IsSuccess);
-
+        Error(results.Single(x => !x.IsSuccess), OperationErrorType.Conflict);
         await using var verify = database.CreateDbContext();
-        var transfer = await verify.InventoryTransfers.SingleAsync(x => x.Id == transferId);
-        var transit = await verify.InventoryBalances.SingleAsync(x => x.StorageLocationId == transfer.TransitStorageLocationId);
-        Assert.Equal(results[1].IsSuccess ? InventoryTransferStatus.Completed : InventoryTransferStatus.InProgress,
-            transfer.Status);
-        Assert.Equal(results[1].IsSuccess ? 0m : 1m, transit.Quantity);
+        Assert.Equal(1, await verify.InventoryMovements.CountAsync(x => x.WarehouseId == setup.Warehouse));
+        Assert.Equal(5m, await verify.InventoryBalances.Where(x => x.WarehouseId == setup.Warehouse).SumAsync(x => x.Quantity));
     }
 
-    private async Task<(Guid WarehouseId, Guid SourceId, Guid DestinationId, Guid SkuId, string UserId)> SeedTransitAsync()
+    private async Task<(Guid Warehouse, Guid Source, Guid Destination, Guid Sku, Guid OtherSku)> SeedAsync(bool mixing = true)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Transit warehouse" };
-        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Transit SKU" };
-        var zone = Zone(warehouse.Id, "ST", ZoneType.Storage);
-        var source = Location(warehouse.Id, zone, 1);
-        var destination = Location(warehouse.Id, zone, 2);
-        var user = new ApplicationUser { UserName = Guid.NewGuid().ToString("N") };
-        await using var seed = database.CreateDbContext();
-        seed.AddRange(warehouse, sku, zone, source, destination, user,
-            Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, source.Id, sku.Id, 4m,
-                DateTimeOffset.UtcNow, new DateOnly(2024, 1, 1))));
-        await seed.SaveChangesAsync();
-        return (warehouse.Id, source.Id, destination.Id, sku.Id, user.Id);
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Transfer stock" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Unlabelled SKU" };
+        var otherSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
+        var zone = Zone(warehouse.Id, "TR", ZoneType.Storage);
+        var source = Location(warehouse.Id, zone, 1, allowsMultipleSkus: true);
+        var destination = Location(warehouse.Id, zone, 2, allowsMultipleSkus: mixing);
+        await using var db = database.CreateDbContext();
+        db.AddRange(warehouse, sku, otherSku, zone, source, destination,
+            Balance(warehouse.Id, source.Id, sku.Id, 2m), Balance(warehouse.Id, source.Id, otherSku.Id, 3m));
+        await db.SaveChangesAsync();
+        return (warehouse.Id, source.Id, destination.Id, sku.Id, otherSku.Id);
     }
 
-    private static TransferInventoryCommands TransferService(IDbContextFactory<ApplicationDbContext> factory) =>
+    private async Task<TransferSource> SourceAsync(
+        (Guid Warehouse, Guid Source, Guid Destination, Guid Sku, Guid OtherSku) setup)
+    {
+        var queries = new TransferInventoryQueries(new InventoryTransferQueryStore(database), Permission());
+        return Value(await queries.GetSourceAsync(setup.Warehouse, setup.Source, "transfer-worker"));
+    }
+
+    private static TransferInventoryCommands Service(IDbContextFactory<ApplicationDbContext> factory) =>
         new(new CommandExecutor(new CommandExecutionStore(factory)), new InventoryTransferStore(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()), Permission(), TimeProvider.System);
 
@@ -222,12 +155,11 @@ public sealed class InventoryTransferSafetyTests(SqlDatabase database)
 
     private sealed class TransferPermission : IWarehousePermissionStore
     {
-        public Task<bool> HasManagerRoleAsync(string userId, CancellationToken ct) => Task.FromResult(userId == "transfer-manager");
-
-        public Task<bool> HasOperatorRoleAsync(string userId, CancellationToken ct) => Task.FromResult(userId != "transfer-manager");
+        public Task<bool> HasManagerRoleAsync(string userId, CancellationToken ct) => Task.FromResult(false);
+        public Task<bool> HasOperatorRoleAsync(string userId, CancellationToken ct) => Task.FromResult(true);
     }
 
-    private sealed class CommandLockBarrier(string table) : DbCommandInterceptor
+    private sealed class CommandLockBarrier : DbCommandInterceptor
     {
         private readonly TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _arrivals;
@@ -235,7 +167,7 @@ public sealed class InventoryTransferSafetyTests(SqlDatabase database)
         public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result, CancellationToken cancellationToken = default)
         {
-            if (!_ready.Task.IsCompleted && command.CommandText.Contains($"[{table}] WITH (UPDLOCK, HOLDLOCK)",
+            if (!_ready.Task.IsCompleted && command.CommandText.Contains("[StorageLocations] WITH (UPDLOCK, HOLDLOCK)",
                     StringComparison.Ordinal))
             {
                 if (Interlocked.Increment(ref _arrivals) == 2)

@@ -1,3 +1,4 @@
+using Wms.Application.Replenishment;
 using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
@@ -131,6 +132,8 @@ public sealed class ReportPickingShortage(CommandExecutor executor,
                         request.StockKeepingUnitId, quantities[owner.Id], today, token);
                     if (!replacement.IsSuccess) return replacement.Error!;
                 }
+                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId, [request.StockKeepingUnitId],
+                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
                 var audit = WarehouseAuditEvent.Create("picking.shortage.reported",
                     now, request.UserId, null, null, null,
                     request.StockKeepingUnitId, null, null,

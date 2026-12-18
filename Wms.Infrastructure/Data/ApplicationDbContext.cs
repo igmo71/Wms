@@ -21,7 +21,6 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<LicensePlateNumberItem> LicensePlateNumberItems => Set<LicensePlateNumberItem>();
     public DbSet<LicensePlateNumberPutaway> LicensePlateNumberPutaways => Set<LicensePlateNumberPutaway>();
     public DbSet<LicensePlateNumberBatch> LicensePlateNumberBatches => Set<LicensePlateNumberBatch>();
-    public DbSet<OperatorTransitLocation> OperatorTransitLocations => Set<OperatorTransitLocation>();
     public DbSet<OrganizationalUnit> OrganizationalUnits => Set<OrganizationalUnit>();
     public DbSet<Partner> Partners => Set<Partner>();
     public DbSet<ReceivingOrder> ReceivingOrders => Set<ReceivingOrder>();

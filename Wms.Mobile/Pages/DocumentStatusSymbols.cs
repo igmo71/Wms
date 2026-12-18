@@ -86,14 +86,6 @@ internal static class DocumentStatusSymbols
         return new("◇", source.Status, DocumentStatusTone.Waiting);
     }
 
-    public static DocumentStatusSymbol ForTransfer(MobileInventoryTransferStatus status) => status switch
-    {
-        MobileInventoryTransferStatus.Draft => new("◇", "Черновик", DocumentStatusTone.Waiting),
-        MobileInventoryTransferStatus.InProgress => new("○", "В работе", DocumentStatusTone.InProgress),
-        MobileInventoryTransferStatus.Completed => new("✓", "Завершено", DocumentStatusTone.Success),
-        _ => new("", "Неизвестный статус", DocumentStatusTone.Neutral)
-    };
-
     public static DocumentStatusSymbol ForReplenishment(MobileReplenishmentTaskStatus status) => status switch
     {
         MobileReplenishmentTaskStatus.Ordered => new("◇", "Заказана", DocumentStatusTone.Waiting),

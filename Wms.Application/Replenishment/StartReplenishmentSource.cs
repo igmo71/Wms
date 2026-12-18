@@ -14,7 +14,7 @@ public sealed record StartReplenishmentSourceRequest(Guid RequestId,
 public sealed class StartReplenishmentSource(
     CommandExecutor executor, IReplenishmentStore replenishments,
     IStockAvailabilityStore stock, IStockReservationStore reservations,
-    WarehousePermission permission, TimeProvider clock)
+    WarehousePermission permission, TimeProvider clock, ReplenishmentDispatcher dispatcher)
 {
     private const string CommandType = "replenishment.source.start";
 
@@ -41,6 +41,10 @@ public sealed class StartReplenishmentSource(
                 var task = state.Task;
                 if (task is null)
                     return OperationError.NotFound("Задание Подпитки не найдено.");
+                var now = clock.GetUtcNow();
+                var reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
                 if (task.Status is ReplenishmentTaskStatus.Completed
                     or ReplenishmentTaskStatus.Cancelled
                     || task.RemainingQuantity <= 0
@@ -50,10 +54,6 @@ public sealed class StartReplenishmentSource(
                 if (task.AssignedTo is not null && task.AssignedTo != request.UserId.Trim())
                     return OperationError.Conflict(
                         "Задание выполняется другим подпитчиком.");
-                if (task.Status == ReplenishmentTaskStatus.Ordered
-                    && state.Assembly?.Status != PickingAssemblyStatus.InProgress)
-                    return OperationError.Conflict(
-                        "Не начатая Подпитка больше не относится к активной сборке.");
                 var location = state.Location;
                 if (location is null || location.IsFolder || location.DeletionMark
                     || location.Warehouse?.DeletionMark != false
@@ -77,9 +77,9 @@ public sealed class StartReplenishmentSource(
                     return OperationError.Conflict(
                         "В исходной ячейке нет свободного товара нужного SKU и допустимого срока.");
 
-                var proposalState = await replenishments.LoadProposalStateAsync(session,
+                var locationList = await replenishments.LoadLocationsAsync(session,
                     task.WarehouseId, available, token);
-                var locations = proposalState.Locations.ToDictionary(x => x.Id);
+                var locations = locationList.ToDictionary(x => x.Id);
                 var reservedCells = await replenishments.ReadReservedLocationIdsAsync(
                     session, task.WarehouseId,
                     locations.Values.Where(x => x.ZoneType == ZoneType.Reserve)
@@ -113,7 +113,6 @@ public sealed class StartReplenishmentSource(
                     return OperationError.Conflict(
                         "Выбранный источник нарушает очередность сроков годности.");
 
-                var now = clock.GetUtcNow();
                 var hold = StorageLocationLock.CreateForReplenishment(location.Id,
                     task.Id, now, request.UserId);
                 if (!hold.IsSuccess) return hold.Error!;
@@ -125,53 +124,17 @@ public sealed class StartReplenishmentSource(
                 if (!cycle.IsSuccess) return cycle.Error!;
                 session.Stage(cycle.Value!);
 
-                // A scan may replace the original recommendation. Keep all
-                // other orders and redistribute only their suggested sources.
-                var ordered = (await replenishments.LoadOrderedTasksAsync(session,
-                    task.WarehouseId, task.StockKeepingUnitId, token))
-                    .Where(x => x.Id != task.Id).ToArray();
-                var candidates = sourceGroups.Where(x =>
-                        x.Group.StorageLocationId != location.Id)
-                    .GroupBy(x => x.Group.StorageLocationId)
-                    .Select(x => new SourceCandidate(x.Key,
-                        x.OrderBy(g => g.Group.ExpirationDate is null)
-                            .ThenBy(g => g.Group.ExpirationDate)
-                            .First().Group.ExpirationDate,
-                        x.Sum(g => g.AvailableQuantity)))
-                    .OrderBy(x => x.ExpirationDate is null)
-                    .ThenBy(x => x.ExpirationDate)
-                    .ThenByDescending(x => x.Available)
-                    .ThenBy(x => locations[x.LocationId].Code, StringComparer.Ordinal)
-                    .ToArray();
-                foreach (var other in ordered)
-                {
-                    var candidate = candidates.FirstOrDefault(x => x.Available > 0);
-                    var updated = other.UpdateRecommendedSource(candidate?.LocationId, now);
-                    if (!updated.IsSuccess) return updated.Error!;
-                    if (candidate is not null)
-                        candidate.Available -= Math.Min(candidate.Available,
-                            other.RemainingQuantity);
-                }
-
+                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, request.UserId, request.RequestId, cycle.Value!.Id, now);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.source.started", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null, null,
                     JsonSerializer.Serialize(new { TaskId = task.Id,
-                        CycleId = cycle.Value!.Id, SourceLocationId = location.Id,
-                        UpdatedRecommendations = ordered.Length }),
+                        CycleId = cycle.Value!.Id, SourceLocationId = location.Id }),
                     commandUserId: request.UserId, commandType: CommandType,
-                    requestId: request.RequestId,
-                    pickingAssemblyId: task.PickingAssemblyId);
+                    requestId: request.RequestId);
                 if (!audit.IsSuccess) return audit.Error!;
                 return new CommandExecutionResult(cycle.Value!.Id, [audit.Value!]);
             }, ct);
-    }
-
-    private sealed class SourceCandidate(Guid locationId,
-        DateOnly? expirationDate, decimal available)
-    {
-        public Guid LocationId { get; } = locationId;
-        public DateOnly? ExpirationDate { get; } = expirationDate;
-        public decimal Available { get; set; } = available;
     }
 }

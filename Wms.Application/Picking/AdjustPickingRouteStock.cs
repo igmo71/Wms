@@ -1,3 +1,4 @@
+using Wms.Application.Replenishment;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Common;
@@ -73,26 +74,38 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
     }
 
     public async Task<OperationResult<decimal>> AllocateReplenishmentAsync(
-        ICommandExecutionContext session, Guid assemblyId, StorageLocation destination,
-        StockGroupKey group, decimal transferred, IReadOnlyList<StockAvailability> beforeTransfer, CancellationToken ct)
+        ICommandExecutionContext session, ReplenishmentTask task, ReplenishmentTransfer transfer,
+        StorageLocation destination, StockGroupKey group, IReadOnlyList<StockAvailability> beforeTransfer,
+        DateOnly today, CancellationToken ct)
     {
-        var owners = await assemblies.LoadRouteOwnersAsync(session, [assemblyId], group.StockKeepingUnitId, ct);
-        var work = owners.SingleOrDefault();
-        if (work?.Assembly is not { } assembly)
-            return 0m;
-
+        var contributions = task.Contributions.Where(x => x.RemainingQuantity > 0)
+            .ToDictionary(x => x.PickingAssemblyId, x => x.RemainingQuantity);
+        var owners = await assemblies.LoadRouteOwnersAsync(session, contributions.Keys, group.StockKeepingUnitId, ct);
         var before = beforeTransfer.SingleOrDefault(x => x.Group == group);
-        var freeAfterPosting = (before?.AccountingQuantity ?? 0) + transferred
-            - (before?.ReservedQuantity ?? 0) - (before?.BlockedQuantity ?? 0);
-        var quantity = Math.Min(transferred, Math.Min(freeAfterPosting,
-            Uncovered(work, group.StockKeepingUnitId, beforeTransfer)));
-        if (quantity <= 0)
-            return 0m;
+        var free = Math.Min(transfer.Quantity, (before?.AccountingQuantity ?? 0) + transfer.Quantity
+            - (before?.ReservedQuantity ?? 0) - (before?.BlockedQuantity ?? 0));
+        var reserved = 0m;
+        foreach (var owner in owners.OrderBy(x => ReplenishmentDispatcher.Priority(x.Assembly!))
+            .ThenBy(x => x.Assembly!.StartedAtUtc).ThenBy(x => x.Assembly!.Id))
+        {
+            if (free <= 0) break;
+            var assembly = owner.Assembly!;
+            var usable = beforeTransfer.Where(x => x.Group.ExpirationDate is null || x.Group.ExpirationDate >= today)
+                .Sum(x => x.AvailableForRoute(assembly.Id));
+            var need = Remaining(owner, group.StockKeepingUnitId) - usable;
+            var quantity = Math.Min(free, Math.Min(contributions[assembly.Id], need));
+            if (quantity <= 0) continue;
 
-        var changed = assembly.RecordRouteAdjustment();
-        if (!changed.IsSuccess) return changed.Error!;
-        var added = await AddToGroupAsync(session, assembly.Id, group, destination, quantity, ct);
-        return added.IsSuccess ? quantity : added.Error!;
+            var changed = assembly.RecordRouteAdjustment();
+            if (!changed.IsSuccess) return changed.Error!;
+            var added = await AddToGroupAsync(session, assembly.Id, group, destination, quantity, ct);
+            if (!added.IsSuccess) return added.Error!;
+            var allocated = task.Allocate(transfer, assembly.Id, quantity);
+            if (!allocated.IsSuccess) return allocated.Error!;
+            free -= quantity;
+            reserved += quantity;
+        }
+        return reserved;
     }
 
     public async Task<OperationResult> ApplyPlanChangeAsync(ICommandExecutionContext session,

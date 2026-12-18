@@ -5,40 +5,21 @@ using Wms.Domain.Enums;
 
 namespace Wms.Application.Replenishment;
 
-public sealed record PickingReplenishmentProposalView(
-    Guid StockKeepingUnitId, Guid SourceLocationId, string SourceCode,
-    Guid? DestinationLocationId, string? DestinationCode,
-    decimal Quantity, IReadOnlyList<ReplenishmentProposalGroup> Groups)
-{
-    public string? SourceName { get; init; }
-    public string? DestinationName { get; init; }
-}
+public sealed record PickingReplenishmentTaskView(Guid Id, Guid StockKeepingUnitId, decimal OrderedQuantity,
+    decimal RemainingQuantity, ReplenishmentTaskStatus Status);
 
-public sealed record PickingReplenishmentTaskView(
-    Guid Id, Guid StockKeepingUnitId, decimal OrderedQuantity,
-    decimal TransferredQuantity, ReplenishmentTaskStatus Status,
-    Guid? RecommendedSourceLocationId, string? RecommendedSourceCode,
-    Guid? RecommendedDestinationLocationId, string? RecommendedDestinationCode)
-{
-    public string? RecommendedSourceName { get; init; }
-    public string? RecommendedDestinationName { get; init; }
-}
+public sealed record ReplenishmentDeficit(Guid StockKeepingUnitId, decimal Quantity);
 
 public sealed record PickingReplenishmentsView(
     Guid PickingAssemblyId, Guid WarehouseId, long Revision,
-    IReadOnlyList<PickingReplenishmentProposalView> Proposals,
-    IReadOnlyList<ReplenishmentDeficit> Deficits,
-    IReadOnlyList<PickingReplenishmentTaskView> Tasks,
+    IReadOnlyList<ReplenishmentDeficit> Deficits, IReadOnlyList<PickingReplenishmentTaskView> Tasks,
     PickingWorkView Work, IReadOnlyDictionary<Guid, decimal> PickableBySku,
     IReadOnlyDictionary<Guid, PickingSkuStock> StockBySku);
 
-public sealed record PickingSkuStock(PickingFreeStock Storage, PickingFreeStock Reserve,
-    decimal FreeStorageQuantity);
+public sealed record PickingSkuStock(PickingFreeStock Storage, PickingFreeStock Reserve, decimal FreeStorageQuantity);
 
-public sealed class GetPickingReplenishments(
-    GetPickingWork workQuery, BuildPickingRoute routeBuilder,
-    IStockAvailabilityStore stock, IReplenishmentStore store,
-    BuildReplenishmentProposals builder, TimeProvider clock)
+public sealed class GetPickingReplenishments(GetPickingWork workQuery, BuildPickingRoute routeBuilder,
+    IStockAvailabilityStore stock, IReplenishmentStore store, TimeProvider clock, ReplenishmentDispatcher dispatcher)
 {
     public async Task<OperationResult<PickingReplenishmentsView>> ExecuteAsync(
         Guid assemblyId, string userId, CancellationToken ct = default)
@@ -46,84 +27,52 @@ public sealed class GetPickingReplenishments(
         var loaded = await workQuery.ExecuteAsync(assemblyId, userId, ct);
         if (!loaded.IsSuccess) return loaded.Error!;
         var work = loaded.Value!;
-        if (work.Status != PickingAssemblyStatus.InProgress
-            || work.ResponsibleUserId != userId.Trim())
-            return OperationError.Conflict("Для заказа Подпитки примите начатую сборку на себя.");
+        if (work.Status != PickingAssemblyStatus.InProgress || work.ResponsibleUserId != userId.Trim())
+            return OperationError.Conflict("Статус подпитки доступен исполнителю начатой сборки.");
+
         var remaining = work.Skus.Where(x => x.PlannedQuantity > x.ConfirmedQuantity)
-            .ToDictionary(x => x.SkuId,
-                x => x.PlannedQuantity - x.ConfirmedQuantity);
-        var availability = await stock.ReadSkusAsync(work.WarehouseId,
-            work.Skus.Select(x => x.SkuId).ToArray(), ct);
+            .ToDictionary(x => x.SkuId, x => x.PlannedQuantity - x.ConfirmedQuantity);
+        var availability = await stock.ReadSkusAsync(work.WarehouseId, work.Skus.Select(x => x.SkuId).ToArray(), ct);
         var tasks = await store.ReadAssemblyTasksAsync(assemblyId, ct);
-        var taskLocationIds = tasks.SelectMany(x => new[]
-            { x.RecommendedSourceStorageLocationId, x.RecommendedDestinationStorageLocationId })
-            .OfType<Guid>().Distinct().ToArray();
-        var state = await store.ReadProposalStateAsync(work.WarehouseId,
-            availability, taskLocationIds, ct);
-        var routeLocationIds = availability.Select(x => x.Group.StorageLocationId).ToHashSet();
-        var routeLocations = state.Locations.Where(x => routeLocationIds.Contains(x.Id)).Select(x =>
-            new PickingRouteLocation(x.Id, x.Code, x.ZoneType,
-                x.IsActive, x.DistinctSkuCount) { Name = x.Name }).ToArray();
+        var locations = await store.ReadLocationsAsync(work.WarehouseId, availability, ct);
+        var locationById = locations.ToDictionary(x => x.Id);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        var route = routeBuilder.ExecuteReserved(new PickingRouteRequest(assemblyId,
-            work.WarehouseId, today, remaining, availability, routeLocations));
+        var route = routeBuilder.ExecuteReserved(new PickingRouteRequest(assemblyId, work.WarehouseId, today,
+            remaining, availability, locations.Select(x =>
+                new PickingRouteLocation(x.Id, x.Code, x.ZoneType, x.IsActive, x.DistinctSkuCount)).ToArray()));
         if (!route.IsSuccess) return route.Error!;
-        var proposals = builder.Execute(new ReplenishmentProposalRequest(
-            assemblyId, work.WarehouseId, today,
-            remaining, route.Value!.Steps, availability,
-            state.Locations, state.ActiveTasks));
-        if (!proposals.IsSuccess) return proposals.Error!;
-        var locations = state.Locations.ToDictionary(x => x.Id);
+
         var stepsBySku = route.Value!.Steps.ToLookup(x => x.StockKeepingUnitId);
-        var expiredBySku = availability.Where(x => x.Group.ExpirationDate < today
-                && x.RouteReservedFor(assemblyId) > 0)
+        var reserved = stepsBySku.ToDictionary(x => x.Key, x => x.Sum(step => step.Quantity));
+        var expiredBySku = availability.Where(x => x.Group.ExpirationDate < today && x.RouteReservedFor(assemblyId) > 0)
             .ToLookup(x => x.Group.StockKeepingUnitId);
-        var freeStorageBySku = availability.Where(x => (x.Group.ExpirationDate is null || x.Group.ExpirationDate >= today)
-                && locations.GetValueOrDefault(x.Group.StorageLocationId) is { IsActive: true, ZoneType: ZoneType.Storage })
-            .ToLookup(x => x.Group.StockKeepingUnitId, x => x.AvailableQuantity);
+        var shelf = await dispatcher.ReadShelfCoverageAsync(assemblyId, work.WarehouseId, today,
+            remaining.Keys, availability, locations, ct);
+        if (!shelf.IsSuccess) return shelf.Error!;
         var stockBySku = work.Skus.ToDictionary(x => x.SkuId, x =>
         {
             var steps = stepsBySku[x.SkuId].ToLookup(step => step.DirectPalletPick);
             var expiredZones = expiredBySku[x.SkuId]
-                .Select(group => locations.GetValueOrDefault(group.Group.StorageLocationId)?.ZoneType)
-                .ToHashSet();
+                .Select(group => locationById.GetValueOrDefault(group.Group.StorageLocationId)?.ZoneType).ToHashSet();
             return new PickingSkuStock(
                 new PickingFreeStock(steps[false].Sum(step => step.Quantity), expiredZones.Contains(ZoneType.Storage)),
                 new PickingFreeStock(steps[true].Sum(step => step.Quantity), expiredZones.Contains(ZoneType.Reserve)),
-                freeStorageBySku[x.SkuId].Sum());
+                shelf.Value!.GetValueOrDefault(x.SkuId));
         });
-        return new PickingReplenishmentsView(assemblyId, work.WarehouseId,
-            work.Revision,
-            proposals.Value!.Proposals.Select(x => new PickingReplenishmentProposalView(
-                x.StockKeepingUnitId, x.SourceLocationId,
-                locations[x.SourceLocationId].Code,
-                x.DestinationLocationId,
-                x.DestinationLocationId is Guid destinationId
-                    && locations.TryGetValue(destinationId, out var destination)
-                    ? destination.Code : null,
-                x.Quantity, x.Groups)
-            {
-                SourceName = locations[x.SourceLocationId].Name,
-                DestinationName = x.DestinationLocationId is Guid destinationNameId
-                    ? locations.GetValueOrDefault(destinationNameId)?.Name : null
-            }).ToArray(),
-            proposals.Value.Deficits,
-            tasks.Select(x => new PickingReplenishmentTaskView(x.Id,
-                x.StockKeepingUnitId, x.OrderedQuantity, x.TransferredQuantity,
-                x.Status, x.RecommendedSourceStorageLocationId,
-                x.RecommendedSourceStorageLocationId is Guid sourceId
-                    && locations.TryGetValue(sourceId, out var source)
-                    ? source.Code : null,
-                x.RecommendedDestinationStorageLocationId,
-                x.RecommendedDestinationStorageLocationId is Guid targetId
-                    && locations.TryGetValue(targetId, out var target)
-                    ? target.Code : null)
-            {
-                RecommendedSourceName = x.RecommendedSourceStorageLocationId is Guid sourceNameId
-                    ? locations.GetValueOrDefault(sourceNameId)?.Name : null,
-                RecommendedDestinationName = x.RecommendedDestinationStorageLocationId is Guid targetNameId
-                    ? locations.GetValueOrDefault(targetNameId)?.Name : null
-            }).ToArray(), work,
-            stepsBySku.ToDictionary(x => x.Key, x => x.Sum(step => step.Quantity)), stockBySku);
+
+        var taskViews = tasks.Select(task =>
+        {
+            var contribution = task.Contributions.Single(x => x.PickingAssemblyId == assemblyId);
+            return new PickingReplenishmentTaskView(task.Id, task.StockKeepingUnitId, contribution.OrderedQuantity,
+                contribution.RemainingQuantity, task.Status);
+        }).ToArray();
+        var ordered = taskViews.Where(x => x.Status is ReplenishmentTaskStatus.Ordered or ReplenishmentTaskStatus.InProgress)
+            .ToLookup(x => x.StockKeepingUnitId, x => x.RemainingQuantity);
+        var deficits = remaining.Select(x => new ReplenishmentDeficit(x.Key,
+                Math.Max(0, x.Value - reserved.GetValueOrDefault(x.Key)
+                    - stockBySku[x.Key].FreeStorageQuantity - ordered[x.Key].Sum())))
+            .Where(x => x.Quantity > 0).ToArray();
+        return new PickingReplenishmentsView(assemblyId, work.WarehouseId, work.Revision, deficits,
+            taskViews, work, reserved, stockBySku);
     }
 }

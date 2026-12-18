@@ -10,6 +10,7 @@ using Wms.Domain;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
+using static Wms.Tests.Replenishment.ReplenishmentTestScenario;
 
 namespace Wms.Tests.Picking;
 
@@ -17,15 +18,18 @@ namespace Wms.Tests.Picking;
 public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 {
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
     public async Task PickingRouteReservation_issues_concurrent_ready_starts_in_priority_order_once(
-        bool laterStartHasPriority)
+        bool laterStartHasPriority, bool useReplenishment)
     {
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Concurrent picking starts" };
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);
+        var reserveZone = Zone(warehouse.Id, "RES", ZoneType.Reserve);
+        var reserve = Location(warehouse.Id, reserveZone, 1);
         var first = PickingAssembly(warehouse.Id, "first-picker");
         var second = PickingAssembly(warehouse.Id, "second-picker");
         var now = DateTimeOffset.UtcNow;
@@ -38,7 +42,10 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         await using (var seed = database.CreateDbContext())
         {
             seed.AddRange(warehouse, sku, zone, location, firstSource, secondSource, first, second,
-                Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, location.Id, sku.Id, 10, now)));
+                Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, location.Id, sku.Id, useReplenishment ? 4 : 10, now)));
+            if (useReplenishment)
+                seed.AddRange(reserveZone, reserve,
+                    Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, reserve.Id, sku.Id, 20, now)));
             await seed.SaveChangesAsync();
         }
 
@@ -56,9 +63,22 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         await using var verify = database.CreateDbContext();
         var reservations = await verify.PickingRouteReservations
             .Where(x => x.WarehouseId == warehouse.Id).ToDictionaryAsync(x => x.PickingAssemblyId);
-        Assert.Equal(2, reservations.Count);
-        Assert.Equal(laterStartHasPriority ? 2m : 8m, reservations[first.Id].Quantity);
-        Assert.Equal(laterStartHasPriority ? 8m : 2m, reservations[second.Id].Quantity);
+        if (useReplenishment)
+        {
+            Assert.Equal(4m, Assert.Single(reservations).Value.Quantity);
+            var order = await verify.ReplenishmentTasks.Include(x => x.Contributions)
+                .SingleAsync(x => x.WarehouseId == warehouse.Id);
+            Assert.Equal(ReplenishmentTaskStatus.Ordered, order.Status);
+            Assert.Equal(12m, order.OrderedQuantity);
+            Assert.Equal(4m, order.Contributions.Single(x => x.PickingAssemblyId == first.Id).RemainingQuantity);
+            Assert.Equal(8m, order.Contributions.Single(x => x.PickingAssemblyId == second.Id).RemainingQuantity);
+        }
+        else
+        {
+            Assert.Equal(2, reservations.Count);
+            Assert.Equal(laterStartHasPriority ? 2m : 8m, reservations[first.Id].Quantity);
+            Assert.Equal(laterStartHasPriority ? 8m : 2m, reservations[second.Id].Quantity);
+        }
         Assert.Equal(2, await verify.CommandReceipts.CountAsync(x =>
             x.CommandType == "picking.assembly.start.allocate"
             && (x.ResultResourceId == first.Id || x.ResultResourceId == second.Id)));
@@ -335,7 +355,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         return new StartPickingAssembly(executor, commandStore, store, new ShippingExchangeStore(database),
             new SynchronizeShippingSource(reader, new ShippingSourceStore(database), TimeProvider.System),
             new FrozenSourceParser(), writer, Permission(), new AllocatePickingStart(executor, store, new StockAvailabilityStore(database),
-                new BuildPickingRoute(), TimeProvider.System), TimeProvider.System);
+                new BuildPickingRoute(), TimeProvider.System, Dispatcher(database)), TimeProvider.System);
     }
 
     private static ShippingOrder ShippingOrder(Guid id, Guid warehouseId,

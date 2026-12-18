@@ -13,7 +13,7 @@ public sealed record CompleteReplenishmentSourceRequest(
 
 public sealed class CompleteReplenishmentSource(
     CommandExecutor executor, IReplenishmentStore replenishments,
-    WarehousePermission permission, TimeProvider clock)
+    WarehousePermission permission, TimeProvider clock, ReplenishmentDispatcher dispatcher)
 {
     private const string CommandType = "replenishment.source.complete";
 
@@ -56,37 +56,28 @@ public sealed class CompleteReplenishmentSource(
                     return OperationError.Conflict(
                         "Отсканируйте исходную ячейку, удерживаемую этим заданием.");
                 var now = clock.GetUtcNow();
+                var reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
                 var completed = task.CompleteSource(cycle.Id, source.Id, request.UserId, now);
                 if (!completed.IsSuccess) return completed.Error!;
                 var released = await replenishments.ReleaseSourceHoldAsync(session,
                     task.WarehouseId, source.Id, task.Id, token);
                 if (!released.IsSuccess) return released.Error!;
 
-                var assembly = await replenishments.LoadCancellationAssemblyAsync(
-                    session, task.PickingAssemblyId, token);
-                if (assembly?.Status == PickingAssemblyStatus.CancellationPending
-                    && assembly.ActiveSources.Count == 0)
-                {
-                    var related = await replenishments.LoadForAssemblyAsync(session,
-                        assembly.Id, token);
-                    if (related.All(x => x.Status != ReplenishmentTaskStatus.InProgress))
-                    {
-                        var cancelled = assembly.CompleteCancellation(now,
-                            hasActiveReplenishments: false);
-                        if (!cancelled.IsSuccess) return cancelled.Error!;
-                    }
-                }
+                var completedCancellations = await replenishments.CompleteWaitingCancellationsAsync(session, cycle.Id, now, token);
+                if (!completedCancellations.IsSuccess) return completedCancellations.Error!;
+                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, request.UserId, request.RequestId, cycle.Id, now);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.source.completed", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null, null,
                     JsonSerializer.Serialize(new { TaskId = task.Id,
                         CycleId = cycle.Id, SourceLocationId = source.Id,
                         task.TransferredQuantity, task.RemainingQuantity, task.Status,
-                        AssemblyCancellationCompleted = assembly?.Status
-                            == PickingAssemblyStatus.Cancelled }),
+                        CompletedCancellations = completedCancellations.Value }),
                     commandUserId: request.UserId, commandType: CommandType,
-                    requestId: request.RequestId,
-                    pickingAssemblyId: task.PickingAssemblyId);
+                    requestId: request.RequestId);
                 if (!audit.IsSuccess) return audit.Error!;
                 return new CommandExecutionResult(cycle.Id, [audit.Value!]);
             }, ct);

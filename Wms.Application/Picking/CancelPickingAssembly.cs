@@ -1,3 +1,4 @@
+using Wms.Application.Replenishment;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
@@ -49,25 +50,22 @@ public sealed class CancelPickingAssembly(
 
                 var now = clock.GetUtcNow();
                 var previousStatus = assembly.Status;
-                var cancelledTasks = 0;
-                var activeTasks = 0;
-                foreach (var task in state.Replenishments)
-                {
-                    if (task.Status == ReplenishmentTaskStatus.Ordered)
-                    {
-                        var cancelled = task.Cancel(request.UserId, now);
-                        if (!cancelled.IsSuccess) return cancelled.Error!;
-                        cancelledTasks++;
-                    }
-                    else if (task.Status == ReplenishmentTaskStatus.InProgress)
-                        activeTasks++;
-                }
+                var openCycles = state.Replenishments.SelectMany(task =>
+                    task.SourceCycles.Where(cycle => cycle.CompletedAtUtc is null
+                        && (task.Contributions.Any(c => c.PickingAssemblyId == assembly.Id && c.RemainingQuantity > 0)
+                            || cycle.Transfers.Any(step => step.Allocations.Any(x => x.PickingAssemblyId == assembly.Id)))))
+                    .Select(x => x.Id).ToArray();
                 var requested = assembly.RequestCancellation(request.UserId,
                     request.ExpectedRevision, now);
                 if (!requested.IsSuccess) return requested.Error!;
                 var releasedRouteReservations = await assemblies.ReleaseAllRouteReservationsAsync(
                     session, assembly.Id, [], token);
-                if (activeTasks == 0 && assembly.ActiveSources.Count == 0)
+                foreach (var cycle in openCycles)
+                    session.Stage(new ReplenishmentCancellationWait(assembly.Id, cycle));
+                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId,
+                    assembly.PlanLines.Select(x => x.StockKeepingUnitId),
+                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
+                if (openCycles.Length == 0 && assembly.ActiveSources.Count == 0)
                 {
                     var completed = assembly.CompleteCancellation(now,
                         hasActiveReplenishments: false);
@@ -78,8 +76,7 @@ public sealed class CancelPickingAssembly(
                     JsonSerializer.Serialize(new { Status = previousStatus,
                         Revision = request.ExpectedRevision }),
                     JsonSerializer.Serialize(new { assembly.Status,
-                        assembly.OperationalRevision, CancelledReplenishments = cancelledTasks,
-                        ActiveReplenishments = activeTasks,
+                        assembly.OperationalRevision, OpenReplenishmentCycles = openCycles.Length,
                         ReleasedRouteReservations = releasedRouteReservations,
                         PendingSources = assembly.ActiveSources.Count,
                         Reason = request.Reason?.Trim() }),

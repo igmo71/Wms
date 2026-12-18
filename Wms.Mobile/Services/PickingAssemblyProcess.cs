@@ -3,7 +3,7 @@ using Wms.Contracts.Mobile.V1;
 namespace Wms.Mobile.Services;
 
 public sealed class PickingAssemblyProcess(
-    MobilePickingClient client, MobileReplenishmentClient replenishments)
+    MobilePickingClient client)
 {
     private PendingCommand? _pending;
     private bool _executing;
@@ -102,16 +102,6 @@ public sealed class PickingAssemblyProcess(
             LastCloseResult = await client.CloseAsync(assemblyId,
                 new(id, warehouseId, revision));
             return LastCloseResult.AssemblyId;
-        });
-
-    public Task<MobilePickingAssemblyResponse> OrderReplenishmentAsync(
-        Guid assemblyId, Guid warehouseId, long revision,
-        Guid skuId) =>
-        Begin("Заказать Подпитку", warehouseId, async id =>
-        {
-            await replenishments.OrderAsync(assemblyId,
-                new(id, warehouseId, revision, skuId));
-            return assemblyId;
         });
 
     private Task<MobilePickingAssemblyResponse> Begin(

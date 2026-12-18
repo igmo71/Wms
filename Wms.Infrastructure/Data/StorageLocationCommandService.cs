@@ -68,8 +68,6 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
         }
 
-        if (location.Zone?.Type == ZoneType.Transit)
-            return OperationError.Invalid("Транзитная ячейка управляется системой.");
         if (!location.IsFolder && details.IsFolder && location.ActiveLock is not null)
         {
             return OperationError.Invalid("Заблокированную складскую позицию нельзя преобразовать в группу.");
@@ -107,8 +105,6 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
         }
 
-        if (location.Zone?.Type == ZoneType.Transit)
-            return OperationError.Invalid("Транзитная ячейка управляется системой.");
         if (await dbContext.StorageLocations.AnyAsync(x => x.ParentId == id && !x.DeletionMark, ct))
         {
             return OperationError.Invalid("Сначала деактивируйте дочерние позиции.");
@@ -140,8 +136,6 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
         }
 
-        if (location.Zone?.Type == ZoneType.Transit)
-            return OperationError.Invalid("Транзитная ячейка управляется системой.");
         if (location.Warehouse is null
             || location.Warehouse.DeletionMark
             || (!location.IsFolder && (location.Zone is null || location.Zone.DeletionMark))
@@ -176,7 +170,7 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.Invalid("Для места хранения выберите функциональную зону.");
 
         if (zoneId is Guid selectedZoneId && !await dbContext.Zones.AnyAsync(
-            x => x.Id == selectedZoneId && x.WarehouseId == warehouseId && !x.DeletionMark && x.Type != ZoneType.Transit,
+            x => x.Id == selectedZoneId && x.WarehouseId == warehouseId && !x.DeletionMark,
             ct))
         {
             return OperationError.Invalid(
@@ -207,7 +201,6 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
         || await dbContext.InventoryTurnovers.AnyAsync(x => x.StorageLocationId == id, ct)
         || await dbContext.InventoryMovements.AnyAsync(x => x.SourceStorageLocationId == id || x.DestinationStorageLocationId == id, ct)
         || await dbContext.InventoryCounts.AnyAsync(x => x.StorageLocationId == id, ct)
-        || await dbContext.InventoryTransfers.AnyAsync(x => x.TransitStorageLocationId == id, ct)
         || await dbContext.ReceivingOrders.AnyAsync(x => x.ReceivingLocationId == id, ct)
         || await dbContext.ShippingOrders.AnyAsync(x => x.ShippingLocationId == id, ct);
 }

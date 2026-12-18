@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Services;
@@ -70,8 +69,8 @@ public partial class ReplenishmentQueuePage : ContentPage
         {
             var tasks = await _client.QueueAsync(warehouse.Id);
             TaskRows = tasks.Select(x => new ReplenishmentQueueRow(x.Id,
-                x.AssemblyNumber, x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(),
-                x.PriorityQueue, x.OrderedQuantity, x.TransferredQuantity,
+                string.Join(", ", x.AssemblyNumbers), x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(),
+                x.PriorityQueue, x.OrderedQuantity, x.TransferredQuantity, x.RemainingQuantity,
                 x.Status, x.AssigneeDisplayName,
                 string.IsNullOrWhiteSpace(x.RecommendedSourceName)
                     ? x.RecommendedSourceCode : x.RecommendedSourceName,
@@ -109,7 +108,7 @@ public partial class ReplenishmentQueuePage : ContentPage
 }
 
 public sealed record ReplenishmentQueueRow(Guid Id, string AssemblyNumber, string SkuName,
-    string Priority, decimal Ordered, decimal Transferred,
+    string Priority, decimal Ordered, decimal Transferred, decimal Remaining,
     MobileReplenishmentTaskStatus Status, string? AssigneeDisplayName,
     string? Source, string? Destination)
 {
@@ -123,8 +122,7 @@ public sealed record ReplenishmentQueueRow(Guid Id, string AssemblyNumber, strin
         "OwnDelivery" => "Самовывоз",
         _ => "Не указан"
     };
-    public string ProgressText => $"Проведено {Transferred.ToString("0.###", CultureInfo.CurrentCulture)}"
-        + $" из {Ordered.ToString("0.###", CultureInfo.CurrentCulture)}";
+    public string ProgressText => $"Заказано {Ordered:0.###} · Перенесено {Transferred:0.###} · Осталось {Remaining:0.###}";
     public string SourceAddress => Source ?? "выбрать по скану";
     public string DestinationAddress => Destination ?? "выбрать по скану";
     public FormattedString State => DocumentStatusSymbols.ForReplenishment(Status)

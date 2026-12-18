@@ -38,29 +38,16 @@ the draft, the warehouse moves the goods and the Operator recounts the cell.
 
 ## Intra-warehouse transfer
 
-Within one warehouse, an operator moves stock between active Комплектация and
-Хранение cells, either directly or through personal transit. Each step preserves
-the exact SKU and expiration group, including an expired or unknown date. A
-physical source uses [free stock](inventory.md#stock-availability). Cell holds
-block a movement, and physical destinations follow the
-[SKU-mixing rule](inventory.md#cell-holds-and-sku-mixing).
+An operator confirms a direct transfer on TSD between two active Комплектация
+or Хранение cells on the same warehouse. Each line retains its exact SKU and
+expiration group, including an expired or unknown date. The source uses
+[free stock](inventory.md#stock-availability). Holds and the final
+[SKU mix](inventory.md#cell-holds-and-sku-mixing) can block the operation.
 
-WMS assigns one system transit cell to each operator and warehouse on first use.
-Opening a transit transfer resumes the current document for that pair or opens a
-fresh one in the same cell. The operator can load several SKU and expiration
-groups from different cells and unload them in parts. Transit stock counts in the
-warehouse total and is unavailable for ordinary picking. Each confirmed step
-posts immediately with its movement, balances, turnover, audit and repeat-safe
-receipt. The workflow is internal to WMS.
-
-Completion is an explicit action after the first movement. A transit document
-can be completed when its transit stock is zero. An empty transit can also be
-loaded again within the same open document. For a discrepancy, the operator
-confirms the actual unloaded quantity, and the document stays open with the
-remaining accounting stock. Web can delete an unused draft. Completed documents
-retain their history by step. The [access rules](identity.md#identity-and-access)
-and [client flows](clients.md#inventory-transfer) govern work and review.
-
+One confirmation posts the complete set of lines with one operation number,
+movements, balances, turnovers, audit and repeat-safe receipt. The Web
+[transfer history](clients.md#inventory-transfer) is read-only and includes
+manual transfers and replenishment. The workflow is internal to WMS.
 ## Store warehouse queues
 
 Store receiving and shipping work directly with the corresponding 1C order.
@@ -110,9 +97,9 @@ to the breakdown. A clear filter combines work across the available warehouses.
 The report counts one receipt per closed LPN and assigns it to the person who
 closed it. The breakdown also identifies the person who opened the LPN.
 Annulled receipts are excluded on refresh. Full placement counts once for the
-person who confirmed the final part. A direct transfer, a posted unload from
-personal transit and a posted replenishment each count at destination. Loading
-personal transit and closing its document do not count as destination work.
+person who confirmed the final part. One confirmed manual transfer counts once at destination, with each SKU and
+expiration group visible in its breakdown. Each posted replenishment step
+counts at destination.
 
 Picking facts enter the report after WMS closes the assembly. An ordinary or
 weight pick counts once per employee, assembly, source cell and SKU at the

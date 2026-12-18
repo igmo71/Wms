@@ -36,6 +36,7 @@ BEGIN TRY
     DELETE FROM [dbo].[PickingRouteReservations];
     DELETE FROM [dbo].[ReplenishmentSourceCycles];
     DELETE FROM [dbo].[ReplenishmentTasks];
+    DELETE FROM [dbo].[ReplenishmentRechecks];
     DELETE FROM [dbo].[PickingEntries];
     DELETE FROM [dbo].[PickingClosures];
     DELETE FROM [dbo].[PickingAllocations];
@@ -78,7 +79,6 @@ BEGIN TRY
 
     -- Зависимые справочники и топология склада.
     DELETE FROM [dbo].[SkuBarcodes];
-    DELETE FROM [dbo].[OperatorTransitLocations];
 
     -- Разрываем самоссылку StorageLocations.ParentId (ON DELETE NO ACTION).
     UPDATE [dbo].[StorageLocations]

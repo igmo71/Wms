@@ -6,6 +6,8 @@ public static class DatabaseObjectNames
     public const string PickingReservationsPrimaryKey = "PK_PickingReservations";
     public const string PickingRouteReservationsGroupIndex = "UX_PickingRouteReservations_Group";
     public const string StockShortagesActiveGroupIndex = "UX_StockShortages_ActiveGroup";
+    public const string ReplenishmentRecheckFactIndex = "UX_ReplenishmentRechecks_Fact";
+    public const string ReplenishmentOrderedIndex = "UX_ReplenishmentTasks_OrderedWarehouseSku";
     public const string ReplenishmentActiveSourceIndex = "UX_ReplenishmentSourceCycles_ActiveTask";
     public const string ReplenishmentTransferMovementIndex = "UX_ReplenishmentTransfers_Movement";
     public const string WarehouseOpeningImportsWarehouseIndex =
@@ -14,9 +16,6 @@ public static class DatabaseObjectNames
         "IX_StorageLocations_WarehouseId_Code";
     public const string ZonesWarehouseCodeIndex =
         "IX_Zones_WarehouseId_Code";
-    public const string ZonesTransitWarehouseIndex = "UX_Zones_TransitWarehouse";
-    public const string OperatorTransitLocationsPrimaryKey = "PK_OperatorTransitLocations";
-    public const string OperatorTransitLocationsStorageLocationIndex = "UX_OperatorTransitLocations_StorageLocationId";
     public const string InventoryBalancesBusinessKeyIndex =
         "UX_InventoryBalances_BusinessKey";
     public const string InventoryMovementsTransferLineIndex =
@@ -27,8 +26,6 @@ public static class DatabaseObjectNames
         "UX_InventoryMovements_ReversedMovementId";
     public const string InventoryCountItemsGroupIndex =
         "UX_InventoryCountItems_CountId_SkuId_ExpirationDate";
-    public const string InventoryTransfersActiveTransitLocationIndex =
-        "IX_InventoryTransfers_TransitStorageLocationId";
     public const string StorageLocationLocksPrimaryKey =
         "PK_StorageLocationLocks";
     public const string LicensePlateNumberItemsActiveItemIndex =

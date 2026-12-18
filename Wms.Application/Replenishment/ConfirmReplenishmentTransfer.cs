@@ -18,7 +18,8 @@ public sealed record ConfirmReplenishmentTransferRequest(
 public sealed class ConfirmReplenishmentTransfer(
     CommandExecutor executor, IReplenishmentStore replenishments,
     IStockAvailabilityStore stock, PostInventoryMovement.Handler posting,
-    WarehousePermission permission, AdjustPickingRouteStock routeStock, TimeProvider clock)
+    WarehousePermission permission, AdjustPickingRouteStock routeStock, TimeProvider clock,
+    ReplenishmentDispatcher dispatcher)
 {
     private const string CommandType = "replenishment.transfer.confirm";
 
@@ -54,10 +55,9 @@ public sealed class ConfirmReplenishmentTransfer(
                     return OperationError.NotFound("Задание Подпитки не найдено.");
                 if (task.Status != ReplenishmentTaskStatus.InProgress
                     || task.AssignedTo != request.UserId.Trim()
-                    || request.StockKeepingUnitId != task.StockKeepingUnitId
-                    || request.Quantity > task.RemainingQuantity)
+                    || request.StockKeepingUnitId != task.StockKeepingUnitId)
                     return OperationError.Conflict(
-                        "Задание, исполнитель, SKU или оставшееся количество изменились.");
+                        "Задание, исполнитель или SKU изменились.");
                 var cycle = task.SourceCycles.SingleOrDefault(x =>
                     x.Id == request.SourceCycleId && x.CompletedAtUtc is null);
                 if (cycle is null)
@@ -109,6 +109,9 @@ public sealed class ConfirmReplenishmentTransfer(
                         "Сначала перенесите товар с более ранним сроком годности.");
 
                 var now = clock.GetUtcNow();
+                var reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
                 var movement = InventoryMovement.Create(Guid.NewGuid(),
                     task.WarehouseId, source.Id, destination.Id,
                     task.StockKeepingUnitId, request.Quantity, now,
@@ -125,10 +128,12 @@ public sealed class ConfirmReplenishmentTransfer(
                     movement.Value!, InventoryPostingKind.Replenishment, now),
                     session, token);
                 if (!posted.IsSuccess) return posted.Error!;
-                var reserved = await routeStock.AllocateReplenishmentAsync(session, task.PickingAssemblyId,
+                var reserved = await routeStock.AllocateReplenishmentAsync(session, task, transfer.Value!,
                     destination, new StockGroupKey(task.WarehouseId, destination.Id, task.StockKeepingUnitId,
-                        request.ExpirationDate), request.Quantity, available, token);
+                        request.ExpirationDate), available, today, token);
                 if (!reserved.IsSuccess) return reserved.Error!;
+                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, request.UserId, request.RequestId, transfer.Value!.Id, now);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.transfer.confirmed", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null, null,
@@ -140,8 +145,7 @@ public sealed class ConfirmReplenishmentTransfer(
                         task.TransferredQuantity, RouteReservedQuantity = reserved.Value }),
                     movementIds: [movement.Value!.Id],
                     commandUserId: request.UserId, commandType: CommandType,
-                    requestId: request.RequestId,
-                    pickingAssemblyId: task.PickingAssemblyId);
+                    requestId: request.RequestId);
                 if (!audit.IsSuccess) return audit.Error!;
                 return new CommandExecutionResult(transfer.Value!.Id, [audit.Value!]);
             }, ct);

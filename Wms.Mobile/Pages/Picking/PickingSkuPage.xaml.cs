@@ -212,21 +212,10 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnReplenishmentClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is not { Status: MobilePickingAssemblyStatus.InProgress } assembly
-            || !IsOwner || _replenishmentList is not { } list
-            || sender is not Button { CommandParameter: Guid skuId }) return;
+        if (_busy || !IsOwner || sender is not Button { CommandParameter: Guid skuId }) return;
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
-        if (row is null || !row.Replenishment.IsVisible) return;
-        SetBusy(true);
-        try
-        {
-            if (!await row.Replenishment.ConfirmOrderAsync(this)) return;
-        }
-        finally { SetBusy(false); }
-
-        await RunCommandAsync(() => _process.OrderReplenishmentAsync(
-            assembly.Id, assembly.WarehouseId, list.Revision,
-            skuId), operation: "Заказ подпитки");
+        if (row?.Replenishment.IsVisible == true)
+            await row.Replenishment.ShowAsync(this);
     }
 
     private async void OnCloseClicked(object? sender, EventArgs e)
@@ -419,7 +408,7 @@ public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
     public string FactDescription => FactMatches ? $"Факт {ConfirmedQuantity:0.###}, совпадает с планом" : FactText;
     public Color FactColor => FactMatches ? Color.FromArgb("#176B34") : Color.FromArgb("#202124");
     public bool HasReceivingStock => ReceivingAccountingQuantity > 0;
-    public string ReceivingStockText => $"К размещению {ReceivingAccountingQuantity:0.###}";
+    public string ReceivingStockText => $"Ожидает размещения {ReceivingAccountingQuantity:0.###}";
     public Color BackgroundColor => FactMatches
         ? Color.FromArgb("#E4F5E7")
         : ConfirmedQuantity > 0 ? Color.FromArgb("#FFF1CF") : Colors.White;

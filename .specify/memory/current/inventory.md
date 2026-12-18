@@ -166,72 +166,44 @@ released after a confirming scan when no positive fact remains from that cell.
 
 ## Replenishment
 
-The proposal calculator starts with the remaining assembly demand and deducts
-the quantities covered by its reserved route and active tasks for the same
-assembly and SKU. It then considers free stock in expiration order, using
-Storage before Reserve within the same date group. It proposes Reserve
-transfers for the remaining demand and reports any uncovered deficit. A
-Reserve source must also be eligible for a whole-cell hold.
-An ordered task consumes its suggested source quantity in new proposals, and
-physically held cells are excluded. A recommended Storage destination has a
-positive balance of that SKU and permits its SKU mix. Eligible destinations
-sort by code. If no destination qualifies, the worker selects one by scan.
+Replenishment moves one SKU from Reserve to Storage and can serve multiple
+picking assemblies in the same warehouse. Starting picking reserves the route
+first and reconciles replenishment in the same transaction. The dispatcher
+calculates remaining demand from confirmed picks, usable route reservations and
+a shared pool of free Storage stock, in picking priority and expiration order.
+For remaining demand, it considers available, unexpired Reserve stock after
+holds, shortages and picking commitments. Receiving stock is informational.
+The dispatcher orders only the quantity that available Reserve stock can cover.
 
-An Operator responsible for an active assembly can order all currently offered
-proposals for one SKU in a single command. The command rechecks the route, stock,
-sources, destinations and existing tasks in one transaction, then saves all
-tasks, one assembly revision, their audit events and one command receipt
-together. Repeating its request ID returns the same assembly without creating
-more tasks. No stock movement or physical source hold occurs when the tasks
-are ordered.
+Each warehouse and SKU has at most one task awaiting a source scan. Its assembly
+contributions adjust as needs and availability change. A task with no remaining
+order is cancelled and stays in history. After the first scan, this task keeps
+its membership and ordered volume. Existing contributions can decrease and new
+demand can join the next waiting task when eligible stock is available.
+Warehouse facts that change demand or usable stock queue a recalculation. Placement
+adds the fact with its stock posting. The dispatcher uses the current balances
+and active assemblies when it processes the fact.
 
-When a confirmed pick or Manager plan change reduces an assembly's remaining
-demand for a SKU to zero, the same command cancels its ordered replenishment
-tasks for that SKU. A task whose source has already been scanned continues at
-its original ordered quantity. Cancelled tasks remain in the assembly's history;
-if demand later rises, a new task must be ordered explicitly.
+The source scan checks available stock and expiration order and holds the source
+cell for the task. After confirming the return, the worker can scan another
+source if a contribution still needs coverage. Previously completed sources do
+not take precedence when scoring an alternative for the same task.
 
-The replenisher's active-task query lists ordered and in-progress tasks for
-one warehouse. It reads current source queues on each request and uses the
-same [assembly priority](#picking) as stock allocation. Equal priorities sort by the
-original order time and task ID. The query does not change a started task's
-assignee or order time.
-Starting a replenishment source requires an Operator's source-cell scan. The
-command checks an active Reserve cell in the task's warehouse, available SKU
-stock after group-specific shortages, expiration order and other reservations before
-holding the whole cell for the task. The actual scanned cell replaces its
-recommendation. Other ordered tasks keep their original order time and receive
-new source recommendations from remaining stock; a task without a free source
-shows no recommendation. Task start, cell hold, recommendation changes, audit
-and receipt commit together. A later source cycle can start only after the
-previous pallet has been completed. When the worker scans a new source for
-the same task, previously completed sources do not take precedence over it
-in the expiration check. Other work continues to use the warehouse balances.
-Confirming a replenishment transfer checks the scanned Storage destination,
-its active hold and SKU mixing, the active source pallet held by this task,
-and the earliest available expiration group on that pallet. One confirmed
-quantity moves one SKU and one expiration group from Reserve to Storage through
-the common inventory posting operation. The destination quantity is reserved
-for the ordering assembly up to its uncovered demand and the resulting free
-quantity in that group. Surplus and arrivals for an assembly that has left
-active picking stay free. The source hold remains until its separate completion
-scan. The movement, both balances and turnovers, task progress, transfer
-record, route reservation, audit and command receipt are saved together.
-Repeating the request ID preserves the original result.
-A source cycle ends after the worker returns the pallet if it still holds goods,
-rescans the same cell and confirms completion. The command releases the cell
-hold without posting stock. If the ordered quantity remains incomplete, the
-same task awaits another source and retains its prior transfers and assigned
-replenisher. The worker confirms only the quantity actually transferred.
-Physical discrepancies during replenishment are handled administratively
-outside WMS.
-The Manager can correct a posted replenishment step by entering its actual
-transferred quantity and a reason. The original step remains immutable; a
-separate dated stock-correction movement, recorded against that step, transfers
-the difference between its original source and destination. The shared posting
-checks current balances, reservations, shortage blocks, cell holds and SKU
-mixing. Task progress reflects the corrected total in the same command. The
-assembly audit retains the reason, old and new quantities and movement ID.
+Each transfer posts the actual quantity of one expiration group to an eligible
+Storage cell. The source group's available quantity limits the transfer. Active
+contributions receive route reservations in picking priority up to their live
+need. The remainder stays free. The movement, balances, turnovers, historical
+distribution, reservations, audit and command receipt commit together. The
+source hold is released only by the separate source-completion scan. The task
+completes when its contributions require no further coverage and no source is held.
+If another transfer covers the remaining need while this task holds a source,
+the worker can return the pallet or transfer additional stock to a free balance.
+
+A Manager can correct a posted step with its actual quantity and a reason.
+A separate dated correction movement posts the difference under the same stock
+protection rules. The audit preserves the correction and the original step
+keeps its distribution history. Replenishment reconciles against the resulting
+balances and current reservations.
 
 ## Picking assembly closure and cancellation
 
@@ -243,22 +215,21 @@ original cell and date group. All movements, signed turnovers, balances,
 allocation rows, closure result, released route reservations and pallet holds,
 audit and command receipt commit together. A zero fact creates no stock movements. There is no
 intermediate Shipping-zone balance.
-Closing cancels replenishment orders that have not scanned a source. Started
-tasks continue independently of the closed picking fact and retain their
-transfers in the destination cell.
+Closing a picking assembly removes its live replenishment need. Other assemblies
+retain their contributions, and posted transfers remain in their destination
+cells. An open source cycle can still be returned.
 
 A Manager can request cancellation of an unclosed picking assembly only after
 every picked quantity has been returned through its original-cell scan, all
 confirmed-pick reservations are gone, and any direct-pick pallet hold has been
 released after its return scan. The acceptance command frees unpicked route
 reservations immediately, including for an assembly with pending work.
-Cancellation posts no stock movement. Ordered replenishments are cancelled
-in the same command; completed transfers remain
-in their destination cells. An already started replenishment keeps the assembly
-in `CancellationPending` until that task finishes. An unresolved physical
-shortage remains a separate blocked stock group for Manager review.
-When the last started task finishes and no linked 1C source remains, the same
-source-completion command finishes the pending assembly cancellation.
+Cancellation posts no stock movement. It removes the assembly's live replenishment
+need and records any open source cycles that still require a physical return
+for that assembly. The assembly stays pending until those cycles are returned
+and no linked 1C source remains. The replenisher may continue the shared task
+for other assemblies after that return. A physical shortage remains a separate
+blocked stock group for Manager review.
 
 ## Opening stock cutover
 
@@ -315,7 +286,7 @@ The Manager controls the permission to hold several SKUs for Storage and Reserve
 locations through a separate Web action. The Manager can change it while a
 count holds the cell. It is off by default for manual creation and range generation.
 New receiving putaway applies it to both Storage and Reserve destinations;
-Receiving, Transit, and Shipping positions remain flow locations. With permission off,
+Receiving and Shipping positions remain flow locations. With permission off,
 the final recorded stock in a storage-purpose location may contain nonzero balances
 of only one distinct SKU. Different expiration dates of that SKU are allowed;
 retained zero rows do not occupy the location, while negative balances count
@@ -418,7 +389,7 @@ reservations leave accounting quantities intact.
 
 Stock reconciliation compares accounting balances by warehouse and SKU. The
 WMS side sums signed `InventoryBalance` quantities across all cells and
-expiration dates, including stock in Receiving and Transit. Reservations and holds
+expiration dates, including stock in Receiving. Reservations and holds
 do not reduce the total. The 1C side sums the [register balances](integration.md#stock-reconciliation-source)
 by the same catalog GUIDs. One row represents each pair with a nonzero total on
 either side. An absent pair in a successfully read source contributes zero.

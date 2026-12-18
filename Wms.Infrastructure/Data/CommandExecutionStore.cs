@@ -86,15 +86,7 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.ZonesWarehouseCodeIndex,
                             StringComparison.Ordinal)
-                        || sql.Message.Contains(DatabaseObjectNames.ZonesTransitWarehouseIndex,
-                            StringComparison.Ordinal)
-                        || sql.Message.Contains(DatabaseObjectNames.OperatorTransitLocationsPrimaryKey,
-                            StringComparison.Ordinal)
-                        || sql.Message.Contains(DatabaseObjectNames.OperatorTransitLocationsStorageLocationIndex,
-                            StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.InventoryBalancesBusinessKeyIndex,
-                            StringComparison.Ordinal)
-                        || sql.Message.Contains(DatabaseObjectNames.InventoryTransfersActiveTransitLocationIndex,
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.InventoryMovementsTransferLineIndex,
                             StringComparison.Ordinal)
@@ -119,6 +111,10 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
                         || sql.Message.Contains(DatabaseObjectNames.PickingRouteReservationsGroupIndex,
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.StockShortagesActiveGroupIndex,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.ReplenishmentOrderedIndex,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.ReplenishmentRecheckFactIndex,
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.ReplenishmentActiveSourceIndex,
                             StringComparison.Ordinal)

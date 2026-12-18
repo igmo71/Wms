@@ -8,33 +8,13 @@ public enum MobileReplenishmentTaskStatus
     Cancelled = 3
 }
 
-public sealed record MobileReplenishmentProposalGroupResponse(
-    DateOnly? ExpirationDate, decimal Quantity);
-
-public sealed record MobileReplenishmentProposalResponse(
-    Guid SkuId, Guid SourceLocationId, string SourceCode,
-    Guid? DestinationLocationId, string? DestinationCode,
-    decimal Quantity, IReadOnlyList<MobileReplenishmentProposalGroupResponse> Groups)
-{
-    public string? SourceName { get; init; }
-    public string? DestinationName { get; init; }
-}
-
 public sealed record MobileReplenishmentDeficitResponse(Guid SkuId, decimal Quantity);
 
-public sealed record MobilePickingReplenishmentTaskResponse(
-    Guid Id, Guid SkuId, decimal OrderedQuantity, decimal TransferredQuantity,
-    MobileReplenishmentTaskStatus Status,
-    Guid? RecommendedSourceLocationId, string? RecommendedSourceCode,
-    Guid? RecommendedDestinationLocationId, string? RecommendedDestinationCode)
-{
-    public string? RecommendedSourceName { get; init; }
-    public string? RecommendedDestinationName { get; init; }
-}
+public sealed record MobilePickingReplenishmentTaskResponse(Guid Id, Guid SkuId, decimal OrderedQuantity,
+    decimal RemainingQuantity, MobileReplenishmentTaskStatus Status);
 
 public sealed record MobilePickingReplenishmentsResponse(
     Guid PickingAssemblyId, long Revision,
-    IReadOnlyList<MobileReplenishmentProposalResponse> Proposals,
     IReadOnlyList<MobileReplenishmentDeficitResponse> Deficits,
     IReadOnlyList<MobilePickingReplenishmentTaskResponse> Tasks,
     MobilePickingWorkResponse Work, IReadOnlyDictionary<Guid, decimal> PickableBySku)
@@ -50,9 +30,9 @@ public sealed record MobilePickingSkuStockResponse(MobilePickingFreeStockRespons
 }
 
 public sealed record MobileReplenishmentQueueItemResponse(
-    Guid Id, Guid PickingAssemblyId, string AssemblyNumber,
+    Guid Id, IReadOnlyList<string> AssemblyNumbers,
     Guid SkuId, string? SkuCode, string? SkuName,
-    decimal OrderedQuantity, decimal TransferredQuantity,
+    decimal OrderedQuantity, decimal TransferredQuantity, decimal RemainingQuantity,
     MobileReplenishmentTaskStatus Status, string? AssigneeDisplayName,
     DateTimeOffset OrderedAtUtc, string PriorityQueue,
     Guid? RecommendedSourceLocationId, string? RecommendedSourceCode,
@@ -82,9 +62,9 @@ public sealed record MobileReplenishmentSourceStockResponse(
     Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity);
 
 public sealed record MobileReplenishmentTaskResponse(
-    Guid Id, Guid PickingAssemblyId, Guid WarehouseId,
+    Guid Id, Guid WarehouseId,
     Guid SkuId, string? SkuName, decimal OrderedQuantity,
-    decimal TransferredQuantity, MobileReplenishmentTaskStatus Status,
+    decimal TransferredQuantity, decimal RemainingQuantity, MobileReplenishmentTaskStatus Status,
     string? AssignedTo, DateTimeOffset OrderedAtUtc,
     Guid? RecommendedSourceLocationId, string? RecommendedSourceCode,
     Guid? RecommendedDestinationLocationId, string? RecommendedDestinationCode,
@@ -96,10 +76,6 @@ public sealed record MobileReplenishmentTaskResponse(
 }
 
 public sealed record MobileReplenishmentResourceIdResponse(Guid Id);
-
-public sealed record MobileReplenishmentOrderRequest(
-    Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
-    Guid SkuId);
 
 public sealed record MobileReplenishmentStartSourceRequest(
     Guid ClientRequestId, Guid WarehouseId, string SourceLocationCode);

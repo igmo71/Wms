@@ -20,7 +20,7 @@ public sealed record PickingCancellationState(
     PickingAssembly? Assembly, IReadOnlyList<PickingEntry> Entries,
     IReadOnlyList<PickingReservation> ActiveReservations,
     IReadOnlyList<StorageLocationLock> PalletHolds,
-    IReadOnlyList<ReplenishmentTask> Replenishments);
+    IReadOnlyList<ReplenishmentTask> Replenishments, bool HasPendingReplenishmentCycles = false);
 
 public sealed record PickingStartSelection(PickingAssembly? Requested, PickingAssembly? Next);
 

@@ -72,7 +72,7 @@ public sealed record EmployeeMotivationSummaryRow(EmployeeMotivationUser User, E
 public sealed record EmployeeMotivationSummary(IReadOnlyList<EmployeeMotivationSummaryRow> Items, int TotalItems,
     EmployeeMotivationTotals Totals);
 
-public sealed record EmployeeMotivationViewer(string UserId, bool CanOpenWarehouseDocuments, bool CanOpenOtherTransit);
+public sealed record EmployeeMotivationViewer(string UserId, bool CanOpenWarehouseDocuments);
 public sealed record EmployeeMotivationDocument(EmployeeMotivationDocumentKind Kind, Guid Id, string? Number);
 public sealed record EmployeeMotivationShippingOrder(Guid Id, string? Number);
 

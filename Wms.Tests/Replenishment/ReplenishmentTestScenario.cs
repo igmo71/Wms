@@ -1,4 +1,8 @@
 using Wms.Application.Authorization;
+using Wms.Application.Picking;
+using Wms.Application.Replenishment;
+using Wms.Data;
+using Wms.Tests.Infrastructure;
 using Wms.Domain;
 using Wms.Domain.Enums;
 using static Wms.Tests.Infrastructure.TestSupport;
@@ -34,6 +38,13 @@ internal static class ReplenishmentTestScenario
         Success(assembly.RecordSourceStartResult(leaseId, sourceId, now, null));
         Success(assembly.CompleteStart(now));
         return (assembly, source);
+    }
+
+    public static ReplenishmentDispatcher Dispatcher(SqlDatabase database)
+    {
+        var store = new ReplenishmentStore(database);
+        return new ReplenishmentDispatcher(store, store, new StockAvailabilityStore(database),
+            new BuildPickingRoute(), TimeProvider.System);
     }
 
     public static WarehousePermission Permission() => new(new BothRoles());

@@ -6,6 +6,7 @@ namespace Wms.Application.Inventory.Movements;
 public class InventoryMovementListItem
 {
     public InventoryMovement Movement { get; init; } = null!;
+    public string? OperatorName { get; init; }
     public string? RecorderNumber { get; init; }
     public DateTime? RecorderDate { get; init; }
 

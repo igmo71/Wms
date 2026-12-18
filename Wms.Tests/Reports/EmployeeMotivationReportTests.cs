@@ -70,7 +70,7 @@ public sealed class EmployeeMotivationReportTests(SqlDatabase database)
         Assert.Equal(lastWorker, summary.Items[0].User.Id);
 
         filter = filter with { UserId = lastWorker };
-        var viewer = new EmployeeMotivationViewer(lastWorker, true, false);
+        var viewer = new EmployeeMotivationViewer(lastWorker, true);
         var pallets = await store.ReadDetailsAsync(filter, EmployeeMotivationMetric.PalletPicking, viewer, 0, 10, default);
         var pallet = Assert.Single(pallets.Items);
         Assert.Equal(lastPick.ConfirmedAtUtc, pallet.OccurredAtUtc);

@@ -17,7 +17,6 @@ public partial class PickingRoutePage : ContentPage
     private PickingAssemblyProcess _process;
     private MobilePickingAssemblyResponse? _assembly;
     private MobilePickingReplenishmentsResponse? _replenishmentList;
-    private bool _orderingReplenishment;
     private bool _busy;
     private bool _visible;
     private long _scanGeneration;
@@ -272,17 +271,10 @@ public partial class PickingRoutePage : ContentPage
 
     private async void OnReplenishmentClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || !CanWork || _assembly is not { } assembly
-            || _replenishmentList is not { } list
-            || sender is not Button { CommandParameter: PickingRouteRow row } || !row.Replenishment.IsVisible) return;
+        if (_busy || !CanWork || sender is not Button { CommandParameter: PickingRouteRow row }
+            || !row.Replenishment.IsVisible) return;
         SetBusy(true);
-        try
-        {
-            if (!await row.Replenishment.ConfirmOrderAsync(this)) return;
-            _orderingReplenishment = true;
-            await RunWorkAsync(() => _process.OrderReplenishmentAsync(assembly.Id, assembly.WarehouseId,
-                list.Revision, row.SkuId));
-        }
+        try { await row.Replenishment.ShowAsync(this); }
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
@@ -320,7 +312,6 @@ public partial class PickingRoutePage : ContentPage
             }
             if (!await DisplayAlertAsync("Закрыть и отгрузить",
                 "Складской факт будет проведён. Продолжить?", "Закрыть", "Отмена")) return;
-            _orderingReplenishment = false;
             await RunWorkAsync(() => _process.CloseAsync(_assembly.Id,
                 _assembly.WarehouseId, check.Revision));
         }
@@ -337,17 +328,14 @@ public partial class PickingRoutePage : ContentPage
 
     private async Task RunWorkAsync(Func<Task<MobilePickingAssemblyResponse>> execute)
     {
-        using var measurement = MobilePerformanceDiagnostics.Action(_orderingReplenishment ? "Заказ подпитки" : "Закрытие и отгрузка");
+        using var measurement = MobilePerformanceDiagnostics.Action("Закрытие и отгрузка");
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
-        MobilePickingAssemblyResponse? refreshRoute = null;
         try
         {
             var assembly = await execute();
             ApplyAssembly(assembly);
-            if (_orderingReplenishment)
-                refreshRoute = assembly;
-            else if (assembly.Status == MobilePickingAssemblyStatus.Closed)
+            if (assembly.Status == MobilePickingAssemblyStatus.Closed)
                 await Navigation.PopAsync();
             else
                 await PickingSectionNavigation.SwitchAsync(this, _services, assembly,
@@ -361,8 +349,7 @@ public partial class PickingRoutePage : ContentPage
                 : "Команда выполнена, но экран не обновился. Потяните вниз.";
         }
         finally { SetBusy(false); }
-        if (refreshRoute is not null) await RefreshAsync(refreshRoute);
-        else await UpdateCameraAsync();
+        await UpdateCameraAsync();
     }
 
     private void SetBusy(bool busy)
