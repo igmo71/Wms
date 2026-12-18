@@ -29,7 +29,7 @@ else
                 <MudTd DataLabel="В ячейку">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
                 <MudTd DataLabel="SKU">@context.StockKeepingUnit?.Name</MudTd>
                 <MudTd DataLabel="Срок">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
-                <MudTd DataLabel="Количество">@context.Quantity.ToString("N3")</MudTd>
+                <MudTd DataLabel="Количество">@context.Quantity.ToString("0.###")</MudTd>
                 <MudTd DataLabel="Ед. изм.">@(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudTd>
                 <MudTd DataLabel="Вес">@WeightDisplay.Format(context.WeightKg)</MudTd>
             </RowTemplate>

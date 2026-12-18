@@ -69,9 +69,9 @@
             <PropertyColumn Property="row => row.UnitOfMeasure" Title="Ед. изм.">
                 <CellTemplate>@(context.Item.UnitOfMeasure ?? "Неизвестно")</CellTemplate>
             </PropertyColumn>
-            <PropertyColumn Property="row => row.WmsQuantity" Title="Остаток WMS" Format="N3" />
-            <PropertyColumn Property="row => row.OneCQuantity" Title="Остаток 1С" Format="N3" />
-            <PropertyColumn Property="row => row.Difference" Title="Разница (WMS − 1С)" Format="+#,0.000;-#,0.000;0.000" />
+            <PropertyColumn Property="row => row.WmsQuantity" Title="Остаток WMS" Format="0.###" />
+            <PropertyColumn Property="row => row.OneCQuantity" Title="Остаток 1С" Format="0.###" />
+            <PropertyColumn Property="row => row.Difference" Title="Разница (WMS − 1С)" Format="+0.###;-0.###;0" />
         </Columns>
         <PagerContent>
             <MudDataGridPager T="StockReconciliationRow" PageSizeOptions="new[] { 10, 25, 50 }" />

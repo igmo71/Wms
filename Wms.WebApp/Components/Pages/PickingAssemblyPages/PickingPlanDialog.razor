@@ -12,7 +12,7 @@
                     <MudTd><MudCheckBox T="bool" @bind-Value="context.Included" Disabled="@(_busy || _pendingRequest is not null)" /></MudTd>
                     <MudTd><span class="sku-name">@context.Name</span></MudTd>
                     <MudTd>@context.SourceQuantity.ToString("0.###")</MudTd>
-                    <MudTd><MudNumericField T="decimal" @bind-Value="context.Quantity" Min="0" Step="1" Disabled="@(_busy || _pendingRequest is not null || !context.Included)" /></MudTd>
+                    <MudTd><MudNumericField T="decimal" @bind-Value="context.Quantity" Format="0.###" Min="0" Step="1" Disabled="@(_busy || _pendingRequest is not null || !context.Included)" /></MudTd>
                 </RowTemplate>
             </MudTable>
             <MudTextField T="string" @bind-Value="_reason" Label="Причина решения руководителя" Lines="2" Disabled="@(_pendingRequest is not null)" />

@@ -50,7 +50,7 @@
         <PropertyColumn Property="x => x.Quantity" Title="Количество" Sortable="false">
             <CellTemplate>
                 <MudText Color="@(context.Item.Quantity < 0 ? Color.Error : Color.Default)">
-                    @context.Item.Quantity.ToString("N3")
+                    @context.Item.Quantity.ToString("0.###")
                 </MudText>
             </CellTemplate>
         </PropertyColumn>

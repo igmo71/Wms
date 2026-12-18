@@ -125,6 +125,7 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
                         <MudNumericField T="decimal?"
                                          @bind-Value="_manualQuantity"
                                          Label="Фактически"
+                                         Format="0.###"
                                          Min="0"
                                          Disabled="@InputsLocked"
                                          HideSpinButtons="true" />
@@ -185,6 +186,7 @@ private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text
                                          @key="(context.Id, _quantityEditorVersion)"
                                          Value="context.CountedQuantity"
                                          ValueChanged="quantity => UpdateQuantityAsync(context, quantity)"
+                                         Format="0.###"
                                          Min="0"
                                          Disabled="@InputsLocked"
                                          Placeholder="Не пересчитано"

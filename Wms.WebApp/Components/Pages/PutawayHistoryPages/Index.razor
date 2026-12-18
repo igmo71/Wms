@@ -72,7 +72,7 @@
             <CellTemplate>@SkuText(context.Item)</CellTemplate>
         </TemplateColumn>
         <TemplateColumn Title="Количество" Sortable="false">
-            <CellTemplate>@context.Item.Quantity.ToString("N3") @(context.Item.UnitOfMeasure ?? "ед. изм. неизвестна")</CellTemplate>
+            <CellTemplate>@context.Item.Quantity.ToString("0.###") @(context.Item.UnitOfMeasure ?? "ед. изм. неизвестна")</CellTemplate>
         </TemplateColumn>
         <TemplateColumn Title="Ячейка" Sortable="false">
             <CellTemplate>@context.Item.DestinationAddress</CellTemplate>

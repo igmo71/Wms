@@ -29,8 +29,8 @@ The [receiving rules](receiving.md) post stock on LPN close and partial
 putaway. Completing an order only records the cycle decision. The project map
 and implementation boundaries are in [architecture](../architecture.md).
 
-Warehouse quantities retain at most three decimal places. Read-only Web
-quantity tables show three places; compact TSD displays show up to three.
+Warehouse quantities retain at most three decimal places. Web and TSD display
+SKU quantities with the compact format `0.###`, omitting trailing fractional zeros.
 Each SKU quantity group shows its base unit once, with an unknown unit shown
 explicitly. Quantity inputs retain their existing validation and compact
 editing behavior. Counts of lines and pallets are integers, and weight is a

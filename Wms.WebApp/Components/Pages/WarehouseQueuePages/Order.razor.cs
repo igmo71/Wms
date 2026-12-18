@@ -360,7 +360,7 @@ public partial class Order : IAsyncDisposable
     private static string ProductName(WarehouseQueueOrderLine line) =>
         line.SkuName ?? line.SkuRefKey?.ToString() ?? "Неизвестный товар";
 
-    private static string FormatQuantity(decimal? quantity) => quantity?.ToString("N3") ?? "—";
+    private static string FormatQuantity(decimal? quantity) => quantity?.ToString("0.###") ?? "—";
 
     private static string TotalWeight(WarehouseQueueOrderDetails order) => order.Lines.Any(line => line.WeightKg.HasValue)
         ? WeightDisplay.FormatTotal(order.KnownWeightKg, order.IsWeightComplete) : "неизвестен";

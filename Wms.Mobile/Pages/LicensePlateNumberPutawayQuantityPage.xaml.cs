@@ -160,7 +160,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     private async void OnEntireRemainderClicked(object? sender, EventArgs e)
     {
         if (_busy || _pending is not null || _item is null) return;
-        QuantityEntry.Text = _item.RemainingQuantity.ToString("0.###", CultureInfo.InvariantCulture);
+        QuantityEntry.Text = _item.RemainingQuantity.ToString("0.###", CultureInfo.CurrentCulture);
         QuantityEntry.Unfocus();
         await ConfirmQuantityAsync();
     }

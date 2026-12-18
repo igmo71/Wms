@@ -144,7 +144,7 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
 
     public void BeginEditing()
     {
-        QuantityText = CountedQuantity?.ToString("0.###", CultureInfo.InvariantCulture)
+        QuantityText = CountedQuantity?.ToString("0.###", CultureInfo.CurrentCulture)
             ?? string.Empty;
         IsEditing = true;
         ClearQuantityError();

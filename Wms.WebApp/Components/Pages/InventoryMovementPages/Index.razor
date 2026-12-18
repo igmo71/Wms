@@ -80,7 +80,7 @@
         </PropertyColumn>
         <PropertyColumn Property="x => x.StockKeepingUnit!.Name" Title="SKU" Sortable="true" />
         <TemplateColumn Title="Ед изм"><CellTemplate>@(context.Item.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</CellTemplate></TemplateColumn>
-        <PropertyColumn Property="x => x.Quantity" Title="Количество" Format="N3" Sortable="true" />
+        <PropertyColumn Property="x => x.Quantity" Title="Количество" Format="0.###" Sortable="true" />
         <TemplateColumn Title="Вес" Sortable="false"><CellTemplate>@WeightDisplay.Format(context.Item.WeightKg)</CellTemplate></TemplateColumn>
         <TemplateColumn Title="Основание" Sortable="false">
             <CellTemplate>

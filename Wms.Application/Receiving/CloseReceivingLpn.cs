@@ -122,7 +122,7 @@ public sealed class CloseReceivingLpn(
                 var managerException = usedPlan is not decimal plan || totalFact > plan;
                 if (managerException && !canManage)
                 {
-                    var factText = totalFact.ToString("0.000", CultureInfo.GetCultureInfo("ru-RU"));
+                    var factText = totalFact.ToString("0.###", CultureInfo.GetCultureInfo("ru-RU"));
                     return OperationError.Conflict(usedPlan is null
                         ? $"Суммарный факт {factText}, план неизвестен. Требуется решение Менеджера."
                         : $"Суммарный факт {factText} превышает план. Требуется решение Менеджера.");

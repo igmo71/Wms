@@ -186,7 +186,7 @@ public partial class Index
             {
                 _pending = null;
                 _quantity = null;
-                _status = $"Корректировка {pending.QuantityChange:+0.000;-0.000} проведена.";
+                _status = $"Корректировка {pending.QuantityChange:+0.###;-0.###;0} проведена.";
             }
             else
             {
@@ -217,5 +217,5 @@ public partial class Index
         : sku.BaseUnitOfMeasure?.Description ?? sku.BaseUnitOfMeasure?.Name ?? "ед. неизвестна";
 
     private static string FormatExpiration(DateOnly? date) => date?.ToString("dd.MM.yyyy") ?? "Без даты";
-    private static string FormatQuantity(decimal quantity) => quantity.ToString("0.000");
+    private static string FormatQuantity(decimal quantity) => quantity.ToString("0.###");
 }

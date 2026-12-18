@@ -176,7 +176,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             DocumentStatusSymbols.FactDescription(sku.PlanQuantity, sku.FactQuantity));
         CurrentLabel.Text = item is null ? "нет" : Format(item.Quantity);
         UnitLabel.Text = sku.UnitOfMeasure ?? "—";
-        QuantityEntry.Text = item?.Quantity.ToString("0.###", CultureInfo.InvariantCulture);
+        QuantityEntry.Text = item?.Quantity.ToString("0.###", CultureInfo.CurrentCulture);
         ExpirationPanel.IsVisible = sku.TracksExpirationDate || item?.ExpirationDate is not null;
         ExpirationHintLabel.Text = sku.TracksExpirationDate
             ? "Укажите срок годности перед сохранением LPN."

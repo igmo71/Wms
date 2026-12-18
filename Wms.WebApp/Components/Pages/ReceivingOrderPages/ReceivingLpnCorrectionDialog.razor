@@ -8,7 +8,7 @@
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
             <MudText>Поправка количества проводится в исходном месте приёмки. SKU и срок годности сохраняются.</MudText>
-            <MudNumericField T="decimal?" @bind-Value="_quantity" Label="Новое количество" Min="0" HideSpinButtons="true" Disabled="_busy" />
+            <MudNumericField T="decimal?" @bind-Value="_quantity" Label="Новое количество" Format="0.###" Min="0" HideSpinButtons="true" Disabled="_busy" />
         </MudStack>
     </DialogContent>
     <DialogActions>

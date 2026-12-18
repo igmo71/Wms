@@ -128,10 +128,10 @@ else
                     <PropertyColumn Property="x => x.SkuCode" Title="Код SKU" />
                     <PropertyColumn Property="x => x.SkuName" Title="Наименование" InitialDirection="SortDirection.Ascending" />
                     <PropertyColumn Property="x => x.Unit" Title="Ед. изм." />
-                    <PropertyColumn Property="x => x.Quantities.Opening" Title="Начальный остаток" Format="N3" CellClass="text-right" />
-                    <PropertyColumn Property="x => x.Quantities.Incoming" Title="Приход" Format="N3" CellClass="text-right" />
-                    <PropertyColumn Property="x => x.Quantities.Outgoing" Title="Расход" Format="N3" CellClass="text-right" />
-                    <PropertyColumn Property="x => x.Quantities.Closing" Title="Конечный остаток" Format="N3" CellClass="text-right" />
+                    <PropertyColumn Property="x => x.Quantities.Opening" Title="Начальный остаток" Format="0.###" CellClass="text-right" />
+                    <PropertyColumn Property="x => x.Quantities.Incoming" Title="Приход" Format="0.###" CellClass="text-right" />
+                    <PropertyColumn Property="x => x.Quantities.Outgoing" Title="Расход" Format="0.###" CellClass="text-right" />
+                    <PropertyColumn Property="x => x.Quantities.Closing" Title="Конечный остаток" Format="0.###" CellClass="text-right" />
                 </Columns>
                 <ChildRowRenderer Context="detail">
                     @if (detail.Open)

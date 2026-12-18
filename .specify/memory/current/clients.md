@@ -561,8 +561,9 @@ The info button opens the full
 stock-by-cell report. «Доступно» is red when the row can be
 picked now and its available quantity is below the remaining SKU demand.
 Tapping a row uses the same source check as scanning its cell. The fact input
-starts with the offered quantity. In Комплектация the operator can increase it
-to include free stock under the [picking rules](inventory.md#picking).
+starts empty after checking a cell or holding a pallet. The operator enters the
+physical quantity manually. In Комплектация it can include additional free stock
+under the [picking rules](inventory.md#picking).
 The fact and return pages show plan,
 confirmed fact and remaining or return quantity beside the SKU, with the unit
 beside plan. They show the recommended or original address separately from the

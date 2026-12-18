@@ -23,14 +23,14 @@ else
             <MudSpacer />
             <MudButton Href="inventory-transfers" Variant="Variant.Text">К списку</MudButton>
         </MudStack>
-        <MudText>Задача @(step.TaskId.ToString("N")[..8]) · заказано @step.OrderedQuantity.ToString("N3")</MudText>
+        <MudText>Задача @(step.TaskId.ToString("N")[..8]) · заказано @step.OrderedQuantity.ToString("0.###")</MudText>
         @if (step.Assemblies.Count > 0)
         {
             <MudTable T="ReplenishmentMovementAssembly" Items="step.Assemblies" Dense="true">
                 <HeaderContent><MudTh>Сборка</MudTh><MudTh>Закреплено этим шагом</MudTh></HeaderContent>
                 <RowTemplate>
                     <MudTd><MudLink Href="@($"picking-assemblies/{context.Id:D}#replenishment-{step.TaskId:D}")">№@context.Number</MudLink></MudTd>
-                    <MudTd>@context.AllocatedQuantity.ToString("N3")</MudTd>
+                    <MudTd>@context.AllocatedQuantity.ToString("0.###")</MudTd>
                 </RowTemplate>
             </MudTable>
         }
@@ -47,7 +47,7 @@ else
         <MudText>@movement.Warehouse?.Name · @step.OperatorName · @(movement.PostedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))</MudText>
         <MudText>@StorageLocationDisplay.FormatOrDash(movement.SourceStorageLocation) → @StorageLocationDisplay.FormatOrDash(movement.DestinationStorageLocation)</MudText>
         <MudText>@movement.StockKeepingUnit?.Name · срок @(movement.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан")</MudText>
-        <MudText>Проведено @movement.Quantity.ToString("N3") @(movement.StockKeepingUnit?.BaseUnitOfMeasure?.Description)</MudText>
+        <MudText>Проведено @movement.Quantity.ToString("0.###") @(movement.StockKeepingUnit?.BaseUnitOfMeasure?.Description)</MudText>
         @if (step.Corrections.Count > 0)
         {
             <MudText Typo="Typo.h6">Коррекции</MudText>
@@ -55,7 +55,7 @@ else
                 <HeaderContent><MudTh>Время</MudTh><MudTh>Изменение</MudTh><MudTh>Причина</MudTh></HeaderContent>
                 <RowTemplate>
                     <MudTd>@context.PostedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
-                    <MudTd>@context.Change.ToString("+0.000;-0.000;0.000")</MudTd>
+                    <MudTd>@context.Change.ToString("+0.###;-0.###;0")</MudTd>
                     <MudTd>@context.Reason</MudTd>
                 </RowTemplate>
             </MudTable>

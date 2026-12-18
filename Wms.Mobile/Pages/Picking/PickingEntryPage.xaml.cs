@@ -272,8 +272,6 @@ public partial class PickingEntryPage : ContentPage
             _source = await _client.ScanSourceAsync(_assembly.Id,
                 new(_assembly.WarehouseId, _skuId, _scannedLocationCode,
                     ExpirationDate: choice?.ExpirationDate, DateGroupSelected: choice is not null));
-            QuantityEntry.Text = _source.SuggestedQuantity
-                .ToString("0.###", CultureInfo.CurrentCulture);
             Apply();
         }
         catch (MobileApiException exception)
@@ -435,7 +433,6 @@ public partial class PickingEntryPage : ContentPage
                 _source = await _client.ScanSourceAsync(_assembly.Id,
                     new(_assembly.WarehouseId, _skuId, source.LocationCode,
                         ExpirationDate: source.ExpirationDate, DateGroupSelected: true));
-                QuantityEntry.Text = _source.SuggestedQuantity.ToString("0.###", CultureInfo.CurrentCulture);
             }
         }
         else if (action is PendingAction.Pick or PendingAction.Shortage)

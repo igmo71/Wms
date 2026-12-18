@@ -13,7 +13,7 @@
                     <RowTemplate>
                         <MudTd>@context.SourceName</MudTd>
                         <MudTd>@context.Plan.ToString("0.###")</MudTd>
-                        <MudTd><MudNumericField T="decimal" @bind-Value="context.Quantity" Min="0" Step="1" /></MudTd>
+                        <MudTd><MudNumericField T="decimal" @bind-Value="context.Quantity" Format="0.###" Min="0" Step="1" /></MudTd>
                     </RowTemplate>
                 </MudTable>
             }

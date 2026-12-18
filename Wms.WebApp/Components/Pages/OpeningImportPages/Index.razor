@@ -91,7 +91,7 @@
                         Согласованная потеря остатков нулевых адресов:
                         @foreach (var exclusion in ZeroPrefixExclusions)
                         {
-                            <MudText>@exclusion.Address: @(exclusion.Quantity?.ToString("+#,##0.###;-#,##0.###;0")) (@exclusion.Count строк).</MudText>
+                            <MudText>@exclusion.Address: @(exclusion.Quantity?.ToString("+0.###;-0.###;0")) (@exclusion.Count строк).</MudText>
                         }
                     </MudAlert>
                 }
@@ -103,7 +103,7 @@
                         <RowTemplate>
                             <MudTd>@context.Address</MudTd>
                             <MudTd>@context.Count</MudTd>
-                            <MudTd>@(context.Quantity?.ToString("+#,##0.###;-#,##0.###;0") ?? "—")</MudTd>
+                            <MudTd>@(context.Quantity?.ToString("+0.###;-0.###;0") ?? "—")</MudTd>
                             <MudTd>@context.Reason</MudTd>
                         </RowTemplate>
                     </MudTable>
@@ -129,7 +129,7 @@
                     <MudText><b>Момент выгрузки:</b> @MoscowTime(saved.DeclaredSnapshotAt) МСК</MudText>
                     <MudText><b>Подтверждено:</b> @MoscowTime(saved.StockImportedAtUtc) МСК · @saved.StockImportedBy</MudText>
                     <MudText>Строк: @stock.SourceRows; принято: @stock.AcceptedRows; исключено: @stock.ExcludedRows; ненулевых: @stock.NonzeroRows; движений: @stock.Movements; остатков: @stock.Balances.</MudText>
-                    <MudText>Количество со знаком: @stock.SignedQuantity.ToString("+#,##0.###;-#,##0.###;0"); отрицательных строк: @stock.NegativeRows; без обязательной даты: @stock.MissingRequiredDates; с прошедшей датой: @stock.PastDates; включено требований даты: @stock.ExpirationFlagsEnabled.</MudText>
+                    <MudText>Количество со знаком: @stock.SignedQuantity.ToString("+0.###;-0.###;0"); отрицательных строк: @stock.NegativeRows; без обязательной даты: @stock.MissingRequiredDates; с прошедшей датой: @stock.PastDates; включено требований даты: @stock.ExpirationFlagsEnabled.</MudText>
                     @if (stock.ExcludedTotals is { Count: > 0 } savedExcludedTotals)
                     {
                         @ExcludedStockTable(savedExcludedTotals)
@@ -250,7 +250,7 @@
                 <MudText>SHA-256 файла: <code>@_stockPlan.SourceSha256</code></MudText>
                 <MudText>Момент снимка: @_stockPlan.DeclaredSnapshotAt.ToString("dd.MM.yyyy HH:mm:ss zzz")</MudText>
                 <MudText>Строк: @_stockPlan.Counts.SourceRows; строк с товаром: @_stockPlan.Counts.SourceStockRows; принято: @_stockPlan.Counts.AcceptedStockRows; ненулевых: @_stockPlan.Counts.NonzeroRows; нулевых: @_stockPlan.Counts.ZeroRows.</MudText>
-                <MudText>Суммарное количество со знаком: @_stockPlan.Counts.SignedQuantity.ToString("+#,##0.###;-#,##0.###;0"); отрицательных строк: @_stockPlan.Counts.NegativeRows.</MudText>
+                <MudText>Суммарное количество со знаком: @_stockPlan.Counts.SignedQuantity.ToString("+0.###;-0.###;0"); отрицательных строк: @_stockPlan.Counts.NegativeRows.</MudText>
                 <MudText>Проверка каталога: @StockCatalogIssueCount замечаний; без обязательной даты: @_stockPlan.Counts.MissingRequiredDates; с прошедшей датой: @_stockPlan.Counts.PastDates.</MudText>
                 <MudText>Исключено строк: @_stockPlan.Counts.ExcludedRows.</MudText>
                 @if (_stockPlan.ExcludedTotals.Count > 0)
@@ -307,7 +307,7 @@
                         <MudTd>@context.SkuName</MudTd>
                         <MudTd>@PurposeName(context.Purpose)</MudTd>
                         <MudTd>@context.Rows</MudTd>
-                        <MudTd>@context.SignedQuantity.ToString("+#,##0.###;-#,##0.###;0")</MudTd>
+                        <MudTd>@context.SignedQuantity.ToString("+0.###;-0.###;0")</MudTd>
                     </RowTemplate>
                 </MudTable>
                 <MudStack Row="true" AlignItems="AlignItems.Center">
@@ -323,7 +323,7 @@
                         <MudTd>@context.RowNumber</MudTd>
                         <MudTd>@context.SourceAddress</MudTd>
                         <MudTd>@StockSkuName(context)</MudTd>
-                        <MudTd>@(context.Quantity?.ToString("+#,##0.###;-#,##0.###;0") ?? "—") @context.SourceUnitOfMeasure</MudTd>
+                        <MudTd>@(context.Quantity?.ToString("+0.###;-0.###;0") ?? "—") @context.SourceUnitOfMeasure</MudTd>
                         <MudTd>@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Неизвестна")</MudTd>
                         <MudTd>@OutcomeName(context.Outcome) @context.Reason</MudTd>
                     </RowTemplate>
@@ -373,8 +373,8 @@
                 <MudTd>@context.Address</MudTd>
                 <MudTd>@(context.UnitOfMeasure ?? "—")</MudTd>
                 <MudTd>@context.Rows</MudTd>
-                <MudTd>@context.PositiveQuantity.ToString("+#,##0.###;-#,##0.###;0")</MudTd>
-                <MudTd>@context.NegativeQuantity.ToString("+#,##0.###;-#,##0.###;0")</MudTd>
+                <MudTd>@context.PositiveQuantity.ToString("+0.###;-0.###;0")</MudTd>
+                <MudTd>@context.NegativeQuantity.ToString("+0.###;-0.###;0")</MudTd>
             </RowTemplate>
         </MudTable>
     </div>;

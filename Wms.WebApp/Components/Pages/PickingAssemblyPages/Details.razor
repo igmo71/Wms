@@ -236,7 +236,7 @@ else
                                                     <MudText Typo="Typo.body2">Текущая 1С: @reviewed.Status.GetDisplayName() · Проведён: @reviewed.Posted · Удалён: @reviewed.DeletionMark · Получатель: @reviewed.ReceiverId · Склад: @reviewed.WarehouseId</MudText>
                                                     @foreach (var line in reviewed.Items)
                                                     {
-                                                        <MudText Typo="Typo.caption">Строка @line.LineNumber · SKU @line.StockKeepingUnitId · @line.RawQuantity · @line.Action</MudText>
+                                                        <MudText Typo="Typo.caption">Строка @line.LineNumber · SKU @line.StockKeepingUnitId · @(line.Quantity?.ToString("0.###") ?? line.RawQuantity) · @line.Action</MudText>
                                                     }
                                                     <details><summary>Полное текущее состояние 1С</summary><pre>@reviewed.RawDocumentJson</pre></details>
                                                     <MudTextField T="string" Label="Причина нового решения" Lines="2" MaxLength="500"
