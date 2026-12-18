@@ -22,6 +22,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     private decimal _quantity;
     private bool _quantityConfirmed;
     private PendingPutaway? _pending;
+    private bool _refreshRequired;
 
     public LicensePlateNumberPutawayQuantityPage(
         MobileLicensePlateNumberPutawayClient client,
@@ -45,29 +46,52 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
         Recommendations(MobileReceivingPutawayRecommendationKind.CurrentSkuStock);
     public IReadOnlyList<MobileReceivingPutawayRecommendationResponse> EmptyWithSkuHistoryRecommendations =>
         Recommendations(MobileReceivingPutawayRecommendationKind.EmptyWithSkuBalanceHistory);
+    public IReadOnlyList<ReceivingPutawayHistoryRow> History { get; private set; } = [];
 
-    public void Show(
-        MobileReceivingWorkLpnResponse details,
-        MobileReceivingPutawaySelectionResponse selection)
+    public void Show(MobileReceivingPutawayResponse response)
     {
-        _details = details;
-        DocumentPageTitle.Set(this, HeaderTitleLabel, "Размещение", details.Code);
-        _item = selection.Item;
-        _recommendations = selection.Recommendations;
+        ApplyDetails(response);
+        ResetQuantity();
+        UpdateControls();
+    }
+
+    private void ApplyDetails(MobileReceivingPutawayResponse response)
+    {
+        _details = response.Lpn;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Размещение", _details.Code);
+        _item = _details.Items.SingleOrDefault();
+        _recommendations = response.Recommendations;
+        History = _details.Putaways.Select(x => new ReceivingPutawayHistoryRow(
+            $"{x.Quantity:0.###} → {x.DestinationAddress ?? "Адрес не указан"} · {x.CreatedAtUtc.ToLocalTime():dd.MM.yyyy HH:mm}")).ToArray();
         OnPropertyChanged(nameof(CurrentSkuStockRecommendations));
         OnPropertyChanged(nameof(EmptyWithSkuHistoryRecommendations));
-        SelectedSkuLabel.Text = _item.SkuName;
-        CurrentStockHeadingLabel.Text = $"Ячейки с текущим остатком SKU ({_item.UnitOfMeasure ?? "—"})";
+        OnPropertyChanged(nameof(History));
+        SelectedSkuLabel.Text = _item is null ? "SKU не выбран" : _item.SkuName ?? _item.SkuId.ToString();
+        InfoButton.IsVisible = _item is not null;
+        StatusLabel.Text = _details.Status switch
+        {
+            MobileLicensePlateNumberStatus.Closed when HasRemaining => string.Empty,
+            MobileLicensePlateNumberStatus.Closed when _item is { Quantity: > 0 } => "LPN полностью размещён.",
+            MobileLicensePlateNumberStatus.Closed => "Нет остатка к размещению.",
+            MobileLicensePlateNumberStatus.Cancelled => "LPN отменён.",
+            MobileLicensePlateNumberStatus.Deleted => "LPN удалён.",
+            _ => "Размещение доступно только после закрытия LPN."
+        };
+        StatusLabel.IsVisible = !string.IsNullOrEmpty(StatusLabel.Text);
+        CurrentStockHeadingLabel.Text = $"Ячейки с текущим остатком SKU ({_item?.UnitOfMeasure ?? "—"})";
         UpdateRemainder();
+    }
+
+    private void ResetQuantity()
+    {
         _quantity = 0;
-        _quantityConfirmed = false;
         QuantityEntry.Text = string.Empty;
-        UpdateQuantityStatus();
+        InvalidateQuantity();
     }
 
     private async void OnInfoClicked(object? sender, EventArgs e)
     {
-        if (_busy || _pending is not null || _details is null || _item is null) return;
+        if (_busy || _pending is not null || _refreshRequired || _details is null || _item is null) return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
         page.Show(_details.WarehouseId, _item.SkuId, SelectedSkuLabel.Text,
             _item.UnitOfMeasure);
@@ -118,15 +142,18 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
 
     private async Task HandleScanAsync(string barcode)
     {
-        if (!_isVisible || _busy || _pending is not null) return;
+        if (!_isVisible || _busy || _pending is not null || _refreshRequired || !HasRemaining) return;
         if (CanScanDestination)
             await PutawayAsync(barcode);
         else
             ErrorLabel.Text = "Завершите ввод количества или нажмите кнопку с остатком, затем повторите скан ячейки.";
     }
 
-    private bool CanScanDestination => _quantityConfirmed && !QuantityEntry.IsFocused
-        && _details?.Status == MobileLicensePlateNumberStatus.Closed && _item is not null
+    private bool HasRemaining => _details?.Status == MobileLicensePlateNumberStatus.Closed
+        && _item is { RemainingQuantity: > 0 };
+
+    private bool CanScanDestination => !_refreshRequired && HasRemaining
+        && _quantityConfirmed && !QuantityEntry.IsFocused && _item is not null
         && _quantity > 0 && _quantity <= _item.RemainingQuantity;
 
     private async void OnQuantityFocused(object? sender, FocusEventArgs e)
@@ -165,7 +192,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
 
     private async void OnEntireRemainderClicked(object? sender, EventArgs e)
     {
-        if (_busy || _pending is not null || _item is null) return;
+        if (_busy || _pending is not null || _refreshRequired || !HasRemaining || _item is null) return;
         QuantityEntry.Text = _item.RemainingQuantity.ToString("0.###", CultureInfo.CurrentCulture);
         QuantityEntry.Unfocus();
         await ConfirmQuantityAsync();
@@ -173,14 +200,14 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
 
     private async Task ConfirmQuantityAsync()
     {
-        if (!_isVisible || _busy || _pending is not null || _item is null || QuantityEntry.IsFocused)
+        if (!_isVisible || _busy || _pending is not null || _refreshRequired
+            || !HasRemaining || _item is null || QuantityEntry.IsFocused)
             return;
         InvalidateQuantity();
         var text = (QuantityEntry.Text ?? string.Empty).Trim().Replace(',', '.');
         if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var quantity)
             || !WarehouseQuantityInput.IsSupported(quantity)
-            || quantity <= 0 || quantity > _item.RemainingQuantity
-            || _details?.Status != MobileLicensePlateNumberStatus.Closed)
+            || quantity <= 0 || quantity > _item.RemainingQuantity)
         {
             ErrorLabel.Text = $"Введите количество больше нуля, не более {_item.RemainingQuantity:0.###} и не более трёх знаков после запятой.";
         }
@@ -205,6 +232,8 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     private void UpdateRemainder()
     {
         if (_item is null) return;
+        ReceivedPlacedLabel.Text = $"Принято {_item.Quantity:0.###} · размещено {_item.PlacedQuantity:0.###}";
+        ExpirationLabel.Text = $"Срок годности: {_item.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан"}";
         QuantityInputView.Maximum = _item.RemainingQuantity;
         RemainingLabel.Text = $"Осталось {_item.RemainingQuantity:0.###} {_item.UnitOfMeasure ?? "—"}";
         EntireRemainderButton.Text = _item.RemainingQuantity.ToString("0.###");
@@ -242,7 +271,10 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
                 pending.LpnId, pending.ItemId, pending.Quantity,
                 pending.DestinationLocationId, pending.RequestId);
             _pending = null;
-            await Navigation.PopAsync();
+            _refreshRequired = true;
+            ResetQuantity();
+            UpdateControls();
+            await ReloadAfterPutawayAsync();
         }
         catch (MobileApiException exception)
         {
@@ -258,26 +290,60 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
+    private async void OnRefreshClicked(object? sender, EventArgs e)
+    {
+        if (_busy || !_refreshRequired) return;
+        SetBusy(true);
+        try { await ReloadAfterPutawayAsync(); }
+        finally { SetBusy(false); await UpdateCameraAsync(); }
+    }
+
+    private async Task ReloadAfterPutawayAsync()
+    {
+        if (_details is null) return;
+        try
+        {
+            var response = await _client.GetAsync(_details.Id);
+            _refreshRequired = false;
+            Show(response);
+            ErrorLabel.Text = string.Empty;
+            if (_details.Status == MobileLicensePlateNumberStatus.Closed && !HasRemaining)
+                await Navigation.PopAsync();
+            else
+                await PageScroll.ScrollToAsync(0, 0, false);
+        }
+        catch (MobileApiException exception)
+        {
+            ErrorLabel.Text = $"Размещение выполнено. Не удалось обновить LPN. {exception.Message}";
+        }
+        catch (HttpRequestException)
+        {
+            ErrorLabel.Text = "Размещение выполнено. Не удалось обновить LPN.";
+        }
+    }
+
     private async Task RefreshConflictStateAsync()
     {
         if (_details is null || _item is null) return;
         try
         {
-            _details = await _client.GetAsync(_details.Id);
-            _item = _details.Items.SingleOrDefault(x => x.Id == _item.Id);
-            UpdateRemainder();
-            if (_item is null || _details.Status != MobileLicensePlateNumberStatus.Closed
-                || _item.RemainingQuantity <= 0)
-            {
-                await Navigation.PopAsync();
-            }
+            ApplyDetails(await _client.GetAsync(_details.Id));
+            if (!HasRemaining || _item is null)
+                ResetQuantity();
             else if (_quantity > _item.RemainingQuantity)
                 InvalidateQuantity();
+            UpdateControls();
         }
         catch
         {
             // Keep the original business error when refreshing the state fails.
         }
+    }
+
+    private async void OnNextLpnClicked(object? sender, EventArgs e)
+    {
+        if (!_busy && _pending is null)
+            await Navigation.PopAsync();
     }
 
     private async Task UpdateCameraAsync()
@@ -295,11 +361,24 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
         _busy = busy;
         ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
+        UpdateControls();
+    }
+
+    private void UpdateControls()
+    {
+        SkuSummary.IsVisible = _item is not null && !_refreshRequired;
+        HistoryPanel.IsVisible = History.Count > 0 && !_refreshRequired;
+        PutawayControls.IsVisible = HasRemaining && !_refreshRequired;
         RetryButton.IsVisible = _pending is not null;
-        RetryButton.IsEnabled = !busy;
-        QuantityEntry.IsEnabled = !busy && _pending is null;
+        RetryButton.IsEnabled = !_busy;
+        RefreshButton.IsVisible = _refreshRequired;
+        RefreshButton.IsEnabled = !_busy;
+        NextLpnButton.IsVisible = !HasRemaining && !_refreshRequired;
+        NextLpnButton.IsEnabled = !_busy;
+        InfoButton.IsEnabled = !_busy && _pending is null && !_refreshRequired;
+        QuantityEntry.IsEnabled = !_busy && _pending is null && !_refreshRequired && HasRemaining;
         EntireRemainderButton.IsEnabled = QuantityEntry.IsEnabled;
-        NavigationPage.SetHasBackButton(this, !busy && _pending is null);
+        NavigationPage.SetHasBackButton(this, !_busy && _pending is null);
     }
 
     private IReadOnlyList<MobileReceivingPutawayRecommendationResponse> Recommendations(
@@ -315,3 +394,5 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     private sealed record PendingPutaway(
         Guid LpnId, Guid ItemId, decimal Quantity, Guid DestinationLocationId, Guid RequestId);
 }
+
+public sealed record ReceivingPutawayHistoryRow(string Description);

@@ -208,11 +208,17 @@ response is uncertain, the retry sends the same request. See the
 
 ## Putaway history
 
-Independent putaway starts from its own LPN screen. On the quantity screen,
-the full-remainder button shows the remaining quantity. Recommendations show
-formatted cell addresses and any current stock of the selected SKU. A single
-destination scan hint appears after quantity confirmation. The placement history
-shows the destination cell address.
+Independent putaway starts from its own LPN screen. Scanning opens the quantity
+screen directly with the LPN's SKU, received, placed and remaining quantities,
+expiration date and placement history with cell addresses. The full-remainder
+button shows the remaining quantity. Recommendations show formatted cell
+addresses and current stock of the LPN's SKU. A single destination scan hint
+appears after quantity confirmation. Successful partial placement refreshes the
+remainder, recommendations and history on the same screen and clears the
+quantity input. Full placement returns to the LPN scanner. Scanning an LPN with
+no remaining quantity or an ineligible status opens the same screen read-only.
+If placement succeeds but the refresh fails, the screen offers an explicit
+reload and blocks new placement until the current LPN state is loaded.
 
 Web has a read-only placement history page under «Размещение» for Operator and
 Manager. Its LPN number links to the associated WMS receiving order. It lists

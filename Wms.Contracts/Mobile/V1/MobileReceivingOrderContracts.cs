@@ -129,8 +129,8 @@ public sealed record MobileReceivingPutawayRecommendationResponse(
     Guid StorageLocationId, string Address, string Name,
     MobileReceivingPutawayRecommendationKind Kind,
     decimal? CurrentSkuQuantity);
-public sealed record MobileReceivingPutawaySelectionResponse(
-    MobileReceivingWorkLpnItemResponse Item,
+public sealed record MobileReceivingPutawayResponse(
+    MobileReceivingWorkLpnResponse Lpn,
     IReadOnlyList<MobileReceivingPutawayRecommendationResponse> Recommendations);
 public sealed record MobileReceivingCommandIdResponse(Guid ResourceId);
 public sealed record MobileReceivingCloseResultResponse(

@@ -15,13 +15,9 @@ internal static class MobileLicensePlateNumberPutawayEndpoints
             .WithTags("Mobile LPN Putaway")
             .RequireAuthorization(MobileAuthorization.ReceivingWorkerPolicy);
         group.MapGet("/resolve", ResolveAsync)
-            .WithMobileResponses<MobileReceivingWorkLpnResponse>();
+            .WithMobileResponses<MobileReceivingPutawayResponse>();
         group.MapGet("/{lpnId:guid}", GetAsync)
-            .WithMobileResponses<MobileReceivingWorkLpnResponse>();
-        group.MapGet("/{lpnId:guid}/items/{itemId:guid}/selection", GetSelectionAsync)
-            .WithMobileResponses<MobileReceivingPutawaySelectionResponse>();
-        group.MapPost("/{lpnId:guid}/resolve-sku", ResolveSkuAsync)
-            .WithMobileResponses<MobileReceivingPutawaySelectionResponse>();
+            .WithMobileResponses<MobileReceivingPutawayResponse>();
         group.MapPost("/{lpnId:guid}/putaways", PutawayAsync)
             .WithMobileResponses<MobileReceivingCommandIdResponse>();
         return endpoints;
@@ -34,57 +30,34 @@ internal static class MobileLicensePlateNumberPutawayEndpoints
             return MobileEndpointResults.CommandProblem(
                 OperationError.Invalid("Отсканируйте LPN."));
         var lpn = await query.GetLpnAsync(null, code.Trim().ToUpperInvariant(), ct);
-        return MapLpn(lpn);
+        return await MapPutawayAsync(lpn, query, ct);
     }
 
     private static async Task<IResult> GetAsync(
         Guid lpnId, IReceivingWorkQueryStore query, CancellationToken ct) =>
-        MapLpn(await query.GetLpnAsync(lpnId, null, ct));
+        await MapPutawayAsync(await query.GetLpnAsync(lpnId, null, ct), query, ct);
 
-    private static async Task<IResult> GetSelectionAsync(
-        Guid lpnId, Guid itemId, IReceivingWorkQueryStore query,
+    private static async Task<IResult> MapPutawayAsync(
+        ReceivingWorkLpnView? lpn, IReceivingWorkQueryStore query,
         CancellationToken ct)
     {
-        var lpn = await query.GetLpnAsync(lpnId, null, ct);
         if (lpn is null)
             return MobileEndpointResults.CommandProblem(OperationError.NotFound("LPN не найден."));
-        if (lpn.Status != LicensePlateNumberStatus.Closed)
-            return MobileEndpointResults.CommandProblem(
-                OperationError.Conflict("Размещать можно только закрытый LPN."));
-        var item = MobileReceivingOrderEndpoints.MapLpn(lpn).Items
-            .SingleOrDefault(x => x.Id == itemId && x.RemainingQuantity > 0);
-        if (item is null)
-            return MobileEndpointResults.CommandProblem(
-                OperationError.NotFound("В LPN нет выбранной строки с остатком к размещению."));
+        var details = MobileReceivingOrderEndpoints.MapLpn(lpn);
+        var item = details.Items.SingleOrDefault();
+        if (lpn.Status != LicensePlateNumberStatus.Closed || item is null || item.RemainingQuantity <= 0)
+            return TypedResults.Ok(new MobileReceivingPutawayResponse(details, []));
+
         var recommendations = await query.GetPutawayRecommendationsAsync(
             lpn.WarehouseId, item.SkuId, ct);
-        return TypedResults.Ok(new MobileReceivingPutawaySelectionResponse(
-            item, recommendations.Select(x =>
+        return TypedResults.Ok(new MobileReceivingPutawayResponse(
+            details, recommendations.Select(x =>
                 new MobileReceivingPutawayRecommendationResponse(
                     x.StorageLocationId, x.Address, x.Name,
                     x.CurrentSkuQuantity is > 0
                         ? MobileReceivingPutawayRecommendationKind.CurrentSkuStock
                         : MobileReceivingPutawayRecommendationKind.EmptyWithSkuBalanceHistory,
                     x.CurrentSkuQuantity)).ToArray()));
-    }
-
-    private static async Task<IResult> ResolveSkuAsync(
-        Guid lpnId, MobileReceivingBarcodeRequest request,
-        IReceivingWorkQueryStore query, SearchReceivingSku search,
-        CancellationToken ct)
-    {
-        var lpn = await query.GetLpnAsync(lpnId, null, ct);
-        if (lpn is null)
-            return MobileEndpointResults.CommandProblem(OperationError.NotFound("LPN не найден."));
-        var sku = await search.ResolveBarcodeAsync(lpn.OrderId, request.Barcode, ct);
-        if (!sku.IsSuccess)
-            return MobileEndpointResults.CommandProblem(sku.Error!);
-        var item = lpn.Items.SingleOrDefault(x => x.SkuId == sku.Value!.SkuId
-            && x.Quantity > x.PlacedQuantity);
-        return item is null
-            ? MobileEndpointResults.CommandProblem(OperationError.NotFound(
-                "В LPN нет этого SKU с остатком к размещению."))
-            : await GetSelectionAsync(lpnId, item.Id, query, ct);
     }
 
     private static async Task<IResult> PutawayAsync(
@@ -102,9 +75,4 @@ internal static class MobileLicensePlateNumberPutawayEndpoints
             ? TypedResults.Ok(new MobileReceivingCommandIdResponse(result.Value))
             : MobileEndpointResults.CommandProblem(result.Error!);
     }
-
-    private static IResult MapLpn(ReceivingWorkLpnView? lpn) =>
-        lpn is null
-            ? MobileEndpointResults.CommandProblem(OperationError.NotFound("LPN не найден."))
-            : TypedResults.Ok(MobileReceivingOrderEndpoints.MapLpn(lpn));
 }

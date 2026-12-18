@@ -148,8 +148,9 @@ and fact can change independently of those snapshots.
 
 Mobile starts putaway from its independent LPN screen by scanning a closed
 receiving LPN, including before order completion. Receiving screens do not
-offer putaway actions. The operator selects SKU, confirms a positive quantity,
-and scans a destination. The command moves that quantity from the LPN's original Receiving
+offer putaway actions. Mobile takes the single active SKU directly from the
+LPN. The operator confirms a positive quantity and scans a destination.
+The command moves that quantity from the LPN's original Receiving
 location to an active unlocked Storage or Reserve location in the same warehouse. It
 checks both the unplaced quantity of that LPN and physical source balance,
 retains its SKU and expiration date, and commits the linked movement, history,
@@ -166,7 +167,7 @@ commands use the shared explicit retry flow. A rejected destination leaves the
 confirmed quantity available for another scan.
 
 The destination suggestions show active unlocked Storage and Reserve locations with
-positive stock of the chosen SKU first, then locations with a retained zero
+positive stock of the LPN's SKU first, then locations with a retained zero
 balance row for that SKU and no nonzero balances. Locations with negative
 balances are not presented as empty; other empty locations are omitted. A
 location that prohibits multiple SKUs is omitted while another nonzero SKU

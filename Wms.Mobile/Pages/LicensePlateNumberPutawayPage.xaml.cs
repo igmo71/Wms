@@ -81,7 +81,7 @@ public partial class LicensePlateNumberPutawayPage : ContentPage
         try
         {
             var details = await _client.ResolveAsync(code);
-            var page = _services.GetRequiredService<LicensePlateNumberPutawayDetailsPage>();
+            var page = _services.GetRequiredService<LicensePlateNumberPutawayQuantityPage>();
             page.Show(details);
             await Navigation.PushAsync(page);
         }
