@@ -48,8 +48,8 @@ Manager review and decisions. The warehouse ships as part of closing the
 assembly with «Закрыть и отгрузить». Picking records physical fact and
 reservations for the single stock posting at closure. Replenishment posts
 dated transfers when their destinations are confirmed. The close action starts
-or retries per-document 1C exchange. Cancellation keeps started replenishment
-and unresolved source restoration visible until they finish. `ShippingOrder`
+or retries per-document 1C exchange. Cancellation waits for related open source
+cycles of replenishment and unresolved 1C source restoration. `ShippingOrder`
 is the imported 1C source projection.
 
 The detailed stock rules are in [inventory](inventory.md), source and exchange

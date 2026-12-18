@@ -196,6 +196,8 @@ need. The remainder stays free. The movement, balances, turnovers, historical
 distribution, reservations, audit and command receipt commit together. The
 source hold is released only by the separate source-completion scan. The task
 completes when its contributions require no further coverage and no source is held.
+If another transfer covers the remaining need while this task holds a source,
+the worker can return the pallet or transfer additional stock to a free balance.
 
 A Manager can correct a posted step with its actual quantity and a reason.
 A separate dated correction movement posts the difference under the same stock

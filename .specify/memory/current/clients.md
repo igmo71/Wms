@@ -539,7 +539,8 @@ Mobile V1 exposes assembly coverage, the replenisher's ordered and active queue,
 and task detail with source cycles, dated transfers and stock available on the
 held source. The queue opens in picking priority order for the selected warehouse.
 Each card shows the SKU, linked assembly numbers, source and destination, order,
-actual transfer, remaining demand, status and assigned operator.
+actual transfer, remaining demand, status and assigned operator. The shipping
+queue type uses the caption style alongside its 20-unit icon.
 
 Task detail shows the actual address for returning a held pallet and the
 available quantity by expiration group. The replenisher can enter a quantity
