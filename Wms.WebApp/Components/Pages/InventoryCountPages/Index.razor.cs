@@ -11,6 +11,8 @@ public partial class Index : IDisposable
 {
     private const int PageSize = 25;
 
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "coverage")] public string? CoverageQuery { get; set; }
     [SupplyParameterFromQuery(Name = "from")] public string? FromQuery { get; set; }
     [SupplyParameterFromQuery(Name = "to")] public string? ToQuery { get; set; }
     [SupplyParameterFromQuery(Name = "warehouse")] public string? WarehouseQuery { get; set; }
@@ -46,7 +48,10 @@ public partial class Index : IDisposable
     private bool _openDrafts;
     private InventoryCountHistorySort _sort;
     private bool _descending = true;
-    private InventoryCountHistoryFilter? _applied;
+    private InventoryCountReportView _view;
+    private InventoryCountCoverageMode _coverageMode;
+    private InventoryCountReportState? _applied;
+    private InventoryCountCoverageResult? _coverageResult;
     private InventoryCountHistoryResult? _result;
     private bool _loading;
     private string? _error;
@@ -69,10 +74,16 @@ public partial class Index : IDisposable
         _loading = true;
         _error = null;
         _result = null;
+        _coverageResult = null;
         _applied = null;
         _page = 0;
-        var parsed = InventoryCountReportNavigation.ParseHistory(new Uri(Navigation.Uri), Report.Today, _preferredWarehouse);
-        var filter = parsed.Value ?? InventoryCountReportNavigation.Default(Report.Today, _preferredWarehouse);
+        var parsed = InventoryCountReportNavigation.Parse(new Uri(Navigation.Uri), Report.Today, _preferredWarehouse);
+        var state = parsed.Value ?? new InventoryCountReportState(
+            InventoryCountReportNavigation.Default(Report.Today, _preferredWarehouse),
+            InventoryCountReportView.History, InventoryCountCoverageMode.All);
+        var filter = state.History;
+        _view = state.View;
+        _coverageMode = state.CoverageMode;
         _from = filter.Scope.From.ToDateTime(TimeOnly.MinValue);
         _to = filter.Scope.To.ToDateTime(TimeOnly.MinValue);
         _warehouseId = filter.Scope.WarehouseId;
@@ -143,8 +154,11 @@ public partial class Index : IDisposable
                 return;
             }
 
-            _applied = filter;
-            await ReadPageAsync(filter, 0, version);
+            _applied = state;
+            if (state.View == InventoryCountReportView.Coverage)
+                await ReadCoverageAsync(state.Coverage, version);
+            else
+                await ReadPageAsync(filter, 0, version);
         }
         catch (OperationCanceledException) when (_disposed)
         {
@@ -204,6 +218,7 @@ public partial class Index : IDisposable
     private void ClearReport()
     {
         _result = null;
+        _coverageResult = null;
         _applied = null;
         _error = null;
         _page = 0;
@@ -229,6 +244,21 @@ public partial class Index : IDisposable
         return ApplyAsync();
     }
 
+    private Task ChangeViewAsync(InventoryCountReportView view)
+    {
+        if (_view == view)
+            return Task.CompletedTask;
+        _view = view;
+        ClearReport();
+        return ApplyAsync();
+    }
+
+    private Task ChangeCoverageModeAsync()
+    {
+        ClearReport();
+        return ApplyAsync();
+    }
+
     private async Task ApplyAsync()
     {
         if (_from is not DateTime from || _to is not DateTime to || from.Date > to.Date)
@@ -240,14 +270,15 @@ public partial class Index : IDisposable
         var scope = new InventoryCountReportScope(DateOnly.FromDateTime(from), DateOnly.FromDateTime(to),
             _warehouseId, _zoneId, _location?.Id, _employee?.Id, _sku?.Id);
         var filter = new InventoryCountHistoryFilter(scope, _status, _differences, _openDrafts, _sort, _descending);
-        var url = InventoryCountReportNavigation.ListUrl(filter);
+        var state = new InventoryCountReportState(filter, _view, _coverageMode);
+        var url = InventoryCountReportNavigation.ListUrl(state);
         if (!string.Equals(Navigation.ToAbsoluteUri(url).AbsoluteUri, Navigation.Uri, StringComparison.Ordinal))
         {
             Navigation.NavigateTo(url);
             return;
         }
 
-        _applied = filter;
+        _applied = state;
         await LoadPageAsync(0);
     }
 
@@ -256,19 +287,47 @@ public partial class Index : IDisposable
 
     private async Task LoadPageAsync(int page)
     {
-        if (_applied is not { } filter || page < 0)
+        if (_applied is not { } state || page < 0)
             return;
         var version = ++_version;
         _loading = true;
         _error = null;
         try
         {
-            await ReadPageAsync(filter, page, version);
+            if (state.View == InventoryCountReportView.Coverage)
+                await ReadCoverageAsync(state.Coverage, version);
+            else
+                await ReadPageAsync(state.History, page, version);
         }
         finally
         {
             if (IsCurrent(version))
                 _loading = false;
+        }
+    }
+
+    private async Task ReadCoverageAsync(InventoryCountCoverageFilter filter, int version)
+    {
+        try
+        {
+            var result = await Report.ReadCoverageAsync(_userId, filter, _lifetime.Token);
+            if (!IsCurrent(version))
+                return;
+            _coverageResult = result.IsSuccess ? result.Value : null;
+            if (!result.IsSuccess)
+                _error = result.Error!.Message;
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (IsCurrent(version))
+            {
+                Logger.LogError(exception, "Failed to load inventory count coverage.");
+                _coverageResult = null;
+                _error = "Не удалось сформировать контроль пересчёта ячеек. Повторите запрос.";
+            }
         }
     }
 
@@ -322,6 +381,7 @@ public partial class Index : IDisposable
     private bool IsCurrent(int version) => !_disposed && _version == version;
     private string DetailsUrl(Guid id) => _applied is { } filter
         ? InventoryCountReportNavigation.DetailUrl(id, filter) : $"{InventoryCountReportNavigation.Path}/{id}";
+    private string PrintMissedHref => _applied is { } state ? InventoryCountReportNavigation.PrintMissedUrl(state) : string.Empty;
     private string FormatDate(DateTimeOffset? value) =>
         value is DateTimeOffset date ? Report.ToLocalTime(date).ToString("dd.MM.yyyy HH:mm") : "—";
 

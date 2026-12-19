@@ -58,3 +58,37 @@ public sealed record InventoryCountReportDetail(InventoryCount Count,
 
     public string UserName(string? id) => id is null ? "—" : UserNames.GetValueOrDefault(id, id);
 }
+
+public enum InventoryCountCoverageMode
+{
+    All,
+    Counted,
+    Missed
+}
+
+public sealed record InventoryCountCoverageFilter(InventoryCountReportScope Scope, InventoryCountCoverageMode Mode);
+
+public sealed record InventoryCountCoverageDraft(Guid Id, string Number, DateTimeOffset OpenedAtUtc,
+    DateTimeOffset LastActionAtUtc, string LastActionBy);
+
+public sealed record InventoryCountCoverageShortage(string SkuName, DateOnly? ExpirationDate,
+    decimal Quantity, string? Unit);
+
+public sealed record InventoryCountCoverageRow(Guid LocationId, string LocationCode, string ZoneName,
+    int PeriodPostedCount, DateTimeOffset? LastPostedAtUtc, string? LastPostedBy,
+    InventoryCountCoverageDraft? Draft, string? OtherHoldReason,
+    IReadOnlyList<InventoryCountCoverageShortage> Shortages)
+{
+    public bool IsCounted => PeriodPostedCount > 0;
+    public bool HasBlocker => OtherHoldReason is not null || Shortages.Count > 0;
+}
+
+public sealed record InventoryCountCoverageSummary(int TotalCells, int CountedCells)
+{
+    public int MissedCells => TotalCells - CountedCells;
+    public decimal? CoveragePercent => TotalCells == 0 ? null : 100m * CountedCells / TotalCells;
+}
+
+public sealed record InventoryCountCoverageResult(InventoryCountCoverageFilter Filter, string WarehouseName,
+    string? ZoneName, string? AreaName, DateTimeOffset GeneratedAtUtc, InventoryCountCoverageSummary Summary,
+    IReadOnlyList<InventoryCountCoverageRow> Rows);

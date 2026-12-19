@@ -159,6 +159,17 @@ an open draft after confirmation and retry an uncertain deletion with its
 original request. The card warns of held-cell shipment restrictions when there
 are confirmed picks.
 
+The coverage view uses the active count-eligible cells in the selected
+warehouse, zone and address area, including empty cells. It counts distinct
+cells with a posted count during the selected period, shows the number of
+counts in each cell and the last posted count across the available history.
+The coverage total is independent of the displayed All, Counted or Missed
+mode and of employee or SKU selection. Current open drafts show their latest
+recorded action and link to the document. Other holds and unresolved shortages
+are displayed together with their reasons. These cells remain in the coverage
+denominator. Print lists all missed cells in address order with their current
+state and formation time, regardless of the visible table page.
+
 TSD performs the count. A scan adds one to the confirmed group. When a date is
 required, the operator can choose an existing date, enter the label date or
 select «Срок неизвестен». Manual search opens from the toolbar and can add a

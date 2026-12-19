@@ -10,5 +10,7 @@ public interface IInventoryCountReportStore
         CancellationToken ct);
     Task<OperationResult<InventoryCountHistoryResult>> ReadHistoryAsync(InventoryCountHistoryFilter filter,
         DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, int skip, int take, CancellationToken ct);
+    Task<OperationResult<InventoryCountCoverageResult>> ReadCoverageAsync(InventoryCountCoverageFilter filter,
+        DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, DateTimeOffset generatedAtUtc, CancellationToken ct);
     Task<OperationResult<InventoryCountReportDetail>> ReadDetailAsync(Guid id, CancellationToken ct);
 }

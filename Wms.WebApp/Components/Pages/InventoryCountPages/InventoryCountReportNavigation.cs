@@ -6,6 +6,18 @@ using Wms.Domain.Enums;
 
 namespace Wms.WebApp.Components.Pages.InventoryCountPages;
 
+internal enum InventoryCountReportView
+{
+    History,
+    Coverage
+}
+
+internal sealed record InventoryCountReportState(InventoryCountHistoryFilter History, InventoryCountReportView View,
+    InventoryCountCoverageMode CoverageMode)
+{
+    public InventoryCountCoverageFilter Coverage => new(History.Scope, CoverageMode);
+}
+
 internal static class InventoryCountReportNavigation
 {
     internal const string Path = "/inventory-counts";
@@ -17,7 +29,7 @@ internal static class InventoryCountReportNavigation
             null, InventoryCountDifferenceFilter.Any, false);
     }
 
-    public static OperationResult<InventoryCountHistoryFilter> ParseHistory(Uri uri, DateOnly today, Guid? preferredWarehouse)
+    public static OperationResult<InventoryCountReportState> Parse(Uri uri, DateOnly today, Guid? preferredWarehouse)
     {
         var values = QueryHelpers.ParseQuery(uri.Query);
         var defaults = Default(today, preferredWarehouse);
@@ -53,7 +65,11 @@ internal static class InventoryCountReportNavigation
                 status = InventoryCountStatus.Draft;
                 differences = InventoryCountDifferenceFilter.Any;
             }
-            return new InventoryCountHistoryFilter(scope, status, differences, openDrafts, sort, descending);
+
+            var view = ParseEnum(Read("view"), InventoryCountReportView.History);
+            var coverageMode = ParseEnum(Read("coverage"), InventoryCountCoverageMode.All);
+            return new InventoryCountReportState(new(scope, status, differences, openDrafts, sort, descending),
+                view, coverageMode);
         }
         catch (FormatException)
         {
@@ -61,29 +77,42 @@ internal static class InventoryCountReportNavigation
         }
     }
 
-    public static string ListUrl(InventoryCountHistoryFilter filter) =>
-        QueryHelpers.AddQueryString(Path, Parameters(filter));
+    public static string ListUrl(InventoryCountReportState state) =>
+        QueryHelpers.AddQueryString(Path, Parameters(state));
 
-    public static string DetailUrl(Guid id, InventoryCountHistoryFilter filter) =>
-        QueryHelpers.AddQueryString($"{Path}/{id}", Parameters(filter));
+    public static string DetailUrl(Guid id, InventoryCountReportState state) =>
+        QueryHelpers.AddQueryString($"{Path}/{id}", Parameters(state));
+
+    public static string PrintMissedUrl(InventoryCountReportState state) =>
+        QueryHelpers.AddQueryString($"{Path}/print-missed", Parameters(state with
+        {
+            View = InventoryCountReportView.Coverage,
+            CoverageMode = InventoryCountCoverageMode.Missed
+        }));
 
     public static string BackUrl(Uri detailUri) => Path + detailUri.Query;
 
-    private static Dictionary<string, string?> Parameters(InventoryCountHistoryFilter filter) => new()
+    private static Dictionary<string, string?> Parameters(InventoryCountReportState state)
     {
-        ["from"] = filter.Scope.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        ["to"] = filter.Scope.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-        ["warehouse"] = filter.Scope.WarehouseId?.ToString() ?? "all",
-        ["zone"] = filter.Scope.ZoneId?.ToString(),
-        ["location"] = filter.Scope.LocationId?.ToString(),
-        ["employee"] = filter.Scope.UserId,
-        ["sku"] = filter.Scope.SkuId?.ToString(),
-        ["status"] = filter.Status?.ToString().ToLowerInvariant() ?? "all",
-        ["differences"] = filter.Differences.ToString().ToLowerInvariant(),
-        ["openDrafts"] = filter.OpenDraftsOnly ? "true" : null,
-        ["sort"] = filter.Sort.ToString().ToLowerInvariant(),
-        ["descending"] = filter.Descending ? "true" : "false"
-    };
+        var filter = state.History;
+        return new Dictionary<string, string?>
+        {
+            ["view"] = state.View.ToString().ToLowerInvariant(),
+            ["coverage"] = state.CoverageMode.ToString().ToLowerInvariant(),
+            ["from"] = filter.Scope.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["to"] = filter.Scope.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["warehouse"] = filter.Scope.WarehouseId?.ToString() ?? "all",
+            ["zone"] = filter.Scope.ZoneId?.ToString(),
+            ["location"] = filter.Scope.LocationId?.ToString(),
+            ["employee"] = filter.Scope.UserId,
+            ["sku"] = filter.Scope.SkuId?.ToString(),
+            ["status"] = filter.Status?.ToString().ToLowerInvariant() ?? "all",
+            ["differences"] = filter.Differences.ToString().ToLowerInvariant(),
+            ["openDrafts"] = filter.OpenDraftsOnly ? "true" : null,
+            ["sort"] = filter.Sort.ToString().ToLowerInvariant(),
+            ["descending"] = filter.Descending ? "true" : "false"
+        };
+    }
 
     private static DateOnly ParseDate(string? value, DateOnly fallback) =>
         value is null ? fallback : DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture,

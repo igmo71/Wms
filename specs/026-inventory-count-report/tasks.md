@@ -29,16 +29,16 @@
 - [X] T009 [US3] Реализовать DeleteDraftAsManagerAsync с отдельным типом команды и проверкой Manager в Wms.Application/Inventory/Counts/InventoryCountCommandService.cs, сохраняя общее транзакционное тело удаления, блокировку ячейки, квитанцию и аудит.
 - [X] T010 [P] [US3] Добавить в Wms.Tests/Inventory/InventorySafetyTests.cs минимальные SQL-сценарии Inventory_count_manager_* для нового входа T009: Manager-only и запрет для Operator, успешное удаление без движения с повтором квитанции, конфликт с проведением и сохранность проведённого факта/удержания. Использовать текущие CountService и fixture без новой тестовой инфраструктуры.
 - [X] T011 [US3] Добавить в Wms.WebApp/Components/Pages/InventoryCountPages/Details.razor и Details.razor.cs менеджерское подтверждение удаления, сохранение RequestId для неоднозначного ответа, обновление при конфликте и возврат в историю.
-- [ ] T012 [US3] Предоставить разработчику команду целевой проверки Inventory_count_manager_* из specs/026-inventory-count-report/quickstart.md и после результата проверить сохранность существующего операторского пути через Wms.WebApi/Mobile/MobileInventoryCountEndpoints.cs и ручные проверки ТСД.
+- [X] T012 [US3] Предоставить разработчику команду целевой проверки Inventory_count_manager_* из specs/026-inventory-count-report/quickstart.md и после результата проверить сохранность существующего операторского пути через Wms.WebApi/Mobile/MobileInventoryCountEndpoints.cs. Ручная проверка ТСД входит в T023.
 
 ## Фаза 4. US1 — Контроль пересчёта ячеек (P1)
 
 **Результат проверки:** 500 подходящих ячеек, 420 пересчитанных, 80 пропущенных, 84% охвата; повторные инвентаризации, пустые ячейки, актуальные препятствия и полная распечатка. SC-001, SC-002, SC-009, SC-012.
 
-- [ ] T013 [US1] Добавить проекции/контракты контроля в Wms.Application/Reports/ и реализовать область действующих ячеек, агрегации проведений в периоде, последний posted без ограничения периода, пакетный отбор черновиков и всех текущих препятствий, итоги и режимы списка в Wms.Infrastructure/Data/InventoryCountReportStore.cs. Сверить критерии с Wms.Application/Inventory/Counts/InventoryCountCommandService.cs и Wms.Infrastructure/Data/InventoryCountStore.cs.
-- [ ] T014 [US1] Добавить представление «Контроль пересчёта ячеек» с показателями, таблицей, причинами удержаний, черновиками и переключателем режима в Wms.WebApp/Components/Pages/InventoryCountPages/Index.razor, Index.razor.cs и при необходимости отдельном CoverageView.razor. Связать фильтры с общей навигацией.
-- [ ] T015 [P] [US1] Реализовать A4-рендеринг полного пропущенного списка с параметрами, состояниями, адресным порядком и местом для отметки в Wms.WebApp/Printing/InventoryCountMissedCellsPrintDocument.cs по contracts/web-report.md.
-- [ ] T016 [US1] Подключить авторизованный print-missed в Wms.WebApp/Program.cs и кнопку печати в Wms.WebApp/Components/Pages/InventoryCountPages/Index.razor. Использовать общий coverage-запрос, режим Missed независимо от страницы, текущий срез и no-store.
+- [X] T013 [US1] Добавить проекции/контракты контроля в Wms.Application/Reports/ и реализовать область действующих ячеек, агрегации проведений в периоде, последний posted без ограничения периода, пакетный отбор черновиков и всех текущих препятствий, итоги и режимы списка в Wms.Infrastructure/Data/InventoryCountReportStore.cs. Сверить критерии с Wms.Application/Inventory/Counts/InventoryCountCommandService.cs и Wms.Infrastructure/Data/InventoryCountStore.cs.
+- [X] T014 [US1] Добавить представление «Контроль пересчёта ячеек» с показателями, таблицей, причинами удержаний, черновиками и переключателем режима в Wms.WebApp/Components/Pages/InventoryCountPages/Index.razor, Index.razor.cs и при необходимости отдельном CoverageView.razor. Связать фильтры с общей навигацией.
+- [X] T015 [P] [US1] Реализовать A4-рендеринг полного пропущенного списка с параметрами, состояниями, адресным порядком и местом для отметки в Wms.WebApp/Printing/InventoryCountMissedCellsPrintDocument.cs по contracts/web-report.md.
+- [X] T016 [US1] Подключить авторизованный print-missed в Wms.WebApp/Program.cs и кнопку печати в Wms.WebApp/Components/Pages/InventoryCountPages/Index.razor. Использовать общий coverage-запрос, режим Missed независимо от страницы, текущий срез и no-store.
 
 ## Фаза 5. US4 — Расхождения (P1)
 

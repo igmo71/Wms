@@ -86,31 +86,10 @@ public sealed class InventoryCountReportStore(IDbContextFactory<ApplicationDbCon
         await using var db = await contextFactory.CreateDbContextAsync(ct);
         await using var transaction = await BeginReadAsync(db, ct);
         var scope = filter.Scope;
-        var query = db.InventoryCounts.AsNoTracking();
-        if (scope.WarehouseId is Guid warehouse)
-        {
-            if (!await db.Warehouses.AnyAsync(x => x.Id == warehouse, ct))
-                return OperationError.NotFound("Склад недоступен.");
-            query = query.Where(x => x.WarehouseId == warehouse);
-            if (scope.ZoneId is Guid zone)
-            {
-                if (!await db.Zones.AnyAsync(x => x.Id == zone && x.WarehouseId == warehouse, ct))
-                    return OperationError.Invalid("Функциональная зона не принадлежит выбранному складу.");
-                query = query.Where(x => x.StorageLocation!.ZoneId == zone);
-            }
-
-            if (scope.LocationId is Guid location)
-            {
-                var topology = await ReadTopologyAsync(db, warehouse, ct);
-                var selected = topology.FirstOrDefault(x => x.Id == location);
-                if (selected is null)
-                    return OperationError.Invalid("Адресная область не принадлежит выбранному складу.");
-                var ids = selected.IsFolder ? DescendantCells(topology, location) : new[] { location };
-                query = ids.Length == 0
-                    ? query.Where(_ => false)
-                    : query.Where(x => EF.Constant(ids).Contains(x.StorageLocationId));
-            }
-        }
+        var address = await ResolveAddressAsync(db, scope, ct);
+        if (!address.IsSuccess)
+            return address.Error!;
+        var query = FilterCountsByArea(db.InventoryCounts.AsNoTracking(), scope, address.Value!);
 
         if (filter.OpenDraftsOnly)
             query = query.Where(x => x.Status == InventoryCountStatus.Draft);
@@ -167,6 +146,133 @@ public sealed class InventoryCountReportStore(IDbContextFactory<ApplicationDbCon
             x.Id, x.Number, x.WarehouseId, x.WarehouseName, x.LocationId, x.LocationCode, x.ZoneName,
             x.Status, x.CreatedAtUtc, x.PostedAtUtc, x.EmployeeId, names.GetValueOrDefault(x.EmployeeId, x.EmployeeId),
             x.LineCount, x.DifferenceLineCount)).ToArray());
+    }
+
+    public async Task<OperationResult<InventoryCountCoverageResult>> ReadCoverageAsync(
+        InventoryCountCoverageFilter filter, DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc,
+        DateTimeOffset generatedAtUtc, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        await using var transaction = await BeginReadAsync(db, ct);
+        var scope = filter.Scope;
+        if (scope.WarehouseId is not Guid warehouseId)
+            return OperationError.Invalid("Выберите склад для контроля пересчёта.");
+        var address = await ResolveAddressAsync(db, scope, ct);
+        if (!address.IsSuccess)
+            return address.Error!;
+        if (address.Value!.WarehouseInactive)
+            return OperationError.Invalid("Для контроля пересчёта выберите действующий склад.");
+
+        var cells = db.StorageLocations.AsNoTracking().Where(x => x.WarehouseId == warehouseId
+            && !x.IsFolder && !x.DeletionMark && x.Zone != null && !x.Zone.DeletionMark
+            && x.Zone.WarehouseId == warehouseId
+            && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve));
+        if (scope.ZoneId is Guid zoneId)
+            cells = cells.Where(x => x.ZoneId == zoneId);
+        if (address.Value.CellIds is { } locationIds)
+            cells = locationIds.Length == 0 ? cells.Where(_ => false)
+                : cells.Where(x => EF.Constant(locationIds).Contains(x.Id));
+
+        var cellRows = await cells.OrderBy(x => x.Code).ThenBy(x => x.Id).Select(x => new
+        {
+            x.Id, x.Code, ZoneName = x.Zone!.Name,
+            HoldType = x.ActiveLock == null ? (StorageLocationLockOwnerType?)null : x.ActiveLock.OwnerType,
+            HoldOwnerId = x.ActiveLock == null ? null : x.ActiveLock.OwnerId,
+            HoldReason = x.ActiveLock == null ? null : x.ActiveLock.Reason
+        }).ToArrayAsync(ct);
+
+        if (cellRows.Length == 0)
+        {
+            await transaction.CommitAsync(ct);
+            return new InventoryCountCoverageResult(filter, address.Value.WarehouseName!,
+                address.Value.ZoneName, address.Value.AreaName, generatedAtUtc, new(0, 0), []);
+        }
+
+        var counts = db.InventoryCounts.AsNoTracking().Where(x => x.WarehouseId == warehouseId
+            && cells.Select(cell => cell.Id).Contains(x.StorageLocationId));
+        var posted = counts.Where(x => x.Status == InventoryCountStatus.Posted && x.PostedAtUtc != null);
+        var periodCounts = await posted.Where(x => x.PostedAtUtc >= fromUtc && x.PostedAtUtc < toExclusiveUtc)
+            .GroupBy(x => x.StorageLocationId).Select(g => new { LocationId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.LocationId, x => x.Count, ct);
+
+        var lastTimes = posted.GroupBy(x => x.StorageLocationId)
+            .Select(g => new { LocationId = g.Key, PostedAtUtc = g.Max(x => x.PostedAtUtc) });
+        var latestPostedCandidates = await (from count in posted
+                                            join last in lastTimes on new { LocationId = count.StorageLocationId, count.PostedAtUtc }
+                                                equals new { last.LocationId, last.PostedAtUtc }
+                                            select count).ToArrayAsync(ct);
+        var latestPosted = latestPostedCandidates.GroupBy(x => x.StorageLocationId)
+            .Select(g => g.OrderBy(x => x.Id).First()).ToArray();
+        var latestByCell = latestPosted.ToDictionary(x => x.StorageLocationId);
+
+        var draftsQuery = counts.Where(x => x.Status == InventoryCountStatus.Draft);
+        var drafts = await draftsQuery.ToArrayAsync(ct);
+        var draftsByCell = drafts.ToLookup(x => x.StorageLocationId);
+        var draftAudits = await (from entry in db.WarehouseAuditEvents.AsNoTracking()
+                                 join draft in draftsQuery on entry.StorageLocationId equals (Guid?)draft.StorageLocationId
+                                 where entry.OccurredAtUtc >= draft.CreatedAtUtc
+                                     && entry.EventType.StartsWith("inventory-count.")
+                                 orderby entry.OccurredAtUtc descending, entry.Id descending
+                                 select new { DraftId = draft.Id, Entry = entry }).ToArrayAsync(ct);
+        var lastActions = draftAudits.Select(x => new { x.DraftId, Audit = ReadAudit(x.Entry, x.DraftId) })
+            .Where(x => x.Audit is not null).GroupBy(x => x.DraftId)
+            .ToDictionary(g => g.Key, g => g.First().Audit!);
+
+        var shortages = await (from shortage in db.StockShortages.AsNoTracking()
+                               join sku in db.StockKeepingUnits.AsNoTracking() on shortage.StockKeepingUnitId equals sku.Id
+                               where shortage.WarehouseId == warehouseId && shortage.ResolvedAtUtc == null
+                                   && cells.Select(cell => cell.Id).Contains(shortage.StorageLocationId)
+                               orderby sku.Name, sku.Code, shortage.ExpirationDate, shortage.Id
+                               select new
+                               {
+                                   shortage.StorageLocationId,
+                                   Item = new InventoryCountCoverageShortage(sku.Name ?? sku.Code ?? sku.Id.ToString(),
+                                       shortage.ExpirationDate, shortage.ExpectedQuantity - shortage.FoundQuantity,
+                                       sku.BaseUnitOfMeasure == null ? null : sku.BaseUnitOfMeasure.Description)
+                               }).ToArrayAsync(ct);
+        var shortagesByCell = shortages.ToLookup(x => x.StorageLocationId, x => x.Item);
+
+        var userNames = await ReadUserNamesAsync(db, latestPosted.Select(x => x.PostedBy)
+            .Concat(drafts.Select(x => x.UpdatedBy ?? x.CreatedBy)).Concat(lastActions.Values.Select(x => x.ActorId)), ct);
+        var resultRows = new List<InventoryCountCoverageRow>(cellRows.Length);
+        foreach (var cell in cellRows)
+        {
+            var draft = draftsByCell[cell.Id].FirstOrDefault(x => x.Id == cell.HoldOwnerId)
+                ?? draftsByCell[cell.Id].OrderByDescending(x => x.UpdatedAtUtc ?? x.CreatedAtUtc).ThenBy(x => x.Id).FirstOrDefault();
+            InventoryCountCoverageDraft? draftInfo = null;
+            if (draft is not null)
+            {
+                var lastAt = draft.UpdatedAtUtc ?? draft.CreatedAtUtc;
+                var lastBy = draft.UpdatedBy ?? draft.CreatedBy;
+                if (lastActions.TryGetValue(draft.Id, out var action) && action.OccurredAtUtc >= lastAt)
+                {
+                    lastAt = action.OccurredAtUtc;
+                    lastBy = action.ActorId ?? lastBy;
+                }
+                draftInfo = new(draft.Id, draft.Number, draft.CreatedAtUtc, lastAt,
+                    userNames.GetValueOrDefault(lastBy, lastBy));
+            }
+
+            var ownDraftHold = draft is not null && cell.HoldType == StorageLocationLockOwnerType.InventoryCount
+                && cell.HoldOwnerId == draft.Id;
+            var hold = cell.HoldType.HasValue && !ownDraftHold ? cell.HoldReason ?? "Ячейка удерживается" : null;
+            var latest = latestByCell.GetValueOrDefault(cell.Id);
+            resultRows.Add(new(cell.Id, cell.Code, cell.ZoneName, periodCounts.GetValueOrDefault(cell.Id),
+                latest?.PostedAtUtc, latest?.PostedBy is { } postedBy ? userNames.GetValueOrDefault(postedBy, postedBy) : null,
+                draftInfo, hold, shortagesByCell[cell.Id].ToArray()));
+        }
+
+        var summary = new InventoryCountCoverageSummary(resultRows.Count, resultRows.Count(x => x.IsCounted));
+        IReadOnlyList<InventoryCountCoverageRow> filtered = filter.Mode switch
+        {
+            InventoryCountCoverageMode.Counted => resultRows.Where(x => x.IsCounted).ToArray(),
+            InventoryCountCoverageMode.Missed => resultRows.Where(x => !x.IsCounted).ToArray(),
+            _ => resultRows
+        };
+
+        await transaction.CommitAsync(ct);
+        return new InventoryCountCoverageResult(filter, address.Value.WarehouseName!,
+            address.Value.ZoneName, address.Value.AreaName, generatedAtUtc, summary, filtered);
     }
 
     public async Task<OperationResult<InventoryCountReportDetail>> ReadDetailAsync(Guid id, CancellationToken ct)
@@ -241,6 +347,59 @@ public sealed class InventoryCountReportStore(IDbContextFactory<ApplicationDbCon
             return new Dictionary<string, string>();
         return await db.Users.AsNoTracking().Where(x => ids.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => string.IsNullOrWhiteSpace(x.DisplayName) ? x.UserName ?? x.Id : x.DisplayName, ct);
+    }
+
+    private sealed record AddressScope(string? WarehouseName, bool WarehouseInactive,
+        string? ZoneName, string? AreaName, Guid[]? CellIds);
+
+    private static async Task<OperationResult<AddressScope>> ResolveAddressAsync(ApplicationDbContext db,
+        InventoryCountReportScope scope, CancellationToken ct)
+    {
+        if (scope.WarehouseId is not Guid warehouseId)
+            return new AddressScope(null, false, null, null, null);
+
+        var warehouse = await db.Warehouses.AsNoTracking().Where(x => x.Id == warehouseId)
+            .Select(x => new { x.Name, x.DeletionMark }).SingleOrDefaultAsync(ct);
+        if (warehouse is null)
+            return OperationError.NotFound("Склад недоступен.");
+
+        string? zoneName = null;
+        if (scope.ZoneId is Guid zoneId)
+        {
+            var zone = await db.Zones.AsNoTracking().Where(x => x.Id == zoneId && x.WarehouseId == warehouseId)
+                .Select(x => new { x.Name }).SingleOrDefaultAsync(ct);
+            if (zone is null)
+                return OperationError.Invalid("Функциональная зона не принадлежит выбранному складу.");
+            zoneName = zone.Name;
+        }
+
+        string? areaName = null;
+        Guid[]? cellIds = null;
+        if (scope.LocationId is Guid locationId)
+        {
+            var topology = await ReadTopologyAsync(db, warehouseId, ct);
+            var selected = topology.FirstOrDefault(x => x.Id == locationId);
+            if (selected is null)
+                return OperationError.Invalid("Адресная область не принадлежит выбранному складу.");
+            areaName = selected.IsFolder ? selected.Name : StorageLocationAddress.Format(selected.Code);
+            cellIds = selected.IsFolder ? DescendantCells(topology, locationId) : [locationId];
+        }
+
+        return new AddressScope(warehouse.Name ?? warehouseId.ToString(), warehouse.DeletionMark,
+            zoneName, areaName, cellIds);
+    }
+
+    private static IQueryable<InventoryCount> FilterCountsByArea(IQueryable<InventoryCount> query,
+        InventoryCountReportScope scope, AddressScope address)
+    {
+        if (scope.WarehouseId is Guid warehouseId)
+            query = query.Where(x => x.WarehouseId == warehouseId);
+        if (scope.ZoneId is Guid zoneId)
+            query = query.Where(x => x.StorageLocation!.ZoneId == zoneId);
+        if (address.CellIds is { } ids)
+            query = ids.Length == 0 ? query.Where(_ => false)
+                : query.Where(x => EF.Constant(ids).Contains(x.StorageLocationId));
+        return query;
     }
 
     private static Task<CellStockLocation[]> ReadTopologyAsync(ApplicationDbContext db, Guid warehouseId,
