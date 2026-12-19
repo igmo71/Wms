@@ -13,6 +13,11 @@ public partial class Index : IDisposable
 
     [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
     [SupplyParameterFromQuery(Name = "coverage")] public string? CoverageQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "discrepancySort")] public string? DiscrepancySortQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "discrepancyDescending")] public string? DiscrepancyDescendingQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "detailSku")] public string? DetailSkuQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "summaryPage")] public string? SummaryPageQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "detailPage")] public string? DetailPageQuery { get; set; }
     [SupplyParameterFromQuery(Name = "from")] public string? FromQuery { get; set; }
     [SupplyParameterFromQuery(Name = "to")] public string? ToQuery { get; set; }
     [SupplyParameterFromQuery(Name = "warehouse")] public string? WarehouseQuery { get; set; }
@@ -50,6 +55,13 @@ public partial class Index : IDisposable
     private bool _descending = true;
     private InventoryCountReportView _view;
     private InventoryCountCoverageMode _coverageMode;
+    private InventoryCountDiscrepancySort _discrepancySort;
+    private bool _discrepancyDescending;
+    private Guid? _detailSku;
+    private int _summaryPage;
+    private int _detailPage;
+    private InventoryCountDiscrepancyResult? _discrepancyResult;
+    private InventoryCountDiscrepancyDetails? _discrepancyDetails;
     private InventoryCountReportState? _applied;
     private InventoryCountCoverageResult? _coverageResult;
     private InventoryCountHistoryResult? _result;
@@ -75,6 +87,8 @@ public partial class Index : IDisposable
         _error = null;
         _result = null;
         _coverageResult = null;
+        _discrepancyResult = null;
+        _discrepancyDetails = null;
         _applied = null;
         _page = 0;
         var parsed = InventoryCountReportNavigation.Parse(new Uri(Navigation.Uri), Report.Today, _preferredWarehouse);
@@ -84,6 +98,11 @@ public partial class Index : IDisposable
         var filter = state.History;
         _view = state.View;
         _coverageMode = state.CoverageMode;
+        _discrepancySort = state.DiscrepancySort;
+        _discrepancyDescending = state.DiscrepancyDescending;
+        _detailSku = state.DetailSku;
+        _summaryPage = state.SummaryPage;
+        _detailPage = state.DetailPage;
         _from = filter.Scope.From.ToDateTime(TimeOnly.MinValue);
         _to = filter.Scope.To.ToDateTime(TimeOnly.MinValue);
         _warehouseId = filter.Scope.WarehouseId;
@@ -157,6 +176,8 @@ public partial class Index : IDisposable
             _applied = state;
             if (state.View == InventoryCountReportView.Coverage)
                 await ReadCoverageAsync(state.Coverage, version);
+            else if (state.View == InventoryCountReportView.Discrepancies)
+                await ReadDiscrepanciesAsync(state, version);
             else
                 await ReadPageAsync(filter, 0, version);
         }
@@ -219,9 +240,14 @@ public partial class Index : IDisposable
     {
         _result = null;
         _coverageResult = null;
+        _discrepancyResult = null;
+        _discrepancyDetails = null;
         _applied = null;
         _error = null;
         _page = 0;
+        _detailSku = null;
+        _summaryPage = 0;
+        _detailPage = 0;
     }
 
     private Task OpenDraftsChangedAsync()
@@ -270,7 +296,8 @@ public partial class Index : IDisposable
         var scope = new InventoryCountReportScope(DateOnly.FromDateTime(from), DateOnly.FromDateTime(to),
             _warehouseId, _zoneId, _location?.Id, _employee?.Id, _sku?.Id);
         var filter = new InventoryCountHistoryFilter(scope, _status, _differences, _openDrafts, _sort, _descending);
-        var state = new InventoryCountReportState(filter, _view, _coverageMode);
+        var state = new InventoryCountReportState(filter, _view, _coverageMode,
+            _discrepancySort, _discrepancyDescending, _detailSku, _summaryPage, _detailPage);
         var url = InventoryCountReportNavigation.ListUrl(state);
         if (!string.Equals(Navigation.ToAbsoluteUri(url).AbsoluteUri, Navigation.Uri, StringComparison.Ordinal))
         {
@@ -296,6 +323,8 @@ public partial class Index : IDisposable
         {
             if (state.View == InventoryCountReportView.Coverage)
                 await ReadCoverageAsync(state.Coverage, version);
+            else if (state.View == InventoryCountReportView.Discrepancies)
+                await ReadDiscrepanciesAsync(state, version);
             else
                 await ReadPageAsync(state.History, page, version);
         }
@@ -330,6 +359,98 @@ public partial class Index : IDisposable
             }
         }
     }
+
+    private async Task ReadDiscrepanciesAsync(InventoryCountReportState state, int version)
+    {
+        try
+        {
+            if (state.DetailSku is Guid skuId)
+            {
+                var result = await Report.ReadDiscrepancyDetailsAsync(_userId, state.History.Scope, skuId,
+                    state.DetailPage * PageSize, PageSize, _lifetime.Token);
+                if (!IsCurrent(version))
+                    return;
+                _discrepancyDetails = result.IsSuccess ? result.Value : null;
+                if (!result.IsSuccess)
+                {
+                    _error = result.Error!.Message;
+                    return;
+                }
+
+                _detailPage = Math.Min(state.DetailPage, LastPage(_discrepancyDetails!.TotalItems));
+                if (_detailPage != state.DetailPage)
+                {
+                    var updated = state with { DetailPage = _detailPage };
+                    _applied = updated;
+                    if (_discrepancyDetails.TotalItems > 0)
+                        await ReadDiscrepanciesAsync(updated, version);
+                }
+            }
+            else
+            {
+                var result = await Report.ReadDiscrepanciesAsync(_userId, state.Discrepancies,
+                    state.SummaryPage * PageSize, PageSize, _lifetime.Token);
+                if (!IsCurrent(version))
+                    return;
+                _discrepancyResult = result.IsSuccess ? result.Value : null;
+                if (!result.IsSuccess)
+                {
+                    _error = result.Error!.Message;
+                    return;
+                }
+
+                _summaryPage = Math.Min(state.SummaryPage, LastPage(_discrepancyResult!.TotalItems));
+                if (_summaryPage != state.SummaryPage)
+                {
+                    var updated = state with { SummaryPage = _summaryPage };
+                    _applied = updated;
+                    if (_discrepancyResult.TotalItems > 0)
+                        await ReadDiscrepanciesAsync(updated, version);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (IsCurrent(version))
+            {
+                Logger.LogError(exception, "Failed to load inventory count discrepancies.");
+                _discrepancyResult = null;
+                _discrepancyDetails = null;
+                _error = "Не удалось сформировать отчёт по расхождениям. Повторите запрос.";
+            }
+        }
+    }
+
+    private static int LastPage(int totalItems) => totalItems == 0 ? 0 : (totalItems - 1) / PageSize;
+
+    private async Task ChangeDiscrepancyPageAsync(int page)
+    {
+        if (_applied is not { View: InventoryCountReportView.Discrepancies } state || page < 0)
+            return;
+
+        if (state.DetailSku.HasValue)
+        {
+            _detailPage = page;
+            _applied = state with { DetailPage = page };
+        }
+        else
+        {
+            _summaryPage = page;
+            _applied = state with { SummaryPage = page };
+        }
+
+        await LoadPageAsync(0);
+    }
+
+    private string DiscrepancySkuHref(Guid skuId) => _applied is { } state
+        ? InventoryCountReportNavigation.ListUrl(state with { DetailSku = skuId, DetailPage = 0 })
+        : string.Empty;
+    private string DiscrepancySummaryHref => _applied is { } state
+        ? InventoryCountReportNavigation.ListUrl(state with { DetailSku = null, DetailPage = 0 })
+        : InventoryCountReportNavigation.Path;
 
     private async Task ReadPageAsync(InventoryCountHistoryFilter filter, int page, int version)
     {

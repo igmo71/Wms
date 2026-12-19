@@ -92,3 +92,30 @@ public sealed record InventoryCountCoverageSummary(int TotalCells, int CountedCe
 public sealed record InventoryCountCoverageResult(InventoryCountCoverageFilter Filter, string WarehouseName,
     string? ZoneName, string? AreaName, DateTimeOffset GeneratedAtUtc, InventoryCountCoverageSummary Summary,
     IReadOnlyList<InventoryCountCoverageRow> Rows);
+
+public enum InventoryCountDiscrepancySort
+{
+    Sku,
+    Shortage,
+    Surplus,
+    Net,
+    AffectedCells
+}
+
+public sealed record InventoryCountDiscrepancyFilter(InventoryCountReportScope Scope,
+    InventoryCountDiscrepancySort Sort = InventoryCountDiscrepancySort.Sku, bool Descending = false);
+
+public sealed record InventoryCountDiscrepancyRow(Guid SkuId, string? SkuName, string? SkuCode, string? Unit,
+    decimal ShortageQuantity, decimal SurplusQuantity, int AffectedCellsCount)
+{
+    public decimal NetQuantity => SurplusQuantity - ShortageQuantity;
+}
+
+public sealed record InventoryCountDiscrepancyResult(int TotalItems, IReadOnlyList<InventoryCountDiscrepancyRow> Rows);
+
+public sealed record InventoryCountDiscrepancyDetailRow(Guid CountId, string CountNumber, Guid ItemId, int LineNumber,
+    Guid SkuId, DateOnly? ExpirationDate, string? Unit, Guid WarehouseId, string? WarehouseName,
+    Guid LocationId, string LocationCode, DateTimeOffset PostedAtUtc, string? PostedBy, decimal SignedCorrection);
+
+public sealed record InventoryCountDiscrepancyDetails(Guid SkuId, InventoryCountDiscrepancyRow? Summary,
+    int TotalItems, IReadOnlyList<InventoryCountDiscrepancyDetailRow> Rows);

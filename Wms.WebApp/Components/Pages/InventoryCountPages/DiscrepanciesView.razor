@@ -1,0 +1,96 @@
+@using Wms.Application.Reports
+@using Wms.Domain
+
+@if (Details is { } detail)
+{
+    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Class="mb-3">
+        <MudButton Href="@SummaryHref" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">
+            К сводке
+        </MudButton>
+        @if (detail.Summary is { } selected)
+        {
+            <MudText Typo="Typo.h6">@(selected.SkuName ?? selected.SkuId.ToString())</MudText>
+            <MudText Typo="Typo.body2">Код @(selected.SkuCode ?? "—") · @(selected.Unit ?? "—")</MudText>
+        }
+    </MudStack>
+
+    @if (detail.Summary is { } summary)
+    {
+        <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3">
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="4">
+                <div><MudText Typo="Typo.caption">Недостача</MudText><MudText Typo="Typo.h6" Color="Color.Error">@Quantity(summary.ShortageQuantity)</MudText></div>
+                <div><MudText Typo="Typo.caption">Излишек</MudText><MudText Typo="Typo.h6" Color="Color.Success">@Quantity(summary.SurplusQuantity)</MudText></div>
+                <div><MudText Typo="Typo.caption">Итог</MudText><MudText Typo="Typo.h6" Color="@DifferenceColor(summary.NetQuantity)">@SignedQuantity(summary.NetQuantity)</MudText></div>
+                <div><MudText Typo="Typo.caption">Ячеек с расхождениями</MudText><MudText Typo="Typo.h6">@summary.AffectedCellsCount</MudText></div>
+            </MudStack>
+        </MudPaper>
+    }
+
+    <MudTable T="InventoryCountDiscrepancyDetailRow" Items="detail.Rows" Dense="true" Hover="true" Striped="true">
+        <HeaderContent>
+            <MudTh>Документ</MudTh><MudTh>Проведено</MudTh><MudTh>Склад</MudTh>
+            <MudTh>Ячейка</MudTh><MudTh>Срок годности</MudTh><MudTh>Ед.</MudTh>
+            <MudTh>Корректировка</MudTh><MudTh>Сотрудник</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Документ"><MudLink Href="@DocumentHref(context.CountId)">@context.CountNumber</MudLink></MudTd>
+            <MudTd DataLabel="Проведено">@FormatDate(context.PostedAtUtc)</MudTd>
+            <MudTd DataLabel="Склад">@(context.WarehouseName ?? context.WarehouseId.ToString())</MudTd>
+            <MudTd DataLabel="Ячейка">@StorageLocationAddress.Format(context.LocationCode)</MudTd>
+            <MudTd DataLabel="Срок годности">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
+            <MudTd DataLabel="Ед.">@(context.Unit ?? "—")</MudTd>
+            <MudTd DataLabel="Корректировка"><MudText Color="@DifferenceColor(context.SignedCorrection)">@SignedQuantity(context.SignedCorrection)</MudText></MudTd>
+            <MudTd DataLabel="Сотрудник">@(context.PostedBy ?? "—")</MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText>Расхождений по выбранному товару и фильтрам нет.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+}
+else if (Summary is { } result)
+{
+    <MudTable T="InventoryCountDiscrepancyRow" Items="result.Rows" Dense="true" Hover="true" Striped="true">
+        <HeaderContent>
+            <MudTh>Товар</MudTh><MudTh>Код</MudTh><MudTh>Ед.</MudTh><MudTh>Недостача</MudTh>
+            <MudTh>Излишек</MudTh><MudTh>Итог</MudTh><MudTh>Ячеек с расхождениями</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Товар"><MudLink Href="@SkuHref(context.SkuId)">@(context.SkuName ?? context.SkuId.ToString())</MudLink></MudTd>
+            <MudTd DataLabel="Код">@(context.SkuCode ?? "—")</MudTd>
+            <MudTd DataLabel="Ед.">@(context.Unit ?? "—")</MudTd>
+            <MudTd DataLabel="Недостача"><MudText Color="@(context.ShortageQuantity > 0 ? Color.Error : Color.Default)">@Quantity(context.ShortageQuantity)</MudText></MudTd>
+            <MudTd DataLabel="Излишек"><MudText Color="@(context.SurplusQuantity > 0 ? Color.Success : Color.Default)">@Quantity(context.SurplusQuantity)</MudText></MudTd>
+            <MudTd DataLabel="Итог"><MudText Color="@DifferenceColor(context.NetQuantity)">@SignedQuantity(context.NetQuantity)</MudText></MudTd>
+            <MudTd DataLabel="Ячеек с расхождениями">@context.AffectedCellsCount</MudTd>
+        </RowTemplate>
+        <NoRecordsContent><MudText>Расхождений по выбранным фильтрам нет.</MudText></NoRecordsContent>
+    </MudTable>
+}
+
+<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.FlexEnd" Class="mt-2">
+    <MudText Typo="Typo.body2">@(Details is null ? "Товаров" : "Строк") @TotalItems · Страница @(Page + 1) из @PageCount</MudText>
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="@(() => PageChanged.InvokeAsync(Page - 1))"
+                   Disabled="@(Disabled || Page == 0)" aria-label="Предыдущая страница" />
+    <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="@(() => PageChanged.InvokeAsync(Page + 1))"
+                   Disabled="@(Disabled || Page + 1 >= PageCount)" aria-label="Следующая страница" />
+</MudStack>
+
+@code {
+    [Parameter] public InventoryCountDiscrepancyResult? Summary { get; set; }
+    [Parameter] public InventoryCountDiscrepancyDetails? Details { get; set; }
+    [Parameter, EditorRequired] public Func<Guid, string> SkuHref { get; set; } = null!;
+    [Parameter, EditorRequired] public string SummaryHref { get; set; } = string.Empty;
+    [Parameter, EditorRequired] public Func<Guid, string> DocumentHref { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<DateTimeOffset?, string> FormatDate { get; set; } = null!;
+    [Parameter] public int Page { get; set; }
+    [Parameter] public int PageSize { get; set; } = 25;
+    [Parameter] public EventCallback<int> PageChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+
+    private int TotalItems => Details?.TotalItems ?? Summary?.TotalItems ?? 0;
+    private int PageCount => TotalItems == 0 ? 1 : (TotalItems - 1) / PageSize + 1;
+
+    private static Color DifferenceColor(decimal value) => value < 0 ? Color.Error : value > 0 ? Color.Success : Color.Default;
+    private static string Quantity(decimal value) => value.ToString("0.###");
+    private static string SignedQuantity(decimal value) => value.ToString("+0.###;-0.###;0");
+}

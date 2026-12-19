@@ -9,13 +9,17 @@ namespace Wms.WebApp.Components.Pages.InventoryCountPages;
 internal enum InventoryCountReportView
 {
     History,
-    Coverage
+    Coverage,
+    Discrepancies
 }
 
 internal sealed record InventoryCountReportState(InventoryCountHistoryFilter History, InventoryCountReportView View,
-    InventoryCountCoverageMode CoverageMode)
+    InventoryCountCoverageMode CoverageMode,
+    InventoryCountDiscrepancySort DiscrepancySort = InventoryCountDiscrepancySort.Sku,
+    bool DiscrepancyDescending = false, Guid? DetailSku = null, int SummaryPage = 0, int DetailPage = 0)
 {
     public InventoryCountCoverageFilter Coverage => new(History.Scope, CoverageMode);
+    public InventoryCountDiscrepancyFilter Discrepancies => new(History.Scope, DiscrepancySort, DiscrepancyDescending);
 }
 
 internal static class InventoryCountReportNavigation
@@ -68,8 +72,16 @@ internal static class InventoryCountReportNavigation
 
             var view = ParseEnum(Read("view"), InventoryCountReportView.History);
             var coverageMode = ParseEnum(Read("coverage"), InventoryCountCoverageMode.All);
+            var discrepancySort = ParseEnum(Read("discrepancySort"), InventoryCountDiscrepancySort.Sku);
+            var discrepancyDescending = ParseBool(Read("discrepancyDescending"), false);
+            var detailSku = ParseOptionalGuid(Read("detailSku"));
+            var summaryPage = ParsePage(Read("summaryPage"));
+            var detailPage = ParsePage(Read("detailPage"));
+            if (detailSku.HasValue && scope.SkuId.HasValue && detailSku != scope.SkuId)
+                throw new FormatException();
+
             return new InventoryCountReportState(new(scope, status, differences, openDrafts, sort, descending),
-                view, coverageMode);
+                view, coverageMode, discrepancySort, discrepancyDescending, detailSku, summaryPage, detailPage);
         }
         catch (FormatException)
         {
@@ -87,7 +99,10 @@ internal static class InventoryCountReportNavigation
         QueryHelpers.AddQueryString($"{Path}/print-missed", Parameters(state with
         {
             View = InventoryCountReportView.Coverage,
-            CoverageMode = InventoryCountCoverageMode.Missed
+            CoverageMode = InventoryCountCoverageMode.Missed,
+            DetailSku = null,
+            SummaryPage = 0,
+            DetailPage = 0
         }));
 
     public static string BackUrl(Uri detailUri) => Path + detailUri.Query;
@@ -99,6 +114,11 @@ internal static class InventoryCountReportNavigation
         {
             ["view"] = state.View.ToString().ToLowerInvariant(),
             ["coverage"] = state.CoverageMode.ToString().ToLowerInvariant(),
+            ["discrepancySort"] = state.DiscrepancySort.ToString().ToLowerInvariant(),
+            ["discrepancyDescending"] = state.DiscrepancyDescending ? "true" : "false",
+            ["detailSku"] = state.DetailSku?.ToString(),
+            ["summaryPage"] = state.SummaryPage > 0 ? state.SummaryPage.ToString(CultureInfo.InvariantCulture) : null,
+            ["detailPage"] = state.DetailPage > 0 ? state.DetailPage.ToString(CultureInfo.InvariantCulture) : null,
             ["from"] = filter.Scope.From.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["to"] = filter.Scope.To.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             ["warehouse"] = filter.Scope.WarehouseId?.ToString() ?? "all",
@@ -127,6 +147,10 @@ internal static class InventoryCountReportNavigation
         : Enum.TryParse<T>(value, true, out var parsed) && Enum.IsDefined(parsed)
           && string.Equals(value, parsed.ToString(), StringComparison.OrdinalIgnoreCase)
             ? parsed : throw new FormatException();
+
+    private static int ParsePage(string? value) =>
+        value is null ? 0 : int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var page)
+            && page >= 0 && page <= int.MaxValue / 25 ? page : throw new FormatException();
 
     private static bool ParseBool(string? value, bool fallback) =>
         value is null ? fallback : bool.TryParse(value, out var parsed) ? parsed : throw new FormatException();

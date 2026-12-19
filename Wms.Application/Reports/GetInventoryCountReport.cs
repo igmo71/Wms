@@ -68,6 +68,40 @@ public sealed class GetInventoryCountReport(IInventoryCountReportStore store, Wa
             StartOfDay(scope.To.AddDays(1)), timeProvider.GetUtcNow(), ct);
     }
 
+    public Task<OperationResult<InventoryCountDiscrepancyResult>> ReadDiscrepanciesAsync(string? userId,
+        InventoryCountDiscrepancyFilter filter, int skip, int take, CancellationToken ct = default) =>
+        ReadAsync(userId, () => ReadDiscrepanciesCoreAsync(filter, skip, take, ct), ct);
+
+    public Task<OperationResult<InventoryCountDiscrepancyDetails>> ReadDiscrepancyDetailsAsync(string? userId,
+        InventoryCountReportScope scope, Guid skuId, int skip, int take, CancellationToken ct = default) =>
+        ReadAsync(userId, () => ReadDiscrepancyDetailsCoreAsync(scope, skuId, skip, take, ct), ct);
+
+    private Task<OperationResult<InventoryCountDiscrepancyResult>> ReadDiscrepanciesCoreAsync(
+        InventoryCountDiscrepancyFilter filter, int skip, int take, CancellationToken ct)
+    {
+        if (ValidateScope(filter.Scope) is { } scopeError)
+            return Task.FromResult(OperationResult<InventoryCountDiscrepancyResult>.Failure(scopeError));
+        if (skip < 0 || take < 1 || !Enum.IsDefined(filter.Sort))
+            return Task.FromResult(OperationResult<InventoryCountDiscrepancyResult>.Failure(
+                OperationError.Invalid("Некорректные параметры отчёта по расхождениям.")));
+
+        return store.ReadDiscrepanciesAsync(filter, StartOfDay(filter.Scope.From),
+            StartOfDay(filter.Scope.To.AddDays(1)), skip, take, ct);
+    }
+
+    private Task<OperationResult<InventoryCountDiscrepancyDetails>> ReadDiscrepancyDetailsCoreAsync(
+        InventoryCountReportScope scope, Guid skuId, int skip, int take, CancellationToken ct)
+    {
+        if (ValidateScope(scope) is { } scopeError)
+            return Task.FromResult(OperationResult<InventoryCountDiscrepancyDetails>.Failure(scopeError));
+        if (skip < 0 || take < 1 || skuId == Guid.Empty || (scope.SkuId.HasValue && scope.SkuId != skuId))
+            return Task.FromResult(OperationResult<InventoryCountDiscrepancyDetails>.Failure(
+                OperationError.Invalid("Некорректные параметры детализации расхождений.")));
+
+        return store.ReadDiscrepancyDetailsAsync(scope, skuId, StartOfDay(scope.From),
+            StartOfDay(scope.To.AddDays(1)), skip, take, ct);
+    }
+
     private static OperationError? ValidateScope(InventoryCountReportScope scope)
     {
         if (scope.From == DateOnly.MinValue || scope.To == DateOnly.MaxValue || scope.From > scope.To)

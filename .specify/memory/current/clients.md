@@ -170,6 +170,16 @@ are displayed together with their reasons. These cells remain in the coverage
 denominator. Print lists all missed cells in address order with their current
 state and formation time, regardless of the visible table page.
 
+The discrepancies view groups nonzero posted count corrections by SKU for the
+calendar period. Shortages sum the absolute negative corrections and surpluses
+sum positive corrections. The net is surplus minus shortage, so a SKU with
+offsetting corrections remains visible even when the net is zero. The affected
+cell count is distinct by cell. Each original count line contributes once,
+including corrections split into several movements. Employee and SKU filters
+are shared with history. Detail shows the underlying cell, warehouse, expiration
+group, signed correction, posting time and employee with a link to the count
+document. Returning restores the selected SKU, filters and detail page.
+
 TSD performs the count. A scan adds one to the confirmed group. When a date is
 required, the operator can choose an existing date, enter the label date or
 select «Срок неизвестен». Manual search opens from the toolbar and can add a

@@ -13,6 +13,8 @@
                Color="Color.Primary" Disabled="@_loading" OnClick="@(() => ChangeViewAsync(InventoryCountReportView.History))">История инвентаризаций</MudButton>
     <MudButton Variant="@(_view == InventoryCountReportView.Coverage ? Variant.Filled : Variant.Text)"
                Color="Color.Primary" Disabled="@_loading" OnClick="@(() => ChangeViewAsync(InventoryCountReportView.Coverage))">Контроль пересчёта ячеек</MudButton>
+    <MudButton Variant="@(_view == InventoryCountReportView.Discrepancies ? Variant.Filled : Variant.Text)"
+               Color="Color.Primary" Disabled="@_loading" OnClick="@(() => ChangeViewAsync(InventoryCountReportView.Discrepancies))">Расхождения</MudButton>
 </MudStack>
 
 <MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-3">
@@ -48,7 +50,7 @@
             <CellStockAddressFilter UserId="@_userId" WarehouseId="_warehouseId" AvailableLocations="_lookups.Locations"
                                     Disabled="@_loading" @bind-Location="_location" @bind-Location:after="ClearReport" />
         </MudItem>
-        @if (_view == InventoryCountReportView.History)
+        @if (_view != InventoryCountReportView.Coverage)
         {
             <MudItem xs="12" sm="6" md="3">
                 <MudAutocomplete T="InventoryCountReportUser" Label="Сотрудник" @bind-Value="_employee"
@@ -60,6 +62,9 @@
                                  @bind-Value:after="ClearReport" SearchFunc="SearchSkusAsync"
                                  ToStringFunc="SkuLabel" Clearable="true" Disabled="@_loading" />
             </MudItem>
+        }
+        @if (_view == InventoryCountReportView.History)
+        {
             <MudItem xs="12" sm="6" md="2">
                 <MudSelect T="InventoryCountStatus?" Label="Статус" @bind-Value="_status" @bind-Value:after="ClearReport"
                            Clearable="true" Disabled="@(_loading || (_view == InventoryCountReportView.History && _openDrafts))">
@@ -92,7 +97,7 @@
                              Label="По убыванию" Disabled="@_loading" />
             </MudItem>
         }
-        else
+        else if (_view == InventoryCountReportView.Coverage)
         {
             <MudItem xs="12" sm="5" md="3">
                 <MudSelect T="InventoryCountCoverageMode" Label="Ячейки" @bind-Value="_coverageMode"
@@ -101,6 +106,23 @@
                     <MudSelectItem T="InventoryCountCoverageMode" Value="@InventoryCountCoverageMode.Counted">Пересчитанные</MudSelectItem>
                     <MudSelectItem T="InventoryCountCoverageMode" Value="@InventoryCountCoverageMode.Missed">Пропущенные</MudSelectItem>
                 </MudSelect>
+            </MudItem>
+        }
+        else
+        {
+            <MudItem xs="12" sm="5" md="3">
+                <MudSelect T="InventoryCountDiscrepancySort" Label="Сортировка" @bind-Value="_discrepancySort"
+                           @bind-Value:after="ClearReport" Disabled="@_loading">
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Sku">Товар</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Shortage">Недостача</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Surplus">Излишек</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Net">Итог</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.AffectedCells">Число ячеек</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="4" md="3">
+                <MudCheckBox T="bool" @bind-Value="_discrepancyDescending" @bind-Value:after="ClearReport"
+                             Label="По убыванию" Disabled="@_loading" />
             </MudItem>
         }
         <MudItem xs="12" sm="3" md="3" Class="d-flex align-center">
@@ -122,11 +144,22 @@
 @if (_error is not null)
 {
     <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert>
+    @if (_view == InventoryCountReportView.Discrepancies && _detailSku.HasValue && _applied is not null)
+    {
+        <MudButton Href="@DiscrepancySummaryHref" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">К сводке</MudButton>
+    }
 }
 else if (_view == InventoryCountReportView.Coverage && _coverageResult is { } coverage)
 {
     <CoverageView Result="coverage" DetailHref="DetailsUrl" PrintHref="@PrintMissedHref"
                   FormatDate="FormatDate" Disabled="@_loading" />
+}
+else if (_view == InventoryCountReportView.Discrepancies && (_discrepancyResult is not null || _discrepancyDetails is not null))
+{
+    <DiscrepanciesView Summary="_discrepancyResult" Details="_discrepancyDetails" SkuHref="DiscrepancySkuHref"
+                       SummaryHref="@DiscrepancySummaryHref" DocumentHref="DetailsUrl" FormatDate="FormatDate"
+                       Page="@(_detailSku.HasValue ? _detailPage : _summaryPage)" PageSize="PageSize"
+                       PageChanged="ChangeDiscrepancyPageAsync" Disabled="@_loading" />
 }
 else if (_view == InventoryCountReportView.History && _result is { } result)
 {
