@@ -503,6 +503,14 @@ public partial class Index : IDisposable
     private string DetailsUrl(Guid id) => _applied is { } filter
         ? InventoryCountReportNavigation.DetailUrl(id, filter) : $"{InventoryCountReportNavigation.Path}/{id}";
     private string PrintMissedHref => _applied is { } state ? InventoryCountReportNavigation.PrintMissedUrl(state) : string.Empty;
+    private string ExcelHref => _applied is { } state ? InventoryCountReportNavigation.ExportUrl(state) : string.Empty;
+    private bool CanExport => !_loading && _error is null && _applied is not null && (_view switch
+    {
+        InventoryCountReportView.History => _result is not null,
+        InventoryCountReportView.Coverage => _coverageResult is not null,
+        InventoryCountReportView.Discrepancies => _discrepancyResult is not null || _discrepancyDetails is not null,
+        _ => false
+    });
     private string FormatDate(DateTimeOffset? value) =>
         value is DateTimeOffset date ? Report.ToLocalTime(date).ToString("dd.MM.yyyy HH:mm") : "—";
 

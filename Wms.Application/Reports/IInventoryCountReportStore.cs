@@ -16,5 +16,7 @@ public interface IInventoryCountReportStore
         DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, int skip, int take, CancellationToken ct);
     Task<OperationResult<InventoryCountDiscrepancyDetails>> ReadDiscrepancyDetailsAsync(InventoryCountReportScope scope,
         Guid skuId, DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, int skip, int take, CancellationToken ct);
+    Task<OperationResult<InventoryCountDiscrepancyExport>> ReadDiscrepancyExportAsync(InventoryCountDiscrepancyFilter filter,
+        DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc, CancellationToken ct);
     Task<OperationResult<InventoryCountReportDetail>> ReadDetailAsync(Guid id, CancellationToken ct);
 }

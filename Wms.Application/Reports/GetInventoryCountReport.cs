@@ -102,6 +102,23 @@ public sealed class GetInventoryCountReport(IInventoryCountReportStore store, Wa
             StartOfDay(scope.To.AddDays(1)), skip, take, ct);
     }
 
+    public Task<OperationResult<InventoryCountDiscrepancyExport>> ReadDiscrepancyExportAsync(string? userId,
+        InventoryCountDiscrepancyFilter filter, CancellationToken ct = default) =>
+        ReadAsync(userId, () => ReadDiscrepancyExportCoreAsync(filter, ct), ct);
+
+    private Task<OperationResult<InventoryCountDiscrepancyExport>> ReadDiscrepancyExportCoreAsync(
+        InventoryCountDiscrepancyFilter filter, CancellationToken ct)
+    {
+        if (ValidateScope(filter.Scope) is { } scopeError)
+            return Task.FromResult(OperationResult<InventoryCountDiscrepancyExport>.Failure(scopeError));
+        if (!Enum.IsDefined(filter.Sort))
+            return Task.FromResult(OperationResult<InventoryCountDiscrepancyExport>.Failure(
+                OperationError.Invalid("Некорректные параметры отчёта по расхождениям.")));
+
+        return store.ReadDiscrepancyExportAsync(filter, StartOfDay(filter.Scope.From),
+            StartOfDay(filter.Scope.To.AddDays(1)), ct);
+    }
+
     private static OperationError? ValidateScope(InventoryCountReportScope scope)
     {
         if (scope.From == DateOnly.MinValue || scope.To == DateOnly.MaxValue || scope.From > scope.To)

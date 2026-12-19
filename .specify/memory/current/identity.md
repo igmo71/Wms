@@ -27,7 +27,7 @@ disables an already enabled flag. TSD inventory count commands require `Operator
 including posting with differences. Manual cell stock correction requires
 `Operator` on TSD and either `Operator` or `Manager` in Web. Web inventory count
 history, coverage, discrepancies, their lookups, document cards and
-missed-cell printing are
+missed-cell printing and Excel export are
 available to
 `Operator` and `Manager`. Web draft deletion checks the explicit `Manager` role at
 execution. The [cell mixing permission](inventory.md) requires

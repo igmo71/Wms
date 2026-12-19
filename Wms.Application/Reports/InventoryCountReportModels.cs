@@ -119,3 +119,6 @@ public sealed record InventoryCountDiscrepancyDetailRow(Guid CountId, string Cou
 
 public sealed record InventoryCountDiscrepancyDetails(Guid SkuId, InventoryCountDiscrepancyRow? Summary,
     int TotalItems, IReadOnlyList<InventoryCountDiscrepancyDetailRow> Rows);
+
+public sealed record InventoryCountDiscrepancyExport(IReadOnlyList<InventoryCountDiscrepancyRow> Summary,
+    IReadOnlyList<InventoryCountDiscrepancyDetailRow> Details);

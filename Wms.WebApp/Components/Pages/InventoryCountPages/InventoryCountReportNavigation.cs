@@ -105,6 +105,14 @@ internal static class InventoryCountReportNavigation
             DetailPage = 0
         }));
 
+    public static string ExportUrl(InventoryCountReportState state) =>
+        QueryHelpers.AddQueryString($"{Path}/export", Parameters(state with
+        {
+            DetailSku = null,
+            SummaryPage = 0,
+            DetailPage = 0
+        }));
+
     public static string BackUrl(Uri detailUri) => Path + detailUri.Query;
 
     private static Dictionary<string, string?> Parameters(InventoryCountReportState state)

@@ -288,20 +288,7 @@ public sealed class InventoryCountReportStore(IDbContextFactory<ApplicationDbCon
         var lines = DiscrepancyLines(db, filter.Scope, address.Value!, fromUtc, toExclusiveUtc);
         var grouped = GroupDiscrepancies(lines);
         var total = await lines.Select(x => x.SkuId).Distinct().CountAsync(ct);
-        var sorted = filter.Sort switch
-        {
-            InventoryCountDiscrepancySort.Shortage => filter.Descending
-                ? grouped.OrderByDescending(x => x.ShortageQuantity) : grouped.OrderBy(x => x.ShortageQuantity),
-            InventoryCountDiscrepancySort.Surplus => filter.Descending
-                ? grouped.OrderByDescending(x => x.SurplusQuantity) : grouped.OrderBy(x => x.SurplusQuantity),
-            InventoryCountDiscrepancySort.Net => filter.Descending
-                ? grouped.OrderByDescending(x => x.SignedTotal) : grouped.OrderBy(x => x.SignedTotal),
-            InventoryCountDiscrepancySort.AffectedCells => filter.Descending
-                ? grouped.OrderByDescending(x => x.AffectedCellsCount) : grouped.OrderBy(x => x.AffectedCellsCount),
-            _ => filter.Descending ? grouped.OrderByDescending(x => x.SkuName) : grouped.OrderBy(x => x.SkuName)
-        };
-        var rows = await sorted.ThenBy(x => x.SkuCode).ThenBy(x => x.SkuId)
-            .Skip(skip).Take(take).ToArrayAsync(ct);
+        var rows = await OrderDiscrepancies(grouped, filter).Skip(skip).Take(take).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
         return new InventoryCountDiscrepancyResult(total, rows.Select(ToDiscrepancyRow).ToArray());
     }
@@ -331,12 +318,55 @@ public sealed class InventoryCountReportStore(IDbContextFactory<ApplicationDbCon
         var names = await ReadUserNamesAsync(db, page.Select(x => x.PostedBy), ct);
         await transaction.CommitAsync(ct);
         return new InventoryCountDiscrepancyDetails(skuId, ToDiscrepancyRow(aggregate), total,
-            page.Select(x => new InventoryCountDiscrepancyDetailRow(
-                x.CountId, x.CountNumber, x.ItemId, x.LineNumber, x.SkuId, x.ExpirationDate, x.Unit,
-                x.WarehouseId, x.WarehouseName, x.LocationId, x.LocationCode, x.PostedAtUtc,
-                x.PostedBy is { } userId ? names.GetValueOrDefault(userId, userId) : null,
-                x.SignedCorrection)).ToArray());
+            page.Select(x => ToDiscrepancyDetailRow(x, names)).ToArray());
     }
+
+    public async Task<OperationResult<InventoryCountDiscrepancyExport>> ReadDiscrepancyExportAsync(
+        InventoryCountDiscrepancyFilter filter, DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc,
+        CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        await using var transaction = await BeginReadAsync(db, ct);
+        var address = await ResolveAddressAsync(db, filter.Scope, ct);
+        if (!address.IsSuccess)
+            return address.Error!;
+
+        var lines = DiscrepancyLines(db, filter.Scope, address.Value!, fromUtc, toExclusiveUtc);
+        var summary = await OrderDiscrepancies(GroupDiscrepancies(lines), filter).ToArrayAsync(ct);
+        var detail = await lines.OrderBy(x => x.SkuName).ThenBy(x => x.SkuCode).ThenBy(x => x.SkuId)
+            .ThenByDescending(x => x.PostedAtUtc).ThenBy(x => x.CountId).ThenBy(x => x.LineNumber)
+            .ThenBy(x => x.ItemId).ToArrayAsync(ct);
+        var names = await ReadUserNamesAsync(db, detail.Select(x => x.PostedBy), ct);
+        await transaction.CommitAsync(ct);
+
+        return new InventoryCountDiscrepancyExport(summary.Select(ToDiscrepancyRow).ToArray(),
+            detail.Select(x => ToDiscrepancyDetailRow(x, names)).ToArray());
+    }
+
+    private static IOrderedQueryable<DiscrepancyAggregate> OrderDiscrepancies(
+        IQueryable<DiscrepancyAggregate> grouped, InventoryCountDiscrepancyFilter filter)
+    {
+        var sorted = filter.Sort switch
+        {
+            InventoryCountDiscrepancySort.Shortage => filter.Descending
+                ? grouped.OrderByDescending(x => x.ShortageQuantity) : grouped.OrderBy(x => x.ShortageQuantity),
+            InventoryCountDiscrepancySort.Surplus => filter.Descending
+                ? grouped.OrderByDescending(x => x.SurplusQuantity) : grouped.OrderBy(x => x.SurplusQuantity),
+            InventoryCountDiscrepancySort.Net => filter.Descending
+                ? grouped.OrderByDescending(x => x.SignedTotal) : grouped.OrderBy(x => x.SignedTotal),
+            InventoryCountDiscrepancySort.AffectedCells => filter.Descending
+                ? grouped.OrderByDescending(x => x.AffectedCellsCount) : grouped.OrderBy(x => x.AffectedCellsCount),
+            _ => filter.Descending ? grouped.OrderByDescending(x => x.SkuName) : grouped.OrderBy(x => x.SkuName)
+        };
+
+        return sorted.ThenBy(x => x.SkuCode).ThenBy(x => x.SkuId);
+    }
+
+    private static InventoryCountDiscrepancyDetailRow ToDiscrepancyDetailRow(DiscrepancyLine line,
+        IReadOnlyDictionary<string, string> names) =>
+        new(line.CountId, line.CountNumber, line.ItemId, line.LineNumber, line.SkuId, line.ExpirationDate, line.Unit,
+            line.WarehouseId, line.WarehouseName, line.LocationId, line.LocationCode, line.PostedAtUtc,
+            line.PostedBy is { } userId ? names.GetValueOrDefault(userId, userId) : null, line.SignedCorrection);
 
     private static IQueryable<DiscrepancyLine> DiscrepancyLines(ApplicationDbContext db, InventoryCountReportScope scope,
         AddressScope address, DateTimeOffset fromUtc, DateTimeOffset toExclusiveUtc)

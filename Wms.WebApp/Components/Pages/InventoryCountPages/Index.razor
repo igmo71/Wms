@@ -130,6 +130,13 @@
                 Сформировать
             </MudButton>
         </MudItem>
+        <MudItem xs="12" sm="3" md="3" Class="d-flex align-center">
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download"
+                       Href="@ExcelHref" Target="_blank" Rel="noopener" Disabled="@(!CanExport)"
+                       Title="@(_view == InventoryCountReportView.Discrepancies ? "Вся сводка и детализация по применённым фильтрам" : "Вся выборка по применённым фильтрам")">
+                Выгрузить Excel
+            </MudButton>
+        </MudItem>
     </MudGrid>
     @if (_view == InventoryCountReportView.History && _openDrafts)
     {

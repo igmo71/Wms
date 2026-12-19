@@ -376,6 +376,9 @@ Web inventory count history uses Application report contracts and an EF read
 store. The detail read identifies count audit events by the cell and exact
 InventoryCountId recorded in event JSON. Manager and Operator draft-deletion
 entries share the command effect with distinct receipt and audit command types.
+WebApp generates count report Excel files using ClosedXML from Application read
+results. The export endpoints apply the same report filters and permissions;
+the read transaction ends before workbook serialization.
 
 Direct transfers use one Application command with both locations locked in ID
 order. It compares the source composition snapshot and checks final SKU mixing

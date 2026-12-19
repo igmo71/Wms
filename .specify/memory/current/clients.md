@@ -180,6 +180,17 @@ are shared with history. Detail shows the underlying cell, warehouse, expiration
 group, signed correction, posting time and employee with a link to the count
 document. Returning restores the selected SKU, filters and detail page.
 
+Each Web count report exports an Excel workbook with the applied filters, all
+matching rows and the relevant totals, independent of screen pagination.
+Coverage respects the selected mode and includes the current cell state.
+Discrepancies exports the full filtered SKU summary and corresponding
+individual count lines in the same workbook and read snapshot, including when
+a SKU's detail is open. Dates and ordinary warehouse quantities are Excel
+values; exceptionally large aggregates that exceed Excel's numeric precision
+retain their exact value as text. Tables exceeding the worksheet row limit
+continue on additional numbered sheets. An exceptionally long list of cell
+shortages continues on a separate shortage-detail sheet.
+
 TSD performs the count. A scan adds one to the confirmed group. When a date is
 required, the operator can choose an existing date, enter the label date or
 select «Срок неизвестен». Manual search opens from the toolbar and can add a

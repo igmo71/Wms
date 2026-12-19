@@ -51,15 +51,15 @@
 
 **Результат проверки:** три книги Excel полных выборок, итогов и фильтров, детализация вторым листом для расхождений, корректные числа, даты, пустые результаты и права. SC-010.
 
-- [ ] T019 [US5] Добавить ClosedXML 0.105.1 в Wms.WebApp/Wms.WebApp.csproj, реализовать три вида формирования книги (включая типы дат/чисел, текстовые ячейки, сводку и лист детализации) в Wms.WebApp/Reporting/InventoryCountExcel.cs.
-- [ ] T020 [US5] Обеспечить чтение всего отфильтрованного набора, среза итогов и деталей через те же методы отчёта, независимо от пагинации, в Wms.Application/Reports/GetInventoryCountReport.cs и Wms.Infrastructure/Data/InventoryCountReportStore.cs.
-- [ ] T021 [US5] Добавить защищённый GET export с типом Excel, именем файла и no-store в Wms.WebApp/Program.cs. Подключить кнопку экспорта для трёх представлений в Wms.WebApp/Components/Pages/InventoryCountPages/Index.razor и общую нормализацию параметров.
+- [X] T019 [US5] Добавить ClosedXML 0.105.1 в Wms.WebApp/Wms.WebApp.csproj, реализовать три вида формирования книги (включая типы дат/чисел, текстовые ячейки, сводку и лист детализации) в Wms.WebApp/Reporting/InventoryCountExcel.cs.
+- [X] T020 [US5] Обеспечить чтение всего отфильтрованного набора, среза итогов и деталей через те же методы отчёта, независимо от пагинации, в Wms.Application/Reports/GetInventoryCountReport.cs и Wms.Infrastructure/Data/InventoryCountReportStore.cs.
+- [X] T021 [US5] Добавить защищённый GET export с типом Excel, именем файла и no-store в Wms.WebApp/Program.cs. Подключить кнопку экспорта для трёх представлений в Wms.WebApp/Components/Pages/InventoryCountPages/Index.razor и общую нормализацию параметров.
 
 ## Фаза 7. Итоговая проверка и действующая документация
 
-- [ ] T022 Сверить все требования FR-001–023 и SC-001–012, незадействованные кодовые пути, зависимости, возврат и сохранение фильтров, сообщения об ошибках и защиту от устаревших ответов в Wms.WebApp/Components/Pages/InventoryCountPages/ и Wms.Infrastructure/Data/InventoryCountReportStore.cs.
+- [X] T022 Сверить все требования FR-001–023 и SC-001–012, незадействованные кодовые пути, зависимости, возврат и сохранение фильтров, сообщения об ошибках и защиту от устаревших ответов в Wms.WebApp/Components/Pages/InventoryCountPages/ и Wms.Infrastructure/Data/InventoryCountReportStore.cs.
 - [ ] T023 Передать разработчику команды сборки и проверок из specs/026-inventory-count-report/quickstart.md. Проверить результаты Web, печати, Excel, ТСД и производительность на репрезентативной истории; при необходимости согласовать индекс и разработчиком создаваемую миграцию в Wms.Infrastructure/Data/Configurations/.
-- [ ] T024 После завершения реализации обновить реализованные правила в .specify/memory/current/clients.md, .specify/memory/current/other-workflows.md и .specify/memory/current/identity.md, а при долговременном изменении технического устройства — .specify/memory/architecture.md. Проверить итоговый diff и зафиксировать завершённый этап.
+- [X] T024 После завершения реализации обновить реализованные правила в .specify/memory/current/clients.md, .specify/memory/current/other-workflows.md и .specify/memory/current/identity.md, а при долговременном изменении технического устройства — .specify/memory/architecture.md. Проверить итоговый diff и зафиксировать завершённый этап.
 
 ## Зависимости и стратегия
 
