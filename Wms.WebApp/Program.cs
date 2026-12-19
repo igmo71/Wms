@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using MudBlazor.Services;
 using Serilog;
@@ -14,6 +15,8 @@ using Wms.Integration.OneS;
 using Wms.WebApp.Components;
 using Wms.WebApp.Components.Account;
 using Wms.WebApp.Components.Pages.WarehouseQueuePages;
+using Wms.WebApp.Components.Pages.InventoryCountPages;
+using Wms.WebApp.Reporting;
 
 namespace Wms.WebApp;
 
@@ -140,6 +143,51 @@ public class Program
             return Results.Content(Printing.StorageLocationPrintDocument.Render(result.Value!),
                 "text/html; charset=utf-8");
         }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Manager));
+        app.MapGet("/inventory-counts/print-missed", async Task<IResult> (
+            GetInventoryCountReport report, HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var query = context.Request.Query;
+            if (!query.ContainsKey("from") || !query.ContainsKey("to") || !query.ContainsKey("warehouse"))
+                return Results.BadRequest("Укажите склад и период контроля пересчёта.");
+
+            var state = InventoryCountReportNavigation.Parse(new Uri(context.Request.GetEncodedUrl()), report.Today, null);
+            if (!state.IsSuccess)
+                return Results.BadRequest(state.Error!.Message);
+
+            var filter = new InventoryCountCoverageFilter(state.Value!.History.Scope, InventoryCountCoverageMode.Missed);
+            var result = await report.ReadCoverageAsync(context.User.FindFirstValue(ClaimTypes.NameIdentifier), filter, ct);
+            if (!result.IsSuccess)
+                return result.Error!.Type == Wms.Common.OperationErrorType.NotFound
+                    ? Results.NotFound(result.Error.Message)
+                    : Results.BadRequest(result.Error.Message);
+
+            return Results.Content(Printing.InventoryCountMissedCellsPrintDocument.Render(result.Value!, report.ToLocalTime),
+                "text/html; charset=utf-8");
+        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator, ApplicationRoles.Manager));
+        app.MapGet("/inventory-counts/export", async Task<IResult> (
+            GetInventoryCountReport report, TimeProvider timeProvider, HttpContext context, CancellationToken ct) =>
+        {
+            context.Response.Headers.CacheControl = "no-store";
+            var query = context.Request.Query;
+            if (!query.ContainsKey("view") || !query.ContainsKey("from") || !query.ContainsKey("to")
+                || !query.ContainsKey("warehouse"))
+                return Results.BadRequest("Укажите представление, склад и период отчёта.");
+
+            var state = InventoryCountReportNavigation.Parse(new Uri(context.Request.GetEncodedUrl()), report.Today, null);
+            if (!state.IsSuccess)
+                return Results.BadRequest(state.Error!.Message);
+
+            var result = await InventoryCountExcel.CreateAsync(report, state.Value!,
+                context.User.FindFirstValue(ClaimTypes.NameIdentifier), timeProvider.GetUtcNow(), ct);
+            if (!result.IsSuccess)
+                return result.Error!.Type == Wms.Common.OperationErrorType.NotFound
+                    ? Results.NotFound(result.Error.Message)
+                    : Results.BadRequest(result.Error.Message);
+
+            var file = result.Value!;
+            return Results.File(file.Content, InventoryCountExcel.ContentType, file.FileName);
+        }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator, ApplicationRoles.Manager));
         app.MapGet("/warehouse-queues/print/{kind}/{refKey:guid}", async Task<IResult> (string kind, Guid refKey,
             GetWarehouseQueueOrders orders, HttpContext context, CancellationToken ct) =>
         {

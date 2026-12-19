@@ -142,22 +142,63 @@ labels through its media settings.
 
 Web and TSD «Инвентаризация» show signed accounting stock, confirmed picks
 awaiting shipment, expected shelf quantity and counted fact by SKU and
-expiration group. Open drafts also show current route reservations. Web warns
-that the hold delays shipment when there are confirmed picks. TSD shows that
-the draft holds the cell and separately notes any confirmed picks. The displayed
-expected shelf quantity has a minimum of zero. On TSD, a scan adds one to the
-confirmed group.
-Web keeps the existing inventory count table visible while saving and reloading
-the draft. The retry banner appears when the operation has returned without a
-confirmed result.
-When a date is required, the operator can choose an existing date, enter the
-label date or select «Срок неизвестен». On TSD, manual search opens from the
-toolbar and can add a discovered group and set its quantity. The SKU cards
-show each quantity on its own row and the unit beside the SKU name. Posting,
-draft deletion and quantity confirmation stay below the scrolling content.
-The loading indicator has a fixed space above those actions. Posting opens a
-read-only, compact preview of the same SKU cards. On success, TSD returns to
-the inventory count list.
+expiration group. Open drafts also show current route reservations and cell
+hold information. The displayed expected shelf quantity has a minimum of zero.
+
+Web provides a history of count documents with a calendar period, warehouse,
+zone, address area, employee, SKU, status and discrepancy filters. A fresh
+open uses the available default warehouse from the user's profile and the
+current calendar month. The all-warehouses selection and applied filters
+survive navigation to the document and back. The open-drafts filter includes
+older unfinished counts. History totals count posted documents, distinct cells,
+and posted documents with and without discrepancies within the selection.
+When filtering by SKU, discrepancy indicators and totals refer to that SKU.
+The read-only document card shows all item groups, opening and posting actors,
+available audit events and posted correcting movements. A Manager can delete
+an open draft after confirmation and retry an uncertain deletion with its
+original request. The card warns of held-cell shipment restrictions when there
+are confirmed picks.
+
+The coverage view uses the active count-eligible cells in the selected
+warehouse, zone and address area, including empty cells. It counts distinct
+cells with a posted count during the selected period, shows the number of
+counts in each cell and the last posted count across the available history.
+The coverage total is independent of the displayed All, Counted or Missed
+mode and of employee or SKU selection. Current open drafts show their latest
+recorded action and link to the document. Other holds and unresolved shortages
+are displayed together with their reasons. These cells remain in the coverage
+denominator. Print lists all missed cells in address order with their current
+state and formation time, regardless of the visible table page.
+
+The discrepancies view groups nonzero posted count corrections by SKU for the
+calendar period. Shortages sum the absolute negative corrections and surpluses
+sum positive corrections. The net is surplus minus shortage, so a SKU with
+offsetting corrections remains visible even when the net is zero. The affected
+cell count is distinct by cell. Each original count line contributes once,
+including corrections split into several movements. Employee and SKU filters
+are shared with history. Detail shows the underlying cell, warehouse, expiration
+group, signed correction, posting time and employee with a link to the count
+document. Returning restores the selected SKU, filters and detail page.
+
+Each Web count report exports an Excel workbook with the applied filters, all
+matching rows and the relevant totals, independent of screen pagination.
+Coverage respects the selected mode and includes the current cell state.
+Discrepancies exports the full filtered SKU summary and corresponding
+individual count lines in the same workbook and read snapshot, including when
+a SKU's detail is open. Dates and ordinary warehouse quantities are Excel
+values; exceptionally large aggregates that exceed Excel's numeric precision
+retain their exact value as text. Tables exceeding the worksheet row limit
+continue on additional numbered sheets. An exceptionally long list of cell
+shortages continues on a separate shortage-detail sheet.
+
+TSD performs the count. A scan adds one to the confirmed group. When a date is
+required, the operator can choose an existing date, enter the label date or
+select «Срок неизвестен». Manual search opens from the toolbar and can add a
+discovered group and set its quantity. The SKU cards show each quantity on its
+own row and the unit beside the SKU name. Posting, draft deletion and quantity
+confirmation stay below the scrolling content. The loading indicator has a
+fixed space above those actions. Posting opens a read-only, compact preview of
+the same SKU cards. On success, TSD returns to the inventory count list.
 See the [count rules](other-workflows.md#inventory-count).
 
 ## Inventory transfer

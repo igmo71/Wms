@@ -1,85 +1,223 @@
 @page "/inventory-counts"
 @attribute [Authorize(Roles = "Operator,Manager")]
+@using Wms.Application.Reports
 @using Wms.Common
 @using Wms.Domain
 @using Wms.Domain.Enums
 
-<PageTitle>Инвентаризации</PageTitle>
+<PageTitle>Инвентаризация</PageTitle>
 
-@if (!_warehouseInitialized)
-{
-    <MudProgressLinear Indeterminate="true" />
-    return;
-}
-
-<MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4" Wrap="Wrap.Wrap">
-    <MudText Typo="Typo.h5">Инвентаризации</MudText>
-    <MudSpacer />
-    <MudAutocomplete T="Warehouse"
-                     Value="_warehouse"
-                     ValueChanged="OnWarehouseChanged"
-                     SearchFunc="SearchWarehousesAsync"
-                     ToStringFunc="warehouse => warehouse?.Name ?? string.Empty"
-                     Label="Склад"
-                     Disabled="@InputsLocked"
-                     Clearable="true"
-                     Class="mr-2" />
-    <MudAutocomplete T="StorageLocation"
-                     @bind-Value="_storageLocation"
-                     SearchFunc="SearchStorageLocationsAsync"
-                     ToStringFunc="GetLocationText"
-                     Label="Ячейка"
-                     Disabled="@(InputsLocked || _warehouse is null)"
-                     Clearable="true"
-                     Class="mr-2" />
-    <AuthorizeView Roles="Operator">
-        <MudButton Color="Color.Primary"
-                   Variant="Variant.Filled"
-                   Disabled="@(InputsLocked || _warehouse is null || _storageLocation is null)"
-                   OnClick="CreateAsync">
-            Открыть инвентаризацию
-        </MudButton>
-    </AuthorizeView>
+<MudText Typo="Typo.h5" Class="mb-3">Инвентаризация</MudText>
+<MudStack Row="true" Wrap="Wrap.Wrap" Class="mb-3">
+    <MudButton Variant="@(_view == InventoryCountReportView.History ? Variant.Filled : Variant.Text)"
+               Color="Color.Primary" Disabled="@_loading" OnClick="@(() => ChangeViewAsync(InventoryCountReportView.History))">История инвентаризаций</MudButton>
+    <MudButton Variant="@(_view == InventoryCountReportView.Coverage ? Variant.Filled : Variant.Text)"
+               Color="Color.Primary" Disabled="@_loading" OnClick="@(() => ChangeViewAsync(InventoryCountReportView.Coverage))">Контроль пересчёта ячеек</MudButton>
+    <MudButton Variant="@(_view == InventoryCountReportView.Discrepancies ? Variant.Filled : Variant.Text)"
+               Color="Color.Primary" Disabled="@_loading" OnClick="@(() => ChangeViewAsync(InventoryCountReportView.Discrepancies))">Расхождения</MudButton>
 </MudStack>
 
-@if (_pendingStart is not null)
-{
-    <MudAlert Severity="Severity.Info" Class="mb-3">
-        Начало инвентаризации ожидает подтверждения результата.
-        <MudButton OnClick="RetryAsync" Disabled="@_isCreating" Color="Color.Primary">Повторить</MudButton>
-    </MudAlert>
-}
+<MudPaper Outlined="true" Elevation="0" Class="pa-4 mb-3">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="4" md="2">
+            <MudDatePicker Label="С" @bind-Date="_from" @bind-Date:after="ClearReport"
+                           DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" Disabled="@(_loading || (_view == InventoryCountReportView.History && _openDrafts))" />
+        </MudItem>
+        <MudItem xs="12" sm="4" md="2">
+            <MudDatePicker Label="По" @bind-Date="_to" @bind-Date:after="ClearReport"
+                           DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" Disabled="@(_loading || (_view == InventoryCountReportView.History && _openDrafts))" />
+        </MudItem>
+        <MudItem xs="12" sm="4" md="3">
+            <MudSelect T="Guid?" Label="Склад" Value="_warehouseId" ValueChanged="ChangeWarehouseAsync"
+                       Clearable="true" Placeholder="@(_view == InventoryCountReportView.Coverage ? "Выберите склад" : "Все склады")" Disabled="@_loading">
+                @foreach (var warehouse in _lookups.Warehouses)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">@(warehouse.Name ?? warehouse.Id.ToString())</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="Guid?" Label="Функциональная зона" @bind-Value="_zoneId" @bind-Value:after="ClearReport"
+                       Clearable="true" Disabled="@(_loading || _warehouseId is null)">
+                @foreach (var zone in _lookups.Zones)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)zone.Id)">@zone.Name · @zone.Type.GetDisplayName()</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="2">
+            <MudText Typo="Typo.caption">Адресная область</MudText>
+            <CellStockAddressFilter UserId="@_userId" WarehouseId="_warehouseId" AvailableLocations="_lookups.Locations"
+                                    Disabled="@_loading" @bind-Location="_location" @bind-Location:after="ClearReport" />
+        </MudItem>
+        @if (_view != InventoryCountReportView.Coverage)
+        {
+            <MudItem xs="12" sm="6" md="3">
+                <MudAutocomplete T="InventoryCountReportUser" Label="Сотрудник" @bind-Value="_employee"
+                                 @bind-Value:after="ClearReport" SearchFunc="SearchUsersAsync"
+                                 ToStringFunc="user => user?.Name ?? string.Empty" Clearable="true" Disabled="@_loading" />
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudAutocomplete T="CellStockSku" Label="Товар, код или штрихкод" @bind-Value="_sku"
+                                 @bind-Value:after="ClearReport" SearchFunc="SearchSkusAsync"
+                                 ToStringFunc="SkuLabel" Clearable="true" Disabled="@_loading" />
+            </MudItem>
+        }
+        @if (_view == InventoryCountReportView.History)
+        {
+            <MudItem xs="12" sm="6" md="2">
+                <MudSelect T="InventoryCountStatus?" Label="Статус" @bind-Value="_status" @bind-Value:after="ClearReport"
+                           Clearable="true" Disabled="@(_loading || (_view == InventoryCountReportView.History && _openDrafts))">
+                    <MudSelectItem T="InventoryCountStatus?" Value="@((InventoryCountStatus?)InventoryCountStatus.Draft)">Черновик</MudSelectItem>
+                    <MudSelectItem T="InventoryCountStatus?" Value="@((InventoryCountStatus?)InventoryCountStatus.Posted)">Проведён</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MudSelect T="InventoryCountDifferenceFilter" Label="Расхождения" @bind-Value="_differences"
+                           @bind-Value:after="ClearReport" Disabled="@(_loading || (_view == InventoryCountReportView.History && _openDrafts))">
+                    <MudSelectItem T="InventoryCountDifferenceFilter" Value="@InventoryCountDifferenceFilter.Any">Все</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDifferenceFilter" Value="@InventoryCountDifferenceFilter.With">С расхождениями</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDifferenceFilter" Value="@InventoryCountDifferenceFilter.Without">Без расхождений</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="2">
+                <MudCheckBox T="bool" @bind-Value="_openDrafts" @bind-Value:after="OpenDraftsChangedAsync"
+                             Label="Открытые черновики" Disabled="@_loading" />
+            </MudItem>
+            <MudItem xs="12" sm="5" md="3">
+                <MudSelect T="InventoryCountHistorySort" Label="Сортировка" @bind-Value="_sort" @bind-Value:after="ClearReport" Disabled="@_loading">
+                    <MudSelectItem T="InventoryCountHistorySort" Value="@InventoryCountHistorySort.Time">Время операции</MudSelectItem>
+                    <MudSelectItem T="InventoryCountHistorySort" Value="@InventoryCountHistorySort.Number">Номер документа</MudSelectItem>
+                    <MudSelectItem T="InventoryCountHistorySort" Value="@InventoryCountHistorySort.Warehouse">Склад</MudSelectItem>
+                    <MudSelectItem T="InventoryCountHistorySort" Value="@InventoryCountHistorySort.Location">Ячейка</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="4" md="3">
+                <MudCheckBox T="bool" @bind-Value="_descending" @bind-Value:after="ClearReport"
+                             Label="По убыванию" Disabled="@_loading" />
+            </MudItem>
+        }
+        else if (_view == InventoryCountReportView.Coverage)
+        {
+            <MudItem xs="12" sm="5" md="3">
+                <MudSelect T="InventoryCountCoverageMode" Label="Ячейки" @bind-Value="_coverageMode"
+                           @bind-Value:after="ChangeCoverageModeAsync" Disabled="@_loading">
+                    <MudSelectItem T="InventoryCountCoverageMode" Value="@InventoryCountCoverageMode.All">Все</MudSelectItem>
+                    <MudSelectItem T="InventoryCountCoverageMode" Value="@InventoryCountCoverageMode.Counted">Пересчитанные</MudSelectItem>
+                    <MudSelectItem T="InventoryCountCoverageMode" Value="@InventoryCountCoverageMode.Missed">Пропущенные</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+        }
+        else
+        {
+            <MudItem xs="12" sm="5" md="3">
+                <MudSelect T="InventoryCountDiscrepancySort" Label="Сортировка" @bind-Value="_discrepancySort"
+                           @bind-Value:after="ClearReport" Disabled="@_loading">
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Sku">Товар</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Shortage">Недостача</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Surplus">Излишек</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.Net">Итог</MudSelectItem>
+                    <MudSelectItem T="InventoryCountDiscrepancySort" Value="@InventoryCountDiscrepancySort.AffectedCells">Число ячеек</MudSelectItem>
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="12" sm="4" md="3">
+                <MudCheckBox T="bool" @bind-Value="_discrepancyDescending" @bind-Value:after="ClearReport"
+                             Label="По убыванию" Disabled="@_loading" />
+            </MudItem>
+        }
+        <MudItem xs="12" sm="3" md="3" Class="d-flex align-center">
+            <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="ApplyAsync" Disabled="@_loading">
+                Сформировать
+            </MudButton>
+        </MudItem>
+        <MudItem xs="12" sm="3" md="3" Class="d-flex align-center">
+            <MudButton Color="Color.Primary" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download"
+                       Href="@ExcelHref" Target="_blank" Rel="noopener" Disabled="@(!CanExport)"
+                       Title="@(_view == InventoryCountReportView.Discrepancies ? "Вся сводка и детализация по применённым фильтрам" : "Вся выборка по применённым фильтрам")">
+                Выгрузить Excel
+            </MudButton>
+        </MudItem>
+    </MudGrid>
+    @if (_view == InventoryCountReportView.History && _openDrafts)
+    {
+        <MudText Typo="Typo.caption">Открытые черновики за всё время.</MudText>
+    }
+</MudPaper>
 
-@if (_createFailed)
+@if (_loading)
 {
-    <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
 }
+@if (_error is not null)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-3">@_error</MudAlert>
+    @if (_view == InventoryCountReportView.Discrepancies && _detailSku.HasValue && _applied is not null)
+    {
+        <MudButton Href="@DiscrepancySummaryHref" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">К сводке</MudButton>
+    }
+}
+else if (_view == InventoryCountReportView.Coverage && _coverageResult is { } coverage)
+{
+    <CoverageView Result="coverage" DetailHref="DetailsUrl" PrintHref="@PrintMissedHref"
+                  FormatDate="FormatDate" Disabled="@_loading" />
+}
+else if (_view == InventoryCountReportView.Discrepancies && (_discrepancyResult is not null || _discrepancyDetails is not null))
+{
+    <DiscrepanciesView Summary="_discrepancyResult" Details="_discrepancyDetails" SkuHref="DiscrepancySkuHref"
+                       SummaryHref="@DiscrepancySummaryHref" DocumentHref="DetailsUrl" FormatDate="FormatDate"
+                       Page="@(_detailSku.HasValue ? _detailPage : _summaryPage)" PageSize="PageSize"
+                       PageChanged="ChangeDiscrepancyPageAsync" Disabled="@_loading" />
+}
+else if (_view == InventoryCountReportView.History && _result is { } result)
+{
+    <MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3">
+        <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="4">
+            <div><MudText Typo="Typo.caption">Проведено</MudText><MudText Typo="Typo.h6">@result.Summary.PostedCount</MudText></div>
+            <div><MudText Typo="Typo.caption">Ячеек</MudText><MudText Typo="Typo.h6">@result.Summary.DistinctCountedCells</MudText></div>
+            <div><MudText Typo="Typo.caption">С расхождениями</MudText><MudText Typo="Typo.h6">@result.Summary.WithDifferencesCount</MudText></div>
+            <div><MudText Typo="Typo.caption">Без расхождений</MudText><MudText Typo="Typo.h6">@result.Summary.WithoutDifferencesCount</MudText></div>
+            <div><MudText Typo="Typo.caption">Доля с расхождениями</MudText><MudText Typo="Typo.h6">@(result.Summary.WithDifferencesPercent is decimal percent ? $"{percent:0.#}%" : "—")</MudText></div>
+        </MudStack>
+        @if (_applied?.History.Scope.SkuId is not null)
+        {
+            <MudText Typo="Typo.caption">Расхождения рассчитаны по выбранному товару.</MudText>
+        }
+    </MudPaper>
 
-<MudDataGrid T="InventoryCount"
-             @ref="_dataGrid"
-             ServerData="LoadServerDataAsync"
-             SortMode="SortMode.Single"
-             Filterable="false"
-             Hover="true"
-             Striped="true"
-             Dense="true"
-             RowsPerPage="25">
-    <Columns>
-        <PropertyColumn Property="x => x.Number" Title="Номер" Sortable="true">
-            <CellTemplate><MudLink Href="@($"inventory-counts/{context.Item.Id}")">@context.Item.Number</MudLink></CellTemplate>
-        </PropertyColumn>
-        <PropertyColumn Property="x => x.Date" Title="Дата" Format="dd.MM.yyyy" Sortable="true" />
-        <PropertyColumn Property="x => x.Warehouse == null ? string.Empty : x.Warehouse.Name" Title="Склад" />
-        <TemplateColumn Title="Ячейка">
-            <CellTemplate>@GetLocationText(context.Item.StorageLocation)</CellTemplate>
-        </TemplateColumn>
-        <PropertyColumn Property="x => x.Status" Title="Статус">
-            <CellTemplate><DocumentStatusText Status="@context.Item.Status" /></CellTemplate>
-        </PropertyColumn>
-        <TemplateColumn Title="Провёл" Sortable="false"><CellTemplate>@GetUserName(context.Item.PostedBy)</CellTemplate></TemplateColumn>
-        <PropertyColumn Property="x => x.PostedAtUtc" Title="Проведено" Format="dd.MM.yyyy HH:mm" Sortable="true" />
-    </Columns>
-    <PagerContent>
-        <MudDataGridPager T="InventoryCount" PageSizeOptions="new[] { 10, 25, 50 }" />
-    </PagerContent>
-</MudDataGrid>
+    <MudTable T="InventoryCountHistoryRow" Items="result.Rows" Dense="true" Striped="true" Hover="true">
+        <HeaderContent>
+            <MudTh>Номер</MudTh><MudTh>Открыто</MudTh><MudTh>Проведено</MudTh>
+            <MudTh>Склад</MudTh><MudTh>Ячейка</MudTh><MudTh>Зона</MudTh><MudTh>Статус</MudTh>
+            <MudTh>Сотрудник</MudTh><MudTh>Позиции</MudTh><MudTh>Расхождения</MudTh>
+        </HeaderContent>
+        <RowTemplate>
+            <MudTd DataLabel="Номер"><MudLink Href="@DetailsUrl(context.Id)">@context.Number</MudLink></MudTd>
+            <MudTd DataLabel="Открыто">@FormatDate(context.CreatedAtUtc)</MudTd>
+            <MudTd DataLabel="Проведено">@FormatDate(context.PostedAtUtc)</MudTd>
+            <MudTd DataLabel="Склад">@context.WarehouseName</MudTd>
+            <MudTd DataLabel="Ячейка">@StorageLocationAddress.Format(context.LocationCode)</MudTd>
+            <MudTd DataLabel="Зона">@context.ZoneName</MudTd>
+            <MudTd DataLabel="Статус"><DocumentStatusText Status="@context.Status" /></MudTd>
+            <MudTd DataLabel="Сотрудник">@context.EmployeeName</MudTd>
+            <MudTd DataLabel="Позиции">@context.LineCount</MudTd>
+            <MudTd DataLabel="Расхождения">
+                @if (context.Status == InventoryCountStatus.Posted)
+                {
+                    <MudText Color="@(context.DifferenceLineCount > 0 ? Color.Error : Color.Default)">@context.DifferenceLineCount</MudText>
+                }
+                else
+                {
+                    <span>—</span>
+                }
+            </MudTd>
+        </RowTemplate>
+        <NoRecordsContent>
+            <MudText>Инвентаризации по выбранным фильтрам не найдены.</MudText>
+        </NoRecordsContent>
+    </MudTable>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.FlexEnd" Class="mt-2">
+        <MudText Typo="Typo.body2">Всего документов @result.TotalItems · Страница @(_page + 1) из @PageCount</MudText>
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronLeft" OnClick="PreviousPageAsync" Disabled="@(_loading || _page == 0)" aria-label="Предыдущая страница" />
+        <MudIconButton Icon="@Icons.Material.Filled.ChevronRight" OnClick="NextPageAsync" Disabled="@(_loading || _page + 1 >= PageCount)" aria-label="Следующая страница" />
+    </MudStack>
+}

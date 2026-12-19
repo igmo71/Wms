@@ -11,6 +11,9 @@ Start atomically takes an exclusive cell hold and snapshots signed balances
 and confirmed picks by SKU and nullable expiration date. The hold blocks
 picking and shipment stock issues from the cell. Leaving the screen retains
 the draft and hold. Deleting a draft releases the hold without changing stock.
+An Operator deletes drafts on TSD. A Manager can delete an open draft in Web
+under the same cell lock and command audit. Correct an erroneous posted count
+by conducting a new count on TSD; both posted documents retain their history.
 
 The Operator scans to add one or manually sets a nonnegative quantity for a
 SKU and expiration group. A missing fact is uncounted and zero confirms that

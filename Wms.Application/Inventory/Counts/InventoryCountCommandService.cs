@@ -209,16 +209,25 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
 
     public Task<OperationResult<Guid>> DeleteDraftAsync(Guid inventoryCountId, CommandContext context,
         CancellationToken ct = default) =>
-        ExecuteAsync("delete-draft", inventoryCountId, context, async (session, _, token) =>
-        {
-            var draft = await store.LoadDraftAsync(session, inventoryCountId, token);
-            if (draft is null)
-                return DraftUnavailable();
-            var (count, location) = draft.Value;
-            store.Remove(session, count);
-            Release(session, location);
-            return new CountEffect(count.Id, location.Id, new { InventoryCountId = count.Id });
-        }, ct);
+        DeleteDraftCoreAsync(inventoryCountId, context, managerOnly: false, ct);
+
+    public Task<OperationResult<Guid>> DeleteDraftAsManagerAsync(Guid inventoryCountId, CommandContext context,
+        CancellationToken ct = default) =>
+        DeleteDraftCoreAsync(inventoryCountId, context, managerOnly: true, ct);
+
+    private Task<OperationResult<Guid>> DeleteDraftCoreAsync(Guid inventoryCountId, CommandContext context,
+        bool managerOnly, CancellationToken ct) =>
+        ExecuteAsync(managerOnly ? "manager-delete-draft" : "delete-draft", inventoryCountId, context,
+            async (session, _, token) =>
+            {
+                var draft = await store.LoadDraftAsync(session, inventoryCountId, token);
+                if (draft is null)
+                    return DraftUnavailable();
+                var (count, location) = draft.Value;
+                store.Remove(session, count);
+                Release(session, location);
+                return new CountEffect(count.Id, location.Id, new { InventoryCountId = count.Id });
+            }, ct, managerOnly);
 
     public static bool RequiresExpiration(InventoryCount count, StockKeepingUnit sku, DateOnly? expirationDate) =>
         sku.TracksExpirationDate || expirationDate.HasValue
@@ -264,13 +273,15 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
 
     private Task<OperationResult<Guid>> ExecuteAsync(string action, object payload, CommandContext context,
         Func<ICommandExecutionContext, DateTimeOffset, CancellationToken, Task<OperationResult<CountEffect>>> execute,
-        CancellationToken ct)
+        CancellationToken ct, bool managerOnly = false)
     {
         var commandType = $"inventory-count.{action}";
         var hash = CommandExecutor.ComputeHash(JsonSerializer.Serialize(payload));
         return executor.ExecuteAsync(commandType, context.RequestId, hash, context.UserId, async (session, token) =>
         {
-            var access = await permission.RequireOperatorAsync(context.UserId, token);
+            var access = managerOnly
+                ? await permission.RequireManagerAsync(context.UserId, token)
+                : await permission.RequireOperatorAsync(context.UserId, token);
             if (!access.IsSuccess)
                 return access.Error!;
             var now = clock.GetUtcNow();

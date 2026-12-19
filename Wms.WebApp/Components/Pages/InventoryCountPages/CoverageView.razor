@@ -1,0 +1,75 @@
+@using Wms.Application.Reports
+@using Wms.Domain
+
+<MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-3">
+    <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="4" AlignItems="AlignItems.Center">
+        <div><MudText Typo="Typo.caption">Всего ячеек</MudText><MudText Typo="Typo.h6">@Result.Summary.TotalCells</MudText></div>
+        <div><MudText Typo="Typo.caption">Пересчитано</MudText><MudText Typo="Typo.h6" Color="Color.Success">@Result.Summary.CountedCells</MudText></div>
+        <div><MudText Typo="Typo.caption">Пропущено</MudText><MudText Typo="Typo.h6" Color="Color.Error">@Result.Summary.MissedCells</MudText></div>
+        <div><MudText Typo="Typo.caption">Охват</MudText><MudText Typo="Typo.h6">@(Result.Summary.CoveragePercent is decimal percent ? $"{percent:0.#}%" : "—")</MudText></div>
+        <MudSpacer />
+        <MudButton Href="@PrintHref" Target="_blank" Rel="noopener" Variant="Variant.Outlined"
+                   Disabled="@(Disabled || Result.Summary.MissedCells == 0)" StartIcon="@Icons.Material.Filled.Print">
+            Печать пропущенных
+        </MudButton>
+    </MudStack>
+    <MudText Typo="Typo.caption">Состояние ячеек на @FormatDate(Result.GeneratedAtUtc)</MudText>
+</MudPaper>
+
+<MudDataGrid T="InventoryCountCoverageRow" Items="Result.Rows" SortMode="SortMode.Single" Filterable="false"
+             Dense="true" Striped="true" Hover="true" RowsPerPage="25">
+    <Columns>
+        <PropertyColumn Property="x => x.LocationCode" Title="Ячейка" InitialDirection="SortDirection.Ascending">
+            <CellTemplate><b>@StorageLocationAddress.Format(context.Item.LocationCode)</b></CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.ZoneName" Title="Зона" />
+        <PropertyColumn Property="x => x.PeriodPostedCount" Title="Пересчётов за период">
+            <CellTemplate>
+                <MudText Color="@(context.Item.IsCounted ? Color.Success : Color.Error)">@context.Item.PeriodPostedCount</MudText>
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.LastPostedAtUtc" Title="Последний пересчёт">
+            <CellTemplate>
+                @(context.Item.LastPostedAtUtc.HasValue ? FormatDate(context.Item.LastPostedAtUtc) : "Никогда")
+            </CellTemplate>
+        </PropertyColumn>
+        <PropertyColumn Property="x => x.LastPostedBy" Title="Провёл">
+            <CellTemplate>@(context.Item.LastPostedBy ?? "—")</CellTemplate>
+        </PropertyColumn>
+        <TemplateColumn Title="Текущее состояние" Sortable="false">
+            <CellTemplate>
+                @if (context.Item.Draft is { } draft)
+                {
+                    <MudLink Href="@DetailHref(draft.Id)">Черновик №@draft.Number</MudLink>
+                    <MudText Typo="Typo.caption" Class="d-block">@InventoryCountCoverageText.DraftActivity(draft, FormatDate)</MudText>
+                }
+                @if (context.Item.OtherHoldReason is { } hold)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Warning">Удержание: @hold</MudText>
+                }
+                @foreach (var shortage in context.Item.Shortages)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Error">@InventoryCountCoverageText.Shortage(shortage)</MudText>
+                }
+                @if (context.Item.Draft is null && !context.Item.HasBlocker)
+                {
+                    <MudText Typo="Typo.body2" Color="Color.Success">Доступна</MudText>
+                }
+            </CellTemplate>
+        </TemplateColumn>
+    </Columns>
+    <NoRecordsContent>
+        <MudText>@(Result.Summary.TotalCells == 0 ? "В выбранной области нет действующих ячеек инвентаризации." : "В выбранном режиме ячеек нет.")</MudText>
+    </NoRecordsContent>
+    <PagerContent>
+        <MudDataGridPager T="InventoryCountCoverageRow" PageSizeOptions="new[] { 25, 50, 100 }" />
+    </PagerContent>
+</MudDataGrid>
+
+@code {
+    [Parameter, EditorRequired] public InventoryCountCoverageResult Result { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<Guid, string> DetailHref { get; set; } = null!;
+    [Parameter, EditorRequired] public Func<DateTimeOffset?, string> FormatDate { get; set; } = null!;
+    [Parameter, EditorRequired] public string PrintHref { get; set; } = string.Empty;
+    [Parameter] public bool Disabled { get; set; }
+}

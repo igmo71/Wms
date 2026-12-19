@@ -1,216 +1,185 @@
 @page "/inventory-counts/{Id:guid}"
 @attribute [Authorize(Roles = "Operator,Manager")]
-@using Wms.Application.Inventory.Counts
+@using Wms.Application.Reports
 @using Wms.Common
 @using Wms.Domain
 @using Wms.Domain.Enums
 
 <PageTitle>Инвентаризация</PageTitle>
 
-@if (!_isBusy && _pendingOperation is { } pending)
+@if (_pendingDeletion is not null && !_isBusy)
 {
-    <MudAlert Severity="Severity.Info" Class="mb-3">
-        Операция «@pending.Label» ожидает подтверждения результата.
-        <MudButton OnClick="RetryAsync" Disabled="@_isBusy" Color="Color.Primary">Повторить</MudButton>
-    </MudAlert>
+    <AuthorizeView Roles="Manager">
+        <MudAlert Severity="Severity.Info" Class="mb-3">
+            Удаление черновика ожидает подтверждения результата.
+            <MudButton Color="Color.Primary" OnClick="RetryAsync">Повторить</MudButton>
+        </MudAlert>
+    </AuthorizeView>
 }
-@if (_operationFailed)
+@if (_operationError is not null)
 {
-    <MudAlert Severity="Severity.Error" Class="mb-3">@_errorMessage</MudAlert>
+    <MudAlert Severity="Severity.Error" Class="mb-3">@_operationError</MudAlert>
+}
+@if (_isLoading)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-3" />
 }
 
-@if (_isLoading && _inventoryCount?.Id != Id)
+@if (_detail is not { } detail)
 {
-    <MudProgressCircular Color="Color.Primary" Indeterminate="true" />
-}
-else if (_inventoryCount is null)
-{
-    <MudAlert Severity="Severity.Warning">Инвентаризация не найдена.</MudAlert>
+    @if (_readError is not null)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-3">@_readError</MudAlert>
+    }
+    <MudButton Href="@BackUrl" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">К списку</MudButton>
 }
 else
 {
-    <AuthorizeView Roles="Operator">
-        <Authorized>
-            @RenderCount(_inventoryCount!, IsDraft)
-        </Authorized>
-        <NotAuthorized>
-            @RenderCount(_inventoryCount!, false)
-        </NotAuthorized>
-    </AuthorizeView>
-}
-
-@code {
-private RenderFragment RenderCount(InventoryCount count, bool canEdit) => @<text>
+    var count = detail.Count;
     <MudStack Spacing="3">
-        <MudStack Row="true" AlignItems="AlignItems.Center">
+        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
             <MudText Typo="Typo.h5">Инвентаризация №@count.Number</MudText>
             <MudSpacer />
-            @if (canEdit)
-            {
-                <MudButton Color="Color.Primary"
-                           Variant="Variant.Filled"
-                           Disabled="@(InputsLocked || UncountedItems > 0)"
-                           StartIcon="@Icons.Material.Filled.Check"
-                           OnClick="PostAsync">
-                    Провести
-                </MudButton>
-                <MudButton Color="Color.Error"
-                           Variant="Variant.Text"
-                           Disabled="@InputsLocked"
-                           StartIcon="@Icons.Material.Filled.DeleteOutline"
-                           OnClick="DeleteDraftAsync">
-                    Удалить черновик
-                </MudButton>
-            }
-            <MudButton Href="inventory-counts" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">
-                К списку
-            </MudButton>
+            <AuthorizeView Roles="Manager">
+                @if (IsDraft)
+                {
+                    <MudButton Color="Color.Error" Variant="Variant.Text" Disabled="@InputsLocked"
+                               StartIcon="@Icons.Material.Filled.DeleteOutline" OnClick="DeleteDraftAsync">
+                        Удалить черновик
+                    </MudButton>
+                }
+            </AuthorizeView>
+            <MudButton Href="@BackUrl" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">К списку</MudButton>
         </MudStack>
 
-
-        <MudPaper Class="pa-4" Elevation="0" Outlined="true">
+        <MudPaper Outlined="true" Elevation="0" Class="pa-4">
             <MudGrid Spacing="2">
                 <MudItem xs="12" sm="4">
                     <MudText Typo="Typo.caption">Склад</MudText>
                     <MudText>@count.Warehouse?.Name</MudText>
                 </MudItem>
                 <MudItem xs="12" sm="4">
-                    <MudText Typo="Typo.caption">Ячейка</MudText>
-                    <MudText><b>@LocationText</b></MudText>
+                    <MudText Typo="Typo.caption">Ячейка и зона</MudText>
+                    <MudText><b>@StorageLocationDisplay.FormatOrDash(count.StorageLocation)</b> · @count.StorageLocation?.Zone?.Name</MudText>
                 </MudItem>
                 <MudItem xs="12" sm="4">
                     <MudText Typo="Typo.caption">Статус</MudText>
                     <DocumentStatusText Status="@count.Status" />
                 </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudText Typo="Typo.caption">Открыто</MudText>
+                    <MudText>@FormatDate(count.CreatedAtUtc)</MudText>
+                    <MudText Typo="Typo.body2">@UserName(count.CreatedBy)</MudText>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudText Typo="Typo.caption">Последнее изменение</MudText>
+                    <MudText>@FormatDate(count.UpdatedAtUtc ?? count.CreatedAtUtc)</MudText>
+                    <MudText Typo="Typo.body2">@UserName(count.UpdatedBy ?? count.CreatedBy)</MudText>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudText Typo="Typo.caption">Проведено</MudText>
+                    <MudText>@FormatDate(count.PostedAtUtc)</MudText>
+                    <MudText Typo="Typo.body2">@UserName(count.PostedBy)</MudText>
+                </MudItem>
             </MudGrid>
             <MudDivider Class="my-3" />
             <MudText>
-                Позиций: @count.Items.Count · Пересчитано: @CountedItems · Осталось: @UncountedItems
+                Позиций @count.Items.Count · Пересчитано @(count.Items.Count(x => x.IsCounted)) ·
+                Осталось @(count.Items.Count(x => !x.IsCounted))
+                @if (!IsDraft)
+                {
+                    <span> · С расхождениями @(count.Items.Count(x => x.DifferenceQuantity is decimal difference && difference != 0))</span>
+                }
             </MudText>
         </MudPaper>
 
-        @if (IsDraft && count.Items.Any(x => x.ConfirmedPickQuantity > 0))
+        @if (IsDraft)
         {
-            <MudAlert Severity="Severity.Warning">
-                Из ячейки уже подтвердили отбор. Пока черновик открыт, отгрузка сборок с этим отбором недоступна.
-            </MudAlert>
+            @if (count.StorageLocation?.ActiveLock is { } hold)
+            {
+                <MudAlert Severity="Severity.Info">
+                    Удержание ячейки — @hold.Reason · @FormatDate(hold.LockedAtUtc) · @UserName(hold.LockedBy)
+                </MudAlert>
+            }
+            else
+            {
+                <MudAlert Severity="Severity.Warning">Удержание ячейки отсутствует.</MudAlert>
+            }
+            @if (count.Items.Any(x => x.ConfirmedPickQuantity > 0))
+            {
+                <MudAlert Severity="Severity.Warning">
+                    Из ячейки уже подтвердили отбор. Пока черновик удерживает ячейку, отгрузка этих сборок недоступна.
+                </MudAlert>
+            }
         }
 
-        @if (canEdit)
-        {
-            <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-                <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Добавить или исправить товар</b></MudText>
-                <MudGrid Spacing="2">
-                    <MudItem xs="12" md="5">
-                        <MudAutocomplete T="InventoryCountSkuSearchResult"
-                                         Value="_selectedSku"
-                                         ValueChanged="SelectSku"
-                                         SearchFunc="SearchSkusAsync"
-                                         ToStringFunc="GetSkuText"
-                                         Label="Наименование, код или штрихкод"
-                                         Disabled="@InputsLocked"
-                                         Clearable="true" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="3">
-                        <MudDatePicker @bind-Date="_manualExpiration" DateFormat="dd.MM.yyyy"
-                                       Label="Срок годности" Editable="true" Clearable="true"
-                                       Disabled="@(InputsLocked || _selectedSku is null || _manualUnknownExpiration)" />
-                        @if (_selectedSku is not null)
-                        {
-                            <MudCheckBox T="bool" @bind-Value="_manualUnknownExpiration" Label="Срок неизвестен"
-                                         Disabled="@(InputsLocked || _manualExpiration.HasValue)" />
-                        }
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudNumericField T="decimal?"
-                                         @bind-Value="_manualQuantity"
-                                         Label="Фактически"
-                                         Format="0.###"
-                                         Min="0" Step="1"
-                                         Disabled="@InputsLocked" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="2">
-                        <MudButton Color="Color.Primary"
-                                   Variant="Variant.Filled"
-                                   FullWidth="true"
-                                   Disabled="@(!CanSaveManualQuantity)"
-                                   OnClick="SaveManualQuantityAsync">
-                            Сохранить
-                        </MudButton>
-                    </MudItem>
-                </MudGrid>
-            </MudPaper>
-        }
-
-        <MudTable Items="SortedItems" Hover="true" Striped="true" Dense="true">
+        <MudTable T="InventoryCountItem" Items="SortedItems" Dense="true" Striped="true" Hover="true">
             <HeaderContent>
-                <MudTh>Товар</MudTh>
-                <MudTh>Срок годности</MudTh>
-                <MudTh>Учёт и отбор</MudTh>
-                <MudTh>Ожидается на полке</MudTh>
-                <MudTh>Фактически</MudTh>
-                <MudTh>Разница</MudTh>
-                @if (canEdit) { <MudTh></MudTh> }
+                <MudTh>Товар</MudTh><MudTh>Срок годности</MudTh><MudTh>Учёт и отбор</MudTh>
+                <MudTh>Ожидается на полке</MudTh><MudTh>Фактически</MudTh><MudTh>Разница</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Товар">
-                    <b class="sku-name">@context.StockKeepingUnit?.Name</b><br />
-                    <MudText Typo="Typo.caption">
-                        Код: @context.StockKeepingUnit?.Code · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")
-                    </MudText>
+                    <b>@(context.StockKeepingUnit?.Name ?? context.StockKeepingUnitId.ToString())</b>
+                    <MudText Typo="Typo.caption">Код @context.StockKeepingUnit?.Code · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudText>
                 </MudTd>
-                <MudTd DataLabel="Срок годности">
-                    @FormatExpiration(context)
-                    @if (canEdit && RequiresExpiration(context) && context.CountedQuantity > 0 && !context.ExpirationConfirmed)
-                    {
-                        <MudButton Size="Size.Small" Disabled="@InputsLocked"
-                                   OnClick="@(() => UpdateQuantityAsync(context, context.CountedQuantity))">
-                            Подтвердить срок
-                        </MudButton>
-                    }
-                </MudTd>
+                <MudTd DataLabel="Срок годности">@FormatExpiration(context)</MudTd>
                 <MudTd DataLabel="Учёт и отбор">
                     <MudText Typo="Typo.body2">По учёту @FormatQuantity(context.ExpectedQuantity)</MudText>
+                    <MudText Typo="Typo.body2">Уже отобрано @FormatQuantity(context.ConfirmedPickQuantity)</MudText>
                     @if (IsDraft)
                     {
-                        <MudText Typo="Typo.body2">Закреплено @FormatQuantity(_details?.GetRouteReservedQuantity(context))</MudText>
+                        <MudText Typo="Typo.body2">Закреплено @FormatQuantity(detail.GetRouteReservedQuantity(context))</MudText>
                     }
-                    <MudText Typo="Typo.body2">Уже отобрано @FormatQuantity(context.ConfirmedPickQuantity)</MudText>
                 </MudTd>
                 <MudTd DataLabel="Ожидается на полке">@FormatQuantity(context.ExpectedPhysicalQuantity)</MudTd>
-                <MudTd DataLabel="Фактически">
-                    @if (canEdit)
-                    {
-                        <MudNumericField T="decimal?"
-                                         @key="(context.Id, _quantityEditorVersion)"
-                                         Value="context.CountedQuantity"
-                                         ValueChanged="quantity => UpdateQuantityAsync(context, quantity)"
-                                         Format="0.###"
-                                         Min="0" Step="1"
-                                         Disabled="@InputsLocked"
-                                         Placeholder="Не пересчитано"
-                                         Variant="Variant.Text" />
-                    }
-                    else
-                    {
-                        @FormatQuantity(context.CountedQuantity)
-                    }
+                <MudTd DataLabel="Фактически">@(context.CountedQuantity.HasValue ? FormatQuantity(context.CountedQuantity) : "Не пересчитано")</MudTd>
+                <MudTd DataLabel="Разница">
+                    <MudText Color="@(context.DifferenceQuantity is decimal diff && diff != 0 ? Color.Error : Color.Default)">@FormatDifference(context.DifferenceQuantity)</MudText>
                 </MudTd>
-                <MudTd DataLabel="Разница">@FormatQuantity(context.DifferenceQuantity)</MudTd>
-                @if (canEdit)
-                {
-                    <MudTd>
-                        @if (!context.IsExpected)
-                        {
-                            <MudIconButton Icon="@Icons.Material.Filled.DeleteOutline"
-                                           Color="Color.Error"
-                                           Disabled="@InputsLocked"
-                                           OnClick="@(() => RemoveItemAsync(context))" />
-                        }
-                    </MudTd>
-                }
             </RowTemplate>
+            <NoRecordsContent>
+                <MudText>Товарных позиций нет.</MudText>
+            </NoRecordsContent>
+        </MudTable>
+
+        @if (!IsDraft)
+        {
+            <MudText Typo="Typo.h6">Движения</MudText>
+            <MudTable T="InventoryMovement" Items="detail.Movements" Dense="true" Striped="true" Hover="true">
+                <HeaderContent>
+                    <MudTh>Товар</MudTh><MudTh>Срок годности</MudTh><MudTh>Источник</MudTh><MudTh>Назначение</MudTh>
+                    <MudTh>Количество</MudTh><MudTh>Проведено</MudTh><MudTh>Сотрудник</MudTh>
+                </HeaderContent>
+                <RowTemplate>
+                    <MudTd DataLabel="Товар">
+                        @(context.StockKeepingUnit?.Name ?? context.StockKeepingUnitId.ToString())
+                        <MudText Typo="Typo.caption">@(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudText>
+                    </MudTd>
+                    <MudTd DataLabel="Срок годности">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "—")</MudTd>
+                    <MudTd DataLabel="Источник">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
+                    <MudTd DataLabel="Назначение">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
+                    <MudTd DataLabel="Количество">@FormatDifference(context.SourceStorageLocationId.HasValue ? -context.Quantity : context.Quantity)</MudTd>
+                    <MudTd DataLabel="Проведено">@FormatDate(context.PostedAtUtc)</MudTd>
+                    <MudTd DataLabel="Сотрудник">@UserName(context.ConfirmedBy)</MudTd>
+                </RowTemplate>
+                <NoRecordsContent><MudText>Корректирующих движений нет.</MudText></NoRecordsContent>
+            </MudTable>
+        }
+
+        <MudText Typo="Typo.h6">История действий</MudText>
+        <MudTable T="InventoryCountReportAudit" Items="detail.Audit" Dense="true" Striped="true">
+            <HeaderContent>
+                <MudTh>Время</MudTh><MudTh>Сотрудник</MudTh><MudTh>Действие</MudTh><MudTh>Товар</MudTh><MudTh>Факт</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Время">@FormatDate(context.OccurredAtUtc)</MudTd>
+                <MudTd DataLabel="Сотрудник">@UserName(context.ActorId)</MudTd>
+                <MudTd DataLabel="Действие">@EventLabel(context)</MudTd>
+                <MudTd DataLabel="Товар">@AuditItem(context)</MudTd>
+                <MudTd DataLabel="Факт">@FormatQuantity(context.CountedQuantity)</MudTd>
+            </RowTemplate>
+            <NoRecordsContent><MudText>Сохранённых событий аудита нет.</MudText></NoRecordsContent>
         </MudTable>
     </MudStack>
-</text>;
 }

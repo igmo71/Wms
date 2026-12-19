@@ -202,6 +202,8 @@ public static class DependencyInjection
         services.AddScoped<GetMixedStockViolations>();
         services.AddScoped<ICellStockStatementStore, CellStockStatementStore>();
         services.AddScoped<GetCellStockStatement>();
+        services.AddScoped<IInventoryCountReportStore, InventoryCountReportStore>();
+        services.AddScoped<GetInventoryCountReport>();
         services.AddSingleton(TimeProvider.System);
 
         return services;

@@ -288,6 +288,81 @@ public sealed class InventorySafetyTests(SqlDatabase database)
             x.StorageLocationId == setup.LocationId)).OwnerId);
     }
 
+    [Fact]
+    public async Task Inventory_count_manager_deletes_draft_once_and_preserves_a_new_hold()
+    {
+        var setup = await CreateCountSetup(10m);
+        var service = CountService(database);
+        var start = new StartInventoryCountCommand(setup.WarehouseId, setup.LocationId);
+        var countId = Value(await service.StartAsync(start, Command("counter")));
+        var denied = Command("counter");
+        Error(await service.DeleteDraftAsManagerAsync(countId, denied), OperationErrorType.Conflict);
+
+        await using (var verifyDenied = database.CreateDbContext())
+        {
+            Assert.True(await verifyDenied.InventoryCounts.AnyAsync(x => x.Id == countId));
+            Assert.Equal(countId, (await verifyDenied.StorageLocationLocks.SingleAsync(x =>
+                x.StorageLocationId == setup.LocationId)).OwnerId);
+        }
+
+        var manager = Command("count-manager");
+        Assert.Equal(countId, Value(await service.DeleteDraftAsManagerAsync(countId, manager)));
+
+        await using (var verifyDeleted = database.CreateDbContext())
+        {
+            Assert.False(await verifyDeleted.InventoryCounts.AnyAsync(x => x.Id == countId));
+            Assert.False(await verifyDeleted.InventoryCountItems.AnyAsync(x => x.InventoryCountId == countId));
+            Assert.False(await verifyDeleted.StorageLocationLocks.AnyAsync(x => x.StorageLocationId == setup.LocationId));
+            Assert.Equal(10m, (await verifyDeleted.InventoryBalances.SingleAsync(x => x.Id == setup.ExpectedBalanceId)).Quantity);
+            Assert.False(await verifyDeleted.InventoryMovements.AnyAsync(x => x.RecorderId == countId));
+        }
+
+        var newId = Value(await service.StartAsync(start, Command("counter")));
+        Assert.Equal(countId, Value(await service.DeleteDraftAsManagerAsync(countId, manager)));
+        await using var verify = database.CreateDbContext();
+        Assert.Equal(newId, (await verify.StorageLocationLocks.SingleAsync(x =>
+            x.StorageLocationId == setup.LocationId)).OwnerId);
+        Assert.True(await verify.InventoryCounts.AnyAsync(x => x.Id == newId));
+        var audit = Assert.Single(await verify.WarehouseAuditEvents.Where(x =>
+            x.StorageLocationId == setup.LocationId && x.EventType == "inventory-count.manager-delete-draft").ToListAsync());
+        Assert.Equal("count-manager", audit.ActorUserId);
+        Assert.Equal(manager.RequestId, audit.RequestId);
+    }
+
+    [Fact]
+    public async Task Inventory_count_manager_delete_and_post_cannot_both_succeed()
+    {
+        var setup = await CreateCountSetup(10m);
+        var service = CountService(database);
+        var countId = Value(await service.StartAsync(new(setup.WarehouseId, setup.LocationId), Command("counter")));
+        var item = (await LoadCount(countId)).Items.Single();
+        Value(await service.SetCountedQuantityAsync(new(countId, item.Id, 8m), Command("counter")));
+
+        var outcomes = await Task.WhenAll(service.PostAsync(countId, Command("counter")),
+            service.DeleteDraftAsManagerAsync(countId, Command("count-manager")));
+        Assert.NotEqual(outcomes[0].IsSuccess, outcomes[1].IsSuccess);
+        Error(outcomes.Single(x => !x.IsSuccess), OperationErrorType.Conflict);
+
+        await using var verify = database.CreateDbContext();
+        Assert.False(await verify.StorageLocationLocks.AnyAsync(x => x.StorageLocationId == setup.LocationId));
+        var count = await verify.InventoryCounts.SingleOrDefaultAsync(x => x.Id == countId);
+        var balance = await verify.InventoryBalances.SingleAsync(x => x.Id == setup.ExpectedBalanceId);
+        var movements = await verify.InventoryMovements.Where(x => x.RecorderId == countId).ToListAsync();
+        if (outcomes[0].IsSuccess)
+        {
+            Assert.NotNull(count);
+            Assert.Equal(InventoryCountStatus.Posted, count.Status);
+            Assert.Equal(8m, balance.Quantity);
+            Assert.Equal(2m, Assert.Single(movements).Quantity);
+        }
+        else
+        {
+            Assert.Null(count);
+            Assert.Equal(10m, balance.Quantity);
+            Assert.Empty(movements);
+        }
+    }
+
     private async Task<CountSetup> CreateCountSetup(decimal quantity, bool allowsMultipleSkus = false,
         ZoneType zoneType = ZoneType.Storage, DateOnly? expirationDate = null)
     {

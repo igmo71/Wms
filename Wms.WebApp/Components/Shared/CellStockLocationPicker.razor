@@ -52,6 +52,7 @@
     [Parameter] public string? UserId { get; set; }
     [Parameter, EditorRequired] public Guid WarehouseId { get; set; }
     [Parameter] public Guid? InitialLocationId { get; set; }
+    [Parameter] public IReadOnlyList<CellStockLocation>? AvailableLocations { get; set; }
 
     private readonly CancellationTokenSource _lifetime = new();
     private IReadOnlyCollection<ITreeItemData<CellStockLocation>> _treeItems = [];
@@ -69,15 +70,18 @@
 
         try
         {
-            var result = await Report.ReadLocationsAsync(UserId, WarehouseId, ct);
-            ct.ThrowIfCancellationRequested();
-            if (!result.IsSuccess)
+            var locations = AvailableLocations;
+            if (locations is null)
             {
-                _error = result.Error!.Message;
-                return;
+                var result = await Report.ReadLocationsAsync(UserId, WarehouseId, ct);
+                ct.ThrowIfCancellationRequested();
+                if (!result.IsSuccess)
+                {
+                    _error = result.Error!.Message;
+                    return;
+                }
+                locations = result.Value!;
             }
-
-            var locations = result.Value!;
             _treeItems = StorageLocationTree.Build(locations, location => location.Id, location => location.ParentId);
             _selected = locations.FirstOrDefault(location => location.Id == InitialLocationId);
         }
