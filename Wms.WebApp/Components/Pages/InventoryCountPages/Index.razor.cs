@@ -1,169 +1,334 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
-using MudBlazor;
-using System.Security.Claims;
-using Wms.Application.Inventory.Counts;
-using Wms.Application.Commands;
-using Wms.Common;
-using Wms.Data;
+using Wms.Application.Reports;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.WebApp.Components.Pages.InventoryCountPages;
 
-public partial class Index
+public partial class Index : IDisposable
 {
-    [Inject] private InventoryCountQueryService InventoryCountQueryService { get; set; } = null!;
-    [Inject] private StockAvailabilityStore StockAvailability { get; set; } = null!;
-    [Inject] private ApplicationUserQueryService ApplicationUserQueryService { get; set; } = null!;
-    [Inject] private InventoryCountCommandService InventoryCountCommandService { get; set; } = null!;
-    [Inject] private WarehouseQueries WarehouseQueries { get; set; } = null!;
-    [Inject] private NavigationManager NavigationManager { get; set; } = null!;
-    [Inject] private AuthenticationStateProvider AuthenticationStateProvider { get; set; } = null!;
-    [Inject] private ILogger<Index> Logger { get; set; } = null!;
+    private const int PageSize = 25;
+
+    [SupplyParameterFromQuery(Name = "from")] public string? FromQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? ToQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "warehouse")] public string? WarehouseQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "zone")] public string? ZoneQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "location")] public string? LocationQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "employee")] public string? EmployeeQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "sku")] public string? SkuQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "status")] public string? StatusQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "differences")] public string? DifferenceQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "openDrafts")] public string? OpenDraftsQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? SortQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "descending")] public string? DescendingQuery { get; set; }
+
+    [Inject] private GetInventoryCountReport Report { get; set; } = null!;
+    [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
     [Inject] private CurrentUserWarehouse CurrentUserWarehouse { get; set; } = null!;
+    [Inject] private NavigationManager Navigation { get; set; } = null!;
+    [Inject] private ILogger<Index> Logger { get; set; } = null!;
 
-    private MudDataGrid<InventoryCount> _dataGrid = null!;
-    private bool _warehouseInitialized;
-    private Warehouse? _warehouse;
-    private StorageLocation? _storageLocation;
-    private bool _isCreating;
-    private (StartInventoryCountCommand Command, CommandContext Context)? _pendingStart;
+    private readonly CancellationTokenSource _lifetime = new();
+    private string? _userId;
+    private Guid? _preferredWarehouse;
+    private InventoryCountReportLookups _lookups = new([], [], []);
+    private DateTime? _from;
+    private DateTime? _to;
+    private Guid? _warehouseId;
+    private Guid? _zoneId;
+    private CellStockLocation? _location;
+    private InventoryCountReportUser? _employee;
+    private CellStockSku? _sku;
+    private InventoryCountStatus? _status;
+    private InventoryCountDifferenceFilter _differences;
+    private bool _openDrafts;
+    private InventoryCountHistorySort _sort;
+    private bool _descending = true;
+    private InventoryCountHistoryFilter? _applied;
+    private InventoryCountHistoryResult? _result;
+    private bool _loading;
+    private string? _error;
+    private int _page;
+    private int _version;
+    private bool _disposed;
 
-    private bool _createFailed;
-    private string? _errorMessage;
-    private IReadOnlyDictionary<string, string> _userNames = new Dictionary<string, string>();
-    private bool InputsLocked => _isCreating || _pendingStart is not null;
+    private int PageCount => _result is null || _result.TotalItems == 0 ? 1
+        : (_result.TotalItems - 1) / PageSize + 1;
 
     protected override async Task OnInitializedAsync()
     {
-        _warehouse = await CurrentUserWarehouse.ReadAsync();
-        _warehouseInitialized = true;
+        _userId = (await Authentication.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+        _preferredWarehouse = (await CurrentUserWarehouse.ReadAsync(_lifetime.Token))?.Id;
     }
 
-    private async Task<GridData<InventoryCount>> LoadServerDataAsync(
-        GridState<InventoryCount> state,
-        CancellationToken cancellationToken)
+    protected override async Task OnParametersSetAsync()
     {
-        var sortDefinition = state.SortDefinitions.FirstOrDefault();
-        var result = await InventoryCountQueryService.ListAsync(new ListQuery
-        {
-            SortBy = sortDefinition?.SortBy,
-            SortDescending = sortDefinition?.Descending ?? true,
-            Skip = state.Page * state.PageSize,
-            Take = state.PageSize
-        }, cancellationToken);
+        var version = ++_version;
+        _loading = true;
+        _error = null;
+        _result = null;
+        _applied = null;
+        _page = 0;
+        var parsed = InventoryCountReportNavigation.ParseHistory(new Uri(Navigation.Uri), Report.Today, _preferredWarehouse);
+        var filter = parsed.Value ?? InventoryCountReportNavigation.Default(Report.Today, _preferredWarehouse);
+        _from = filter.Scope.From.ToDateTime(TimeOnly.MinValue);
+        _to = filter.Scope.To.ToDateTime(TimeOnly.MinValue);
+        _warehouseId = filter.Scope.WarehouseId;
+        _zoneId = filter.Scope.ZoneId;
+        _status = filter.OpenDraftsOnly ? InventoryCountStatus.Draft : filter.Status;
+        _openDrafts = filter.OpenDraftsOnly;
+        _differences = _openDrafts ? InventoryCountDifferenceFilter.Any : filter.Differences;
+        _sort = filter.Sort;
+        _descending = filter.Descending;
+        _location = null;
+        _employee = null;
+        _sku = null;
 
-        _userNames = await ApplicationUserQueryService.GetUserNamesAsync(
-            result.Items.Select(x => x.PostedBy), cancellationToken);
-
-        return new GridData<InventoryCount>
-        {
-            Items = result.Items,
-            TotalItems = result.TotalItems
-        };
-    }
-
-    private string GetUserName(string? userId) => string.IsNullOrWhiteSpace(userId)
-        ? "—"
-        : _userNames.TryGetValue(userId, out var userName)
-            ? userName
-            : "Пользователь не найден";
-
-    private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
-    {
-        var result = await WarehouseQueries.ListAsync(new ListQuery
-        {
-            SearchString = searchText,
-            SortBy = "Name",
-            Take = 10
-        }, ct);
-
-        return result.Items;
-    }
-
-    private Task OnWarehouseChanged(Warehouse? warehouse)
-    {
-        _warehouse = warehouse;
-        _storageLocation = null;
-        return Task.CompletedTask;
-    }
-
-    private async Task<IEnumerable<StorageLocation>> SearchStorageLocationsAsync(
-        string? searchText,
-        CancellationToken ct)
-    {
-        if (_warehouse is null)
-            return [];
-
-        return await StockAvailability.SearchStorageCellsAsync(_warehouse.Id, searchText, ct);
-    }
-
-    private static string GetLocationText(StorageLocation? location) =>
-        location is null ? string.Empty : $"{StorageLocationDisplay.Format(location)} · {location.Zone?.Name}";
-
-    private async Task CreateAsync()
-    {
-        if (InputsLocked || _warehouse is not Warehouse warehouse || _storageLocation is not StorageLocation location)
-            return;
-        var command = new StartInventoryCountCommand(warehouse.Id, location.Id);
-        _isCreating = true;
-        _createFailed = false;
         try
         {
-            var userId = await GetCurrentUserIdAsync();
-            if (userId is null)
+            var lookup = await Report.ReadLookupsAsync(_userId, _warehouseId, _lifetime.Token);
+            if (!IsCurrent(version))
+                return;
+            if (!lookup.IsSuccess)
             {
-                SetError("Не удалось определить текущего пользователя.");
+                _error = lookup.Error!.Message;
+                var fallback = await Report.ReadLookupsAsync(_userId, null, _lifetime.Token);
+                if (IsCurrent(version) && fallback.IsSuccess)
+                    _lookups = fallback.Value!;
                 return;
             }
-            _pendingStart = (command, new(Guid.NewGuid(), userId));
+
+            _lookups = lookup.Value!;
+            if (filter.Scope.LocationId is Guid locationId)
+            {
+                _location = _lookups.Locations.FirstOrDefault(x => x.Id == locationId);
+                if (_location is null)
+                {
+                    _error = "Адресная область из ссылки недоступна на выбранном складе.";
+                    return;
+                }
+            }
+
+            if (filter.Scope.UserId is { } employeeId)
+            {
+                var users = await Report.SearchUsersAsync(_userId, null, employeeId, _lifetime.Token);
+                if (!IsCurrent(version))
+                    return;
+                if (!users.IsSuccess)
+                {
+                    _error = users.Error!.Message;
+                    return;
+                }
+                _employee = users.Value!.FirstOrDefault();
+            }
+
+            if (filter.Scope.SkuId is Guid skuId)
+            {
+                var skus = await Report.SearchSkusAsync(_userId, null, skuId, _lifetime.Token);
+                if (!IsCurrent(version))
+                    return;
+                if (!skus.IsSuccess)
+                {
+                    _error = skus.Error!.Message;
+                    return;
+                }
+                _sku = skus.Value!.FirstOrDefault() ?? new CellStockSku(skuId, "Товар не найден", skuId.ToString(), null);
+            }
+
+            if (!parsed.IsSuccess)
+            {
+                _error = parsed.Error!.Message;
+                return;
+            }
+
+            _applied = filter;
+            await ReadPageAsync(filter, 0, version);
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Failed to identify inventory count user.");
-            SetError("Не удалось определить текущего пользователя.");
+            if (IsCurrent(version))
+            {
+                Logger.LogError(exception, "Failed to initialize inventory count history.");
+                _error = "Не удалось загрузить фильтры истории инвентаризации.";
+            }
         }
-        finally { _isCreating = false; }
-        if (_pendingStart is not null)
-            await RetryAsync();
+        finally
+        {
+            if (IsCurrent(version))
+                _loading = false;
+        }
     }
 
-    private async Task RetryAsync()
+    private async Task ChangeWarehouseAsync(Guid? warehouseId)
     {
-        if (_isCreating || _pendingStart is not { } pending)
-            return;
-        _isCreating = true;
-        _createFailed = false;
+        var version = ++_version;
+        _warehouseId = warehouseId;
+        _lookups = new(_lookups.Warehouses, [], []);
+        _zoneId = null;
+        _location = null;
+        ClearReport();
+        _loading = true;
         try
         {
-            if (await GetCurrentUserIdAsync() != pending.Context.UserId)
-            {
-                SetError("Повторите операцию под пользователем, который её начал.");
+            var result = await Report.ReadLookupsAsync(_userId, warehouseId, _lifetime.Token);
+            if (!IsCurrent(version))
                 return;
+            if (result.IsSuccess)
+                _lookups = result.Value!;
+            else
+                _error = result.Error!.Message;
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
+        }
+        catch (Exception exception)
+        {
+            if (IsCurrent(version))
+            {
+                Logger.LogError(exception, "Failed to load inventory count warehouse filters.");
+                _error = "Не удалось загрузить складскую топологию.";
             }
-            var result = await InventoryCountCommandService.StartAsync(pending.Command, pending.Context);
-            if (result.IsSuccess || result.Error?.Type != OperationErrorType.Failure)
-                _pendingStart = null;
+        }
+        finally
+        {
+            if (IsCurrent(version))
+                _loading = false;
+        }
+    }
+
+    private void ClearReport()
+    {
+        _result = null;
+        _applied = null;
+        _error = null;
+        _page = 0;
+    }
+
+    private Task OpenDraftsChangedAsync()
+    {
+        if (_openDrafts)
+        {
+            _status = InventoryCountStatus.Draft;
+            _differences = InventoryCountDifferenceFilter.Any;
+            if (_from is null || _to is null || _from.Value.Date > _to.Value.Date)
+            {
+                var defaults = InventoryCountReportNavigation.Default(Report.Today, _warehouseId);
+                _from = defaults.Scope.From.ToDateTime(TimeOnly.MinValue);
+                _to = defaults.Scope.To.ToDateTime(TimeOnly.MinValue);
+            }
+        }
+        else
+            _status = null;
+
+        ClearReport();
+        return ApplyAsync();
+    }
+
+    private async Task ApplyAsync()
+    {
+        if (_from is not DateTime from || _to is not DateTime to || from.Date > to.Date)
+        {
+            _error = "Укажите корректные даты начала и окончания периода.";
+            return;
+        }
+
+        var scope = new InventoryCountReportScope(DateOnly.FromDateTime(from), DateOnly.FromDateTime(to),
+            _warehouseId, _zoneId, _location?.Id, _employee?.Id, _sku?.Id);
+        var filter = new InventoryCountHistoryFilter(scope, _status, _differences, _openDrafts, _sort, _descending);
+        var url = InventoryCountReportNavigation.ListUrl(filter);
+        if (!string.Equals(Navigation.ToAbsoluteUri(url).AbsoluteUri, Navigation.Uri, StringComparison.Ordinal))
+        {
+            Navigation.NavigateTo(url);
+            return;
+        }
+
+        _applied = filter;
+        await LoadPageAsync(0);
+    }
+
+    private Task PreviousPageAsync() => LoadPageAsync(_page - 1);
+    private Task NextPageAsync() => LoadPageAsync(_page + 1);
+
+    private async Task LoadPageAsync(int page)
+    {
+        if (_applied is not { } filter || page < 0)
+            return;
+        var version = ++_version;
+        _loading = true;
+        _error = null;
+        try
+        {
+            await ReadPageAsync(filter, page, version);
+        }
+        finally
+        {
+            if (IsCurrent(version))
+                _loading = false;
+        }
+    }
+
+    private async Task ReadPageAsync(InventoryCountHistoryFilter filter, int page, int version)
+    {
+        try
+        {
+            var result = await Report.ReadHistoryAsync(_userId, filter, page * PageSize, PageSize, _lifetime.Token);
+            if (!IsCurrent(version))
+                return;
             if (!result.IsSuccess)
             {
-                SetError(result.Error?.Message ?? "Не удалось создать инвентаризацию.");
+                _result = null;
+                _error = result.Error!.Message;
                 return;
             }
-            NavigationManager.NavigateTo($"inventory-counts/{result.Value}");
+
+            _result = result.Value!;
+            _page = _result.TotalItems == 0 ? 0 : page;
+            if (_result.TotalItems > 0 && _result.Rows.Count == 0 && page > 0)
+                await ReadPageAsync(filter, (_result.TotalItems - 1) / PageSize, version);
+        }
+        catch (OperationCanceledException) when (_disposed)
+        {
         }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Failed to start inventory count for {StorageLocationId}.", pending.Command.StorageLocationId);
-            SetError("Не удалось создать инвентаризацию.");
+            if (IsCurrent(version))
+            {
+                Logger.LogError(exception, "Failed to load inventory count history.");
+                _result = null;
+                _error = "Не удалось сформировать историю инвентаризаций. Повторите запрос.";
+            }
         }
-        finally { _isCreating = false; }
     }
 
-    private void SetError(string message) { _createFailed = true; _errorMessage = message; }
-
-    private async Task<string?> GetCurrentUserIdAsync()
+    private async Task<IEnumerable<CellStockSku>> SearchSkusAsync(string? value, CancellationToken ct)
     {
-        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        return authenticationState.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var result = await Report.SearchSkusAsync(_userId, value, ct: ct);
+        return result.IsSuccess ? result.Value! : [];
+    }
+
+    private async Task<IEnumerable<InventoryCountReportUser>> SearchUsersAsync(string? value, CancellationToken ct)
+    {
+        var result = await Report.SearchUsersAsync(_userId, value, ct: ct);
+        return result.IsSuccess ? result.Value! : [];
+    }
+
+    private static string SkuLabel(CellStockSku? sku) =>
+        sku is null ? string.Empty : $"{sku.Name ?? "Без наименования"} · {sku.Code ?? "—"}";
+    private bool IsCurrent(int version) => !_disposed && _version == version;
+    private string DetailsUrl(Guid id) => _applied is { } filter
+        ? InventoryCountReportNavigation.DetailUrl(id, filter) : $"{InventoryCountReportNavigation.Path}/{id}";
+    private string FormatDate(DateTimeOffset? value) =>
+        value is DateTimeOffset date ? Report.ToLocalTime(date).ToString("dd.MM.yyyy HH:mm") : "—";
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _lifetime.Cancel();
+        _lifetime.Dispose();
     }
 }

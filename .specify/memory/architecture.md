@@ -372,6 +372,10 @@ lock before reading or changing the held draft. Count lines have a unique
 document/SKU/nullable-expiration key. The count command validates the final cell
 composition before staging movements through the shared handler. Count and
 SKU-mixing audit events reference their cell.
+Web inventory count history uses Application report contracts and an EF read
+store. The detail read identifies count audit events by the cell and exact
+InventoryCountId recorded in event JSON. Manager and Operator draft-deletion
+entries share the command effect with distinct receipt and audit command types.
 
 Direct transfers use one Application command with both locations locked in ID
 order. It compares the source composition snapshot and checks final SKU mixing

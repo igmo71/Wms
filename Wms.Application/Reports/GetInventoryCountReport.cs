@@ -1,0 +1,72 @@
+using Wms.Application.Authorization;
+using Wms.Common;
+using Wms.Domain.Enums;
+
+namespace Wms.Application.Reports;
+
+public sealed class GetInventoryCountReport(IInventoryCountReportStore store, WarehousePermission permission,
+    TimeProvider timeProvider)
+{
+    public DateOnly Today => DateOnly.FromDateTime(timeProvider.GetLocalNow().DateTime);
+    public DateTimeOffset ToLocalTime(DateTimeOffset value) => TimeZoneInfo.ConvertTime(value, timeProvider.LocalTimeZone);
+
+    public Task<OperationResult<InventoryCountReportLookups>> ReadLookupsAsync(string? userId, Guid? warehouseId,
+        CancellationToken ct = default) =>
+        ReadAsync(userId, () => store.ReadLookupsAsync(warehouseId, ct), ct);
+
+    public Task<OperationResult<IReadOnlyList<CellStockSku>>> SearchSkusAsync(string? userId, string? text,
+        Guid? id = null, CancellationToken ct = default) =>
+        ReadAsync(userId, () => store.SearchSkusAsync(text, id, ct), ct);
+
+    public Task<OperationResult<IReadOnlyList<InventoryCountReportUser>>> SearchUsersAsync(string? userId,
+        string? text, string? id = null, CancellationToken ct = default) =>
+        ReadAsync(userId, () => store.SearchUsersAsync(text, id, ct), ct);
+
+    public Task<OperationResult<InventoryCountHistoryResult>> ReadHistoryAsync(string? userId,
+        InventoryCountHistoryFilter filter, int skip, int take, CancellationToken ct = default) =>
+        ReadAsync(userId, () => ReadHistoryCoreAsync(filter, skip, take, ct), ct);
+
+    public Task<OperationResult<InventoryCountReportDetail>> ReadDetailAsync(string? userId, Guid id,
+        CancellationToken ct = default) =>
+        ReadAsync(userId, () => store.ReadDetailAsync(id, ct), ct);
+
+    private Task<OperationResult<InventoryCountHistoryResult>> ReadHistoryCoreAsync(
+        InventoryCountHistoryFilter filter, int skip, int take, CancellationToken ct)
+    {
+        var scope = filter.Scope;
+        if (scope.From == DateOnly.MinValue || scope.To == DateOnly.MaxValue || scope.From > scope.To)
+            return Task.FromResult(OperationResult<InventoryCountHistoryResult>.Failure(
+                OperationError.Invalid("Укажите корректные даты начала и окончания периода.")));
+        if (scope.WarehouseId == Guid.Empty || scope.LocationId == Guid.Empty || scope.ZoneId == Guid.Empty
+            || scope.SkuId == Guid.Empty || (scope.WarehouseId is null && (scope.ZoneId.HasValue || scope.LocationId.HasValue)))
+            return Task.FromResult(OperationResult<InventoryCountHistoryResult>.Failure(
+                OperationError.Invalid("Выберите корректный склад и адресную область.")));
+        if (skip < 0 || take < 1 || !Enum.IsDefined(filter.Sort) || !Enum.IsDefined(filter.Differences)
+            || (filter.Status.HasValue && !Enum.IsDefined(filter.Status.Value)))
+            return Task.FromResult(OperationResult<InventoryCountHistoryResult>.Failure(
+                OperationError.Invalid("Некорректные параметры истории инвентаризации.")));
+
+        if (filter.OpenDraftsOnly)
+            filter = filter with { Status = InventoryCountStatus.Draft, Differences = InventoryCountDifferenceFilter.Any };
+
+        return store.ReadHistoryAsync(filter, StartOfDay(scope.From), StartOfDay(scope.To.AddDays(1)), skip, take, ct);
+    }
+
+    private async Task<OperationResult<T>> ReadAsync<T>(string? userId,
+        Func<Task<OperationResult<T>>> read, CancellationToken ct)
+    {
+        var access = await permission.RequireOperatorOrManagerAsync(userId, ct);
+        if (!access.IsSuccess)
+            return access.Error!;
+        return await read();
+    }
+
+    private DateTimeOffset StartOfDay(DateOnly date)
+    {
+        var local = date.ToDateTime(TimeOnly.MinValue);
+        var zone = timeProvider.LocalTimeZone;
+        while (zone.IsInvalidTime(local))
+            local = local.AddMinutes(1);
+        return new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone));
+    }
+}

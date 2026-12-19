@@ -19,11 +19,18 @@ public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> 
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
 
+        return await ReadAsync(dbContext, id, ct);
+    }
+
+    internal static async Task<InventoryCountDetails?> ReadAsync(ApplicationDbContext dbContext, Guid id,
+        CancellationToken ct)
+    {
         var count = await dbContext.InventoryCounts
             .AsNoTracking()
             .Include(x => x.Warehouse)
             .Include(x => x.StorageLocation)
                 .ThenInclude(x => x!.Zone)
+            .Include(x => x.StorageLocation).ThenInclude(x => x!.ActiveLock)
             .Include(x => x.Items.OrderBy(x => x.LineNumber))
                 .ThenInclude(x => x.StockKeepingUnit)
                     .ThenInclude(x => x!.BaseUnitOfMeasure)
@@ -35,41 +42,6 @@ public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> 
             ? await InventoryCountStore.LoadRouteReservationsAsync(dbContext, count.WarehouseId, count.StorageLocationId, ct)
             : null;
         return new(count, routeReservations);
-    }
-
-    public async Task<ListResult<InventoryCount>> ListAsync(ListQuery listQuery, CancellationToken ct = default)
-    {
-        await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
-
-        IQueryable<InventoryCount> query = dbContext.InventoryCounts
-            .AsNoTracking()
-            .Include(x => x.Warehouse)
-            .Include(x => x.StorageLocation)
-                .ThenInclude(x => x!.Zone);
-
-        var totalItems = await query.CountAsync(ct);
-
-        query = listQuery.SortBy switch
-        {
-            "CreatedAtUtc" => listQuery.SortDescending ? query.OrderByDescending(x => x.CreatedAtUtc) : query.OrderBy(x => x.CreatedAtUtc),
-            "Number" => listQuery.SortDescending ? query.OrderByDescending(x => x.Number) : query.OrderBy(x => x.Number),
-            "Date" => listQuery.SortDescending ? query.OrderByDescending(x => x.Date) : query.OrderBy(x => x.Date),
-            "PostedAtUtc" => listQuery.SortDescending ? query.OrderByDescending(x => x.PostedAtUtc) : query.OrderBy(x => x.PostedAtUtc),
-            "Warehouse" or "Warehouse.Name" => listQuery.SortDescending ? query.OrderByDescending(x => x.Warehouse!.Name) : query.OrderBy(x => x.Warehouse!.Name),
-            "Status" => listQuery.SortDescending ? query.OrderByDescending(x => x.Status) : query.OrderBy(x => x.Status),
-            _ => query.OrderByDescending(x => x.CreatedAtUtc)
-        };
-
-        var items = await query
-            .Skip(listQuery.Skip)
-            .Take(listQuery.Take)
-            .ToListAsync(ct);
-
-        return new ListResult<InventoryCount>
-        {
-            Items = items,
-            TotalItems = totalItems
-        };
     }
 
     public async Task<IReadOnlyList<InventoryCount>> ListDraftsAsync(

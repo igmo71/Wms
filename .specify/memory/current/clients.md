@@ -142,22 +142,31 @@ labels through its media settings.
 
 Web and TSD «Инвентаризация» show signed accounting stock, confirmed picks
 awaiting shipment, expected shelf quantity and counted fact by SKU and
-expiration group. Open drafts also show current route reservations. Web warns
-that the hold delays shipment when there are confirmed picks. TSD shows that
-the draft holds the cell and separately notes any confirmed picks. The displayed
-expected shelf quantity has a minimum of zero. On TSD, a scan adds one to the
-confirmed group.
-Web keeps the existing inventory count table visible while saving and reloading
-the draft. The retry banner appears when the operation has returned without a
-confirmed result.
-When a date is required, the operator can choose an existing date, enter the
-label date or select «Срок неизвестен». On TSD, manual search opens from the
-toolbar and can add a discovered group and set its quantity. The SKU cards
-show each quantity on its own row and the unit beside the SKU name. Posting,
-draft deletion and quantity confirmation stay below the scrolling content.
-The loading indicator has a fixed space above those actions. Posting opens a
-read-only, compact preview of the same SKU cards. On success, TSD returns to
-the inventory count list.
+expiration group. Open drafts also show current route reservations and cell
+hold information. The displayed expected shelf quantity has a minimum of zero.
+
+Web provides a history of count documents with a calendar period, warehouse,
+zone, address area, employee, SKU, status and discrepancy filters. A fresh
+open uses the available default warehouse from the user's profile and the
+current calendar month. The all-warehouses selection and applied filters
+survive navigation to the document and back. The open-drafts filter includes
+older unfinished counts. History totals count posted documents, distinct cells,
+and posted documents with and without discrepancies within the selection.
+When filtering by SKU, discrepancy indicators and totals refer to that SKU.
+The read-only document card shows all item groups, opening and posting actors,
+available audit events and posted correcting movements. A Manager can delete
+an open draft after confirmation and retry an uncertain deletion with its
+original request. The card warns of held-cell shipment restrictions when there
+are confirmed picks.
+
+TSD performs the count. A scan adds one to the confirmed group. When a date is
+required, the operator can choose an existing date, enter the label date or
+select «Срок неизвестен». Manual search opens from the toolbar and can add a
+discovered group and set its quantity. The SKU cards show each quantity on its
+own row and the unit beside the SKU name. Posting, draft deletion and quantity
+confirmation stay below the scrolling content. The loading indicator has a
+fixed space above those actions. Posting opens a read-only, compact preview of
+the same SKU cards. On success, TSD returns to the inventory count list.
 See the [count rules](other-workflows.md#inventory-count).
 
 ## Inventory transfer

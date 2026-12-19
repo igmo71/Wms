@@ -23,10 +23,12 @@ requires `Manager` at execution; imported associations cannot be removed there.
 Changing the SKU expiration-tracking flag also requires `Manager` at execution;
 the one-time opening-stock command may enable it from accepted source rows
 marked `Да` under explicit `Administrator` membership. This command never
-disables an already enabled flag. Inventory count commands require `Operator`,
+disables an already enabled flag. TSD inventory count commands require `Operator`,
 including posting with differences. Manual cell stock correction requires
-`Operator` on TSD and either `Operator` or `Manager` in Web. Web count documents are visible to
-`Operator` and `Manager`. The [cell mixing permission](inventory.md) requires
+`Operator` on TSD and either `Operator` or `Manager` in Web. Web inventory count
+history, its lookups and document cards are visible to
+`Operator` and `Manager`. Web draft deletion checks the explicit `Manager` role at
+execution. The [cell mixing permission](inventory.md) requires
 `Manager` at execution. Zone and cell topology, manual cell holds and address
 label printing require `Manager`.
 Inventory transfer commands require `Operator`. For a complex transfer only
