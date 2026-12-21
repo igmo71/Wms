@@ -89,7 +89,9 @@ Signing in again loads all current role claims. Instant session revocation is no
 provided.
 
 An `ApplicationUser` may have an optional default warehouse. Administrators
-assign only a non-deleted warehouse. Mobile reads it from `/me` on sign-in or
+assign only a non-deleted warehouse. The Web user list displays the assigned
+warehouse name and leaves the column empty for accounts without an assignment.
+Mobile reads it from `/me` on sign-in or
 session restoration and selects it across receiving, shipping, inventory count
 and transfer workflows. A manual warehouse change carries to later workflows
 only while that app process runs; logout, a new sign-in, or app restart resets

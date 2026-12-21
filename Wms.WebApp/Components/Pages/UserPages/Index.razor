@@ -45,6 +45,7 @@
     <Columns>
         <PropertyColumn Property="x => x.DisplayName" Title="Отображаемое имя" Sortable="true" />
         <PropertyColumn Property="x => x.Email" Title="Email" Sortable="true" />
+        <PropertyColumn Property="x => x.DefaultWarehouseName" Title="Склад по умолчанию" Sortable="false" />
         <TemplateColumn Title="Роли" Sortable="false">
             <CellTemplate>@string.Join(", ", context.Item.Roles.Select(GetRoleName))</CellTemplate>
         </TemplateColumn>
