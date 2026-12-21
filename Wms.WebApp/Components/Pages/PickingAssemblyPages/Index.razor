@@ -1,6 +1,7 @@
 @page "/picking-assemblies"
 @attribute [Authorize(Roles = "Operator,Manager")]
 @using Wms.Application.Picking
+@using Wms.Domain.Enums
 
 <PageTitle>Расходные ордера WMS</PageTitle>
 
@@ -14,16 +15,63 @@
     {
         <MudAlert Severity="Severity.Error">@_error</MudAlert>
     }
+    <MudPaper Class="pa-3">
+        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2">
+            <div style="flex: 1 1 175px;">
+                <MudTextField T="string" @bind-Value="_filter" @bind-Value:after="ResetPage"
+                              Immediate="true" Clearable="true" Label="Номер WMS или РО 1С" />
+            </div>
+            <div style="flex: 1 1 145px;">
+                <MudDatePicker Label="Дата создания с" @bind-Date="_dateFrom" @bind-Date:after="ResetPage"
+                               DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" />
+            </div>
+            <div style="flex: 1 1 145px;">
+                <MudDatePicker Label="Дата создания по" @bind-Date="_dateTo" @bind-Date:after="ResetPage"
+                               DateFormat="dd.MM.yyyy" Editable="true" Clearable="true"
+                               Error="@(_dateFrom > _dateTo)" ErrorText="Дата окончания раньше даты начала" />
+            </div>
+            <div style="flex: 1 1 160px;">
+                <MudSelect T="Guid?" @bind-Value="_warehouseId" @bind-Value:after="ResetPage"
+                           Label="Склад" Placeholder="Все склады" Clearable="true">
+                    @foreach (var warehouse in WarehouseOptions)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">@warehouse.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <div style="flex: 1 1 145px;">
+                <MudSelect T="PickingAssemblyStatus?" @bind-Value="_statusFilter" @bind-Value:after="ResetPage"
+                           Label="Статус" Placeholder="Все статусы" Clearable="true">
+                    @foreach (var status in StatusOptions)
+                    {
+                        <MudSelectItem T="PickingAssemblyStatus?" Value="@((PickingAssemblyStatus?)status)">@StatusText(status)</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <div style="flex: 1 1 175px;">
+                <MudTextField T="string" @bind-Value="_responsibleFilter" @bind-Value:after="ResetPage"
+                              Immediate="true" Clearable="true" Label="Ответственный" />
+            </div>
+            <div style="flex: 1 1 185px;">
+                <MudSelect T="WarningFilter?" @bind-Value="_warningFilter" @bind-Value:after="ResetPage"
+                           Label="Предупреждения" Placeholder="Все" Clearable="true">
+                    <MudSelectItem T="WarningFilter?" Value="@((WarningFilter?)WarningFilter.With)">Есть</MudSelectItem>
+                    <MudSelectItem T="WarningFilter?" Value="@((WarningFilter?)WarningFilter.Without)">Нет</MudSelectItem>
+                    <MudSelectItem T="WarningFilter?" Value="@((WarningFilter?)WarningFilter.PendingExchange)">Ожидает обмена с 1С</MudSelectItem>
+                </MudSelect>
+            </div>
+            <MudButton Size="Size.Small" OnClick="ResetFilters">Сбросить</MudButton>
+        </MudStack>
+    </MudPaper>
+
     <MudPaper Class="pa-4">
-        <MudTextField T="string" @bind-Value="_filter" Immediate="true" Clearable="true"
-                      Label="Номер ордера WMS или РО 1С" Class="mb-3" />
         @if (_busy)
         {
             <MudProgressLinear Indeterminate="true" />
         }
         else
         {
-            <MudTable T="PickingAssemblyListItem" Items="Filtered" Dense="true" Hover="true"
+            <MudTable T="PickingAssemblyListItem" Items="Filtered" @bind-CurrentPage="_page" Dense="true" Hover="true"
                       RowsPerPage="15" Elevation="0" RowStyleFunc="OrderRowStyle">
                 <HeaderContent>
                     <MudTh>Ордер WMS</MudTh><MudTh>Склад</MudTh><MudTh>Статус</MudTh>

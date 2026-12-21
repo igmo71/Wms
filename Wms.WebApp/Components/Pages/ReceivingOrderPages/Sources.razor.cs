@@ -6,6 +6,7 @@ using MudBlazor;
 using Wms.Application.Receiving;
 using Wms.Common;
 using Wms.Data;
+using Wms.WebApp.Components.Pages.WarehouseQueuePages;
 
 namespace Wms.WebApp.Components.Pages.ReceivingOrderPages;
 
@@ -24,6 +25,11 @@ public partial class Sources
     private Guid? _appliedDocumentRefKey;
     private (Guid RequestId, Guid[] SourceRefKeys)? _pendingCreate;
     private string? _sourceFilter;
+    private string? _senderFilter;
+    private DateTime? _dateFrom;
+    private DateTime? _dateTo;
+    private string? _statusFilter;
+    private int _page;
     private string? _error;
     private bool _canManage;
     private bool _busy;
@@ -32,10 +38,27 @@ public partial class Sources
     {
         get
         {
-            var matches = string.IsNullOrWhiteSpace(_sourceFilter) ? _sources
-                : _sources.Where(x =>
-                    x.Number?.Contains(_sourceFilter.Trim(), StringComparison.OrdinalIgnoreCase) == true
-                    || x.RefKey.ToString().Contains(_sourceFilter.Trim(), StringComparison.OrdinalIgnoreCase));
+            IEnumerable<ReceivingSourceView> matches = _sources;
+            var sourceFilter = _sourceFilter?.Trim();
+            if (!string.IsNullOrEmpty(sourceFilter))
+                matches = matches.Where(x =>
+                    x.Number?.Contains(sourceFilter, StringComparison.OrdinalIgnoreCase) == true
+                    || x.RefKey.ToString().Contains(sourceFilter, StringComparison.OrdinalIgnoreCase));
+
+            var senderFilter = _senderFilter?.Trim();
+            if (!string.IsNullOrEmpty(senderFilter))
+                matches = matches.Where(x => (x.SenderName ?? x.Sender)?.Contains(
+                    senderFilter, StringComparison.CurrentCultureIgnoreCase) == true);
+
+            if (_dateFrom is not null || _dateTo is not null)
+                matches = matches.Where(x =>
+                    DateTime.TryParse(x.Date, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)
+                    && (_dateFrom is null || date.Date >= _dateFrom.Value.Date)
+                    && (_dateTo is null || date.Date <= _dateTo.Value.Date));
+
+            if (!string.IsNullOrEmpty(_statusFilter))
+                matches = matches.Where(x => WarehouseQueueView.StatusLabel(x.Status) == _statusFilter);
+
             var requestedRefKey = DocumentRefKey;
             var prioritizeRequested = requestedRefKey is Guid
                 && _activeSourceRefKey == requestedRefKey;
@@ -44,6 +67,21 @@ public partial class Sources
                 .ThenBy(x => x.Number, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.RefKey);
         }
+    }
+
+    private IEnumerable<string> StatusOptions => _sources.Select(x => WarehouseQueueView.StatusLabel(x.Status))
+        .Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase);
+
+    private void ResetPage() => _page = 0;
+
+    private void ResetFilters()
+    {
+        _sourceFilter = null;
+        _senderFilter = null;
+        _dateFrom = null;
+        _dateTo = null;
+        _statusFilter = null;
+        ResetPage();
     }
 
     private IEnumerable<ReceivingSourceView> SelectedSources =>
@@ -136,9 +174,12 @@ public partial class Sources
         _activeSourceRefKey = DocumentRefKey;
         _selected.Clear();
         _pendingCreate = null;
-        _sourceFilter = DocumentRefKey is Guid refKey
-            ? _sources.FirstOrDefault(x => x.RefKey == refKey)?.Number
-            : null;
+        ResetFilters();
+        if (DocumentRefKey is Guid refKey)
+        {
+            var number = _sources.FirstOrDefault(x => x.RefKey == refKey)?.Number;
+            _sourceFilter = string.IsNullOrWhiteSpace(number) ? refKey.ToString() : number;
+        }
     }
 
     private async Task ReloadAsync()
@@ -150,10 +191,7 @@ public partial class Sources
             var user = (await Authentication.GetAuthenticationStateAsync()).User;
             _canManage = user.IsInRole(ApplicationRoles.Manager);
             _sources = await ReceivingSources.ListAllAsync();
-            if (DocumentRefKey is Guid requestedRefKey && _activeSourceRefKey == requestedRefKey
-                && string.IsNullOrWhiteSpace(_sourceFilter))
-                _sourceFilter = _sources.FirstOrDefault(x => x.RefKey == requestedRefKey)?.Number
-                    ?? requestedRefKey.ToString();
+            ResetPage();
             _selected.IntersectWith(_sources.Where(x => x.LinkedOrderId is null)
                 .Select(x => x.RefKey));
             if (_activeSourceRefKey is Guid refKey && _sources.All(x => x.RefKey != refKey))

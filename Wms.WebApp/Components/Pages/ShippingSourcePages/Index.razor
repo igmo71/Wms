@@ -2,6 +2,7 @@
 @attribute [Authorize(Roles = "Operator,Manager")]
 @using Wms.Application.Picking
 @using Wms.Common
+@using Wms.Domain.Enums
 
 <PageTitle>1С - Расходный ордер на товары</PageTitle>
 
@@ -15,18 +16,50 @@
     {
         <MudAlert Severity="Severity.Error">@_error</MudAlert>
     }
+    <MudPaper Class="pa-3">
+        <MudGrid Spacing="2" Class="align-center">
+            <MudItem xs="12" sm="6" lg="2">
+                <MudTextField T="string" @bind-Value="_filter" @bind-Value:after="ResetPage"
+                              Immediate="true" Clearable="true" Label="Номер документа 1С" />
+            </MudItem>
+            <MudItem xs="12" sm="6" lg="3">
+                <MudTextField T="string" @bind-Value="_receiverFilter" @bind-Value:after="ResetPage"
+                              Immediate="true" Clearable="true" Label="Получатель" />
+            </MudItem>
+            <MudItem xs="6" sm="4" md="3" lg="2">
+                <MudDatePicker Label="Дата документа с" @bind-Date="_dateFrom" @bind-Date:after="ResetPage"
+                               DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" />
+            </MudItem>
+            <MudItem xs="6" sm="4" md="3" lg="2">
+                <MudDatePicker Label="Дата документа по" @bind-Date="_dateTo" @bind-Date:after="ResetPage"
+                               DateFormat="dd.MM.yyyy" Editable="true" Clearable="true"
+                               Error="@(_dateFrom > _dateTo)" ErrorText="Дата окончания раньше даты начала" />
+            </MudItem>
+            <MudItem xs="8" sm="4" lg="2">
+                <MudSelect T="ShippingOrderStatus?" @bind-Value="_statusFilter" @bind-Value:after="ResetPage"
+                           Label="Статус 1С" Placeholder="Все статусы" Clearable="true">
+                    @foreach (var status in StatusOptions)
+                    {
+                        <MudSelectItem T="ShippingOrderStatus?" Value="@((ShippingOrderStatus?)status)">@status.GetDisplayName()</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+            <MudItem xs="4" sm="12" md="2" lg="1" Class="d-flex justify-end">
+                <MudButton Size="Size.Small" OnClick="ResetFilters">Сбросить</MudButton>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+
     <MudGrid>
         <MudItem xs="12" lg="7">
             <MudPaper Class="pa-4">
-                <MudTextField T="string" @bind-Value="_filter" Immediate="true" Clearable="true"
-                              Label="Поиск по номеру документа 1С" Class="mb-3" />
                 @if (_busy)
                 {
                     <MudProgressLinear Indeterminate="true" />
                 }
                 else
                 {
-                    <MudTable T="ShippingSourceListItem" Items="Filtered" Dense="true" Hover="true"
+                    <MudTable T="ShippingSourceListItem" Items="Filtered" @bind-CurrentPage="_page" Dense="true" Hover="true"
                               Elevation="0" RowsPerPage="15" OnRowClick="OnSourceRowClick"
                               RowClass="cursor-pointer" RowStyleFunc="SourceRowStyle">
                         <HeaderContent>

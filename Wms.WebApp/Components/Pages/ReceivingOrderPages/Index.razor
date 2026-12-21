@@ -18,9 +18,52 @@
         <MudAlert Severity="Severity.Error">@_error</MudAlert>
     }
 
+    <MudPaper Class="pa-3">
+        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2">
+            <div style="flex: 1 1 190px;">
+                <MudTextField T="string" @bind-Value="_orderFilter" @bind-Value:after="ResetPage"
+                              Immediate="true" Clearable="true" Label="Номер WMS или ПО 1С" />
+            </div>
+            <div style="flex: 1 1 150px;">
+                <MudDatePicker Label="Дата создания с" @bind-Date="_dateFrom" @bind-Date:after="ResetPage"
+                               DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" />
+            </div>
+            <div style="flex: 1 1 150px;">
+                <MudDatePicker Label="Дата создания по" @bind-Date="_dateTo" @bind-Date:after="ResetPage"
+                               DateFormat="dd.MM.yyyy" Editable="true" Clearable="true"
+                               Error="@(_dateFrom > _dateTo)" ErrorText="Дата окончания раньше даты начала" />
+            </div>
+            <div style="flex: 1 1 180px;">
+                <MudSelect T="Guid?" @bind-Value="_warehouseId" @bind-Value:after="ResetPage"
+                           Label="Склад" Placeholder="Все склады" Clearable="true">
+                    @foreach (var warehouse in WarehouseOptions)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">@warehouse.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <div style="flex: 1 1 145px;">
+                <MudSelect T="ReceivingOrderStatus?" @bind-Value="_statusFilter" @bind-Value:after="ResetPage"
+                           Label="Статус" Placeholder="Все статусы" Clearable="true">
+                    @foreach (var status in Enum.GetValues<ReceivingOrderStatus>())
+                    {
+                        <MudSelectItem T="ReceivingOrderStatus?" Value="@((ReceivingOrderStatus?)status)">@status.GetDisplayName()</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <div style="flex: 1 1 220px;">
+                <MudSelect T="DiscrepancyFilter?" @bind-Value="_discrepancyFilter" @bind-Value:after="ResetPage"
+                           Label="Расхождения / непроверенные SKU" Placeholder="Все" Clearable="true">
+                    <MudSelectItem T="DiscrepancyFilter?" Value="@((DiscrepancyFilter?)DiscrepancyFilter.With)">Есть</MudSelectItem>
+                    <MudSelectItem T="DiscrepancyFilter?" Value="@((DiscrepancyFilter?)DiscrepancyFilter.Without)">Нет</MudSelectItem>
+                    <MudSelectItem T="DiscrepancyFilter?" Value="@((DiscrepancyFilter?)DiscrepancyFilter.NewAfterCompletion)">Новые после завершения</MudSelectItem>
+                </MudSelect>
+            </div>
+            <MudButton Size="Size.Small" OnClick="ResetFilters">Сбросить</MudButton>
+        </MudStack>
+    </MudPaper>
+
     <MudPaper Class="pa-4">
-        <MudTextField T="string" @bind-Value="_orderFilter" Immediate="true" Clearable="true"
-                      Label="Номер ордера WMS или ПО 1С" Class="mb-3" />
         @if (_busy)
         {
             <MudProgressLinear Color="Color.Primary" Indeterminate="true" />
@@ -31,7 +74,7 @@
         }
         else
         {
-            <MudTable T="ReceivingWorkOrderListView" Items="FilteredOrders" Dense="true" Hover="true"
+            <MudTable T="ReceivingWorkOrderListView" Items="FilteredOrders" @bind-CurrentPage="_page" Dense="true" Hover="true"
                       Elevation="0" RowsPerPage="15" RowStyleFunc="OrderRowStyle">
                 <HeaderContent><MudTh>Номер WMS</MudTh><MudTh>Создан</MudTh><MudTh>Склад</MudTh><MudTh>Статус</MudTh><MudTh>Документов 1С</MudTh><MudTh>Строк</MudTh><MudTh>Расхождения и непроверенные SKU</MudTh></HeaderContent>
                 <RowTemplate>

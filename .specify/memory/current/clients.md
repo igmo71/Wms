@@ -430,10 +430,20 @@ the default list. The «Показать помеченные удалённым
 
 The Web «Отгрузка» group contains «Документы 1С» and «Ордера WMS»
 for Operator and Manager. «Расходные ордера WMS» searches by the WMS
-number or a linked 1C shipping order number. Completed rows are green
+number or a linked 1C shipping order number. Its filter bar combines the number
+search with creation date (inclusive local calendar dates with optional bounds),
+warehouse, WMS status, responsible employee name substring, and the presence
+or absence of warnings. It can also show closed orders awaiting confirmation
+of 1C exchange. Completed rows are green
 when the 1C exchange is confirmed. Active work and rows requiring attention
 are amber. Cancelled rows and drafts without warnings use the default
-background. The 1C document page searches imported shipping orders by number and
+background. The 1C document page supports combined filters for number or
+document ID, recipient name substring, document date (inclusive optional
+bounds), and saved 1C status, including unknown status. Name searches in both
+lists ignore case. Both filter bars appear below the page heading, operate on
+the loaded lists, and support clearing all filters together. Changing a filter
+returns its list to the first page. Status and warehouse options are drawn
+from loaded rows. The 1C document page
 shows their stored source lines, warehouse, receiver, latest check and
 active WMS assembly link when that assembly is accessible to the user. The
 «Ордер WMS» column shows a dash when the document has no active assembly link.
@@ -813,10 +823,23 @@ The Web menu group «Приёмка» opens separate 1C documents and WMS orders
 `/receiving-orders` lists WMS orders with their own numbers and actual
 creation times, including deleted orders. Search matches the WMS number
 or a linked 1C receiving order number from the latest saved version.
+The WMS order list has a filter bar below the heading with combined filters
+for number, creation date (inclusive local calendar dates with optional
+bounds), warehouse, WMS status, and presence or absence of discrepancies and
+unchecked SKU, including new discrepancies after completion. Filtering uses
+the loaded orders and returns to the first page when a filter changes.
+All filters can be reset together.
 `/receiving-sources` lists both free
 and linked 1C documents by 1C number ascending, with missing numbers last,
-and shows their WMS order
-link. A direct link to a document brings it to the top of the filtered list.
+and shows their WMS order link. The list supports combined filters by number
+or document ID, displayed sender substring (case-insensitive), document date
+with inclusive optional bounds, and saved 1C status, including unknown status.
+The filters apply to the loaded list, and a document without a readable date
+is excluded while a date filter is active. The status options come from the
+loaded documents. Filters can be cleared together and changing a filter
+returns the list to its first page. The filter bar spans both tables below the
+page heading and fits in one row on wide screens. A direct link to a document
+brings it to the top of the filtered list and clears the previous filters.
 Managers may select free documents of one warehouse,
 inspect their summed plan and create an order. Clicking a source shows its last
 saved 1C lines, including when linked; selecting free sources shows their
