@@ -38,5 +38,5 @@ internal static class MobileStockInformationEndpoints
 
     private static MobileStockInformationResult? Map(StockInformationResult? result) =>
         result is null ? null : new(result.Code, result.Name, result.Unit,
-            result.Rows.Select(row => new MobileStockInformationRow(row.Code, row.Name, row.Unit, row.Quantity)).ToArray());
+            result.Rows.Select(row => new MobileStockInformationRow(row.Id, row.Code, row.Name, row.Unit, row.Quantity)).ToArray());
 }

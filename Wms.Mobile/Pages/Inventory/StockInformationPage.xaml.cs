@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Scanning;
 using Wms.Mobile.Services;
@@ -10,6 +11,7 @@ public partial class StockInformationPage : ContentPage
     private readonly MobileReferenceDataClient _referenceData;
     private readonly MobileWarehouseSelection _warehouseSelection;
     private readonly IOperationalBarcodeScanner _scanner;
+    private readonly IServiceProvider _services;
     private CancellationTokenSource? _pageLifetime;
     private MobileStockInformationResponse? _information;
     private bool _warehousesLoaded;
@@ -17,13 +19,14 @@ public partial class StockInformationPage : ContentPage
     private int _scanGeneration;
 
     public StockInformationPage(MobileStockInformationClient client, MobileReferenceDataClient referenceData,
-        MobileWarehouseSelection warehouseSelection, IOperationalBarcodeScanner scanner)
+        MobileWarehouseSelection warehouseSelection, IOperationalBarcodeScanner scanner, IServiceProvider services)
     {
         InitializeComponent();
         _client = client;
         _referenceData = referenceData;
         _warehouseSelection = warehouseSelection;
         _scanner = scanner;
+        _services = services;
         CameraScannerView.Configure(scanner);
     }
 
@@ -172,6 +175,26 @@ public partial class StockInformationPage : ContentPage
 
     private void OnShowSkuClicked(object? sender, EventArgs e) => ShowResult(_information?.Sku, isCell: false);
 
+    private async void OnSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (_busy || _pageLifetime is not { } lifetime || Warehouse is not { } warehouse
+            || sender is not Button { CommandParameter: StockInformationDisplayRow row } || !row.HasSku)
+            return;
+
+        SetBusy(true);
+        try
+        {
+            var page = _services.GetRequiredService<SkuLocationsPage>();
+            page.Show(warehouse.Id, row.SkuId, row.Title, row.Unit);
+            await Navigation.PushAsync(page);
+        }
+        finally
+        {
+            if (ReferenceEquals(_pageLifetime, lifetime))
+                SetBusy(false);
+        }
+    }
+
     private void ShowResult(MobileStockInformationResult? result, bool isCell)
     {
         if (result is null)
@@ -183,7 +206,8 @@ public partial class StockInformationPage : ContentPage
         QuantityLabel.Text = isCell ? "Учётный остаток" : $"Учётный остаток · {UnitName(result.Unit)}";
         ResultRows.ItemsSource = result.Rows.Select(row => new StockInformationDisplayRow(
             isCell ? Describe(row.Name, row.Code) : Describe(row.Code, row.Name),
-            isCell ? $"{row.Quantity:0.###}\n{UnitName(row.Unit)}" : $"{row.Quantity:0.###}")).ToArray();
+            isCell ? $"{row.Quantity:0.###}\n{UnitName(row.Unit)}" : $"{row.Quantity:0.###}",
+            isCell ? row.Id : Guid.Empty, row.Unit)).ToArray();
         ResultHeader.IsVisible = true;
         ResultRows.IsVisible = true;
     }
@@ -230,4 +254,7 @@ public partial class StockInformationPage : ContentPage
     private static string UnitName(string? unit) => string.IsNullOrWhiteSpace(unit) ? "ед. не указана" : unit;
 }
 
-public sealed record StockInformationDisplayRow(string Title, string Quantity);
+public sealed record StockInformationDisplayRow(string Title, string Quantity, Guid SkuId, string? Unit)
+{
+    public bool HasSku => SkuId != Guid.Empty;
+}

@@ -8,4 +8,4 @@ public sealed record MobileStockInformationResponse(
 public sealed record MobileStockInformationResult(
     string Code, string Name, string? Unit, IReadOnlyList<MobileStockInformationRow> Rows);
 
-public sealed record MobileStockInformationRow(string Code, string Name, string? Unit, decimal Quantity);
+public sealed record MobileStockInformationRow(Guid Id, string Code, string Name, string? Unit, decimal Quantity);

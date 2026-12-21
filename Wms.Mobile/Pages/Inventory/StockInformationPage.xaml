@@ -36,8 +36,14 @@
                         <Border Margin="0,0,0,5">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                 <Label Text="{Binding Title}" />
-                                <Label Grid.Column="1" Text="{Binding Quantity}" FontAttributes="Bold"
-                                       HorizontalTextAlignment="End" />
+                                <VerticalStackLayout Grid.Column="1" Spacing="4" HorizontalOptions="End">
+                                    <Label Text="{Binding Quantity}" FontAttributes="Bold"
+                                           HorizontalTextAlignment="End" />
+                                    <Button Style="{StaticResource WorkflowInfoButton}"
+                                            HorizontalOptions="End" IsVisible="{Binding HasSku}"
+                                            CommandParameter="{Binding .}" Clicked="OnSkuInfoClicked"
+                                            SemanticProperties.Description="Остатки SKU по ячейкам" />
+                                </VerticalStackLayout>
                             </Grid>
                         </Border>
                     </DataTemplate>

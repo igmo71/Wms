@@ -12,7 +12,7 @@ public sealed record StockInformation(
 public sealed record StockInformationResult(
     string Code, string Name, string? Unit, IReadOnlyList<StockInformationRow> Rows);
 
-public sealed record StockInformationRow(string Code, string Name, string? Unit, decimal Quantity);
+public sealed record StockInformationRow(Guid Id, string Code, string Name, string? Unit, decimal Quantity);
 
 public sealed class StockInformationQueryService(IDbContextFactory<ApplicationDbContext> contextFactory)
 {
@@ -69,7 +69,8 @@ public sealed class StockInformationQueryService(IDbContextFactory<ApplicationDb
                     Unit = x.StockKeepingUnit.BaseUnitOfMeasure == null ? null : x.StockKeepingUnit.BaseUnitOfMeasure.Name
                 })
                 .OrderBy(x => x.Key.Name).ThenBy(x => x.Key.Code).ThenBy(x => x.Key.StockKeepingUnitId)
-                .Select(x => new StockInformationRow(x.Key.Code, x.Key.Name, x.Key.Unit, x.Sum(row => row.Quantity)))
+                .Select(x => new StockInformationRow(x.Key.StockKeepingUnitId, x.Key.Code, x.Key.Name,
+                    x.Key.Unit, x.Sum(row => row.Quantity)))
                 .ToArrayAsync(ct);
             cellResult = new StockInformationResult(StorageLocationAddress.Format(location.Code), location.Name, null, rows);
         }
@@ -83,7 +84,7 @@ public sealed class StockInformationQueryService(IDbContextFactory<ApplicationDb
                               where balance.StockKeepingUnitId == sku.Id
                               group balance by new { cell.Id, cell.Code, cell.Name } into stock
                               orderby stock.Key.Code
-                              select new StockInformationRow(stock.Key.Code,
+                              select new StockInformationRow(stock.Key.Id, stock.Key.Code,
                                   stock.Key.Name, null,
                                   stock.Sum(x => x.Quantity))).ToArrayAsync(ct);
             skuResult = new StockInformationResult(sku.Code, sku.Name, sku.Unit,

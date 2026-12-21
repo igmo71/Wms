@@ -37,8 +37,9 @@ status. It is available after selecting the warehouse again. A new stock preview
 requires selecting the file again. See the
 [opening stock rules](inventory.md#opening-stock-cutover).
 
-Operator SKU cards and lists in receiving, putaway and picking provide an «i»
-action for [availability for new work](inventory.md#stock-availability) by cell
+Operator SKU cards and lists in receiving, putaway, picking and mobile stock
+information provide an «i» action for
+[availability for new work](inventory.md#stock-availability) by cell
 and expiration group in the selected warehouse. The report shows the accounting
 balance separately when it differs from «Доступно». The unit appears once or is
 marked unknown. The Web receiving plan and LPN rows use the same view. In Web
@@ -225,6 +226,9 @@ The screen accepts a scan from the embedded scanner or camera. A cell barcode
 shows its SKUs with quantities and base units. An SKU barcode shows its cell
 addresses and transit with quantities and one base unit for the SKU. Both lists show
 [accounting balances](inventory.md#stock-information) in the selected warehouse.
+Each SKU row in a cell result offers the shared «i» action to open its
+availability by cell and expiration group in that warehouse. Returning restores
+the cell result and resumes scanning.
 When the same value identifies a cell and one SKU, the operator chooses which
 result to view. A value assigned to multiple SKUs reports ambiguity. A matching
 cell remains readable with that warning. A recognized cell or SKU without
