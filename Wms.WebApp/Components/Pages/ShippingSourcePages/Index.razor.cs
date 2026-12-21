@@ -21,6 +21,8 @@ public partial class Index
     private string? _receiverFilter;
     private DateTime? _dateFrom;
     private DateTime? _dateTo;
+    private Guid? _warehouseId;
+    private ShippingOrderQueue? _queueFilter;
     private ShippingOrderStatus? _statusFilter;
     private int _page;
     private string? _error;
@@ -47,12 +49,27 @@ public partial class Index
                     (_dateFrom is null || x.Date.Date >= _dateFrom.Value.Date)
                     && (_dateTo is null || x.Date.Date <= _dateTo.Value.Date));
 
+            if (_warehouseId is Guid warehouseId)
+                matches = matches.Where(x => x.WarehouseId == warehouseId);
+
+            if (_queueFilter is ShippingOrderQueue queue)
+                matches = matches.Where(x => x.Queue == queue);
+
             if (_statusFilter is ShippingOrderStatus status)
                 matches = matches.Where(x => x.Status == status);
 
             return matches;
         }
     }
+
+    private IEnumerable<(Guid Id, string Name)> WarehouseOptions => _items
+        .Select(x => (Id: x.WarehouseId, Name: x.WarehouseName ?? x.WarehouseId.ToString()))
+        .DistinctBy(warehouse => warehouse.Id)
+        .OrderBy(warehouse => warehouse.Name, StringComparer.CurrentCultureIgnoreCase)
+        .ThenBy(warehouse => warehouse.Id);
+
+    private IEnumerable<ShippingOrderQueue> QueueOptions => _items.Select(x => x.Queue)
+        .Distinct().OrderBy(x => x);
 
     private IEnumerable<ShippingOrderStatus> StatusOptions => _items.Select(x => x.Status)
         .Distinct().OrderBy(x => x);
@@ -65,6 +82,8 @@ public partial class Index
         _receiverFilter = null;
         _dateFrom = null;
         _dateTo = null;
+        _warehouseId = null;
+        _queueFilter = null;
         _statusFilter = null;
         ResetPage();
     }

@@ -17,25 +17,43 @@
         <MudAlert Severity="Severity.Error">@_error</MudAlert>
     }
     <MudPaper Class="pa-3">
-        <MudGrid Spacing="2" Class="align-center">
-            <MudItem xs="12" sm="6" lg="2">
+        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center" Spacing="2">
+            <div style="flex: 1 1 170px;">
                 <MudTextField T="string" @bind-Value="_filter" @bind-Value:after="ResetPage"
                               Immediate="true" Clearable="true" Label="Номер документа 1С" />
-            </MudItem>
-            <MudItem xs="12" sm="6" lg="3">
+            </div>
+            <div style="flex: 1 1 180px;">
                 <MudTextField T="string" @bind-Value="_receiverFilter" @bind-Value:after="ResetPage"
                               Immediate="true" Clearable="true" Label="Получатель" />
-            </MudItem>
-            <MudItem xs="6" sm="4" md="3" lg="2">
+            </div>
+            <div style="flex: 1 1 145px;">
                 <MudDatePicker Label="Дата документа с" @bind-Date="_dateFrom" @bind-Date:after="ResetPage"
                                DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" />
-            </MudItem>
-            <MudItem xs="6" sm="4" md="3" lg="2">
+            </div>
+            <div style="flex: 1 1 145px;">
                 <MudDatePicker Label="Дата документа по" @bind-Date="_dateTo" @bind-Date:after="ResetPage"
                                DateFormat="dd.MM.yyyy" Editable="true" Clearable="true"
                                Error="@(_dateFrom > _dateTo)" ErrorText="Дата окончания раньше даты начала" />
-            </MudItem>
-            <MudItem xs="8" sm="4" lg="2">
+            </div>
+            <div style="flex: 1 1 160px;">
+                <MudSelect T="Guid?" @bind-Value="_warehouseId" @bind-Value:after="ResetPage"
+                           Label="Склад" Placeholder="Все склады" Clearable="true">
+                    @foreach (var warehouse in WarehouseOptions)
+                    {
+                        <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">@warehouse.Name</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <div style="flex: 1 1 180px;">
+                <MudSelect T="ShippingOrderQueue?" @bind-Value="_queueFilter" @bind-Value:after="ResetPage"
+                           Label="Тип очереди" Placeholder="Все очереди" Clearable="true">
+                    @foreach (var queue in QueueOptions)
+                    {
+                        <MudSelectItem T="ShippingOrderQueue?" Value="@((ShippingOrderQueue?)queue)">@queue.GetDisplayName()</MudSelectItem>
+                    }
+                </MudSelect>
+            </div>
+            <div style="flex: 1 1 165px;">
                 <MudSelect T="ShippingOrderStatus?" @bind-Value="_statusFilter" @bind-Value:after="ResetPage"
                            Label="Статус 1С" Placeholder="Все статусы" Clearable="true">
                     @foreach (var status in StatusOptions)
@@ -43,11 +61,9 @@
                         <MudSelectItem T="ShippingOrderStatus?" Value="@((ShippingOrderStatus?)status)">@status.GetDisplayName()</MudSelectItem>
                     }
                 </MudSelect>
-            </MudItem>
-            <MudItem xs="4" sm="12" md="2" lg="1" Class="d-flex justify-end">
-                <MudButton Size="Size.Small" OnClick="ResetFilters">Сбросить</MudButton>
-            </MudItem>
-        </MudGrid>
+            </div>
+            <MudButton Size="Size.Small" OnClick="ResetFilters">Сбросить</MudButton>
+        </MudStack>
     </MudPaper>
 
     <MudGrid>

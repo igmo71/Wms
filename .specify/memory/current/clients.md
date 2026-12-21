@@ -334,6 +334,10 @@ composition shows its number as the heading and places the SKU availability
 action in the first column where a SKU and warehouse are known.
 The source lists show the sender or recipient above the warehouse, with
 matching two-line column headings.
+Both lists filter by warehouse and displayed queue type using options from
+loaded documents. An unresolved warehouse name uses its ID; receiving can
+also select «Склад не указан» for documents without a warehouse ID. Documents
+without a queue can be found with «Очередность не указана» when present.
 Both lists show the queue icon and name above the saved 1C status and its
 symbol in «Очередь / Статус». That column also carries posting and deletion
 warnings. «Сверка» uses a green check for success, a red error icon for a
@@ -439,7 +443,8 @@ when the 1C exchange is confirmed. Active work and rows requiring attention
 are amber. Cancelled rows and drafts without warnings use the default
 background. The 1C document page supports combined filters for number or
 document ID, recipient name substring, document date (inclusive optional
-bounds), and saved 1C status, including unknown status. Name searches in both
+bounds), saved 1C status, including unknown status, and
+[warehouse and queue type](#web-1c-document-lists). Name searches in both
 lists ignore case. Both filter bars appear below the page heading, operate on
 the loaded lists, and support clearing all filters together. Changing a filter
 returns its list to the first page. Status and warehouse options are drawn
@@ -834,7 +839,8 @@ All filters can be reset together.
 and linked 1C documents by 1C number ascending, with missing numbers last,
 and shows their WMS order link. The list supports combined filters by number
 or document ID, displayed sender substring (case-insensitive), document date
-with inclusive optional bounds, and saved 1C status, including unknown status.
+with inclusive optional bounds, saved 1C status, including unknown status, and
+[warehouse and queue type](#web-1c-document-lists).
 The filters apply to the loaded list, and a document without a readable date
 is excluded while a date filter is active. The status options come from the
 loaded documents. Filters can be cleared together and changing a filter

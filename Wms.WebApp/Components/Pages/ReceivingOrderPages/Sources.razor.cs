@@ -28,6 +28,8 @@ public partial class Sources
     private string? _senderFilter;
     private DateTime? _dateFrom;
     private DateTime? _dateTo;
+    private Guid? _warehouseId;
+    private string? _queueFilter;
     private string? _statusFilter;
     private int _page;
     private string? _error;
@@ -56,6 +58,12 @@ public partial class Sources
                     && (_dateFrom is null || date.Date >= _dateFrom.Value.Date)
                     && (_dateTo is null || date.Date <= _dateTo.Value.Date));
 
+            if (_warehouseId is Guid warehouseId)
+                matches = matches.Where(x => (x.WarehouseId ?? Guid.Empty) == warehouseId);
+
+            if (!string.IsNullOrEmpty(_queueFilter))
+                matches = matches.Where(x => WarehouseQueueView.QueueLabel(x.QueueType) == _queueFilter);
+
             if (!string.IsNullOrEmpty(_statusFilter))
                 matches = matches.Where(x => WarehouseQueueView.StatusLabel(x.Status) == _statusFilter);
 
@@ -69,6 +77,16 @@ public partial class Sources
         }
     }
 
+    private IEnumerable<(Guid Id, string Name)> WarehouseOptions => _sources
+        .Select(x => (Id: x.WarehouseId ?? Guid.Empty,
+            Name: x.WarehouseName ?? x.WarehouseId?.ToString() ?? "Склад не указан"))
+        .DistinctBy(warehouse => warehouse.Id)
+        .OrderBy(warehouse => warehouse.Name, StringComparer.CurrentCultureIgnoreCase)
+        .ThenBy(warehouse => warehouse.Id);
+
+    private IEnumerable<string> QueueOptions => _sources.Select(x => WarehouseQueueView.QueueLabel(x.QueueType))
+        .Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase);
+
     private IEnumerable<string> StatusOptions => _sources.Select(x => WarehouseQueueView.StatusLabel(x.Status))
         .Distinct().OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase);
 
@@ -80,6 +98,8 @@ public partial class Sources
         _senderFilter = null;
         _dateFrom = null;
         _dateTo = null;
+        _warehouseId = null;
+        _queueFilter = null;
         _statusFilter = null;
         ResetPage();
     }
