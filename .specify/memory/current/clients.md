@@ -443,8 +443,9 @@ bounds), and saved 1C status, including unknown status. Name searches in both
 lists ignore case. Both filter bars appear below the page heading, operate on
 the loaded lists, and support clearing all filters together. Changing a filter
 returns its list to the first page. Status and warehouse options are drawn
-from loaded rows. The 1C document page
-shows their stored source lines, warehouse, receiver, latest check and
+from loaded rows. A direct link to a different 1C document clears the source
+filters and selects that document. The source page shows stored document
+lines, warehouse, receiver, latest check and
 active WMS assembly link when that assembly is accessible to the user. The
 «Ордер WMS» column shows a dash when the document has no active assembly link.
 The assembly detail links back to each source document. The source page reads the
