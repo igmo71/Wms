@@ -51,8 +51,9 @@ internal static class WarehouseQueueView
                 ["number"] = string.IsNullOrWhiteSpace(number) ? null : number
             });
 
-    internal static string PrintUrl(WarehouseQueueOrderSummary order) =>
-        $"{BoardPath}/print/{KindValue(order.Kind)}/{order.RefKey:D}";
+    internal static string PrintUrl(WarehouseQueueOrderSummary order, string? backUrl = null) =>
+        QueryHelpers.AddQueryString($"{BoardPath}/print/{KindValue(order.Kind)}/{order.RefKey:D}",
+            new Dictionary<string, string?> { ["backUrl"] = backUrl });
 
     internal static string OrderTitle(WarehouseQueueOrderSummary order)
     {

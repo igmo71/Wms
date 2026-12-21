@@ -376,8 +376,10 @@ after the queue type.
 «К очередям» returns to the same selection and
 search. See [source reads](integration.md#warehouse-queue-source-reads).
 
-«Печать» opens a separate A4 sheet and starts the browser print dialog. The
-sheet contains the order header, a Code 128 document barcode and item rows.
+«Печать» opens a separate A4 sheet and starts the browser print dialog. When
+the dialog closes, the print tab closes and the originating order page returns
+to the same board selection and filters. The sheet contains the order header,
+a Code 128 document barcode and item rows.
 The A4 header places date, warehouse and counterparty on the left, and status,
 queue type and weight on the right. The comment spans the full sheet width.
 It prints plan quantities, or fact for a completed order whose original plan

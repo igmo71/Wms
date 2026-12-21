@@ -137,8 +137,26 @@ internal static class WarehouseQueueOrderPrintDocument
                 </main>
                 <script>
                     document.getElementById("print").addEventListener("click", () => window.print());
-                    if (window === window.top)
+                    if (window === window.top) {
+                        window.addEventListener("afterprint", () => {
+                            const backUrl = new URLSearchParams(window.location.search).get("backUrl");
+                            if (!backUrl)
+                                return;
+
+                            try {
+                                const boardUrl = new URL(backUrl, window.location.origin);
+                                const opener = window.opener;
+                                if (boardUrl.origin === window.location.origin && boardUrl.pathname === "/warehouse-queues"
+                                    && opener && !opener.closed && opener.location.href === document.referrer) {
+                                    opener.location.replace(boardUrl.href);
+                                    opener.focus();
+                                }
+                            } finally {
+                                window.close();
+                            }
+                        }, { once: true });
                         window.addEventListener("load", () => window.print(), { once: true });
+                    }
                 </script>
             </body>
             </html>

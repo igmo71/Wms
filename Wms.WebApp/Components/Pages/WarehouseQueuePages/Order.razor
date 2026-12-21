@@ -12,7 +12,8 @@
         </MudButton>
         @if (_details is { } printable && !_loading)
         {
-            <MudButton Href="@WarehouseQueueView.PrintUrl(printable.Order)" Target="_blank" Rel="noopener"
+            <MudButton Href="@WarehouseQueueView.PrintUrl(printable.Order, BackUrl)" Target="_blank" Rel="opener"
+                       referrerpolicy="same-origin"
                        StartIcon="@Icons.Material.Filled.Print" Color="Color.Primary" Variant="Variant.Filled">
                 Печать
             </MudButton>
