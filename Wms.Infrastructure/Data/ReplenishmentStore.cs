@@ -509,6 +509,8 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
     {
         var stock = availability.Where(x => x.Group.WarehouseId == warehouseId).ToArray();
         var stockLocationIds = stock.Select(x => x.Group.StorageLocationId).Distinct().ToArray();
+        var heldLocations = db.Database.CurrentTransaction is null ? null : stock.Where(x => x.Hold is not null)
+            .Select(x => x.Group.StorageLocationId).ToHashSet();
         var relevantSkusByLocation = stock.Where(x => x.AccountingQuantity > 0)
             .ToLookup(x => x.Group.StorageLocationId, x => x.Group.StockKeepingUnitId);
         var counts = new Dictionary<Guid, int>();
@@ -542,12 +544,15 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
                     && (db.PickingReservations.Any(row => row.StorageLocationId == x.Id && row.CompletedAtUtc == null)
                         || db.PickingRouteReservations.Any(row => row.StorageLocationId == x.Id))
             }).ToArrayAsync(ct);
-            views.AddRange(locations.Select(x => new ReplenishmentLocation(x.Id, x.Code,
-                x.ZoneType, x.IsActive, x.IsHeld, x.AllowsMultipleSkus,
-                counts.GetValueOrDefault(x.Id),
-                x.ZoneType == ZoneType.Storage && x.IsActive && !x.IsHeld
-                    ? relevantSkusByLocation[x.Id].ToHashSet() : new HashSet<Guid>())
-                { Name = x.Name, HasPickingCommitment = x.HasPickingCommitment }));
+            views.AddRange(locations.Select(x =>
+            {
+                var isHeld = heldLocations?.Contains(x.Id) ?? x.IsHeld;
+                return new ReplenishmentLocation(x.Id, x.Code, x.ZoneType, x.IsActive, isHeld, x.AllowsMultipleSkus,
+                    counts.GetValueOrDefault(x.Id),
+                    x.ZoneType == ZoneType.Storage && x.IsActive && !isHeld
+                        ? relevantSkusByLocation[x.Id].ToHashSet() : new HashSet<Guid>())
+                    { Name = x.Name, HasPickingCommitment = x.HasPickingCommitment };
+            }));
         }
         return views;
     }

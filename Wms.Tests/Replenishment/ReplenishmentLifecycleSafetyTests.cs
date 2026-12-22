@@ -42,7 +42,9 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         await using (var db = database.CreateDbContext())
         {
             var fact = NewFact(seed);
-            db.AddRange(Balance(seed, seed.Source, 15, seed.Date), fact);
+            db.AddRange(Balance(seed, seed.Source, 3, seed.Date),
+                Balance(seed, seed.Source, 12, seed.Date.AddDays(1)),
+                Balance(seed, seed.Later, 5, seed.Date), fact);
             placementFact = fact.Id;
             await db.SaveChangesAsync();
         }
@@ -59,7 +61,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         Assert.Equal(original.Id, task.Id);
         Assert.Equal(original.Number, task.Number);
         Assert.Equal(10m, task.OrderedQuantity);
-        Assert.Equal(seed.Source.Id, task.RecommendedSourceStorageLocationId);
+        Assert.Equal(seed.Later.Id, task.RecommendedSourceStorageLocationId);
         Assert.Equal(4m, task.Contributions.Single(x => x.PickingAssemblyId == first.Id).RemainingQuantity);
         Assert.Equal(6m, task.Contributions.Single(x => x.PickingAssemblyId == second.Id).RemainingQuantity);
         var secondView = Value(await query.ExecuteAsync(second.Id, Worker));
@@ -91,6 +93,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         var task = Assert.Single(await ReadTasksAsync(seed));
         var commands = Commands();
 
+        Assert.Equal(seed.Source.Id, task.RecommendedSourceStorageLocationId);
         Error(await commands.Start.ExecuteAsync(new(Guid.NewGuid(), task.Id, seed.Later.Code, Worker)),
             OperationErrorType.Conflict);
         var scan = new StartReplenishmentSourceRequest(Guid.NewGuid(), task.Id, seed.Source.Code, Worker);
@@ -224,11 +227,18 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         Value(await commands.Transfer.ExecuteAsync(new(Guid.NewGuid(), task.Id, cycle,
             seed.Destination.Code, seed.Sku.Id, seed.Date, 8, Worker)));
         Value(await commands.Complete.ExecuteAsync(new(Guid.NewGuid(), task.Id, cycle, seed.Source.Code, Worker)));
+        var immediatelyReturned = Assert.Single(await ReadTasksAsync(seed));
+        Assert.Equal(seed.Source.Id, immediatelyReturned.RecommendedSourceStorageLocationId);
         await RecheckAsync(await EnqueueAsync(seed));
         var betweenSources = Assert.Single(await ReadTasksAsync(seed));
         Assert.Equal(ReplenishmentTaskStatus.InProgress, betweenSources.Status);
         Assert.Equal(2m, betweenSources.RemainingQuantity);
         Assert.NotNull(Assert.Single(betweenSources.SourceCycles).CompletedAtUtc);
+
+        await AddBalancesAsync(Balance(seed, seed.Later, 10, seed.Date.AddDays(1)));
+        await RecheckAsync(await EnqueueAsync(seed));
+        var alternative = Assert.Single(await ReadTasksAsync(seed));
+        Assert.Equal(seed.Later.Id, alternative.RecommendedSourceStorageLocationId);
 
         var fact = NewFact(seed);
         await using (var db = database.CreateDbContext())
@@ -241,6 +251,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         var completed = Assert.Single(await ReadTasksAsync(seed));
         Assert.Equal(task.Id, completed.Id);
         Assert.Equal(ReplenishmentTaskStatus.Completed, completed.Status);
+        Assert.Null(completed.RecommendedSourceStorageLocationId);
         Guid completionFactId;
         await using (var db = database.CreateDbContext())
         {
@@ -407,10 +418,12 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         var seed = await SeedAsync();
         var first = await AddAssemblyAsync(seed, 4);
         var second = await AddAssemblyAsync(seed, 6);
-        await AddBalancesAsync(Balance(seed, seed.Source, 20, seed.Date));
+        await AddBalancesAsync(Balance(seed, seed.Source, 20, seed.Date),
+            Balance(seed, seed.Later, 3, seed.Date));
         await RecheckAsync(await EnqueueAsync(seed));
         var task = Assert.Single(await ReadTasksAsync(seed));
         var commands = Commands();
+        Assert.Equal(seed.Later.Id, task.RecommendedSourceStorageLocationId);
         var cycle = Value(await commands.Start.ExecuteAsync(new(Guid.NewGuid(), task.Id, seed.Source.Code, Worker)));
         var cancel = new CancelPickingAssembly(new CommandExecutor(new CommandExecutionStore(database)),
             new PickingAssemblyStore(database), Permission(), TimeProvider.System);

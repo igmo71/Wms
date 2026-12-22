@@ -293,6 +293,10 @@ row versions. Availability is assembled by warehouse, location, SKU and nullable
 expiration date using indexed in-memory lookups. Command-session reads retain tracking and include staged changes before the
 final save. Replenishment reads location metadata for the availability set
 and counts distinct SKU across all positive balances in those locations.
+Command-session location views use the same staged hold state as stock
+availability. Source return updates the next-source recommendation within
+its transaction after releasing the current hold. Source ranking groups the
+eligible supply by cell independently of the demand coverage order.
 The dispatcher and assembly read model share the calculation of FEFO coverage
 from free Storage stock. The assembly read model displays the currently usable
 route, live contributions and uncovered demand. Historical task and movement

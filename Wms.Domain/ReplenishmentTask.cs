@@ -109,6 +109,22 @@ public sealed class ReplenishmentTask
         FinishIfSatisfied(now);
     }
 
+    public OperationResult UpdateRecommendedSource(Guid? sourceId, DateTimeOffset now)
+    {
+        if (Status != ReplenishmentTaskStatus.InProgress || RemainingQuantity == 0
+            || _sourceCycles.Any(x => x.CompletedAtUtc is null))
+            return OperationError.Conflict("Следующий источник Подпитки выбирается после возврата поддона.");
+        if (sourceId == Guid.Empty || now == default || now < UpdatedAtUtc)
+            return OperationError.Invalid("Рекомендация источника Подпитки недопустима.");
+
+        if (RecommendedSourceStorageLocationId != sourceId)
+        {
+            RecommendedSourceStorageLocationId = sourceId;
+            UpdatedAtUtc = now;
+        }
+        return OperationResult.Success();
+    }
+
     public OperationResult<ReplenishmentSourceCycle> StartSource(
         Guid cycleId, Guid sourceId, string userId, DateTimeOffset startedAtUtc)
     {
@@ -235,6 +251,7 @@ public sealed class ReplenishmentTask
         if (RemainingQuantity != 0 || _sourceCycles.Any(x => x.CompletedAtUtc is null))
             return;
         Status = ReplenishmentTaskStatus.Completed;
+        RecommendedSourceStorageLocationId = null;
         CompletedAtUtc = now;
         UpdatedAtUtc = now;
     }

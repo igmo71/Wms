@@ -192,10 +192,17 @@ Warehouse facts that change demand or usable stock queue a recalculation. Placem
 adds the fact with its stock posting. The dispatcher uses the current balances
 and active assemblies when it processes the fact.
 
-The source scan checks available stock and expiration order and holds the source
-cell for the task. After confirming the return, the worker can scan another
-source if a contribution still needs coverage. Previously completed sources do
-not take precedence when scoring an alternative for the same task.
+The recommended Reserve source follows FEFO among eligible cells, with known
+expiration dates before unknown dates. For cells with the same earliest
+eligible expiration, the dispatcher prefers the smallest total available
+quantity of the task's SKU across its eligible date groups. Address and cell
+identity break ties. Cells already completed by this task are considered when
+no unused eligible source remains. The quantity ranking is advisory.
+The source scan checks available stock and expiration order and holds the
+selected cell for the task. While a source cycle is open, its actual held
+address is retained. After confirming the return, the task receives a current
+next-source recommendation if a contribution still needs coverage. Later
+rechecks adjust the recommendation as availability changes.
 
 Each transfer posts the actual quantity of one expiration group to an eligible
 Storage cell. The source group's available quantity limits the transfer. Active

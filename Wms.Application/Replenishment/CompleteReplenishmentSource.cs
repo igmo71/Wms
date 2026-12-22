@@ -67,6 +67,11 @@ public sealed class CompleteReplenishmentSource(
 
                 var completedCancellations = await replenishments.CompleteWaitingCancellationsAsync(session, cycle.Id, now, token);
                 if (!completedCancellations.IsSuccess) return completedCancellations.Error!;
+                if (task.Status == ReplenishmentTaskStatus.InProgress)
+                {
+                    var recommended = await dispatcher.RefreshSourceRecommendationAsync(session, task, now, token);
+                    if (!recommended.IsSuccess) return recommended.Error!;
+                }
                 ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
                     CommandType, request.UserId, request.RequestId, cycle.Id, now);
                 var audit = WarehouseAuditEvent.Create(

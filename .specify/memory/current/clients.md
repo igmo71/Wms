@@ -697,8 +697,9 @@ Task detail shows the actual address for returning a held pallet and the
 available quantity by expiration group. The replenisher can enter a quantity
 above the order within the available stock of the selected group. A scan or a
 tap on the suggested address opens confirmation for the step. Rescanning the
-held source prompts for return. The page then prompts for the next source if
-there is live demand. Each mutation retains the exact request and client request
+held source prompts for return. The page then shows the [next recommended source](inventory.md#replenishment)
+when live demand and a suitable source remain, and prompts for the next scan.
+Each mutation retains the exact request and client request
 ID for retry after an uncertain response.
 
 ## Mobile receiving

@@ -64,11 +64,14 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
                 // Issue a successor only after this task's completion is committed.
                 RecheckAfter(session, warehouseId, [skuId], "replenishment.task.completed",
                     actor, openTask.Id, openTask.Id, now);
+                return OperationResult.Success();
             }
-            return OperationResult.Success();
+            return openTask.SourceCycles.Any(x => x.CompletedAtUtc is null)
+                ? OperationResult.Success()
+                : openTask.UpdateRecommendedSource(RecommendSource(reserve, openTask), now);
         }
 
-        var source = reserve.FirstOrDefault(x => x.Quantity > 0)?.Location.Id;
+        var source = RecommendSource(reserve, openTask);
         var desired = new Dictionary<Guid, decimal>();
         var remainingCapacity = WarehouseQuantity.Maximum;
         foreach (var (owner, quantity) in needs)
@@ -94,6 +97,16 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         if (!numbered.IsSuccess) return numbered;
         session.Stage(task);
         return OperationResult.Success();
+    }
+
+    internal async Task<OperationResult> RefreshSourceRecommendationAsync(ICommandExecutionContext session,
+        ReplenishmentTask task, DateTimeOffset now, CancellationToken ct)
+    {
+        var availability = await stock.ReadSkuAsync(session, task.WarehouseId, task.StockKeepingUnitId, ct);
+        var locations = await tasks.LoadLocationsAsync(session, task.WarehouseId, availability, ct);
+        var date = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        var supply = BuildEligibleSupply(task.StockKeepingUnitId, date, availability, locations.ToDictionary(x => x.Id));
+        return task.UpdateRecommendedSource(RecommendSource(supply, task), now);
     }
 
     internal async Task<OperationResult<IReadOnlyDictionary<Guid, decimal>>> ReadActualShortagesAsync(
@@ -144,26 +157,7 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         var locations = locationList.ToDictionary(x => x.Id);
         var routeLocations = locationList.Select(x => new PickingRouteLocation(x.Id, x.Code,
             x.ZoneType, x.IsActive, x.DistinctSkuCount)).ToArray();
-        var staged = startRoute?.Where(x => x.StockKeepingUnitId == skuId)
-            .ToDictionary(x => (x.StorageLocationId, x.ExpirationDate), x => x.Quantity)
-            ?? new Dictionary<(Guid, DateOnly?), decimal>();
-        var palletLocations = startRoute?.Where(x => x.DirectPalletPick).Select(x => x.StorageLocationId)
-            .ToHashSet() ?? [];
-        var groups = availability.Where(x => x.Group.StockKeepingUnitId == skuId
-                && (x.Group.ExpirationDate is null || x.Group.ExpirationDate >= date)
-                && x.Hold is null && locations.TryGetValue(x.Group.StorageLocationId, out var location)
-                && location.IsActive && !location.IsHeld && !location.HasPickingCommitment
-                && (location.ZoneType is ZoneType.Storage or ZoneType.Reserve)
-                && !palletLocations.Contains(location.Id))
-            .Select(x => new Supply(x.Group, locations[x.Group.StorageLocationId],
-                Math.Max(0, x.AvailableQuantity
-                    - Math.Max(0, staged.GetValueOrDefault((x.Group.StorageLocationId, x.Group.ExpirationDate))
-                        - (starting is null ? 0 : x.RouteReservedFor(starting.Id))))))
-            .Where(x => x.Quantity > 0)
-            .OrderBy(x => x.Group.ExpirationDate is null).ThenBy(x => x.Group.ExpirationDate)
-            .ThenBy(x => x.Location.ZoneType == ZoneType.Storage ? 0 : 1)
-            .ThenByDescending(x => x.Quantity).ThenBy(x => x.Location.Code, StringComparer.Ordinal)
-            .ThenBy(x => x.Location.Id).ToArray();
+        var groups = BuildEligibleSupply(skuId, date, availability, locations, starting, startRoute);
 
         var reserve = groups.Where(x => x.Location.ZoneType == ZoneType.Reserve)
             .Select(x => new Supply(x.Group, x.Location, x.Quantity)).ToArray();
@@ -208,6 +202,52 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         }
 
         return (reserve, needs, shelf);
+    }
+
+    private static Supply[] BuildEligibleSupply(Guid skuId, DateOnly date,
+        IReadOnlyList<StockAvailability> availability, IReadOnlyDictionary<Guid, ReplenishmentLocation> locations,
+        PickingAssembly? starting = null, IReadOnlyList<PickingRouteStep>? startRoute = null)
+    {
+        var staged = startRoute?.Where(x => x.StockKeepingUnitId == skuId)
+            .ToDictionary(x => (x.StorageLocationId, x.ExpirationDate), x => x.Quantity)
+            ?? new Dictionary<(Guid, DateOnly?), decimal>();
+        var palletLocations = startRoute?.Where(x => x.DirectPalletPick).Select(x => x.StorageLocationId)
+            .ToHashSet() ?? [];
+        return availability.Where(x => x.Group.StockKeepingUnitId == skuId
+                && (x.Group.ExpirationDate is null || x.Group.ExpirationDate >= date)
+                && x.Hold is null && locations.TryGetValue(x.Group.StorageLocationId, out var location)
+                && location.IsActive && !location.IsHeld && !location.HasPickingCommitment
+                && (location.ZoneType is ZoneType.Storage or ZoneType.Reserve)
+                && !palletLocations.Contains(location.Id))
+            .Select(x => new Supply(x.Group, locations[x.Group.StorageLocationId],
+                Math.Max(0, x.AvailableQuantity
+                    - Math.Max(0, staged.GetValueOrDefault((x.Group.StorageLocationId, x.Group.ExpirationDate))
+                        - (starting is null ? 0 : x.RouteReservedFor(starting.Id))))))
+            .Where(x => x.Quantity > 0)
+            .OrderBy(x => x.Group.ExpirationDate is null).ThenBy(x => x.Group.ExpirationDate)
+            .ThenBy(x => x.Location.ZoneType == ZoneType.Storage ? 0 : 1)
+            .ThenByDescending(x => x.Quantity).ThenBy(x => x.Location.Code, StringComparer.Ordinal)
+            .ThenBy(x => x.Location.Id).ToArray();
+    }
+
+    private static Guid? RecommendSource(IEnumerable<Supply> supply, ReplenishmentTask? task)
+    {
+        var completedSources = task?.SourceCycles.Where(x => x.CompletedAtUtc is not null)
+            .Select(x => x.SourceStorageLocationId).ToHashSet() ?? [];
+        return supply.Where(x => x.Location.ZoneType == ZoneType.Reserve && x.Quantity > 0)
+            .GroupBy(x => x.Location.Id)
+            .Select(cell => new
+            {
+                Location = cell.First().Location,
+                EarliestExpiration = cell.Select(x => x.Group.ExpirationDate)
+                    .OrderBy(x => x is null).ThenBy(x => x).First(),
+                Quantity = cell.Sum(x => x.Quantity)
+            })
+            .OrderBy(cell => completedSources.Contains(cell.Location.Id))
+            .ThenBy(cell => cell.EarliestExpiration is null).ThenBy(cell => cell.EarliestExpiration)
+            .ThenBy(cell => cell.Quantity).ThenBy(cell => cell.Location.Code, StringComparer.Ordinal)
+            .ThenBy(cell => cell.Location.Id)
+            .Select(cell => (Guid?)cell.Location.Id).FirstOrDefault();
     }
 
     internal static int Priority(PickingAssembly assembly) => assembly.ActiveSources
