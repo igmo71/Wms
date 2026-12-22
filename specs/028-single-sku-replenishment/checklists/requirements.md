@@ -35,4 +35,8 @@
   values for replenishment tasks. Green reflects actual pickable availability
   before or after physical source return. Both decisions are reflected in the
   requirements and acceptance scenarios.
+- Green replenishment results remain on the shortages page until assembly
+  closure, including when the SKU has been fully picked and when its shortage
+  was resolved by surplus without an explicit contribution. The current
+  shortage count only counts unresolved shortages.
 - Checked items indicate specification quality review, not implementation.

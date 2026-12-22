@@ -83,7 +83,8 @@ quantities.
 As a picker, I see the number of the current replenishment next to its icon on
 the Mobile picking shortages (`Недостачи`) page. Pickers with a shortage of
 the same SKU in the same warehouse can refer to the same replenishment while
-waiting for available stock.
+waiting for available stock. A green result remains visible until I close my
+assembly, so I can see which replenishments have already made stock available.
 
 **Why this priority**: The picker can identify shared work and its state even
 when their own assembly joined after the replenisher began working.
@@ -106,15 +107,16 @@ with an insufficient transfer and a new order is created.
    those rows show the new number and the blue ordered icon.
 4. **Given** the current task's result covers an assembly's shortage,
    **When** its current stock information is refreshed, **Then** the SKU is
-   removed from the shortages page and its shortage count decreases.
+   retained on the shortages page with the green replenishment icon and the
+   number of the task that covered it. The actual shortage count decreases.
 5. **Given** a shortage for which no task is open and replenishment cannot
    presently be ordered, **When** the picker views the SKU, **Then** the icon
    is gray without a diagonal strike and no current task number is shown.
 6. **Given** a picker has been waiting for a replenishment, **When** the
    confirmed transfer makes enough eligible stock available for that SKU but
    the replenisher is still returning the source pallet, **Then** the SKU and
-   applicable route indicator is green, and the SKU no longer appears in
-   shortages. If the quantity is still insufficient, the shortage remains
+   applicable route indicator is green, and the SKU remains visible in
+   shortages as covered. If the quantity is still insufficient, it remains
    yellow with the current task's number until the task finishes.
 7. **Given** a picker sees a replenishment number, **When** the replenisher
    opens their queue or that task's details, **Then** both views show the same
@@ -125,6 +127,22 @@ with an insufficient transfer and a new order is created.
    information dialog, **Then** the current shared task is identified as in
    progress and the assembly's own quantities still reflect its actual
    coverage and shortage.
+9. **Given** a late assembly's shortage is covered by the surplus of a shared
+   task, **When** the picker next opens the shortages page after that task
+   has already completed, **Then** the green card and that task's number are
+   visible even if the picker never opened the page during the task.
+10. **Given** a green replenishment card in an active assembly, **When** the
+    picker confirms the full planned quantity of that SKU, navigates away or
+    refreshes the assembly, **Then** the green card and its number remain until
+    the assembly closes, including when the actual shortage count is zero.
+11. **Given** a previously covered SKU shown in green, **When** further demand
+    or loss of eligible stock creates another shortage in the same assembly,
+    **Then** its card reflects the new current shortage and open replenishment
+    state and number, if present, and the actual shortage count increases.
+12. **Given** one replenishment covered the shortage in an assembly and a
+    successor is ordered for shortages in other assemblies, **When** the first
+    assembly's picker refreshes the page, **Then** its green card still shows
+    the number of the replenishment that covered its shortage.
 
 ### Edge Cases
 
@@ -137,7 +155,11 @@ with an insufficient transfer and a new order is created.
   changes; late shortages cannot increase or join the started order.
 - A shortage awaiting the current task can disappear through an unrelated
   stock increase, picking plan change or assembly closure. Only current
-  demand participates in the next calculation.
+  demand participates in the next calculation. A cancelled order with no
+  actual replenishment result does not create a completed replenishment card.
+- A retained green card can refer to a completed task while a successor is
+  already working for other assemblies. Only a genuinely new shortage in
+  that assembly changes the card to the current shortage state.
 - If a task completes with no outstanding original contribution and no held
   source, the next task can be ordered even when completion was caused by
   recalculation instead of a final pallet return.
@@ -198,16 +220,34 @@ with an insufficient transfer and a new order is created.
   cannot presently be replenished. The gray icon MUST have no diagonal strike.
   The same colors MUST be used by the picking SKU, route and shortages views.
 - **FR-011**: The picking replenishment indicator MUST use green for a SKU
-  with a current replenishment or recorded contribution as soon as sufficient
-  eligible stock is actually available to complete its remaining pick, even
-  if the replenisher is still returning the source pallet. This preserves the
-  existing meaning of green as readiness for picking. A SKU that is still
-  short uses the current open task's state. On the shortages page only SKUs
-  that still have a current shortage remain visible.
+  whose shortage is covered by actual replenishment as soon as sufficient
+  eligible stock is available to complete its remaining pick, even if the
+  replenisher is still returning the source pallet. A SKU that is still short
+  uses the current open task's state.
 - **FR-012**: The replenishment information dialog MUST distinguish the
   assembly's own ordered and in-progress quantities from its expectation of
   another task's transferred surplus when it has no explicit contribution.
   It MUST show accurate available and uncovered quantities.
+- **FR-013**: In an active assembly, the shortages page MUST display both
+  current shortages and the green results of replenishments that covered its
+  shortages, using one card per SKU. A green result MUST display the number of
+  the replenishment that covered that assembly's SKU and remain visible until
+  the assembly closes or is cancelled, including after the full planned
+  quantity is picked.
+  The result MUST remain available after refresh and reopening the application.
+  The actual shortage count MUST include only SKUs with current shortages.
+  An empty-list message MUST appear only when there are no displayed cards.
+- **FR-014**: The system MUST identify the replenishment that covered the
+  assembly's shortage even if the assembly had no explicit contribution and
+  its picker did not view the task while it was active. This result identifies
+  the relevant replenishment without creating an ordered contribution or a
+  reservation for any expected surplus. A successor ordered for other
+  assemblies MUST NOT replace this result. If the assembly's SKU develops a
+  new shortage, its card MUST display the current shortage and the current
+  open replenishment if any; after the new shortage is covered by
+  replenishment, the green card shows that replenishment's number. If instead
+  other stock changes resolve the new shortage, the last successful
+  replenishment result for the SKU remains visible.
 
 ### Key Entities
 
@@ -220,6 +260,10 @@ with an insufficient transfer and a new order is created.
 - **Current picking shortage**: The assembly SKU's unmet need after confirmed
   picks, usable route reservations and eligible free Storage stock; it can
   change while a replenishment is in progress.
+- **Replenishment result for an assembly**: The numbered replenishment that
+  resolved a shortage for one of the assembly's SKUs and remains visible on
+  the shortages page until the assembly closes, independently of whether
+  its formal contribution was part of the task.
 
 ## Success Criteria *(mandatory)*
 
@@ -234,16 +278,22 @@ with an insufficient transfer and a new order is created.
   successor when covered, a correctly reduced successor when still partially
   short, and the unchanged remaining demand subject to current Reserve
   availability when no surplus is transferred.
-- **SC-004**: All refreshed shortage cards for the same warehouse/SKU show
-  the identical number and state of the current open task, including
-  assemblies without explicit contributions, and switch to its successor's
-  number when a successor is ordered.
+- **SC-004**: All refreshed cards with a current shortage for the same
+  warehouse/SKU show the identical number and state of the current open task,
+  including assemblies without explicit contributions, and switch to its
+  successor's number when a successor is ordered.
 - **SC-005**: All four picking indicator states use the specified colors and
   no unavailable indicator displays a diagonal strike.
 - **SC-006**: Each replenishment has one unique number in the standard
   date-time format; simultaneous orders are distinguishable, and its number
   agrees in every picker shortage card and replenisher queue or task detail
   that displays that task.
+- **SC-007**: Every SKU whose shortage was covered by replenishment retains
+  its card until assembly closure, with a green icon and corresponding task
+  number whenever its current needs are covered,
+  including surplus-only coverage and fully picked SKUs. The shortage count
+  remains equal to the number of SKUs that are actually short, including
+  when the retained green cards are the only cards displayed.
 
 ## Assumptions
 
@@ -257,13 +307,12 @@ with an insufficient transfer and a new order is created.
 - Open tasks are `Ordered` or `InProgress`; the latter continues across all
   necessary source cycles until original live demand is satisfied and no
   pallet remains held. A different warehouse or SKU has independent work.
-- The current shortages page already filters out fully covered needs; the
-  change uses the existing refresh behavior and shared replenishment indicator
-  across Mobile picking views.
-- Waiting without an explicit contribution is a reference to the current open
-  task. After that task finishes and the shortage is covered, normal covered
-  SKU display applies; no historical contribution is added merely to retain an
-  indicator for that assembly.
+- The shortages page retains the existing reload and refresh behavior and
+  shared replenishment indicator across Mobile picking views. Retention of
+  green results after the SKU is fully picked applies to the shortages page.
+- The reference to a replenishment result for a late assembly serves as its
+  coverage notification. The formal contribution and allocation history still
+  represent the actual order and distribution.
 - The number currently shown on the replenishment queue card is the number
   of a linked picking assembly (or a list of assembly numbers). The header
   will use the new replenishment number while retaining the assembly numbers
