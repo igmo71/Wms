@@ -17,8 +17,10 @@ Review the migration and snapshot for the required number, filtered open-task
 index, unique number, result table and delete behavior described in
 [data-model.md](data-model.md#migration-and-existing-data). The developer
 clears the operational data in the development database before applying this
-migration. When the reviewed migration is ready, apply it to the configured
-development database and run the relevant automated scenarios:
+migration. Use the existing cleanup script version matching the pre-migration
+schema or recreate the development database. The updated scripts target the
+schema with the new result table. When the reviewed migration is ready, apply
+it to the configured development database and run the relevant automated scenarios:
 
 ```powershell
 dotnet ef database update --project Wms.Infrastructure/Wms.Infrastructure.csproj --startup-project Wms.WebApp/Wms.WebApp.csproj
