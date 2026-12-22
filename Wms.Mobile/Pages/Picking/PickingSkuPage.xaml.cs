@@ -15,6 +15,7 @@ public partial class PickingSkuPage : ContentPage
     private MobilePickingAssemblyResponse? _assembly;
     private MobilePickingWorkResponse? _work;
     private bool _busy;
+    private bool _hasDisplayedRows;
     private bool _useSuppliedAssembly;
     private bool _openShortagesAfterStart;
     private PickingSection _section = PickingSection.Sku;
@@ -31,7 +32,6 @@ public partial class PickingSkuPage : ContentPage
         _selection = selection;
         _process = process;
         _services = services;
-        BindingContext = this;
         SectionBar.SectionSelected += OnSectionSelected;
     }
 
@@ -50,7 +50,11 @@ public partial class PickingSkuPage : ContentPage
         _openShortagesAfterStart = openShortagesAfterStart;
         _work = null;
         _replenishmentList = null;
-        Apply(assembly);
+        _hasDisplayedRows = false;
+        ApplyHeader(assembly);
+        EmptyShortagesLabel.IsVisible = false;
+        SectionBar.SetShortageCount(null);
+        UpdateActions();
     }
 
     internal void UseFreshAssemblyOnReturn(MobilePickingAssemblyResponse assembly)
@@ -80,13 +84,14 @@ public partial class PickingSkuPage : ContentPage
     private async Task RefreshAsync(bool useSuppliedAssembly = false, bool openShortagesAfterStart = false)
     {
         if (_busy || _assembly is null) return;
+        var assembly = _assembly;
         using var measurement = MobilePerformanceDiagnostics.Load(
             _section == PickingSection.Shortages ? SectionTitle : "SKU");
         SetBusy(true);
         try
         {
-            var assembly = useSuppliedAssembly ? _assembly
-                : await _client.GetAsync(_assembly.Id, _assembly.WarehouseId);
+            if (!useSuppliedAssembly)
+                assembly = await _client.GetAsync(assembly.Id, assembly.WarehouseId);
             _work = null;
             _replenishmentList = null;
             string? replenishmentError = null;
@@ -112,6 +117,7 @@ public partial class PickingSkuPage : ContentPage
         }
         catch (Exception exception) when (exception is MobileApiException or HttpRequestException)
         {
+            if (!_hasDisplayedRows) Apply(assembly);
             SectionBar.SetShortageCount(null);
             EmptyShortagesLabel.IsVisible = false;
             ErrorLabel.Text = exception is MobileApiException
@@ -120,7 +126,7 @@ public partial class PickingSkuPage : ContentPage
         finally { SetBusy(false); }
     }
 
-    private void Apply(MobilePickingAssemblyResponse assembly, bool openShortagesAfterStart = false)
+    private void ApplyHeader(MobilePickingAssemblyResponse assembly)
     {
         _assembly = assembly;
         if (!CanWork) _section = PickingSection.Sku;
@@ -134,6 +140,12 @@ public partial class PickingSkuPage : ContentPage
             ExchangeLabel.FormattedText = DocumentStatusSymbols.ForExchange(confirmed, hasError).Format();
         }
         OwnerLabel.Text = assembly.ResponsibleDisplayName;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly.Number);
+    }
+
+    private void Apply(MobilePickingAssemblyResponse assembly, bool openShortagesAfterStart = false)
+    {
+        ApplyHeader(assembly);
         var shortageCount = PickingStockSummary.CountShortages(_replenishmentList);
         if (openShortagesAfterStart && shortageCount is > 0) _section = PickingSection.Shortages;
         var shortagesOnly = _section == PickingSection.Shortages;
@@ -168,10 +180,10 @@ public partial class PickingSkuPage : ContentPage
                     group.Sum(x => x.Quantity), 0, null))
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.SkuId).ToArray());
-        DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly.Number);
+        _hasDisplayedRows = true;
         EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0;
         SectionBar.SetShortageCount(shortageCount);
-        OnPropertyChanged(nameof(SkuRows));
+        SkuCards.Content = PickingCardViews.BuildList(SkuRows, CreateSkuCard);
         UpdateActions();
     }
 

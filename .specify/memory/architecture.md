@@ -45,9 +45,18 @@ same scope so they share the transaction.
 
 ## Feature branches
 
-By default, create a Git branch when creating a new feature specification.
-Use the exact name of the feature directory under `specs/` as the branch name,
-including its number (`NNN-feature-slug`).
+Choose one name for each new feature before creating its branch or worktree.
+Use the next available three-digit sequential number followed by a short,
+meaningful hyphenated name (`NNN-feature-slug`). Check existing feature
+directories, branches and worktrees when allocating the number. Use this exact
+name for the Git branch, the worktree directory and, when a specification is
+needed, the feature directory under `specs/`.
+
+When preparing a worktree for Mobile debugging in Visual Studio, carry over the
+local `Wms.Mobile/Wms.Mobile.csproj.user` from a checkout configured for the
+connected physical Android device. The device selection is ignored by Git.
+If the source configuration selects an emulator, select the connected device
+in Visual Studio instead. Check device availability with `adb devices`.
 
 ## Opening stock import
 
@@ -502,6 +511,9 @@ Application-wide MAUI styles in `Wms.Mobile/Resources/Styles` own shared
 workflow spacing, headings, cards, and control roles. Document pages use
 `DocumentPageTitle` for the workflow name and document number. A page owns its
 control layout, including the scrollable work area and fixed actions.
+Picking SKU, shortages and route screens build their variable-height cards
+directly from the loaded rows, creating optional views only when needed. The
+cards are attached to a `ScrollView` within the `RefreshView` as one list.
 Picking SKU card actions, including the fact and return pages, use bundled Material Symbols Outlined SVG assets under
 `Wms.Mobile/Resources/Images/material_*.svg`, converted by MAUI at build time.
 Asset comments retain upstream provenance and local modifications; the Apache 2.0
@@ -518,7 +530,10 @@ to [identity](current/identity.md).
 Picking performance diagnostics use monotonic client timers and operation scopes
 flowing through asynchronous calls. The transport and diagnostic collector are
 platform independent. The collector exposes `INotifyPropertyChanged`; the MAUI
-diagnostic view registers delivery of updates on the UI thread. The shared
+diagnostic view registers delivery of updates on the UI thread. Authentication,
+transport, and picking and replenishment feature clients do not capture the UI
+synchronization context across asynchronous waits. Pages resume on the UI thread
+to apply the results. The shared
 transport counts logical API calls,
 including failed attempts, and accumulates their duration; successful response
 JSON deserialization and page preparation belong to total operation time.
@@ -527,8 +542,8 @@ by navigation lifecycle callbacks. The diagnostic display retains the latest
 load and action independently in memory. The packaged Mobile setting enables
 client timers, measurement scopes and display together. See the
 [diagnostic display](current/clients.md#loading-and-diagnostics).
-Each operation retains its individual logical calls in start order, with method,
-duration and status, for the expandable diagnostic display. Displayed paths omit
+Each operation retains its individual logical calls in start order, with start
+offset, method, duration and status, for the expandable diagnostic display. Displayed paths omit
 the common Mobile V1 prefix, query values and fragments, and replace GUID path
 segments with `{id}`; headers and request or response bodies are not retained.
 HTTP duration includes authentication refresh inside a logical call; it is not
@@ -544,6 +559,10 @@ handler records session-preparation duration in local
 `HttpRequestMessage.Options`. This includes secure-storage reads and token
 refresh or wait. The display marks token refresh attempts. Session and server
 durations are optional components of the logical call's HTTP duration.
+The handler also records a monotonic timestamp when response headers become
+available to it. The transport splits HTTP duration into the time up to that
+timestamp, including session preparation and server processing, and the time
+after it, including response-buffer delivery and transport completion.
 Transport diagnostics ignore invalid or out-of-range timing headers.
 
 Mobile V1 preserves numeric values of existing location contexts.

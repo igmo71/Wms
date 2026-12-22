@@ -12,6 +12,7 @@ internal static class PickingSectionNavigation
         MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process,
         PickingSection section, bool openShortagesAfterStart = false)
     {
+        using var measurement = MobilePerformanceDiagnostics.Load("Смена раздела");
         ContentPage page = section switch
         {
             PickingSection.Sku or PickingSection.Shortages => services.GetRequiredService<PickingSkuPage>(),

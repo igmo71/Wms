@@ -10,7 +10,7 @@ internal sealed class SecureStorageMobileSessionStore(
 
     public async Task<MobileSession?> GetAsync()
     {
-        var json = await secureStorage.GetAsync(_sessionKey);
+        var json = await secureStorage.GetAsync(_sessionKey).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(json))
         {
             return null;
