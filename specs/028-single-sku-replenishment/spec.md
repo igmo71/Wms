@@ -2,7 +2,7 @@
 
 **Feature Branch**: `028-single-sku-replenishment`
 **Created**: 2026-12-22
-**Status**: Draft
+**Status**: Implemented and accepted on 2026-12-22
 **Input**: Consolidate replenishment work for a SKU in a warehouse and show its
 current order number and status to the pickers waiting for stock. Preserve
 the final shortages view for subsequent review of a closed assembly.
