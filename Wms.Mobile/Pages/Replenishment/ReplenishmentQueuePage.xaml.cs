@@ -68,7 +68,7 @@ public partial class ReplenishmentQueuePage : ContentPage
         try
         {
             var tasks = await _client.QueueAsync(warehouse.Id);
-            TaskRows = tasks.Select(x => new ReplenishmentQueueRow(x.Id,
+            TaskRows = tasks.Select(x => new ReplenishmentQueueRow(x.Id, x.Number,
                 string.Join(", ", x.AssemblyNumbers), x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(),
                 x.PriorityQueue, x.OrderedQuantity, x.TransferredQuantity, x.RemainingQuantity,
                 x.Status, x.AssigneeDisplayName,
@@ -107,7 +107,7 @@ public partial class ReplenishmentQueuePage : ContentPage
     }
 }
 
-public sealed record ReplenishmentQueueRow(Guid Id, string AssemblyNumber, string SkuName,
+public sealed record ReplenishmentQueueRow(Guid Id, string Number, string AssemblyNumbers, string SkuName,
     string Priority, decimal Ordered, decimal Transferred, decimal Remaining,
     MobileReplenishmentTaskStatus Status, string? AssigneeDisplayName,
     string? Source, string? Destination)
@@ -122,6 +122,8 @@ public sealed record ReplenishmentQueueRow(Guid Id, string AssemblyNumber, strin
         "OwnDelivery" => "Самовывоз",
         _ => "Не указан"
     };
+    public bool HasAssemblyNumbers => !string.IsNullOrWhiteSpace(AssemblyNumbers);
+    public string AssemblyNumbersText => $"Сборки {AssemblyNumbers}";
     public string ProgressText => $"Заказано {Ordered:0.###} · Перенесено {Transferred:0.###} · Осталось {Remaining:0.###}";
     public string SourceAddress => Source ?? "выбрать по скану";
     public string DestinationAddress => Destination ?? "выбрать по скану";

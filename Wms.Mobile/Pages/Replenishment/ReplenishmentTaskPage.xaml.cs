@@ -47,6 +47,7 @@ public partial class ReplenishmentTaskPage : ContentPage
     {
         _taskId = taskId;
         _warehouseId = warehouseId;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Подпитка", null);
     }
 
     protected override async void OnAppearing()
@@ -93,6 +94,7 @@ public partial class ReplenishmentTaskPage : ContentPage
     private void Apply()
     {
         if (_task is null) return;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Подпитка", _task.Number);
         var cycle = ActiveCycle;
         SkuLabel.Text = _task.SkuName ?? _task.SkuId.ToString();
         var progress = $"Заказано {_task.OrderedQuantity:0.###} · Перенесено {_task.TransferredQuantity:0.###}"

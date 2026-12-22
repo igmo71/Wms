@@ -76,7 +76,8 @@
                                                    FontSize="12" HorizontalTextAlignment="End"
                                                    TextColor="{AppThemeBinding Light=#A12622, Dark=#FFB4AB}" />
                                         </VerticalStackLayout>
-                                        <Grid IsVisible="{Binding Replenishment.IsVisible}" HorizontalOptions="Start">
+                                        <HorizontalStackLayout Spacing="4" IsVisible="{Binding Replenishment.IsVisible}"
+                                                               HorizontalOptions="Start">
                                             <Button WidthRequest="36" HeightRequest="36"
                                                     MinimumWidthRequest="36" MinimumHeightRequest="36"
                                                     Padding="6" CornerRadius="6"
@@ -85,10 +86,9 @@
                                                     CommandParameter="{Binding .}" Clicked="OnReplenishmentClicked"
                                                     ToolTipProperties.Text="{Binding Replenishment.Hint}"
                                                     SemanticProperties.Description="{Binding Replenishment.Hint}" />
-                                            <Label Text="╱" FontSize="24" TextColor="#111111"
-                                                   HorizontalOptions="Center" VerticalOptions="Center"
-                                                   InputTransparent="True" IsVisible="{Binding Replenishment.IsUnavailable}" />
-                                        </Grid>
+                                            <Label Text="{Binding Replenishment.Number}" FontSize="11"
+                                                   VerticalOptions="Center" IsVisible="{Binding Replenishment.HasNumber}" />
+                                        </HorizontalStackLayout>
                                         <Button Text="Выбрать ячейку" IsVisible="{Binding CanChooseCell}"
                                                 HorizontalOptions="Start" FontSize="13" Padding="8,4"
                                                 CommandParameter="{Binding .}" Clicked="OnChooseCellClicked" />

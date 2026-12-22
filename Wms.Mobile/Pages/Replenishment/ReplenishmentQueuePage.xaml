@@ -41,9 +41,11 @@
                                             <Image Source="{Binding PriorityIcon}" WidthRequest="20" HeightRequest="20"
                                                    VerticalOptions="Center" />
                                             <Label Style="{StaticResource WorkflowCaption}" Grid.Column="1" Text="{Binding PriorityText}" VerticalOptions="Center" />
-                                            <Label Grid.Column="2" Text="{Binding AssemblyNumber}" MaxLines="1" LineBreakMode="TailTruncation" MaximumWidthRequest="115"
-                                                   FontSize="11" VerticalOptions="Center" />
+                                            <Label Grid.Column="2" Text="{Binding Number}" FontAttributes="Bold"
+                                                   FontSize="13" VerticalOptions="Center" />
                                         </Grid>
+                                        <Label Text="{Binding AssemblyNumbersText}" IsVisible="{Binding HasAssemblyNumbers}"
+                                               FontSize="11" LineBreakMode="WordWrap" />
                                         <Label Text="{Binding SkuName}" FontSize="16" FontAttributes="Bold" />
                                         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                                             <Path Style="{StaticResource LocationIcon}"

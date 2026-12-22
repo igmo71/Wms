@@ -91,7 +91,7 @@
                                                         Clicked="OnSkuInfoClicked"
                                                         ToolTipProperties.Text="Остатки SKU по ячейкам"
                                                         SemanticProperties.Description="Остатки SKU по ячейкам" />
-                                                <Grid IsVisible="{Binding Replenishment.IsVisible}">
+                                                <HorizontalStackLayout Spacing="4" IsVisible="{Binding Replenishment.IsVisible}">
                                                     <Button Style="{StaticResource SkuCardAction}"
                                                             ImageSource="material_move_to_inbox.png"
                                                             BackgroundColor="{Binding Replenishment.BackgroundColor}"
@@ -99,11 +99,10 @@
                                                             Clicked="OnReplenishmentClicked"
                                                             ToolTipProperties.Text="{Binding Replenishment.Hint}"
                                                             SemanticProperties.Description="{Binding Replenishment.Hint}" />
-                                                    <Label Text="╱" FontSize="24" TextColor="#111111"
-                                                           HorizontalOptions="Center" VerticalOptions="Center"
-                                                           InputTransparent="True"
-                                                           IsVisible="{Binding Replenishment.IsUnavailable}" />
-                                                </Grid>
+                                                    <Label Text="{Binding Replenishment.Number}" FontSize="11"
+                                                           TextColor="#202124" VerticalOptions="Center"
+                                                           IsVisible="{Binding Replenishment.HasNumber}" />
+                                                </HorizontalStackLayout>
                                             </HorizontalStackLayout>
                                             <VerticalStackLayout Grid.Column="1" Spacing="4"
                                                                  BindableLayout.ItemsSource="{Binding Entries}">

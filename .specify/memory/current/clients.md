@@ -592,11 +592,14 @@ nonexpired Комплектация stock as «Свободный остаток
 remaining quantity after counting the reserve and that free stock. The route
 shows these quantities on the first card for the SKU. «Недостачи» is available
 to the responsible operator in an active assembly. It shows the same SKU
-cards and actions, including replenishment, filtered to rows with «Не хватает».
-After a successful start, Mobile opens this section if there are shortages.
-The list and count refresh on entry, swipe refresh and after returning from
-work on a SKU.
-If all current shortages are covered, the section shows «Недостач нет».
+cards and actions, including replenishment, for current shortages and retained
+successful replenishment results, with one card per SKU. A covered card stays
+visible until assembly closure or cancellation even after full picking. A SKU
+removed from the work plan and fact can appear as an informational result card.
+The count includes only current shortages. After a successful start, Mobile
+opens this section if there are current shortages. The list and count refresh
+on entry, swipe refresh and after returning from work on a SKU. The section
+shows «Недостач нет» when the read succeeds and there are no cards to display.
 An outstanding SKU with no step
 gets a card that opens cell selection for that SKU. When the fact covers the plan, the empty route shows
 «Отбор по маршруту завершён». The scan instruction and scanner are available
@@ -625,10 +628,15 @@ The SKU list and picking fact card show «Ожидает размещения» 
 accounting stock with a valid or unknown expiration date in Receiving. The
 quantity is informational and separate from picking and replenishment coverage.
 
-The replenishment icons on the SKU and first route card show ordered in yellow,
-in progress in orange, ready to pick in green, and uncovered with no active
-contribution in gray. They open an information dialog with the quantities
-available to pick, ordered, in progress and uncovered for the assembly's SKU.
+The replenishment icons on the SKU, shortages and first route card show ordered
+in blue, in progress in yellow, covered by replenishment in green, and a
+current shortage with no open task in gray. The gray icon has no diagonal
+strike. A still-short SKU shows the current task's number beside its icon,
+including assemblies waiting without an explicit contribution. A covered SKU
+shows the last covering task's number, even when a successor works for other
+assemblies. The information dialog shows available, ordered, in-progress and
+uncovered quantities for the assembly's SKU and identifies shared work when
+it awaits the task's result.
 The assembly replenishment read includes its explicit contributions, including
 those created by the dispatcher during the assembly start. Its response also
 contains separate per-SKU references to the current open warehouse task and
@@ -689,11 +697,14 @@ Mobile V1 exposes assembly coverage, the replenisher's ordered and active queue,
 and task detail with source cycles, dated transfers and stock available on the
 held source. The queue and task detail responses include each task's own number.
 The queue opens in picking priority order for the selected warehouse.
-Each card shows the SKU, linked assembly numbers, source and destination, order,
-actual transfer, remaining demand, status and assigned operator. The shipping
-queue type uses the caption style alongside its 20-unit icon.
+Each queue card shows its replenishment number in the header and the linked
+assembly numbers on a separate line below. It shows the SKU, source and
+destination, order, actual transfer, remaining demand, status and assigned
+operator. The shipping queue type uses the caption style alongside its
+20-unit icon.
 
-Task detail shows the actual address for returning a held pallet and the
+Task detail displays the same replenishment number in its navigation title.
+It shows the actual address for returning a held pallet and the
 available quantity by expiration group. The replenisher can enter a quantity
 above the order within the available stock of the selected group. A scan or a
 tap on the suggested address opens confirmation for the step. Rescanning the

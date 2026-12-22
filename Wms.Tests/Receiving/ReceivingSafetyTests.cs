@@ -14,6 +14,7 @@ using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
+using Wms.Tests.Replenishment;
 using static Wms.Tests.Infrastructure.TestSupport;
 
 namespace Wms.Tests.Receiving;
@@ -741,10 +742,17 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
                 user.Id, user.Id, Guid.NewGuid(), new string('A', 64), "{}", "{}"), now));
             var audit = Value(WarehouseAuditEvent.Create("warehouse-queue.start.test", now, user.Id, null,
                 null, null, null, null, null, "{}", warehouseQueueTransitionId: transition.Id));
+            var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Cleanup SKU" };
+            var (assembly, shippingOrder) = ReplenishmentTestScenario.ActiveAssembly(warehouse.Id, sku.Id, 1);
+            var task = Value(ReplenishmentTask.Order(Guid.NewGuid(), warehouse.Id, sku.Id,
+                new Dictionary<Guid, decimal> { [assembly.Id] = 1 }, null, null, user.Id, DateTimeOffset.UtcNow));
+            ReplenishmentTestScenario.AssignTestNumber(task);
+            var result = new PickingReplenishmentResult(assembly.Id, sku.Id, task.Id);
 
             await using (var seed = isolated.CreateDbContext())
             {
-                seed.AddRange(warehouse, user, zone, cell, reason, transition, audit);
+                seed.AddRange(warehouse, user, zone, cell, reason, transition, audit,
+                    sku, assembly, shippingOrder, task, result);
                 await seed.SaveChangesAsync();
             }
 
@@ -755,6 +763,10 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             await using var verify = isolated.CreateDbContext();
             Assert.False(await verify.WarehouseQueueTransitions.AnyAsync());
             Assert.False(await verify.WarehouseAuditEvents.AnyAsync());
+            Assert.False(await verify.PickingReplenishmentResults.AnyAsync(x => x.PickingAssemblyId == assembly.Id));
+            Assert.False(await verify.ReplenishmentTasks.AnyAsync(x => x.Id == task.Id));
+            Assert.False(await verify.PickingAssemblies.AnyAsync(x => x.Id == assembly.Id));
+            Assert.Equal(keepsConfiguration, await verify.StockKeepingUnits.AnyAsync(x => x.Id == sku.Id));
             Assert.Equal(keepsConfiguration, await verify.WarehouseQueueDiscrepancyReasons.AnyAsync(x => x.Id == reason.Id));
             Assert.Equal(keepsConfiguration, await verify.StorageLocations.AnyAsync(x => x.Id == cell.Id));
             var retainedUser = await verify.Users.SingleAsync(x => x.Id == user.Id);

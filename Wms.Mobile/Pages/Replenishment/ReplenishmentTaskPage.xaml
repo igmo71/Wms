@@ -3,8 +3,11 @@
              xmlns="http://schemas.microsoft.com/dotnet/2021/maui"
              xmlns:x="http://schemas.microsoft.com/winfx/2009/xaml"
              xmlns:local="clr-namespace:Wms.Mobile"
-             Title="Подпитка › Задание"
+             Title="Подпитка"
              HideSoftInputOnTapped="True">
+    <Shell.TitleView>
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
+    </Shell.TitleView>
     <ContentPage.Resources>
         <Style x:Key="LocationAddressCard" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}">
             <Setter Property="FontAttributes" Value="Bold" />

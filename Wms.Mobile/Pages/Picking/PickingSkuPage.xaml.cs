@@ -138,12 +138,8 @@ public partial class PickingSkuPage : ContentPage
         if (openShortagesAfterStart && shortageCount is > 0) _section = PickingSection.Shortages;
         var shortagesOnly = _section == PickingSection.Shortages;
         var entriesBySku = _work?.Entries.ToLookup(x => x.SkuId);
-        var workSkus = _work?.Skus
-            .Select(sku => (Sku: sku, Summary: PickingStockSummary.ForSku(_replenishmentList, sku)))
-            .Where(row => !shortagesOnly || row.Summary.HasShortage);
-        SkuRows = workSkus?.Select(row =>
+        var rows = _work?.Skus.Select(sku =>
         {
-            var sku = row.Sku;
             var remaining = sku.PlannedQuantity - sku.ConfirmedQuantity;
             var stock = _replenishmentList?.StockBySku.GetValueOrDefault(sku.SkuId);
             return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(),
@@ -158,18 +154,33 @@ public partial class PickingSkuPage : ContentPage
                     .ToArray() ?? [],
                 Stock = stock,
                 ReceivingAccountingQuantity = sku.ReceivingAccountingQuantity,
-                StockSummary = row.Summary,
-                Replenishment = PickingReplenishmentAction.ForSku(_replenishmentList, sku.SkuId, remaining)
+                StockSummary = PickingStockSummary.ForSku(_replenishmentList, sku),
+                Replenishment = PickingReplenishmentAction.ForSku(_replenishmentList, sku.SkuId, remaining,
+                    retainCovered: shortagesOnly)
             };
-        }).ToArray()
+        }).Where(row => !shortagesOnly || row.StockSummary.HasShortage
+            || row.Replenishment.State == PickingReplenishmentState.Ready).ToList()
             ?? (shortagesOnly ? [] : assembly.PlanLines.GroupBy(x => x.SkuId)
                 .Select(group => new PickingSkuPlanRow(group.Key,
                     group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(),
                     group.Sum(x => x.Quantity), 0, null))
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
-                .ThenBy(x => x.SkuId).ToArray());
-        DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly.Number);
-        EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0;
+                .ThenBy(x => x.SkuId).ToList());
+        if (shortagesOnly && _replenishmentList is { } replenishments && _work is { } work)
+        {
+            var workSkuIds = work.Skus.Select(x => x.SkuId).ToHashSet();
+            rows.AddRange(replenishments.ReplenishmentBySku
+                .Where(x => x.Value.CoveredTask is not null && !workSkuIds.Contains(x.Key))
+                .Select(x => new PickingSkuPlanRow(x.Key, x.Value.SkuName ?? x.Value.SkuCode ?? x.Key.ToString(),
+                    0, 0, x.Value.Unit)
+                {
+                    Replenishment = PickingReplenishmentAction.ForSku(replenishments, x.Key, 0, retainCovered: true)
+                })
+                .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.SkuId));
+        }
+        SkuRows = rows;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, SectionTitle, assembly.Number);
+        EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0 && SkuRows.Count == 0;
         SectionBar.SetShortageCount(shortageCount);
         OnPropertyChanged(nameof(SkuRows));
         UpdateActions();
