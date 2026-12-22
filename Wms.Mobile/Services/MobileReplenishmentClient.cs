@@ -22,8 +22,8 @@ public sealed class MobileReplenishmentClient
         Guid warehouseId, CancellationToken ct = default)
     {
         using var response = await transport.GetAsync(
-            $"{TasksRoute}?warehouseId={warehouseId:D}", ct);
-        return await response.Content.ReadFromJsonAsync<List<MobileReplenishmentQueueItemResponse>>(ct)
+            $"{TasksRoute}?warehouseId={warehouseId:D}", ct).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync<List<MobileReplenishmentQueueItemResponse>>(ct).ConfigureAwait(false)
             ?? throw MobileApiTransport.InvalidResponse(response,
                 "Сервер вернул некорректную очередь Подпитки.");
     }
@@ -32,9 +32,9 @@ public sealed class MobileReplenishmentClient
         Guid taskId, Guid warehouseId, CancellationToken ct = default)
     {
         using var response = await transport.GetAsync(
-            $"{TasksRoute}/{taskId:D}?warehouseId={warehouseId:D}", ct);
+            $"{TasksRoute}/{taskId:D}?warehouseId={warehouseId:D}", ct).ConfigureAwait(false);
         return await MobileApiTransport.ReadCommandResponseAsync<MobileReplenishmentTaskResponse>(
-            response, "Сервер вернул некорректные данные задания Подпитки.", ct);
+            response, "Сервер вернул некорректные данные задания Подпитки.", ct).ConfigureAwait(false);
     }
 
     public Task<MobileReplenishmentResourceIdResponse> StartSourceAsync(
@@ -57,8 +57,8 @@ public sealed class MobileReplenishmentClient
 
     private async Task<T> GetAsync<T>(string route, CancellationToken ct)
     {
-        using var response = await transport.GetAsync(route, ct);
-        return await response.Content.ReadFromJsonAsync<T>(ct)
+        using var response = await transport.GetAsync(route, ct).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync<T>(ct).ConfigureAwait(false)
             ?? throw MobileApiTransport.InvalidResponse(response,
                 "Сервер вернул некорректные данные Подпитки.");
     }
@@ -66,8 +66,8 @@ public sealed class MobileReplenishmentClient
     private async Task<MobileReplenishmentResourceIdResponse> PostAsync<T>(
         string route, T request, CancellationToken ct)
     {
-        using var response = await transport.PostAsync(route, request, ct);
+        using var response = await transport.PostAsync(route, request, ct).ConfigureAwait(false);
         return await MobileApiTransport.ReadCommandResponseAsync<MobileReplenishmentResourceIdResponse>(
-            response, "Сервер вернул некорректный результат команды Подпитки.", ct);
+            response, "Сервер вернул некорректный результат команды Подпитки.", ct).ConfigureAwait(false);
     }
 }

@@ -540,7 +540,10 @@ plan and fact separately and shows availability as unknown. For a closed assembl
 the same endpoint returns the view saved at warehouse closure. The route response
 includes the work rows used to calculate its steps. When navigation supplies a
 just-read assembly for the same ID and warehouse, SKU reuses it once and still
-refreshes work and availability. Ordinary returns and swipe refresh load
+refreshes work and availability. A newly opened SKU or shortages page displays
+its header while loading and publishes the cards once the work response arrives.
+If the initial work load for an active assembly fails, its plan is available on SKU with
+unknown availability. Ordinary returns and swipe refresh load
 current assembly details. After a pick or shortage from the route, the fact
 page refreshes plan and fact from the recalculated route.
 
@@ -548,8 +551,12 @@ The picking performance strip is off by default. Set
 `EnablePerformanceDiagnostics` in `Resources/Raw/mobile-api.json` before
 building Mobile to show the latest load and action on picking screens. Each
 result shows elapsed time, API call count, total HTTP time and failures, build
-configuration and debugger status. «Показать HTTP-запросы» expands it into calls
-in start order with method, path, duration, status, «Сессия ТСД» and «API».
+configuration and debugger status. Section-switch timings include page creation
+and navigation. «Показать HTTP-запросы» expands the result into calls
+in start order with their start offset from the beginning of the operation,
+method, path, duration, status, «Сессия ТСД» and «API».
+The «До заголовков» and «После» timings divide the logical HTTP duration at
+the point where the client receives response headers.
 Missing timings appear as a dash. The expanded state persists between picking
 screens. See [measurement boundaries](../architecture.md#client-organization).
 

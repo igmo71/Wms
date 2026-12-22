@@ -34,7 +34,6 @@ public partial class PickingRoutePage : ContentPage
         _selection = selection;
         _process = process;
         _services = services;
-        BindingContext = this;
         CameraScannerView.Configure(scanner);
         SectionBar.SectionSelected += OnSectionSelected;
     }
@@ -135,7 +134,7 @@ public partial class PickingRoutePage : ContentPage
             rows.Add(CreateRow(sku.SkuId, null, false, true));
 
         Rows = rows;
-        OnPropertyChanged(nameof(Rows));
+        RouteCards.Content = PickingCardViews.BuildList(Rows, CreateRouteCard);
         RouteHint.IsVisible = route.Steps.Count > 0;
         EmptyLabel.Text = route.Work.Skus.All(x => x.ConfirmedQuantity >= x.PlannedQuantity)
             ? "Отбор по маршруту завершён." : "Шагов маршрута нет.";
@@ -202,7 +201,7 @@ public partial class PickingRoutePage : ContentPage
         Rows = [];
         _replenishmentList = null;
         SectionBar.SetShortageCount(null);
-        OnPropertyChanged(nameof(Rows));
+        RouteCards.Content = null;
         RouteHint.IsVisible = false;
         EmptyLabel.IsVisible = false;
     }

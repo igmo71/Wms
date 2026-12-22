@@ -36,7 +36,7 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
             {
                 Content = JsonContent.Create(request)
             };
-            return await httpClient.SendAsync(message, ct);
+            return await httpClient.SendAsync(message, ct).ConfigureAwait(false);
         }, ct);
 
     private static async Task<HttpResponseMessage> SendAsync(
@@ -51,10 +51,11 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
         int? statusCode = null;
         TimeSpan? sessionDuration = null;
         TimeSpan? serverDuration = null;
+        TimeSpan? headersDuration = null;
         var sessionRefreshed = false;
         try
         {
-            HttpResponseMessage response = await send();
+            HttpResponseMessage response = await send().ConfigureAwait(false);
             statusCode = (int)response.StatusCode;
             if (operation is not null)
             {
@@ -63,6 +64,8 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
                     if (request.Options.TryGetValue(MobilePerformanceDiagnostics.SessionDurationKey, out var duration))
                         sessionDuration = duration;
                     request.Options.TryGetValue(MobilePerformanceDiagnostics.SessionRefreshKey, out sessionRefreshed);
+                    if (request.Options.TryGetValue(MobilePerformanceDiagnostics.HeadersReceivedKey, out var headersReceived))
+                        headersDuration = Stopwatch.GetElapsedTime(started, headersReceived);
                 }
                 serverDuration = ReadServerDuration(response);
             }
@@ -70,7 +73,7 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
             {
                 try
                 {
-                    throw await CreateApiExceptionAsync(response, ct);
+                    throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
                 }
                 finally
                 {
@@ -93,7 +96,7 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
         {
             operation?.RecordHttp(method.Method, route, started,
                 Stopwatch.GetElapsedTime(started), statusCode, failed,
-                sessionDuration, serverDuration, sessionRefreshed);
+                sessionDuration, serverDuration, headersDuration, sessionRefreshed);
         }
     }
 
@@ -115,7 +118,7 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
     {
         try
         {
-            return await response.Content.ReadFromJsonAsync<TResponse>(ct)
+            return await response.Content.ReadFromJsonAsync<TResponse>(ct).ConfigureAwait(false)
                 ?? throw InvalidResponse(response, message);
         }
         catch (Exception exception) when (
@@ -140,7 +143,7 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
         MobileProblemResponse? problem = null;
         try
         {
-            problem = await response.Content.ReadFromJsonAsync<MobileProblemResponse>(ct);
+            problem = await response.Content.ReadFromJsonAsync<MobileProblemResponse>(ct).ConfigureAwait(false);
         }
         catch (Exception exception) when (
             exception is JsonException or NotSupportedException)

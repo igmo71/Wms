@@ -15,8 +15,8 @@ public sealed class MobilePickingClient
         Guid warehouseId, CancellationToken ct = default)
     {
         using var response = await transport.GetAsync(
-            $"{Route}?warehouseId={warehouseId:D}", ct);
-        return await response.Content.ReadFromJsonAsync<List<MobilePickingAssemblyListResponse>>(ct)
+            $"{Route}?warehouseId={warehouseId:D}", ct).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync<List<MobilePickingAssemblyListResponse>>(ct).ConfigureAwait(false)
             ?? throw MobileApiTransport.InvalidResponse(response,
                 "Сервер вернул некорректный список сборок.");
     }
@@ -25,8 +25,8 @@ public sealed class MobilePickingClient
         Guid assemblyId, Guid warehouseId, CancellationToken ct = default)
     {
         using var response = await transport.GetAsync(
-            $"{Route}/{assemblyId:D}?warehouseId={warehouseId:D}", ct);
-        return await response.Content.ReadFromJsonAsync<MobilePickingAssemblyResponse>(ct)
+            $"{Route}/{assemblyId:D}?warehouseId={warehouseId:D}", ct).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync<MobilePickingAssemblyResponse>(ct).ConfigureAwait(false)
             ?? throw MobileApiTransport.InvalidResponse(response,
                 "Сервер вернул некорректное состояние сборки.");
     }
@@ -56,9 +56,9 @@ public sealed class MobilePickingClient
     {
         using var response = await transport.DeleteAsync(
             $"{Route}/{assemblyId:D}/sources/{sourceRefKey:D}",
-            new MobilePickingCommandRequest(requestId, warehouseId), ct);
+            new MobilePickingCommandRequest(requestId, warehouseId), ct).ConfigureAwait(false);
         return await MobileApiTransport.ReadCommandResponseAsync<MobilePickingCommandIdResponse>(
-            response, "Сервер вернул некорректный результат открепления.", ct);
+            response, "Сервер вернул некорректный результат открепления.", ct).ConfigureAwait(false);
     }
 
     public Task<MobilePickingStartResponse> StartAsync(
@@ -140,8 +140,8 @@ public sealed class MobilePickingClient
 
     private async Task<TResponse> GetAsync<TResponse>(string route, CancellationToken ct)
     {
-        using var response = await transport.GetAsync(route, ct);
-        return await response.Content.ReadFromJsonAsync<TResponse>(ct)
+        using var response = await transport.GetAsync(route, ct).ConfigureAwait(false);
+        return await response.Content.ReadFromJsonAsync<TResponse>(ct).ConfigureAwait(false)
             ?? throw MobileApiTransport.InvalidResponse(response,
                 "Сервер вернул некорректные данные Отбора.");
     }
@@ -149,8 +149,8 @@ public sealed class MobilePickingClient
     private async Task<TResponse> PostAsync<TRequest, TResponse>(
         string route, TRequest request, CancellationToken ct)
     {
-        using var response = await transport.PostAsync(route, request, ct);
+        using var response = await transport.PostAsync(route, request, ct).ConfigureAwait(false);
         return await MobileApiTransport.ReadCommandResponseAsync<TResponse>(
-            response, "Сервер вернул некорректный результат команды Отбора.", ct);
+            response, "Сервер вернул некорректный результат команды Отбора.", ct).ConfigureAwait(false);
     }
 }

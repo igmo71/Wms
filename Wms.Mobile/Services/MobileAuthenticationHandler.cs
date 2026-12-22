@@ -17,12 +17,12 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
     {
         if (IsAnonymousRoute(request.RequestUri))
         {
-            return await base.SendAsync(request, cancellationToken);
+            return await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         }
 
         var measure = MobilePerformanceDiagnostics.CaptureHttpOperation() is not null;
         var sessionStarted = measure ? Stopwatch.GetTimestamp() : 0;
-        var session = await GetCurrentSessionAsync(request, measure, cancellationToken);
+        var session = await GetCurrentSessionAsync(request, measure, cancellationToken).ConfigureAwait(false);
         if (session is not null)
         {
             request.Headers.Authorization = new AuthenticationHeaderValue(
@@ -35,10 +35,12 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
             request.Headers.Add(MobileDiagnosticHeaders.RequestServerDuration, "1");
         }
 
-        var response = await base.SendAsync(request, cancellationToken);
+        var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
         if (measure)
         {
+            var headersReceived = Stopwatch.GetTimestamp();
             response.RequestMessage ??= request;
+            response.RequestMessage.Options.Set(MobilePerformanceDiagnostics.HeadersReceivedKey, headersReceived);
             if (request.Options.TryGetValue(MobilePerformanceDiagnostics.SessionDurationKey, out var duration))
                 response.RequestMessage.Options.Set(MobilePerformanceDiagnostics.SessionDurationKey, duration);
             if (request.Options.TryGetValue(MobilePerformanceDiagnostics.SessionRefreshKey, out var refreshed))
@@ -54,16 +56,16 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
         HttpRequestMessage apiRequest, bool measure, CancellationToken ct)
     {
         var apiRequestUri = apiRequest.RequestUri;
-        var session = await sessionStore.GetAsync();
+        var session = await sessionStore.GetAsync().ConfigureAwait(false);
         if (session is null || session.ExpiresAtUtc > DateTimeOffset.UtcNow + RefreshMargin)
         {
             return session;
         }
 
-        await _refreshLock.WaitAsync(ct);
+        await _refreshLock.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            session = await sessionStore.GetAsync();
+            session = await sessionStore.GetAsync().ConfigureAwait(false);
             if (session is null || session.ExpiresAtUtc > DateTimeOffset.UtcNow + RefreshMargin)
             {
                 return session;
@@ -82,7 +84,7 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
             {
                 Content = JsonContent.Create(new MobileRefreshRequest(session.RefreshToken))
             };
-            using var response = await base.SendAsync(request, ct);
+            using var response = await base.SendAsync(request, ct).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
                 if (response.StatusCode is System.Net.HttpStatusCode.BadRequest
@@ -101,7 +103,7 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
             MobileSessionResponse? refreshed;
             try
             {
-                refreshed = await response.Content.ReadFromJsonAsync<MobileSessionResponse>(ct);
+                refreshed = await response.Content.ReadFromJsonAsync<MobileSessionResponse>(ct).ConfigureAwait(false);
             }
             catch (Exception exception) when (
                 exception is System.Text.Json.JsonException
@@ -121,7 +123,7 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
                     response.StatusCode);
 
             var renewed = ToSession(refreshed);
-            return await sessionStore.TryRefreshAsync(session, renewed) ? renewed : null;
+            return await sessionStore.TryRefreshAsync(session, renewed).ConfigureAwait(false) ? renewed : null;
         }
         finally
         {

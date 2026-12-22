@@ -15,6 +15,7 @@ public partial class PickingSkuPage : ContentPage
     private MobilePickingAssemblyResponse? _assembly;
     private MobilePickingWorkResponse? _work;
     private bool _busy;
+    private bool _hasDisplayedRows;
     private bool _useSuppliedAssembly;
     private bool _openShortagesAfterStart;
     private PickingSection _section = PickingSection.Sku;
@@ -31,7 +32,6 @@ public partial class PickingSkuPage : ContentPage
         _selection = selection;
         _process = process;
         _services = services;
-        BindingContext = this;
         SectionBar.SectionSelected += OnSectionSelected;
     }
 
@@ -52,7 +52,13 @@ public partial class PickingSkuPage : ContentPage
         _openShortagesAfterStart = openShortagesAfterStart;
         _work = null;
         _replenishmentList = null;
-        Apply(assembly);
+        _hasDisplayedRows = false;
+        SkuRows = [];
+        SkuCards.Content = null;
+        ApplyHeader(assembly);
+        EmptyShortagesLabel.IsVisible = false;
+        SectionBar.SetShortageCount(null);
+        UpdateActions();
     }
 
     internal void UseFreshAssemblyOnReturn(MobilePickingAssemblyResponse assembly)
@@ -82,13 +88,14 @@ public partial class PickingSkuPage : ContentPage
     private async Task RefreshAsync(bool useSuppliedAssembly = false, bool openShortagesAfterStart = false)
     {
         if (_busy || _assembly is null) return;
+        var assembly = _assembly;
         using var measurement = MobilePerformanceDiagnostics.Load(
             _section == PickingSection.Shortages ? SectionTitle : "SKU");
         SetBusy(true);
         try
         {
-            var assembly = useSuppliedAssembly ? _assembly
-                : await _client.GetAsync(_assembly.Id, _assembly.WarehouseId);
+            if (!useSuppliedAssembly)
+                assembly = await _client.GetAsync(assembly.Id, assembly.WarehouseId);
             _work = null;
             _replenishmentList = null;
             string? replenishmentError = null;
@@ -133,6 +140,7 @@ public partial class PickingSkuPage : ContentPage
         }
         catch (Exception exception) when (exception is MobileApiException or HttpRequestException)
         {
+            if (!_hasDisplayedRows) Apply(assembly);
             SectionBar.SetShortageCount(null);
             EmptyShortagesLabel.IsVisible = false;
             ErrorLabel.Text = exception is MobileApiException
@@ -141,7 +149,7 @@ public partial class PickingSkuPage : ContentPage
         finally { SetBusy(false); }
     }
 
-    private void Apply(MobilePickingAssemblyResponse assembly, bool openShortagesAfterStart = false)
+    private void ApplyHeader(MobilePickingAssemblyResponse assembly)
     {
         _assembly = assembly;
         if (!CanViewShortages) _section = PickingSection.Sku;
@@ -158,13 +166,26 @@ public partial class PickingSkuPage : ContentPage
         SnapshotLabel.IsVisible = IsClosed && _replenishmentList?.SnapshotAtUtc is not null;
         SnapshotLabel.Text = _replenishmentList?.SnapshotAtUtc is { } snapshotAt
             ? $"На момент закрытия · {snapshotAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}" : string.Empty;
+        DocumentPageTitle.Set(this, HeaderTitleLabel, SectionTitle, assembly.Number);
+    }
+
+    private void Apply(MobilePickingAssemblyResponse assembly, bool openShortagesAfterStart = false)
+    {
         var shortageCount = PickingStockSummary.CountShortages(_replenishmentList);
         if (openShortagesAfterStart && shortageCount is > 0) _section = PickingSection.Shortages;
+        ApplyHeader(assembly);
         var shortagesOnly = _section == PickingSection.Shortages;
         var entriesBySku = _work?.Entries.ToLookup(x => x.SkuId);
-        var rows = _work?.Skus.Select(sku =>
+        var workSkus = _work?.Skus.Select(sku => (
+                Sku: sku,
+                Summary: PickingStockSummary.ForSku(_replenishmentList, sku),
+                Replenishment: PickingReplenishmentAction.ForSku(_replenishmentList, sku.SkuId,
+                    sku.PlannedQuantity - sku.ConfirmedQuantity, retainCovered: shortagesOnly)))
+            .Where(row => !shortagesOnly || row.Summary.HasShortage
+                || row.Replenishment.State == PickingReplenishmentState.Ready);
+        var rows = workSkus?.Select(row =>
         {
-            var remaining = sku.PlannedQuantity - sku.ConfirmedQuantity;
+            var sku = row.Sku;
             var stock = _replenishmentList?.StockBySku.GetValueOrDefault(sku.SkuId);
             return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(),
                 sku.PlannedQuantity, sku.ConfirmedQuantity, sku.Unit)
@@ -179,12 +200,10 @@ public partial class PickingSkuPage : ContentPage
                 Stock = stock,
                 CanViewStock = !IsClosed,
                 ReceivingAccountingQuantity = sku.ReceivingAccountingQuantity,
-                StockSummary = PickingStockSummary.ForSku(_replenishmentList, sku),
-                Replenishment = PickingReplenishmentAction.ForSku(_replenishmentList, sku.SkuId, remaining,
-                    retainCovered: shortagesOnly)
+                StockSummary = row.Summary,
+                Replenishment = row.Replenishment
             };
-        }).Where(row => !shortagesOnly || row.StockSummary.HasShortage
-            || row.Replenishment.State == PickingReplenishmentState.Ready).ToList()
+        }).ToList()
             ?? (shortagesOnly || IsClosed ? [] : assembly.PlanLines.GroupBy(x => x.SkuId)
                 .Select(group => new PickingSkuPlanRow(group.Key,
                     group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(),
@@ -205,10 +224,10 @@ public partial class PickingSkuPage : ContentPage
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.SkuId));
         }
         SkuRows = rows;
-        DocumentPageTitle.Set(this, HeaderTitleLabel, SectionTitle, assembly.Number);
+        _hasDisplayedRows = true;
         EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0 && SkuRows.Count == 0;
         SectionBar.SetShortageCount(shortageCount);
-        OnPropertyChanged(nameof(SkuRows));
+        SkuCards.Content = PickingCardViews.BuildList(SkuRows, CreateSkuCard);
         UpdateActions();
     }
 

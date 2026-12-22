@@ -19,6 +19,8 @@ internal sealed class MobilePerformanceDiagnostics : INotifyPropertyChanged
         new("Wms.Mobile.SessionDuration");
     public static HttpRequestOptionsKey<bool> SessionRefreshKey { get; } =
         new("Wms.Mobile.SessionRefresh");
+    public static HttpRequestOptionsKey<long> HeadersReceivedKey { get; } =
+        new("Wms.Mobile.HeadersReceived");
     public event PropertyChangedEventHandler? PropertyChanged;
     public string LoadText { get; private set; } = $"Диагностика · {BuildMode}";
     public string ActionText { get; private set; } = string.Empty;
@@ -137,10 +139,10 @@ internal sealed class MobilePerformanceDiagnostics : INotifyPropertyChanged
 
         public void RecordHttp(string method, string route, long started,
             TimeSpan elapsed, int? statusCode, bool failed,
-            TimeSpan? sessionDuration, TimeSpan? serverDuration, bool sessionRefreshed)
+            TimeSpan? sessionDuration, TimeSpan? serverDuration, TimeSpan? headersDuration, bool sessionRefreshed)
         {
             var request = new HttpMeasurement(started, DescribeRequest(method, route),
-                elapsed, statusCode, failed, sessionDuration, serverDuration, sessionRefreshed);
+                elapsed, statusCode, failed, sessionDuration, serverDuration, headersDuration, sessionRefreshed);
             for (Measurement? operation = this; operation is not null; operation = operation._parent)
             {
                 lock (operation._requests) operation._requests.Add(request);
@@ -180,11 +182,14 @@ internal sealed class MobilePerformanceDiagnostics : INotifyPropertyChanged
                 var failures = failureCount == 0 ? string.Empty : $" · ошибок HTTP: {failureCount}";
                 var details = requests.Length == 0 ? "Запросов API нет."
                     : string.Join("\n", requests.Select((request, index) =>
-                        $"{index + 1}. {request.Name}: {request.Elapsed.TotalSeconds:0.00} с · "
+                        $"{index + 1}. +{Stopwatch.GetElapsedTime(_started, request.Started).TotalSeconds:0.00} с "
+                        + $"{request.Name}: {request.Elapsed.TotalSeconds:0.00} с · "
                         + (request.StatusCode is int code ? $"HTTP {code}" : "нет ответа")
                         + $"\n   Сессия ТСД: {FormatDuration(request.SessionDuration)}"
                         + (request.SessionRefreshed ? " (обновление токена)" : string.Empty)
-                        + $" · API: {FormatDuration(request.ServerDuration)}"));
+                        + $" · API: {FormatDuration(request.ServerDuration)}"
+                        + $"\n   До заголовков: {FormatDuration(request.HeadersDuration)}"
+                        + $" · После: {FormatDuration(request.Elapsed - request.HeadersDuration)}"));
                 Instance.Publish(_isAction, _version,
                     $"{_name}: {elapsed.TotalSeconds:0.00} с · HTTP {requests.Length} / Σ {http.TotalSeconds:0.00} с{failures} · {BuildMode}",
                     $"{_name}:\n{details}");
@@ -197,6 +202,6 @@ internal sealed class MobilePerformanceDiagnostics : INotifyPropertyChanged
 
         private sealed record HttpMeasurement(long Started, string Name,
             TimeSpan Elapsed, int? StatusCode, bool Failed,
-            TimeSpan? SessionDuration, TimeSpan? ServerDuration, bool SessionRefreshed);
+            TimeSpan? SessionDuration, TimeSpan? ServerDuration, TimeSpan? HeadersDuration, bool SessionRefreshed);
     }
 }
