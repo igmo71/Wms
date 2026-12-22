@@ -39,4 +39,7 @@
   closure, including when the SKU has been fully picked and when its shortage
   was resolved by surplus without an explicit contribution. The current
   shortage count only counts unresolved shortages.
+- Source recommendations use FEFO and ascending total available SKU balance
+  among equal earliest eligible expiration dates. Quantity priority is a
+  recommendation, and the original source scan eligibility checks apply.
 - Checked items indicate specification quality review, not implementation.

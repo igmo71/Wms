@@ -13,7 +13,9 @@ Record the last actual replenishment that covered each assembly/SKU shortage
 in the same transaction as the transfer. Expose that result and the current
 open task through the existing Mobile replenishment reads. Show the current
 task for unresolved shortages and retain the green result until assembly
-closure. See [research](research.md), [data model](data-model.md), and
+closure. Recommend Reserve sources using existing FEFO priority, with smaller
+available SKU balances first when the earliest dates are equal. See
+[research](research.md), [data model](data-model.md), and
 [Mobile V1 contract](contracts/mobile-v1.md) for the design decisions.
 
 ## Technical Context
@@ -112,7 +114,33 @@ specs/028-single-sku-replenishment/
    Reuse existing SQL scenarios where they already cover the same warehouse
    risk.
 
-### Increment 3 - Mobile display and documentation (FR-008–014)
+### Increment 3 - Prioritize smaller source balances (FR-015–016)
+
+1. Replace selection of the first recommended Reserve supply in the dispatcher
+   with one focused source-ranking operation. Group the eligible availability
+   snapshot by cell, compare the earliest usable expiration date first, total
+   available quantity of the SKU second in ascending order, then existing
+   address and ID. Apply the existing completed-source preference. Use this
+   ranking for recommendations independently of the demand coverage algorithm.
+2. Maintain the recommendation both for ordered tasks and for in-progress
+   tasks that still need another source. Add the narrow domain update of the
+   recommended source for an in-progress task between source cycles. Preserve
+   the currently held source while a cycle is open.
+3. After successful source return, refresh the same task's recommendation from
+   its post-release stock state when it remains in progress. Reuse the ranking
+   operation and the command session so the next task-detail read can show the
+   next source immediately. The command-session location view must account for
+   the staged release of the returned hold. Existing rechecks also refresh
+   recommendations when availability changes. A task with no eligible source
+   has an empty recommendation.
+4. Preserve source-scan authorization, stock protection and the FEFO validation
+   in `StartReplenishmentSource`. Quantity priority guides the recommendation.
+   Verify the existing FEFO safety scenario and run the [manual ranking scenario](quickstart.md#scenario-e---source-recommendation).
+
+This increment can be reviewed and verified independently using the existing
+recommended-source fields and Mobile queue/detail response.
+
+### Increment 4 - Mobile display and documentation (FR-008–014)
 
 1. Use the existing `PickingReplenishmentAction` for status selection, number,
    colors, actual coverage and information dialog. Apply the selection and

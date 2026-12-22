@@ -107,3 +107,27 @@ the shortage uses the current open state. Final recalculation sees posted stock
 and released holds. Retry of a successful posting returns its original receipt,
 with no duplicate movement or duplicate result row. The failure/rollback case
 leaves no result without its authoritative posted stock.
+
+## Scenario E - Source recommendation
+
+1. Prepare eligible Reserve cells with available balances of 5, 12 and 20
+   units of the same SKU and identical earliest expiration. Use cells that
+   are eligible for replenishment and avoid whole-pallet direct picking, for
+   example mixed-SKU Reserve cells. Start demand for replenishment. Confirm
+   the queue and task detail recommend the 5-unit cell.
+2. Add another SKU-stock cell with a smaller balance but a later expiration.
+   Confirm FEFO keeps it behind the earlier-date candidates. Use equal earliest
+   dates with different quantities split into date groups to verify the
+   comparison uses the total eligible balance of the requested SKU in each
+   cell. Confirm held cells and cells with picking commitments are excluded,
+   and only eligible quantities enter each candidate's available balance.
+3. Scan the 12-unit cell while the 5-unit recommendation is eligible with the
+   same FEFO date. Confirm the source scan succeeds. A scan that violates
+   existing FEFO eligibility still fails as before.
+4. Transfer part of the task's ordered quantity and complete the source cycle
+   with live demand remaining. Confirm the same task now recommends the smallest
+   eligible balance at the earliest date among its remaining preferred sources,
+   using current availability. Check that the actual source stays displayed
+   while its pallet is physically held, and the next recommendation appears
+   after the return. When no unused eligible source remains, an eligible
+   previously completed source can be recommended again.

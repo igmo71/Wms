@@ -74,6 +74,37 @@ agreed distribution and reservation history. A delayed recheck can see later
 stock events, losing the causal relationship to the transfer that covered a
 shortage.
 
+## Source recommendation and stock consolidation
+
+**Decision**: Recommend eligible Reserve cells by the earliest available
+expiration date and then by ascending total available balance of the target SKU
+in the cell. Quantity sorting is a recommendation. `StartReplenishmentSource`
+continues to validate the existing source eligibility and FEFO rules when an
+operator scans a different cell.
+
+**Rationale**: `ReplenishmentDispatcher.CalculateCoverage` currently sorts
+individual stock groups by FEFO, zone and `ThenByDescending(x => x.Quantity)`.
+It chooses the recommendation from the first Reserve group. Grouping by cell
+and summing available quantities across eligible expiration groups reflects the
+balance the worker can actually consolidate. Rank the recommendation with its
+own cell-based ordering so the existing demand and shared Storage coverage
+calculation continues to govern quantities and result attribution.
+
+`ReplenishmentTask.CompleteSource` clears the source recommendation. The
+replenishment task detail reads the stored recommendation immediately after
+the command, and the task can remain in progress between cycles. Refresh the
+recommendation for that state after releasing the source hold, and on later
+reconciliation. Prefer eligible sources that have not yet completed a cycle in
+this task, falling back to eligible previously completed sources when there is
+no alternative, consistent with the existing FEFO source-scan rule. The current
+source remains the one physically held during the active cycle.
+
+**Alternatives considered**: Reversing the global stock group sort would also
+change the demand/stock coverage calculation. Strictly rejecting a larger
+source with the same eligible date would remove the replenisher's ability to
+choose a feasible alternative in the aisle. The agreed improvement concerns
+which source the system recommends.
+
 ## Read contract and display
 
 **Decision**: Extend existing Mobile V1 read projections with the current open

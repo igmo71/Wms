@@ -110,6 +110,12 @@ Add required `number` to `MobileReplenishmentQueueItemResponse` and
 linked contributors. Task ordering and linked assembly data still use the
 existing queue rules.
 
+Existing `recommendedSourceLocationId`, `recommendedSourceCode` and
+`recommendedSourceName` fields carry the FEFO and smaller-balance recommendation
+when a new source is needed. The task detail continues to display the actual
+held source during an open cycle and receives the next recommendation after
+source return when the task remains in progress.
+
 Propagate number from `ReplenishmentStore.ReadQueueAsync` / `ReadTaskAsync`
 through `ReplenishmentQueueEntry`, `ReplenishmentTaskDetail`,
 `GetReplenishmentTasks` and `MobileReplenishmentEndpoints`.

@@ -28,6 +28,7 @@ cannot complete. No number is reissued when a task is cancelled or finished.
 | `Ordered` | Demand/stock changes before first scan | Update the original quantities and retain its number. Cancel when its order becomes empty. |
 | `Ordered` | Accepted first source scan | `InProgress`, assign operator and hold source. |
 | `InProgress` | Demand or usable stock changes | Reduce existing live contributions. While still in progress, suppress all successor orders. |
+| `InProgress` | No held source and live demand remains | Update existing `RecommendedSourceStorageLocationId` from the current source ranking, without changing frozen order or contribution membership. |
 | `InProgress` | Zero live contribution demand and no held source | `Completed`. Commit, then recalculate remaining demand via durable recheck. |
 | `Completed` / `Cancelled` | Subsequent actual need | Retain terminal task. Dispatcher can create a different `Ordered` task. |
 

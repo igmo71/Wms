@@ -144,6 +144,43 @@ with an insufficient transfer and a new order is created.
     assembly's picker refreshes the page, **Then** its green card still shows
     the number of the replenishment that covered its shortage.
 
+---
+
+### User Story 4 - Recommend sources with smaller balances (Priority: P2)
+
+As a replenisher, I want the recommended Reserve cell to have the smallest
+available balance of the replenishment SKU among the cells with the same
+earliest eligible expiration date, so my work helps consolidate stock and free
+underused warehouse cells.
+
+**Why this priority**: FEFO continues to protect product expiration order while
+replenishments help clear the smallest remaining SKU balances first.
+
+**Independent Test**: Provide eligible Reserve cells with the same SKU and
+different quantities and expiration groups. Check the first and subsequent
+source recommendations and the ability to scan a different FEFO-eligible cell.
+
+**Acceptance Scenarios**:
+
+1. **Given** three equally eligible Reserve cells contain 5, 12 and 20 units
+   of the SKU with the same expiration date, **When** a task is ordered,
+   **Then** the recommended source is the cell with 5 units.
+2. **Given** a cell with 2 units has a later expiration and another eligible
+   cell with 12 units has an earlier expiration, **When** sources are ranked,
+   **Then** the cell with the earlier expiration is recommended.
+3. **Given** two cells have the same earliest eligible expiration group and
+   respective total available quantities of 8 and 15 units across all their
+   eligible expiration groups of the SKU, **When** sources are ranked,
+   **Then** the cell with 8 units is recommended.
+4. **Given** the task still has live demand after its current source pallet
+   is returned, **When** the replenisher sees the next source recommendation,
+   **Then** it reflects the current eligible balances and the existing rules
+   for previously completed sources. The same task and number continue.
+5. **Given** the recommended cell has 5 units and another cell has 12 units
+   with the same eligible FEFO date, **When** the replenisher scans the other
+   cell, **Then** the command accepts it if the existing source eligibility,
+   stock protection and expiration checks pass.
+
 ### Edge Cases
 
 - Simultaneous assembly starts, stock changes, replenishment start/completion
@@ -163,6 +200,10 @@ with an insufficient transfer and a new order is created.
 - If a task completes with no outstanding original contribution and no held
   source, the next task can be ordered even when completion was caused by
   recalculation instead of a final pallet return.
+- Source recommendations exclude unavailable cells. Expired, blocked or
+  otherwise unavailable quantities do not contribute to the balance used for
+  ranking. Known eligible expiration dates precede unknown dates. Equal
+  dates and available balances receive a stable address tie-breaker.
 
 ## Requirements *(mandatory)*
 
@@ -245,6 +286,19 @@ with an insufficient transfer and a new order is created.
   replenishment, the green card shows that replenishment's number. If instead
   other stock changes resolve the new shortage, the last successful
   replenishment result for the SKU remains visible.
+- **FR-015**: The system MUST recommend eligible Reserve sources for a
+  replenishment in FEFO order. Among candidates with the same earliest
+  eligible expiration, it MUST prioritize ascending total available quantity
+  of the requested SKU across the cell's eligible expiration groups. Other
+  SKUs in the cell do not affect that quantity. Existing source eligibility
+  and previously completed source rules apply. When there is an exact tie,
+  use the existing stable address and identity order.
+- **FR-016**: The recommended source MUST be calculated from current stock
+  when the task is ordered or its unstarted recommendation is recalculated,
+  and after source return if live demand remains. During an open source cycle,
+  the held source remains the reference for that cycle. Quantity-based priority
+  is advisory: another scanned source that passes the existing source
+  eligibility and FEFO checks is accepted.
 
 ### Key Entities
 
@@ -291,6 +345,10 @@ with an insufficient transfer and a new order is created.
   including surplus-only coverage and fully picked SKUs. The shortage count
   remains equal to the number of SKUs that are actually short, including
   when the retained green cards are the only cards displayed.
+- **SC-008**: First and subsequent source recommendations follow FEFO and
+  ascending available SKU balance for equal earliest expiration in all
+  validation scenarios. Existing checks still allow a different eligible
+  source at the same FEFO priority.
 
 ## Assumptions
 
@@ -300,7 +358,7 @@ with an insufficient transfer and a new order is created.
 - The existing priority, expiry eligibility, warehouse stock protections,
   source-pallet workflow, actual movement posting, and surplus allocation
   rules described in [inventory](../../.specify/memory/current/inventory.md#replenishment)
-  continue to apply.
+  continue to apply with the refined source recommendation rule in FR-015–016.
 - Waiting for a replenishment does not reserve its expected surplus, change
   a historical distribution, or alter the cancellation/physical-return rules
   for its original contributors.
