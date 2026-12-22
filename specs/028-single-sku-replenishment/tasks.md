@@ -168,11 +168,15 @@ application and manual acceptance.
 
 ## Phase 9 - Cross-cutting verification and current-state documentation
 
-- [ ] T030 Developer checkpoint: clear operational data in the development database using the cleanup script matching its current schema, or recreate the database. Apply both reviewed feature migrations in `Wms.Infrastructure/Data/Migrations/` using the database-update command in `specs/028-single-sku-replenishment/quickstart.md`. Wait for the result and resolve any issue before application launches. (Depends on T006, T040 and code/model completion.)
+- [x] T030 Developer checkpoint: clear operational data in the development database using the cleanup script matching its current schema, or recreate the database. Apply both reviewed feature migrations in `Wms.Infrastructure/Data/Migrations/` using the database-update command in `specs/028-single-sku-replenishment/quickstart.md`. Wait for the result and resolve any issue before application launches. (Depends on T006, T040 and code/model completion.)
 - [ ] T033 Developer checkpoint: launch using the existing application/device workflow and complete manual scenarios A–F in `specs/028-single-sku-replenishment/quickstart.md`. Verify all numbers, shortage states, green cards, source ranking, alternative FEFO scans and historical snapshot reopening. Record actual results and resolve acceptance issues. (Depends on T030, T044.)
 - [x] T034 [P] Update `.specify/memory/current/inventory.md` for the implemented single open task, successor calculation, posting/result, source recommendation and immutable closure snapshot rules, and `.specify/memory/architecture.md` for the changed index, lock order, durable recheck and result/closure persistence conventions. Keep detailed stock rules in the owning current-state section.
 - [x] T035 [P] Update `.specify/memory/current/clients.md` for the implemented current/covered replenishment read, shortage card retention/count, color and numbering display, replenishment task/queue source behavior and closed assembly historical view/access and navigation. Retain linked assembly and actual quantity semantics. (Can proceed alongside T034.)
 - [ ] T036 Check all FR-001–019 and SC-001–010 against the completed feature and `specs/028-single-sku-replenishment/quickstart.md`. Review the final diff, close completed tasks in this file and leave a concise handoff identifying developer verification results and any real remaining blocker. Keep the delivered feature artifacts as decision history.
+
+**Checkpoint**: The developer confirmed operational data was cleared and both
+`SingleSkuReplenishment` and `PickingClosureShortagesSnapshot` were applied
+successfully. Manual acceptance remains pending.
 
 ## Dependencies and execution order
 
