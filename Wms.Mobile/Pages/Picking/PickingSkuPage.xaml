@@ -26,6 +26,7 @@
                 <Label x:Name="OwnerLabel" Grid.Column="1" Style="{StaticResource WorkflowDocumentStatusDetail}" />
             </Grid>
             <Label x:Name="ExchangeLabel" FontSize="13" IsVisible="False" />
+            <Label x:Name="SnapshotLabel" FontSize="13" IsVisible="False" />
         </VerticalStackLayout>
         <RefreshView x:Name="SkuRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <ScrollView>
@@ -87,6 +88,7 @@
                                             <HorizontalStackLayout Spacing="4" VerticalOptions="Start">
                                                 <Button Style="{StaticResource SkuCardAction}"
                                                         ImageSource="material_info.png"
+                                                        IsVisible="{Binding CanViewStock}"
                                                         CommandParameter="{Binding SkuId}"
                                                         Clicked="OnSkuInfoClicked"
                                                         ToolTipProperties.Text="Остатки SKU по ячейкам"

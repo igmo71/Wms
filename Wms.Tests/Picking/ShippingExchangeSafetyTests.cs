@@ -11,6 +11,7 @@ using Wms.Domain;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
+using static Wms.Tests.Replenishment.ReplenishmentTestScenario;
 
 namespace Wms.Tests.Picking;
 
@@ -35,6 +36,10 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         Assert.Equal(ShippingExchangeStage.PostConfirmed,
             first.Documents.Single(x => x.ShippingOrderId == completed).Stage);
         await AssertStockAndAllocationAsync(scenario, 2);
+        string savedSnapshot;
+        await using (var db = database.CreateDbContext())
+            savedSnapshot = (await db.PickingClosures.SingleAsync(x => x.PickingAssemblyId == scenario.AssemblyId))
+                .ShortagesSnapshotJson;
 
         var retry = scenario.Request with { RequestId = Guid.NewGuid() };
         Assert.True(Value(await scenario.Command.ExecuteAsync(retry)).AllConfirmed);
@@ -44,6 +49,120 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         Assert.Equal(1, scenario.Transport.Patches[completed]);
         Assert.Equal(1, scenario.Transport.Posts[completed]);
         await AssertStockAndAllocationAsync(scenario, 2);
+        await using var verify = database.CreateDbContext();
+        Assert.Equal(savedSnapshot, (await verify.PickingClosures.SingleAsync(x => x.PickingAssemblyId == scenario.AssemblyId))
+            .ShortagesSnapshotJson);
+    }
+
+    [Fact]
+    public async Task Closed_late_assembly_keeps_shared_and_covered_replenishment_snapshot()
+    {
+        var scenario = await CreateAsync(1, hasPickedStock: false);
+        var now = DateTimeOffset.UtcNow;
+        var coveredSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Previously covered SKU" };
+        Guid skuId;
+        Guid warehouseId;
+        ReplenishmentTask sharedTask;
+        ReplenishmentTask coveredTask;
+        StorageLocation source;
+        StorageLocation destination;
+        Guid cycleId;
+        await using (var db = database.CreateDbContext())
+        {
+            var assembly = await db.PickingAssemblies.Include(x => x.PlanLines)
+                .SingleAsync(x => x.Id == scenario.AssemblyId);
+            skuId = Assert.Single(assembly.PlanLines).StockKeepingUnitId;
+            warehouseId = assembly.WarehouseId;
+            var balance = await db.InventoryBalances.SingleAsync(x => x.WarehouseId == warehouseId);
+            Value(balance.Adjust(-5, now));
+            destination = await db.StorageLocations.SingleAsync(x => x.Id == balance.StorageLocationId);
+            var reserve = Zone(warehouseId, "RES", ZoneType.Reserve);
+            source = Location(warehouseId, reserve, 1);
+            var (original, originalSource) = ActiveAssembly(warehouseId, skuId, 5);
+            sharedTask = Value(ReplenishmentTask.Order(Guid.NewGuid(), warehouseId, skuId,
+                new Dictionary<Guid, decimal> { [original.Id] = 5 }, source.Id, destination.Id, Worker, now));
+            AssignTestNumber(sharedTask);
+            cycleId = Value(sharedTask.StartSource(Guid.NewGuid(), source.Id, Worker, now)).Id;
+
+            coveredTask = Value(ReplenishmentTask.Order(Guid.NewGuid(), warehouseId, coveredSku.Id,
+                new Dictionary<Guid, decimal> { [assembly.Id] = 2 }, source.Id, destination.Id, Worker, now));
+            AssignTestNumber(coveredTask);
+            var coveredCycle = Value(coveredTask.StartSource(Guid.NewGuid(), source.Id, Worker, now));
+            coveredTask.ReduceStartedDemand(new Dictionary<Guid, decimal>(), now);
+            Success(coveredTask.CompleteSource(coveredCycle.Id, source.Id, Worker, now));
+
+            db.AddRange(reserve, source, coveredSku, original, originalSource, sharedTask, coveredTask,
+                Balance(warehouseId, source.Id, skuId, 5),
+                Value(StorageLocationLock.CreateForReplenishment(source.Id, sharedTask.Id, now, Worker)),
+                new PickingReplenishmentResult(assembly.Id, coveredSku.Id, coveredTask.Id));
+            await db.SaveChangesAsync();
+        }
+
+        var query = PickingReplenishments(database, scenario.Permission);
+        var before = Value(await query.ExecuteAsync(scenario.AssemblyId, Operator));
+        Error(await query.ExecuteAsync(scenario.AssemblyId, Worker), OperationErrorType.Conflict);
+        var waiting = before.ReplenishmentBySku[skuId].CurrentTask!;
+        Assert.Equal(sharedTask.Id, waiting.Id);
+        Assert.Equal(ReplenishmentTaskStatus.InProgress, waiting.Status);
+        Assert.DoesNotContain(before.Tasks, x => x.Id == sharedTask.Id);
+        Assert.Equal(5m, Assert.Single(before.Deficits).Quantity);
+        Assert.Equal(0m, before.StockBySku[skuId].FreeStorageQuantity);
+        Assert.DoesNotContain(before.Work.Skus, x => x.SkuId == coveredSku.Id);
+        Assert.Equal(coveredTask.Id, before.ReplenishmentBySku[coveredSku.Id].CoveredTask!.Id);
+
+        Value(await scenario.Close.ExecuteAsync(scenario.Request with
+        {
+            UserId = Manager, ManagerOverride = true, DecisionReason = "Утверждён недобор",
+            ReviewedSourcesById = new Dictionary<Guid, string> { [scenario.SourceIds[0]] = "{\"source\":1}" }
+        }));
+        var closed = Value(await query.ExecuteAsync(scenario.AssemblyId, Worker));
+        Error(await query.ExecuteAsync(scenario.AssemblyId, Manager), OperationErrorType.Conflict);
+        Assert.NotNull(closed.SnapshotAtUtc);
+        Assert.Equal(PickingAssemblyStatus.Closed, closed.Work.Status);
+        Assert.Equal(waiting, closed.ReplenishmentBySku[skuId].CurrentTask);
+        Assert.Equal(before.ReplenishmentBySku[coveredSku.Id], closed.ReplenishmentBySku[coveredSku.Id]);
+        Assert.Equal(before.Work.Skus, closed.Work.Skus);
+        Assert.Equal(before.Deficits, closed.Deficits);
+        Assert.Equal(before.StockBySku[skuId], closed.StockBySku[skuId]);
+        Assert.DoesNotContain(closed.Tasks, x => x.Id == sharedTask.Id);
+
+        var replenishmentStore = new ReplenishmentStore(database);
+        var stock = new StockAvailabilityStore(database);
+        var dispatcher = Dispatcher(database);
+        var routeStock = new AdjustPickingRouteStock(new PickingAssemblyStore(database), stock, new BuildPickingRoute());
+        var transfer = new ConfirmReplenishmentTransfer(scenario.Executor, replenishmentStore, stock,
+            new PostInventoryMovement.Handler(new InventoryPostingStore()), scenario.Permission, routeStock,
+            TimeProvider.System, dispatcher);
+        Value(await transfer.ExecuteAsync(new(Guid.NewGuid(), sharedTask.Id, cycleId, destination.Code,
+            skuId, null, 5, Worker)));
+        var complete = new CompleteReplenishmentSource(scenario.Executor, replenishmentStore,
+            scenario.Permission, TimeProvider.System, dispatcher);
+        Value(await complete.ExecuteAsync(new(Guid.NewGuid(), sharedTask.Id, cycleId, source.Code, Worker)));
+
+        await using (var db = database.CreateDbContext())
+        {
+            Assert.Equal(ReplenishmentTaskStatus.Completed,
+                (await db.ReplenishmentTasks.SingleAsync(x => x.Id == sharedTask.Id)).Status);
+            var (nextAssembly, nextSource) = ActiveAssembly(warehouseId, skuId, 3);
+            var successor = Value(ReplenishmentTask.Order(Guid.NewGuid(), warehouseId, skuId,
+                new Dictionary<Guid, decimal> { [nextAssembly.Id] = 3 }, source.Id, destination.Id,
+                Worker, DateTimeOffset.UtcNow));
+            AssignTestNumber(successor);
+            var sourceBalance = await db.InventoryBalances.SingleAsync(x => x.StorageLocationId == source.Id
+                && x.StockKeepingUnitId == skuId);
+            Value(sourceBalance.Adjust(3, DateTimeOffset.UtcNow));
+            db.AddRange(nextAssembly, nextSource, successor);
+            var sku = await db.StockKeepingUnits.SingleAsync(x => x.Id == coveredSku.Id);
+            sku.Name = "Renamed SKU";
+            await db.SaveChangesAsync();
+        }
+
+        var reopened = Value(await query.ExecuteAsync(scenario.AssemblyId, Worker));
+        Assert.Equal(closed.SnapshotAtUtc, reopened.SnapshotAtUtc);
+        Assert.Equal(closed.ReplenishmentBySku[skuId], reopened.ReplenishmentBySku[skuId]);
+        Assert.Equal(closed.ReplenishmentBySku[coveredSku.Id], reopened.ReplenishmentBySku[coveredSku.Id]);
+        Assert.Equal(closed.Deficits, reopened.Deficits);
+        Assert.Equal(closed.StockBySku[skuId], reopened.StockBySku[skuId]);
     }
 
     [Fact]
@@ -338,7 +457,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             transport, permission,
-            TimeProvider.System);
+            TimeProvider.System, PickingReplenishments(database, permission));
         var exchangeStore = new ShippingExchangeStore(database);
         var exchange = new ExchangeShippingDocument(exchangeStore, transport,
             transport, executor, permission, TimeProvider.System);
@@ -392,7 +511,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             Task.FromResult(userId == Manager || userId == Operator);
 
         public Task<bool> HasOperatorRoleAsync(string userId, CancellationToken ct) =>
-            Task.FromResult(userId == Operator);
+            Task.FromResult(userId == Operator || userId == Worker);
     }
 
     private sealed class MutableTransport(ShippingSourceSnapshot[] sources)

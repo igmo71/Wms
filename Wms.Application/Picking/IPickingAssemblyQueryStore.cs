@@ -1,3 +1,4 @@
+using Wms.Application.CommandExecution;
 using Wms.Domain.Enums;
 
 namespace Wms.Application.Picking;
@@ -108,6 +109,9 @@ public sealed record PickingWorkView(Guid Id, Guid WarehouseId,
     IReadOnlyList<PickingWorkSkuView> Skus,
     IReadOnlyList<PickingWorkEntryView> Entries);
 
+public sealed record PickingReplenishmentReadState(Guid WarehouseId, PickingAssemblyStatus Status,
+    long Revision, string ResponsibleUserId, DateTimeOffset? ClosedAtUtc, string? ShortagesSnapshotJson);
+
 public interface IPickingAssemblyQueryStore
 {
     Task<IReadOnlyList<PickingAssemblyListItem>> ListForManagerAsync(CancellationToken ct);
@@ -115,7 +119,10 @@ public interface IPickingAssemblyQueryStore
         Guid warehouseId, string userId, CancellationToken ct);
     Task<PickingAssemblyView?> GetAsync(Guid assemblyId, CancellationToken ct);
     Task<PickingAssemblyOverview?> GetOverviewAsync(Guid assemblyId, CancellationToken ct);
-    Task<PickingWorkView?> GetWorkAsync(Guid assemblyId, CancellationToken ct);
+    Task<PickingReplenishmentReadState?> GetReplenishmentReadStateAsync(Guid assemblyId, CancellationToken ct);
+    Task<PickingWorkView?> GetWorkAsync(Guid assemblyId, CancellationToken ct, DateOnly? today = null);
+    Task<PickingWorkView?> GetWorkAsync(ICommandExecutionContext session, Guid assemblyId,
+        DateOnly today, CancellationToken ct);
     Task<IReadOnlyList<PickingAllocationView>> GetPostedAllocationsAsync(
         Guid assemblyId, CancellationToken ct);
     Task<IReadOnlyList<PickingShortageView>> GetShortagesAsync(

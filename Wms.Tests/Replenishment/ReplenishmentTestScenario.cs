@@ -49,6 +49,11 @@ internal static class ReplenishmentTestScenario
             new BuildPickingRoute(), TimeProvider.System);
     }
 
+    public static GetPickingReplenishments PickingReplenishments(SqlDatabase database, WarehousePermission permission) =>
+        new(new PickingAssemblyQueryStore(database), permission, new BuildPickingRoute(),
+            new StockAvailabilityStore(database), new ReplenishmentStore(database), TimeProvider.System,
+            Dispatcher(database));
+
     public static void AssignTestNumber(ReplenishmentTask task) =>
         Success(task.AssignNumber(new DateTime(2097, 1, 1)
             .AddSeconds(Interlocked.Increment(ref _testNumberSequence))

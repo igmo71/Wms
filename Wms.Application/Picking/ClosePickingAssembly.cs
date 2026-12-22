@@ -20,7 +20,7 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
     IPickingAssemblyStore assemblies, CheckPickingClosure checker,
     AllocatePickingFact allocator, PostInventoryMovement.Handler posting,
     IShippingSourceWriter shippingWriter,
-    WarehousePermission permission, TimeProvider clock)
+    WarehousePermission permission, TimeProvider clock, GetPickingReplenishments replenishments)
 {
     private const string CommandType = "picking.assembly.close";
 
@@ -112,6 +112,8 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                 if (allocation.RequiresManagerDecision.Count > 0)
                     return OperationError.Conflict("Не распределён недобор общего SKU.");
                 var now = clock.GetUtcNow();
+                var snapshot = await replenishments.CaptureClosureSnapshotAsync(session, assembly.Id, now, token);
+                if (!snapshot.IsSuccess) return snapshot.Error!;
                 var closed = assembly.Close(request.UserId,
                     request.ExpectedRevision, now);
                 if (!closed.IsSuccess) return closed.Error!;
@@ -180,7 +182,7 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                     }).ToArray()
                 });
                 var closure = PickingClosure.Create(assembly.Id, state.Entries,
-                    allocation.Allocations, movements, reviewedJson, request.UserId,
+                    allocation.Allocations, movements, reviewedJson, snapshot.Value!, request.UserId,
                     now, request.ManagerOverride, request.DecisionReason);
                 if (!closure.IsSuccess) return closure.Error!;
                 session.Stage(closure.Value!);

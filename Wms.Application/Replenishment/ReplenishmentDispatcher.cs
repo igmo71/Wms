@@ -15,6 +15,8 @@ public interface IReplenishmentDispatchStore
         Guid skuId, CancellationToken ct);
     Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(Guid warehouseId,
         IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
+    Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(ICommandExecutionContext session, Guid warehouseId,
+        IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
     Task<ReplenishmentTask?> LoadOpenTaskAsync(ICommandExecutionContext session, Guid warehouseId,
         Guid skuId, CancellationToken ct);
     Task<OperationResult> AssignNumberAsync(ICommandExecutionContext session, ReplenishmentTask task,
@@ -133,10 +135,12 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
 
     internal async Task<OperationResult<IReadOnlyDictionary<Guid, decimal>>> ReadShelfCoverageAsync(Guid assemblyId,
         Guid warehouseId, DateOnly date, IReadOnlyCollection<Guid> skuIds, IReadOnlyList<StockAvailability> availability,
-        IReadOnlyList<ReplenishmentLocation> locations, CancellationToken ct)
+        IReadOnlyList<ReplenishmentLocation> locations, CancellationToken ct, ICommandExecutionContext? session = null)
     {
         if (skuIds.Count == 0) return new Dictionary<Guid, decimal>();
-        var demand = await dispatch.ReadDemandAsync(warehouseId, skuIds, ct);
+        var demand = session is null
+            ? await dispatch.ReadDemandAsync(warehouseId, skuIds, ct)
+            : await dispatch.ReadDemandAsync(session, warehouseId, skuIds, ct);
         var result = new Dictionary<Guid, decimal>();
         var groups = availability.ToLookup(x => x.Group.StockKeepingUnitId);
         foreach (var skuId in skuIds)

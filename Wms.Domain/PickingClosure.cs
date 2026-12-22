@@ -14,11 +14,12 @@ public sealed class PickingClosure
     public string? DecisionReason { get; private set; }
     public string ReviewedSourcesJson { get; private set; } = null!;
     public string MovementIdsJson { get; private set; } = null!;
+    public string ShortagesSnapshotJson { get; private set; } = null!;
 
     public static OperationResult<PickingClosure> Create(Guid assemblyId,
         IReadOnlyCollection<PickingEntry> entries,
         IReadOnlyCollection<PickingAllocation> allocations,
-        IReadOnlyCollection<Guid> movementIds, string reviewedSourcesJson,
+        IReadOnlyCollection<Guid> movementIds, string reviewedSourcesJson, string shortagesSnapshotJson,
         string userId, DateTimeOffset closedAtUtc,
         bool managerOverride = false, string? decisionReason = null)
     {
@@ -26,6 +27,7 @@ public sealed class PickingClosure
             || movementIds is null || movementIds.Any(x => x == Guid.Empty)
             || string.IsNullOrWhiteSpace(userId) || userId.Trim().Length > 36
             || closedAtUtc == default || !IsJsonObject(reviewedSourcesJson)
+            || !IsJsonObject(shortagesSnapshotJson)
             || decisionReason?.Length > 2000)
             return OperationError.Invalid("Результат закрытия содержит неполные данные.");
         if (entries.Any(x => x.PickingAssemblyId != assemblyId)
@@ -52,7 +54,8 @@ public sealed class PickingClosure
             ClosedAtUtc = closedAtUtc, ManagerOverride = managerOverride,
             DecisionReason = decisionReason?.Trim(),
             ReviewedSourcesJson = reviewedSourcesJson,
-            MovementIdsJson = JsonSerializer.Serialize(movementIds)
+            MovementIdsJson = JsonSerializer.Serialize(movementIds),
+            ShortagesSnapshotJson = shortagesSnapshotJson
         };
     }
 

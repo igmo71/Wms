@@ -133,8 +133,15 @@ public interface IReplenishmentStore
     Task<IReadOnlyList<ReplenishmentTask>> ReadAssemblyTasksAsync(
         Guid assemblyId, CancellationToken ct);
 
+    Task<IReadOnlyList<ReplenishmentTask>> ReadAssemblyTasksAsync(
+        ICommandExecutionContext session, Guid assemblyId, CancellationToken ct);
+
     Task<IReadOnlyDictionary<Guid, PickingSkuReplenishment>> ReadPickingReplenishmentsAsync(
         Guid assemblyId, Guid warehouseId, IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
+
+    Task<IReadOnlyDictionary<Guid, PickingSkuReplenishment>> ReadPickingReplenishmentsAsync(
+        ICommandExecutionContext session, Guid assemblyId, Guid warehouseId,
+        IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
 
     Task<IReadOnlySet<Guid>> ReadReservedLocationIdsAsync(
         ICommandExecutionContext session, Guid warehouseId,

@@ -1189,6 +1189,10 @@ namespace Wms.Data.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<string>("ShortagesSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("PickingAssemblyId");
 
                     b.ToTable("PickingClosures");

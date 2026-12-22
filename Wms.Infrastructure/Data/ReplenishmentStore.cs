@@ -457,15 +457,34 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
         Guid assemblyId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
+        return await ReadAssemblyTasksCoreAsync(db, assemblyId, ct);
+    }
+
+    public Task<IReadOnlyList<ReplenishmentTask>> ReadAssemblyTasksAsync(
+        ICommandExecutionContext session, Guid assemblyId, CancellationToken ct) =>
+        ReadAssemblyTasksCoreAsync(Session(session).Db, assemblyId, ct);
+
+    private static async Task<IReadOnlyList<ReplenishmentTask>> ReadAssemblyTasksCoreAsync(
+        ApplicationDbContext db, Guid assemblyId, CancellationToken ct) =>
+        await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
             .Where(x => x.Contributions.Any(c => c.PickingAssemblyId == assemblyId))
             .OrderBy(x => x.OrderedAtUtc).ThenBy(x => x.Id).ToArrayAsync(ct);
-    }
 
     public async Task<IReadOnlyDictionary<Guid, PickingSkuReplenishment>> ReadPickingReplenishmentsAsync(
         Guid assemblyId, Guid warehouseId, IReadOnlyCollection<Guid> skuIds, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await ReadPickingReplenishmentsCoreAsync(db, assemblyId, warehouseId, skuIds, ct);
+    }
+
+    public Task<IReadOnlyDictionary<Guid, PickingSkuReplenishment>> ReadPickingReplenishmentsAsync(
+        ICommandExecutionContext session, Guid assemblyId, Guid warehouseId,
+        IReadOnlyCollection<Guid> skuIds, CancellationToken ct) =>
+        ReadPickingReplenishmentsCoreAsync(Session(session).Db, assemblyId, warehouseId, skuIds, ct);
+
+    private static async Task<IReadOnlyDictionary<Guid, PickingSkuReplenishment>> ReadPickingReplenishmentsCoreAsync(
+        ApplicationDbContext db, Guid assemblyId, Guid warehouseId, IReadOnlyCollection<Guid> skuIds, CancellationToken ct)
+    {
         var covered = await (
             from result in db.PickingReplenishmentResults.AsNoTracking()
             join task in db.ReplenishmentTasks.AsNoTracking() on result.ReplenishmentTaskId equals task.Id

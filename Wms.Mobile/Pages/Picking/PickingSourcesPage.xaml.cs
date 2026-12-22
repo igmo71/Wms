@@ -39,6 +39,7 @@ public partial class PickingSourcesPage : ContentPage
     public IReadOnlyList<PickingSourceRow> SourceRows { get; private set; } = [];
     private bool IsOwner => _assembly?.ResponsibleUserId == _selection.CurrentUserId;
     private bool CanWork => _assembly is { Status: MobilePickingAssemblyStatus.InProgress } && IsOwner;
+    private bool CanViewShortages => CanWork || _assembly?.Status == MobilePickingAssemblyStatus.Closed;
     private bool CanAttach => _assembly is null
         || _assembly.Status == MobilePickingAssemblyStatus.Draft && IsOwner;
 
@@ -67,7 +68,7 @@ public partial class PickingSourcesPage : ContentPage
         _scanner.ScanReceived += OnScanReceived;
         var useSuppliedAssembly = _useSuppliedAssembly;
         _useSuppliedAssembly = false;
-        if (!useSuppliedAssembly || CanWork) await RefreshAsync(useSuppliedAssembly);
+        if (!useSuppliedAssembly || CanViewShortages) await RefreshAsync(useSuppliedAssembly);
         await UpdateCameraAsync();
     }
 
@@ -111,7 +112,7 @@ public partial class PickingSourcesPage : ContentPage
 
     private async Task RefreshShortageCountAsync()
     {
-        if (!CanWork || _assembly is not { } assembly) return;
+        if (!CanViewShortages || _assembly is not { } assembly) return;
         try
         {
             var list = await _replenishments.AssemblyAsync(assembly.Id, _warehouseId);
@@ -267,7 +268,8 @@ public partial class PickingSourcesPage : ContentPage
     private async void OnSectionSelected(object? sender, PickingSection section)
     {
         if (_busy || _process.HasPendingCommand || _assembly is null
-            || (!CanWork && section is (PickingSection.Route or PickingSection.Shortages))) return;
+            || section == PickingSection.Route && !CanWork
+            || section == PickingSection.Shortages && !CanViewShortages) return;
         SetBusy(true);
         try
         {
@@ -291,7 +293,7 @@ public partial class PickingSourcesPage : ContentPage
         TakeOverButton.IsVisible = _assembly is { Status: MobilePickingAssemblyStatus.Preparing
             or MobilePickingAssemblyStatus.InProgress } && !IsOwner;
         TakeOverButton.IsEnabled = !_busy && !pending;
-        SectionBar.Update(PickingSection.Sources, !_busy && !pending && _assembly is not null, CanWork);
+        SectionBar.Update(PickingSection.Sources, !_busy && !pending && _assembly is not null, CanWork, CanViewShortages);
         NavigationPage.SetHasBackButton(this, !_busy && !pending);
     }
 

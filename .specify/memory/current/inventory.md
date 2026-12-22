@@ -240,6 +240,14 @@ original cell and date group. All movements, signed turnovers, balances,
 allocation rows, closure result, released route reservations and pallet holds,
 audit and command receipt commit together. A zero fact creates no stock movements. There is no
 intermediate Shipping-zone balance.
+The closure also records the assembly's shortages view immediately before
+the change to closed status, shipment posting and release of its reservations.
+It includes plan and fact, available quantities, current tasks and retained
+successful replenishment results, including shared tasks without an explicit
+contribution. The snapshot is committed with the closure even for a Manager
+decision with unmet demand or zero fact. It remains immutable through later
+warehouse changes and closure or exchange retries. An empty snapshot records
+a closure without shortage or retained result cards.
 Closing a picking assembly removes its live replenishment need. Other assemblies
 retain their contributions, and posted transfers remain in their destination
 cells. An open source cycle can still be returned.

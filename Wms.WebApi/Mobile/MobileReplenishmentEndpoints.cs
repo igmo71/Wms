@@ -58,6 +58,7 @@ internal static class MobileReplenishmentEndpoints
                 (MobileReplenishmentTaskStatus)x.Status)).ToArray(),
             MobilePickingEndpoints.MapWork(view.Work), view.PickableBySku)
         {
+            SnapshotAtUtc = view.SnapshotAtUtc,
             StockBySku = view.StockBySku.ToDictionary(x => x.Key, x =>
                 new MobilePickingSkuStockResponse(MobilePickingEndpoints.MapFreeStock(x.Value.Storage),
                     MobilePickingEndpoints.MapFreeStock(x.Value.Reserve))

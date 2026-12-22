@@ -536,7 +536,8 @@ lines are read only by the Web detail query, not by this Mobile response.
 
 SKU and shortages get plan, fact, route availability and replenishment data from
 one response for the responsible operator's active assembly. If that request fails, SKU loads
-plan and fact separately and shows availability as unknown. The route response
+plan and fact separately and shows availability as unknown. For a closed assembly
+the same endpoint returns the view saved at warehouse closure. The route response
 includes the work rows used to calculate its steps. When navigation supplies a
 just-read assembly for the same ID and warehouse, SKU reuses it once and still
 refreshes work and availability. Ordinary returns and swipe refresh load
@@ -594,12 +595,20 @@ shows these quantities on the first card for the SKU. «Недостачи» is 
 to the responsible operator in an active assembly. It shows the same SKU
 cards and actions, including replenishment, for current shortages and retained
 successful replenishment results, with one card per SKU. A covered card stays
-visible until assembly closure or cancellation even after full picking. A SKU
+visible during assembly work until closure or cancellation even after full picking. A SKU
 removed from the work plan and fact can appear as an informational result card.
 The count includes only current shortages. After a successful start, Mobile
 opens this section if there are current shortages. The list and count refresh
 on entry, swipe refresh and after returning from work on a SKU. The section
 shows «Недостач нет» when the read succeeds and there are no cards to display.
+An authorized Operator can reopen a closed assembly by scanning one of its
+linked 1C shipping documents in the picking workplace. SKU and «Недостачи» show
+the saved closing-state data with its timestamp, including the green results,
+unresolved shortage states, their original numbers, quantities and count.
+The replenishment dialog also shows closing data. Pick, return, live stock by
+cell and route actions are unavailable in this state. 1C document status and
+permitted exchange retry continue to use the current assembly overview. A
+failed snapshot read leaves an error and the option to refresh.
 An outstanding SKU with no step
 gets a card that opens cell selection for that SKU. When the fact covers the plan, the empty route shows
 «Отбор по маршруту завершён». The scan instruction and scanner are available

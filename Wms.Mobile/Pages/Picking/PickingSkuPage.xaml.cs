@@ -38,6 +38,8 @@ public partial class PickingSkuPage : ContentPage
     public IReadOnlyList<PickingSkuPlanRow> SkuRows { get; private set; } = [];
     private bool IsOwner => _assembly?.ResponsibleUserId == _selection.CurrentUserId;
     private bool CanWork => _assembly is { Status: MobilePickingAssemblyStatus.InProgress } && IsOwner;
+    private bool IsClosed => _assembly?.Status == MobilePickingAssemblyStatus.Closed;
+    private bool CanViewShortages => CanWork || IsClosed;
     private string SectionTitle => _section == PickingSection.Shortages ? "Недостачи" : "Отбор";
 
     internal void Show(MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process,
@@ -90,22 +92,41 @@ public partial class PickingSkuPage : ContentPage
             _work = null;
             _replenishmentList = null;
             string? replenishmentError = null;
-            if (assembly.Status == MobilePickingAssemblyStatus.InProgress
-                && assembly.ResponsibleUserId == _selection.CurrentUserId)
+            if (assembly.Status == MobilePickingAssemblyStatus.Closed
+                || assembly.Status == MobilePickingAssemblyStatus.InProgress
+                    && assembly.ResponsibleUserId == _selection.CurrentUserId)
             {
                 try
                 {
                     var list = await _replenishments.AssemblyAsync(assembly.Id,
                         assembly.WarehouseId);
-                    _work = list.Work;
-                    _replenishmentList = list;
+                    if (list.SnapshotAtUtc is not null && assembly.Status != MobilePickingAssemblyStatus.Closed)
+                        assembly = await _client.GetAsync(assembly.Id, assembly.WarehouseId);
+                    if (assembly.Status == MobilePickingAssemblyStatus.Closed && list.SnapshotAtUtc is null)
+                    {
+                        replenishmentError = "Не удалось получить снимок недостач при закрытии сборки.";
+                    }
+                    else
+                    {
+                        _work = list.Work;
+                        _replenishmentList = list;
+                    }
                 }
                 catch (MobileApiException exception)
                 { replenishmentError = exception.Message; }
                 catch (HttpRequestException)
                 { replenishmentError = "Не удалось обновить Подпитки."; }
             }
-            _work ??= await _client.WorkAsync(assembly.Id, assembly.WarehouseId);
+            if (assembly.Status != MobilePickingAssemblyStatus.Closed && _work is null)
+            {
+                var work = await _client.WorkAsync(assembly.Id, assembly.WarehouseId);
+                if (work.Status == MobilePickingAssemblyStatus.Closed)
+                {
+                    assembly = await _client.GetAsync(assembly.Id, assembly.WarehouseId);
+                    replenishmentError = "Сборка закрыта. Потяните вниз, чтобы обновить снимок.";
+                }
+                else _work = work;
+            }
             Apply(assembly, openShortagesAfterStart);
             if (!_process.HasPendingCommand)
                 ErrorLabel.Text = replenishmentError ?? string.Empty;
@@ -123,7 +144,7 @@ public partial class PickingSkuPage : ContentPage
     private void Apply(MobilePickingAssemblyResponse assembly, bool openShortagesAfterStart = false)
     {
         _assembly = assembly;
-        if (!CanWork) _section = PickingSection.Sku;
+        if (!CanViewShortages) _section = PickingSection.Sku;
         StatusLabel.FormattedText = DocumentStatusSymbols.ForPicking(assembly.Status).Format();
         ExchangeLabel.IsVisible = assembly.Status == MobilePickingAssemblyStatus.Closed;
         if (ExchangeLabel.IsVisible)
@@ -134,6 +155,9 @@ public partial class PickingSkuPage : ContentPage
             ExchangeLabel.FormattedText = DocumentStatusSymbols.ForExchange(confirmed, hasError).Format();
         }
         OwnerLabel.Text = assembly.ResponsibleDisplayName;
+        SnapshotLabel.IsVisible = IsClosed && _replenishmentList?.SnapshotAtUtc is not null;
+        SnapshotLabel.Text = _replenishmentList?.SnapshotAtUtc is { } snapshotAt
+            ? $"На момент закрытия · {snapshotAt.ToLocalTime():dd.MM.yyyy HH:mm:ss}" : string.Empty;
         var shortageCount = PickingStockSummary.CountShortages(_replenishmentList);
         if (openShortagesAfterStart && shortageCount is > 0) _section = PickingSection.Shortages;
         var shortagesOnly = _section == PickingSection.Shortages;
@@ -153,6 +177,7 @@ public partial class PickingSkuPage : ContentPage
                     assembly.Status == MobilePickingAssemblyStatus.InProgress && IsOwner))
                     .ToArray() ?? [],
                 Stock = stock,
+                CanViewStock = !IsClosed,
                 ReceivingAccountingQuantity = sku.ReceivingAccountingQuantity,
                 StockSummary = PickingStockSummary.ForSku(_replenishmentList, sku),
                 Replenishment = PickingReplenishmentAction.ForSku(_replenishmentList, sku.SkuId, remaining,
@@ -160,7 +185,7 @@ public partial class PickingSkuPage : ContentPage
             };
         }).Where(row => !shortagesOnly || row.StockSummary.HasShortage
             || row.Replenishment.State == PickingReplenishmentState.Ready).ToList()
-            ?? (shortagesOnly ? [] : assembly.PlanLines.GroupBy(x => x.SkuId)
+            ?? (shortagesOnly || IsClosed ? [] : assembly.PlanLines.GroupBy(x => x.SkuId)
                 .Select(group => new PickingSkuPlanRow(group.Key,
                     group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(),
                     group.Sum(x => x.Quantity), 0, null))
@@ -174,6 +199,7 @@ public partial class PickingSkuPage : ContentPage
                 .Select(x => new PickingSkuPlanRow(x.Key, x.Value.SkuName ?? x.Value.SkuCode ?? x.Key.ToString(),
                     0, 0, x.Value.Unit)
                 {
+                    CanViewStock = !IsClosed,
                     Replenishment = PickingReplenishmentAction.ForSku(replenishments, x.Key, 0, retainCovered: true)
                 })
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.SkuId));
@@ -200,7 +226,7 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnSkuInfoClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingCommand || _assembly is null || IsClosed
             || sender is not Button { CommandParameter: Guid skuId }) return;
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
         if (row is null) return;
@@ -223,10 +249,10 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnReplenishmentClicked(object? sender, EventArgs e)
     {
-        if (_busy || !IsOwner || sender is not Button { CommandParameter: Guid skuId }) return;
+        if (_busy || !CanViewShortages || sender is not Button { CommandParameter: Guid skuId }) return;
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
         if (row?.Replenishment.IsVisible == true)
-            await row.Replenishment.ShowAsync(this);
+            await row.Replenishment.ShowAsync(this, IsClosed);
     }
 
     private async void OnCloseClicked(object? sender, EventArgs e)
@@ -276,7 +302,8 @@ public partial class PickingSkuPage : ContentPage
     private async void OnSectionSelected(object? sender, PickingSection section)
     {
         if (_busy || _process.HasPendingCommand || _assembly is null
-            || (!CanWork && section is (PickingSection.Route or PickingSection.Shortages))) return;
+            || section == PickingSection.Route && !CanWork
+            || section == PickingSection.Shortages && !CanViewShortages) return;
         SetBusy(true);
         try
         {
@@ -329,12 +356,17 @@ public partial class PickingSkuPage : ContentPage
                 await Navigation.PopAsync();
                 return;
             }
-            refreshWork = assembly.Status == MobilePickingAssemblyStatus.InProgress
-                && assembly.ResponsibleUserId == _selection.CurrentUserId;
-            openShortagesAfterStart = refreshWork && _process.LastStartResult is not null;
-            _work = refreshWork ? null
-                : await _client.WorkAsync(assembly.Id, assembly.WarehouseId);
-            _replenishmentList = null;
+            var closedAssembly = assembly.Status == MobilePickingAssemblyStatus.Closed;
+            var hasClosingSnapshot = closedAssembly && _replenishmentList?.SnapshotAtUtc is not null
+                && _replenishmentList.PickingAssemblyId == assembly.Id;
+            refreshWork = !hasClosingSnapshot && (closedAssembly || assembly.Status == MobilePickingAssemblyStatus.InProgress
+                && assembly.ResponsibleUserId == _selection.CurrentUserId);
+            openShortagesAfterStart = !closedAssembly && refreshWork && _process.LastStartResult is not null;
+            if (!hasClosingSnapshot)
+            {
+                _work = refreshWork ? null : await _client.WorkAsync(assembly.Id, assembly.WarehouseId);
+                _replenishmentList = null;
+            }
             Apply(assembly);
             if (_process.LastStartResult is { Status: MobilePickingAssemblyStatus.Preparing } start)
                 ErrorLabel.Text = string.Join("\n", start.Sources
@@ -370,7 +402,7 @@ public partial class PickingSkuPage : ContentPage
         TakeOverButton.IsVisible = _assembly is { Status: MobilePickingAssemblyStatus.Preparing
             or MobilePickingAssemblyStatus.InProgress } && !IsOwner;
         TakeOverButton.IsEnabled = !_busy && !pending;
-        SectionBar.Update(_section, !_busy && !pending && _assembly is not null, CanWork);
+        SectionBar.Update(_section, !_busy && !pending && _assembly is not null, CanWork, CanViewShortages);
         CloseButton.IsVisible = CanWork
             || _assembly is { Status: MobilePickingAssemblyStatus.Closed }
                 && _assembly.Sources.Any(x =>
@@ -402,6 +434,7 @@ public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
 {
     public IReadOnlyList<PickingEntryListRow> Entries { get; init; } = [];
     public MobilePickingSkuStockResponse? Stock { get; init; }
+    public bool CanViewStock { get; init; } = true;
     public decimal ReceivingAccountingQuantity { get; init; }
     public PickingStockSummary StockSummary { get; init; }
     public PickingReplenishmentAction Replenishment { get; init; } = PickingReplenishmentAction.Hidden;

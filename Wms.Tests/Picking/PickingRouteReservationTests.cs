@@ -60,9 +60,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
         Assert.Equal(2m, group.ConfirmedReservedQuantity);
         Assert.Equal(3m, group.AvailableQuantity);
 
-        var work = new GetPickingWork(new PickingAssemblyQueryStore(database), Permission());
-        var skuView = Value(await new GetPickingReplenishments(work, new BuildPickingRoute(), stock,
-            new ReplenishmentStore(database), TimeProvider.System, Dispatcher(database))
+        var skuView = Value(await PickingReplenishments(database, Permission())
             .ExecuteAsync(assembly.Id, Worker));
         Assert.Equal(3m, skuView.StockBySku[sku.Id].FreeStorageQuantity);
         var sourceAfterCorrection = Value(await scan.ExecuteAsync(assembly.Id, sku.Id, cell.Code, Worker));

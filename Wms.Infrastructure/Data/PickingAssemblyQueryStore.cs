@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Wms.Application.CommandExecution;
 using Wms.Application.Picking;
 using Wms.Domain.Enums;
 
@@ -196,9 +197,39 @@ public sealed class PickingAssemblyQueryStore(
                 line.Quantity)).ToArray()) { WarehouseName = warehouseName };
     }
 
-    public async Task<PickingWorkView?> GetWorkAsync(Guid assemblyId, CancellationToken ct)
+    public async Task<PickingReplenishmentReadState?> GetReplenishmentReadStateAsync(
+        Guid assemblyId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await (from assembly in db.PickingAssemblies.AsNoTracking()
+                      join closure in db.PickingClosures.AsNoTracking() on assembly.Id equals closure.PickingAssemblyId into closures
+                      from closure in closures.DefaultIfEmpty()
+                      where assembly.Id == assemblyId
+                      select new PickingReplenishmentReadState(assembly.WarehouseId, assembly.Status,
+                          assembly.OperationalRevision, assembly.ResponsibleUserId,
+                          closure == null ? null : closure.ClosedAtUtc,
+                          closure == null ? null : closure.ShortagesSnapshotJson)).SingleOrDefaultAsync(ct);
+    }
+
+    public async Task<PickingWorkView?> GetWorkAsync(Guid assemblyId, CancellationToken ct, DateOnly? today = null)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await GetWorkCoreAsync(db, assemblyId, today ?? DateOnly.FromDateTime(DateTime.Today), ct);
+    }
+
+    public Task<PickingWorkView?> GetWorkAsync(ICommandExecutionContext session, Guid assemblyId,
+        DateOnly today, CancellationToken ct)
+    {
+        var db = (session as CommandExecutionStore.Session)?.Db
+            ?? throw new InvalidOperationException("Снимок недостач требует складскую сессию команды.");
+        if (db.Database.CurrentTransaction is null)
+            throw new InvalidOperationException("Снимок недостач читается в транзакции закрытия сборки.");
+        return GetWorkCoreAsync(db, assemblyId, today, ct);
+    }
+
+    private static async Task<PickingWorkView?> GetWorkCoreAsync(ApplicationDbContext db,
+        Guid assemblyId, DateOnly today, CancellationToken ct)
+    {
         var assembly = await db.PickingAssemblies.AsNoTracking()
             .Include(x => x.PlanLines)
             .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
@@ -222,7 +253,6 @@ public sealed class PickingAssemblyQueryStore(
             .Include(x => x.BaseUnitOfMeasure)
             .Where(x => skuIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
-        var today = DateOnly.FromDateTime(DateTime.Today);
         var receivingStock = await db.InventoryBalances.AsNoTracking()
             .Where(x => x.WarehouseId == assembly.WarehouseId
                 && skuIds.Contains(x.StockKeepingUnitId)

@@ -31,10 +31,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         await RecheckAsync(await EnqueueAsync(seed));
         var empty = await ReadTasksAsync(seed);
         Assert.Empty(empty);
-        var stock = new StockAvailabilityStore(database);
-        var pickingWork = new GetPickingWork(new PickingAssemblyQueryStore(database), Permission());
-        var query = new GetPickingReplenishments(pickingWork, new BuildPickingRoute(), stock,
-            new ReplenishmentStore(database), TimeProvider.System, Dispatcher(database));
+        var query = ReplenishmentQuery();
         var before = Value(await query.ExecuteAsync(first.Id, Worker));
         Assert.Equal(4m, Assert.Single(before.Deficits).Quantity);
 
@@ -497,9 +494,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
             new CompleteReplenishmentSource(executor, store, permission, TimeProvider.System, dispatcher));
     }
 
-    private GetPickingReplenishments ReplenishmentQuery() => new(
-        new GetPickingWork(new PickingAssemblyQueryStore(database), Permission()), new BuildPickingRoute(),
-        new StockAvailabilityStore(database), new ReplenishmentStore(database), TimeProvider.System, Dispatcher(database));
+    private GetPickingReplenishments ReplenishmentQuery() => PickingReplenishments(database, Permission());
 
     private async Task RecheckAsync(Guid factId)
     {

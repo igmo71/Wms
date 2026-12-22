@@ -13,6 +13,7 @@ internal sealed class PickingClosureConfiguration : IEntityTypeConfiguration<Pic
         builder.Property(x => x.DecisionReason).HasMaxLength(2000);
         builder.Property(x => x.ReviewedSourcesJson).IsRequired();
         builder.Property(x => x.MovementIdsJson).IsRequired();
+        builder.Property(x => x.ShortagesSnapshotJson).IsRequired();
         builder.HasOne<PickingAssembly>().WithOne()
             .HasForeignKey<PickingClosure>(x => x.PickingAssemblyId)
             .OnDelete(DeleteBehavior.Restrict);

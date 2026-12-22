@@ -11,12 +11,12 @@ public partial class PickingSectionBar : ContentView
 
     internal event EventHandler<PickingSection>? SectionSelected;
 
-    internal void Update(PickingSection current, bool canNavigate, bool canWork)
+    internal void Update(PickingSection current, bool canNavigate, bool canWork, bool canViewShortages)
     {
         _shortagesSelected = current == PickingSection.Shortages;
         SetButton(SkuButton, current == PickingSection.Sku, canNavigate, "SKU");
         SetButton(RouteButton, current == PickingSection.Route, canNavigate && canWork, "Маршрут");
-        SetButton(ShortagesButton, _shortagesSelected, canNavigate && canWork, ShortagesDescription);
+        SetButton(ShortagesButton, _shortagesSelected, canNavigate && canViewShortages, ShortagesDescription);
         SetButton(SourcesButton, current == PickingSection.Sources, canNavigate, "Документы 1С");
     }
 

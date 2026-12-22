@@ -25,6 +25,7 @@ public sealed record MobilePickingReplenishmentsResponse(
     IReadOnlyList<MobilePickingReplenishmentTaskResponse> Tasks,
     MobilePickingWorkResponse Work, IReadOnlyDictionary<Guid, decimal> PickableBySku)
 {
+    public DateTimeOffset? SnapshotAtUtc { get; init; }
     public IReadOnlyDictionary<Guid, MobilePickingSkuStockResponse> StockBySku { get; init; } =
         new Dictionary<Guid, MobilePickingSkuStockResponse>();
     public IReadOnlyDictionary<Guid, MobilePickingSkuReplenishmentResponse> ReplenishmentBySku { get; init; } =

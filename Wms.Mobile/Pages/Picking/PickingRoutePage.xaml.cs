@@ -42,12 +42,13 @@ public partial class PickingRoutePage : ContentPage
     public IReadOnlyList<PickingRouteRow> Rows { get; private set; } = [];
     private bool CanWork => _assembly is { Status: MobilePickingAssemblyStatus.InProgress } assembly
         && assembly.ResponsibleUserId == _selection.CurrentUserId;
+    private bool CanViewShortages => CanWork || _assembly?.Status == MobilePickingAssemblyStatus.Closed;
 
     public void Show(MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process)
     {
         _process = process;
         ApplyAssembly(assembly);
-        SectionBar.Update(PickingSection.Route, !_process.HasPendingCommand, CanWork);
+        SectionBar.Update(PickingSection.Route, !_process.HasPendingCommand, CanWork, CanViewShortages);
     }
 
     protected override async void OnAppearing()
@@ -281,7 +282,7 @@ public partial class PickingRoutePage : ContentPage
     private async void OnSectionSelected(object? sender, PickingSection section)
     {
         if (_busy || _process.HasPendingCommand || _assembly is null
-            || (section == PickingSection.Shortages && !CanWork)) return;
+            || (section == PickingSection.Shortages && !CanViewShortages)) return;
         SetBusy(true);
         try
         {
@@ -361,7 +362,7 @@ public partial class PickingRoutePage : ContentPage
         RetryButton.IsVisible = !busy && _process.HasPendingCommand;
         if (_process.HasPendingCommand) RetryButton.Text = $"Повторить: {_process.PendingLabel}";
         var canNavigate = !busy && !_process.HasPendingCommand && _assembly is not null;
-        SectionBar.Update(PickingSection.Route, canNavigate, CanWork);
+        SectionBar.Update(PickingSection.Route, canNavigate, CanWork, CanViewShortages);
         CloseButton.IsVisible = CanWork;
         CloseButton.IsEnabled = canNavigate && CanWork;
         NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingCommand);

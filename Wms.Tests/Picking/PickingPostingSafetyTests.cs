@@ -11,6 +11,7 @@ using Wms.Domain.Enums;
 using Wms.Integration.OneS;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
+using static Wms.Tests.Replenishment.ReplenishmentTestScenario;
 
 namespace Wms.Tests.Picking;
 
@@ -82,7 +83,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             checker, new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             new ShippingSourceWriter(new OneSDocumentWriter(new HttpClient())),
-            permission, TimeProvider.System);
+            permission, TimeProvider.System, PickingReplenishments(database, permission));
         var request = new ClosePickingAssemblyRequest(Guid.NewGuid(), assembly.Id,
             assembly.OperationalRevision, UserId);
 
@@ -119,6 +120,10 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
         Assert.Equal(10m, reservedStock.Sum(x => x.ReservedQuantity));
         Assert.All(reservedStock, x => Assert.Equal(0m, x.AvailableQuantity));
         Assert.Equal(assembly.Id, Value(await close.ExecuteAsync(request)));
+        string savedSnapshot;
+        await using (var verify = database.CreateDbContext())
+            savedSnapshot = (await verify.PickingClosures.SingleAsync(x => x.PickingAssemblyId == assembly.Id))
+                .ShortagesSnapshotJson;
         Assert.Equal(assembly.Id, Value(await close.ExecuteAsync(request)));
 
         await using var final = database.CreateDbContext();
@@ -130,8 +135,15 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             x.WarehouseId == warehouse.Id).ToArrayAsync(), x => Assert.Equal(0m, x.Quantity));
         Assert.Equal(2, await final.PickingReservations.CountAsync(x =>
             x.PickingAssemblyId == assembly.Id && x.CompletedAtUtc != null));
-        Assert.Single(await final.PickingClosures.Where(x =>
+        var closure = Assert.Single(await final.PickingClosures.Where(x =>
             x.PickingAssemblyId == assembly.Id).ToArrayAsync());
+        Assert.Equal(savedSnapshot, closure.ShortagesSnapshotJson);
+        var historical = Value(await PickingReplenishments(database, permission).ExecuteAsync(assembly.Id, "another-operator"));
+        Assert.Equal(closure.ClosedAtUtc, historical.SnapshotAtUtc);
+        Assert.Equal(PickingAssemblyStatus.Closed, historical.Work.Status);
+        Assert.Equal(10m, Assert.Single(historical.Work.Skus).ConfirmedQuantity);
+        Assert.Equal(2, historical.Work.Entries.Count);
+        Assert.Empty(historical.Deficits);
         Assert.Single(await final.ShippingExchangeTargets.Where(x =>
             x.PickingAssemblyId == assembly.Id).ToArrayAsync());
         Assert.Equal(1, await final.CommandReceipts.CountAsync(x =>
@@ -185,7 +197,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             new ShippingSourceWriter(new OneSDocumentWriter(new HttpClient())),
-            permission, TimeProvider.System);
+            permission, TimeProvider.System, PickingReplenishments(database, permission));
         var takeOver = new TakeOverPickingAssembly(executor, store, permission,
             TimeProvider.System);
         var originalRevision = assembly.OperationalRevision;
@@ -219,8 +231,13 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
         await using var final = database.CreateDbContext();
         Assert.Empty(await final.InventoryMovements.Where(x =>
             x.RecorderId == assembly.Id).ToArrayAsync());
-        Assert.Single(await final.PickingClosures.Where(x =>
+        var closure = Assert.Single(await final.PickingClosures.Where(x =>
             x.PickingAssemblyId == assembly.Id).ToArrayAsync());
+        var historical = Value(await PickingReplenishments(database, permission).ExecuteAsync(assembly.Id, UserId));
+        Assert.Equal(closure.ClosedAtUtc, historical.SnapshotAtUtc);
+        Assert.Equal(10m, historical.PickableBySku[sku.Id]);
+        Assert.Equal(0m, Assert.Single(historical.Work.Skus).ConfirmedQuantity);
+        Assert.Empty(historical.Deficits);
         var allocation = await final.PickingAllocations.SingleAsync(x =>
             x.PickingAssemblyId == assembly.Id);
         Assert.Equal(0m, allocation.Quantity);
@@ -279,7 +296,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             checker, new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             new ShippingSourceWriter(new OneSDocumentWriter(new HttpClient())),
-            permission, TimeProvider.System);
+            permission, TimeProvider.System, PickingReplenishments(database, permission));
         var request = new ClosePickingAssemblyRequest(Guid.NewGuid(), assembly.Id,
             assembly.OperationalRevision, UserId);
 

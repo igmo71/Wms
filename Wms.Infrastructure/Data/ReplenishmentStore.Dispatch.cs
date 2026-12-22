@@ -37,6 +37,10 @@ public sealed partial class ReplenishmentStore : IReplenishmentDispatchStore
         return await ReadDemandCoreAsync(db, warehouseId, skuIds.ToArray(), ct);
     }
 
+    public Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(ICommandExecutionContext session,
+        Guid warehouseId, IReadOnlyCollection<Guid> skuIds, CancellationToken ct) =>
+        ReadDemandCoreAsync(Session(session).Db, warehouseId, skuIds.ToArray(), ct);
+
     private static async Task<IReadOnlyList<PickingWorkState>> ReadDemandCoreAsync(ApplicationDbContext db,
         Guid warehouseId, Guid[] skuIds, CancellationToken ct)
     {

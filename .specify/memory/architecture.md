@@ -307,6 +307,14 @@ The covering task reference is upserted into `PickingReplenishmentResults`
 with a composite assembly/SKU key in the same posting transaction, under the
 warehouse/SKU lock. Mobile assembly reads project open tasks and retained
 results separately from formal contributions, with batched SKU queries.
+Warehouse closure captures the same replenishment projection in its existing
+serializable command session, including work rows, stock, shared demand and
+task/result reads, before posting the shipment or releasing reservations.
+The versioned `ShortagesSnapshotJson` on the one `PickingClosure` stores the
+immutable projection with the closure timestamp. Closed assembly replenishment
+reads use that stored projection and the closed assembly header. They require
+Operator access and preserve the original numbers and quantities through later
+stock, task and exchange changes.
 
 Mobile assembly lookups use a separate overview projection: header with worker
 display name, active source statuses with exchange errors, and the WMS plan.

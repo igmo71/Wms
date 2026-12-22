@@ -60,8 +60,9 @@ public sealed record PickingReplenishmentAction(PickingReplenishmentState State,
             HasRemainingPick: remaining > 0);
     }
 
-    public Task ShowAsync(Page page) => page.DisplayAlertAsync(
-        HasNumber ? $"Подпитка · {Number}" : "Подпитка", $"{StatusText}\n{Details}", "Закрыть");
+    public Task ShowAsync(Page page, bool historical = false) => page.DisplayAlertAsync(
+        HasNumber ? $"Подпитка · {Number}" : "Подпитка",
+        (historical ? "На момент закрытия\n" : string.Empty) + $"{StatusText}\n{Details}", "Закрыть");
 }
 
 public enum PickingReplenishmentState
