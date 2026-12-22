@@ -88,27 +88,10 @@ operator action of its own.
 ## Migration and existing data
 
 Generate the EF migration only after the entity definitions and mappings are
-complete. The developer runs migration creation, code review and application
-at the normal repository checkpoints.
-
-For retained data, finish conflicting open work with the old workflow, prevent
-new work from starting and quiesce the old writers before checking all
-`Ordered` and `InProgress` tasks grouped by warehouse/SKU. The migration must
-fail clearly if a group still contains multiple open tasks.
-Source holds and posted transfers are physical facts
-and must remain intact. The migration must not silently finish an active task.
-
-Backfill `Number` for existing tasks in deterministic `OrderedAtUtc, Id` order,
-using the same local date-time convention as live number allocation and
-advancing collision candidates by seconds. For a retained database the
-backfill uses the application deployment's local time zone, independent of the
-migration runner's host. Enforce non-null, format and unique constraints only
-after backfill. Create the result table and replace the old filtered index.
-
-For the newly introduced result reference, reliable event-specific attribution
-begins with the feature's first positive posting. Existing active assemblies
-should finish before a retained-data cutover if their pending notifications
-would otherwise need reconstruction. Existing completed tasks and movements
-receive no inferred coverage association from a timestamp or SKU match.
-Development databases may be recreated by the developer under the repository's
-normal reset workflow when retained data is unnecessary.
+complete. The developer runs migration creation and application at the normal
+repository checkpoints, clearing the development database's operational data
+before applying the migration. The new schema starts with empty operational
+tables. Add the required task number with its format/unique constraints,
+replace the ordered-only filtered index with the open-task index and create
+the result table directly. Number allocation and coverage-result recording
+begin with new replenishment work on this schema.

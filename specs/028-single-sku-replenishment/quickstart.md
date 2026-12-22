@@ -13,11 +13,11 @@ After entity/model changes are ready, generate the migration:
 dotnet ef migrations add SingleSkuReplenishment --project Wms.Infrastructure/Wms.Infrastructure.csproj --startup-project Wms.WebApp/Wms.WebApp.csproj
 ```
 
-Review the migration and snapshot for the data backfill, filtered open-task
+Review the migration and snapshot for the required number, filtered open-task
 index, unique number, result table and delete behavior described in
-[data-model.md](data-model.md#migration-and-existing-data). For a retained
-database, finish any conflicting open tasks and stop the old writers before
-the migration. When the reviewed migration is ready, apply it to the configured
+[data-model.md](data-model.md#migration-and-existing-data). The developer
+clears the operational data in the development database before applying this
+migration. When the reviewed migration is ready, apply it to the configured
 development database and run the relevant automated scenarios:
 
 ```powershell

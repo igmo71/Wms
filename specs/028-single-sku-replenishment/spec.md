@@ -163,9 +163,6 @@ with an insufficient transfer and a new order is created.
 - If a task completes with no outstanding original contribution and no held
   source, the next task can be ordered even when completion was caused by
   recalculation instead of a final pallet return.
-- History, actual stock movements and their allocation must remain intact if
-  existing work created under the former rules needs reconciliation before
-  the new one-open-task rule takes effect.
 
 ## Requirements *(mandatory)*
 
@@ -203,8 +200,8 @@ with an insufficient transfer and a new order is created.
 - **FR-008**: Each replenishment task MUST receive a stable number in the
   existing picking assembly format `yyMMdd-HHmmss`, based on the time the
   task was ordered and unique among replenishment tasks across warehouses,
-  including tasks ordered at the same time and historical tasks. It MUST
-  retain its number across its lifetime. Both the Mobile replenisher's queue
+  including tasks ordered at the same time and completed or cancelled tasks.
+  It MUST retain its number across its lifetime. Both the Mobile replenisher's queue
   and task detail MUST show it. The queue card MUST identify the replenishment
   by its own number in the header and show the linked assembly numbers
   separately below.
@@ -297,6 +294,9 @@ with an insufficient transfer and a new order is created.
 
 ## Assumptions
 
+- The developer will clear the development database's operational data before
+  applying this feature's migration. Existing replenishment work requires no
+  data conversion.
 - The existing priority, expiry eligibility, warehouse stock protections,
   source-pallet workflow, actual movement posting, and surplus allocation
   rules described in [inventory](../../.specify/memory/current/inventory.md#replenishment)

@@ -132,7 +132,9 @@ specs/028-single-sku-replenishment/
 The storage migration incorporates the task number, open-task invariant and
 coverage-result table in one feature migration. Generate it after both model
 changes are ready. Source-level increments can be reviewed in dependency order,
-with operational verification after the required schema is available.
+with operational verification after the required schema is available. The
+developer clears operational data from the development database ahead of
+migration, so the schema is applied to empty replenishment tables.
 
 ## Verification Scope
 
