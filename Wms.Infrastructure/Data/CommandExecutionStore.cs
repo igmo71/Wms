@@ -112,7 +112,9 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.StockShortagesActiveGroupIndex,
                             StringComparison.Ordinal)
-                        || sql.Message.Contains(DatabaseObjectNames.ReplenishmentOrderedIndex,
+                        || sql.Message.Contains(DatabaseObjectNames.ReplenishmentOpenIndex,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.ReplenishmentNumberIndex,
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.ReplenishmentRecheckFactIndex,
                             StringComparison.Ordinal)

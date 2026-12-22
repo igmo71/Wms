@@ -21,7 +21,6 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
     {
         var seed = await SeedAsync();
         var first = await AddAssemblyAsync(seed, 4);
-        var second = await AddAssemblyAsync(seed, 6);
         await using (var db = database.CreateDbContext())
         {
             db.AddRange(Balance(seed, seed.Receiving, 99, seed.Date),
@@ -50,11 +49,15 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
 
         await RecheckAsync(placementFact);
         var original = Assert.Single(await ReadTasksAsync(seed));
+        Assert.Equal(4m, original.OrderedQuantity);
+        Assert.Matches(@"^\d{6}-\d{6}$", original.Number);
+        var second = await AddAssemblyAsync(seed, 6);
         var sameWarehouseFact = await EnqueueAsync(seed);
         await RecheckAsync(sameWarehouseFact);
 
         var task = Assert.Single(await ReadTasksAsync(seed));
         Assert.Equal(original.Id, task.Id);
+        Assert.Equal(original.Number, task.Number);
         Assert.Equal(10m, task.OrderedQuantity);
         Assert.Equal(seed.Source.Id, task.RecommendedSourceStorageLocationId);
         Assert.Equal(4m, task.Contributions.Single(x => x.PickingAssemblyId == first.Id).RemainingQuantity);
@@ -66,8 +69,12 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
             x.CommandType == "replenishment.reconcile" && x.RequestId == placementFact));
     }
 
-    [Fact]
-    public async Task First_scan_freezes_contributors_and_surplus_reconciles_the_next_order()
+    [Theory]
+    [InlineData(15, 0)]
+    [InlineData(12, 2)]
+    [InlineData(10, 4)]
+    public async Task First_scan_freezes_contributors_and_successor_uses_actual_surplus(
+        int transferred, int remainingShortage)
     {
         var seed = await SeedAsync();
         var first = await AddAssemblyAsync(seed, 4);
@@ -88,32 +95,183 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
 
         var late = await AddAssemblyAsync(seed, 4);
         await RecheckAsync(await EnqueueAsync(seed));
-        var tasks = await ReadTasksAsync(seed);
-        var waiting = Assert.Single(tasks, x => x.Status == ReplenishmentTaskStatus.Ordered);
-        Assert.Equal(late.Id, Assert.Single(waiting.Contributions).PickingAssemblyId);
-        Assert.Equal(4m, waiting.OrderedQuantity);
-        Assert.Equal(2, tasks.Single(x => x.Id == task.Id).Contributions.Count);
+        var started = Assert.Single(await ReadTasksAsync(seed));
+        Assert.Equal(task.Id, started.Id);
+        Assert.Equal(task.Number, started.Number);
+        Assert.Equal(ReplenishmentTaskStatus.InProgress, started.Status);
+        Assert.Equal(10m, started.OrderedQuantity);
+        Assert.Equal(2, started.Contributions.Count);
+        Assert.DoesNotContain(started.Contributions, x => x.PickingAssemblyId == late.Id);
 
         var request = new ConfirmReplenishmentTransferRequest(Guid.NewGuid(), task.Id, cycleId,
-            seed.Destination.Code, seed.Sku.Id, seed.Date, 15, Worker);
+            seed.Destination.Code, seed.Sku.Id, seed.Date, transferred, Worker);
         var step = Value(await commands.Transfer.ExecuteAsync(request));
         Assert.Equal(step, Value(await commands.Transfer.ExecuteAsync(request)));
+        await RecheckAsync(await EnqueueAsync(seed));
+        var holding = Assert.Single(await ReadTasksAsync(seed));
+        Assert.Equal(ReplenishmentTaskStatus.InProgress, holding.Status);
+        Assert.Equal(0m, holding.RemainingQuantity);
+        Assert.Null(Assert.Single(holding.SourceCycles).CompletedAtUtc);
+
         var completion = new CompleteReplenishmentSourceRequest(Guid.NewGuid(), task.Id, cycleId,
             seed.Source.Code, Worker);
         Assert.Equal(cycleId, Value(await commands.Complete.ExecuteAsync(completion)));
         Assert.Equal(cycleId, Value(await commands.Complete.ExecuteAsync(completion)));
+        Assert.Equal(ReplenishmentTaskStatus.Completed, Assert.Single(await ReadTasksAsync(seed)).Status);
         await RecheckAsync(await EnqueueAsync(seed));
 
         var finished = await ReadTasksAsync(seed);
-        Assert.Equal(ReplenishmentTaskStatus.Cancelled, finished.Single(x => x.Id == waiting.Id).Status);
         var posted = finished.Single(x => x.Id == task.Id);
         Assert.Equal(ReplenishmentTaskStatus.Completed, posted.Status);
-        Assert.Equal(15m, posted.TransferredQuantity);
+        Assert.Equal(task.Number, posted.Number);
+        Assert.Equal((decimal)transferred, posted.TransferredQuantity);
+        if (remainingShortage == 0)
+            Assert.Single(finished);
+        else
+        {
+            Assert.Equal(2, finished.Length);
+            var successor = Assert.Single(finished, x => x.Status == ReplenishmentTaskStatus.Ordered);
+            Assert.Equal((decimal)remainingShortage, successor.OrderedQuantity);
+            Assert.Equal(late.Id, Assert.Single(successor.Contributions).PickingAssemblyId);
+            Assert.NotEqual(task.Number, successor.Number);
+        }
         var allocations = Assert.Single(Assert.Single(posted.SourceCycles).Transfers).Allocations;
         Assert.Equal(4m, allocations.Single(x => x.PickingAssemblyId == first.Id).Quantity);
         Assert.Equal(6m, allocations.Single(x => x.PickingAssemblyId == second.Id).Quantity);
         var stock = await new StockAvailabilityStore(database).ReadSkuAsync(seed.Warehouse.Id, seed.Sku.Id, default);
-        Assert.Equal(5m, stock.Single(x => x.Group.StorageLocationId == seed.Destination.Id).AvailableQuantity);
+        Assert.Equal(transferred - 10m, stock.Single(x => x.Group.StorageLocationId == seed.Destination.Id).AvailableQuantity);
+    }
+
+    [Fact]
+    public async Task Demand_reduction_between_sources_commits_completion_before_successor()
+    {
+        var seed = await SeedAsync();
+        await AddAssemblyAsync(seed, 10);
+        await AddBalancesAsync(Balance(seed, seed.Source, 15, seed.Date));
+        await RecheckAsync(await EnqueueAsync(seed));
+        var task = Assert.Single(await ReadTasksAsync(seed));
+        var commands = Commands();
+        var cycle = Value(await commands.Start.ExecuteAsync(new(Guid.NewGuid(), task.Id, seed.Source.Code, Worker)));
+        var late = await AddAssemblyAsync(seed, 4);
+        await RecheckAsync(await EnqueueAsync(seed));
+
+        Value(await commands.Transfer.ExecuteAsync(new(Guid.NewGuid(), task.Id, cycle,
+            seed.Destination.Code, seed.Sku.Id, seed.Date, 8, Worker)));
+        Value(await commands.Complete.ExecuteAsync(new(Guid.NewGuid(), task.Id, cycle, seed.Source.Code, Worker)));
+        await RecheckAsync(await EnqueueAsync(seed));
+        var betweenSources = Assert.Single(await ReadTasksAsync(seed));
+        Assert.Equal(ReplenishmentTaskStatus.InProgress, betweenSources.Status);
+        Assert.Equal(2m, betweenSources.RemainingQuantity);
+        Assert.NotNull(Assert.Single(betweenSources.SourceCycles).CompletedAtUtc);
+
+        var fact = NewFact(seed);
+        await using (var db = database.CreateDbContext())
+        {
+            db.AddRange(Balance(seed, seed.Destination, 2, seed.Date.AddDays(-1)), fact);
+            await db.SaveChangesAsync();
+        }
+        await RecheckAsync(fact.Id);
+
+        var completed = Assert.Single(await ReadTasksAsync(seed));
+        Assert.Equal(task.Id, completed.Id);
+        Assert.Equal(ReplenishmentTaskStatus.Completed, completed.Status);
+        Guid completionFactId;
+        await using (var db = database.CreateDbContext())
+        {
+            var completionFact = await db.Set<ReplenishmentRecheck>().SingleAsync(x =>
+                x.Fact == "replenishment.task.completed" && x.ResourceId == task.Id);
+            Assert.Null(completionFact.ProcessedAtUtc);
+            completionFactId = completionFact.Id;
+        }
+
+        await RecheckAsync(completionFactId);
+        var tasks = await ReadTasksAsync(seed);
+        Assert.Equal(2, tasks.Length);
+        var successor = Assert.Single(tasks, x => x.Status == ReplenishmentTaskStatus.Ordered);
+        Assert.Equal(4m, successor.OrderedQuantity);
+        Assert.Equal(late.Id, Assert.Single(successor.Contributions).PickingAssemblyId);
+        Assert.NotEqual(task.Number, successor.Number);
+    }
+
+    [Fact]
+    public async Task Batched_and_concurrent_reconciliations_allocate_unique_numbers_and_open_tasks()
+    {
+        var first = await SeedAsync();
+        var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
+        await using (var db = database.CreateDbContext())
+        {
+            db.Add(secondSku);
+            await db.SaveChangesAsync();
+        }
+        var second = first with { Sku = secondSku, Source = first.Later };
+        var sameSkuOtherWarehouse = await SeedAsync(first.Sku);
+        var independent = await SeedAsync();
+        foreach (var seed in new[] { first, second, sameSkuOtherWarehouse, independent })
+        {
+            await AddAssemblyAsync(seed, 4);
+            await AddBalancesAsync(Balance(seed, seed.Source, 10, seed.Date));
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        Value(await ReconcileBatchAsync(now, first, second));
+        var competing = new[] { sameSkuOtherWarehouse, sameSkuOtherWarehouse, independent };
+        var attempts = await Task.WhenAll(competing.Select(seed => ReconcileBatchAsync(now, seed)));
+        Assert.Contains(attempts, x => x.IsSuccess);
+        for (var i = 0; i < attempts.Length; i++)
+        {
+            if (attempts[i].IsSuccess) continue;
+            Error(attempts[i], OperationErrorType.Conflict);
+            Value(await ReconcileBatchAsync(now, competing[i]));
+        }
+
+        var orders = new List<ReplenishmentTask>();
+        foreach (var seed in new[] { first, second, sameSkuOtherWarehouse, independent })
+        {
+            var order = Assert.Single(await ReadTasksAsync(seed));
+            Assert.Equal(ReplenishmentTaskStatus.Ordered, order.Status);
+            Assert.Equal(4m, order.OrderedQuantity);
+            Assert.Matches(@"^\d{6}-\d{6}$", order.Number);
+            orders.Add(order);
+        }
+        Assert.Equal(orders.Count, orders.Select(x => x.Number).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task Database_rejects_an_ordered_and_in_progress_task_for_the_same_warehouse_and_sku()
+    {
+        var seed = await SeedAsync();
+        var assembly = await AddAssemblyAsync(seed, 4);
+        var now = DateTimeOffset.UtcNow;
+        var ordered = Value(ReplenishmentTask.Order(Guid.NewGuid(), seed.Warehouse.Id, seed.Sku.Id,
+            new Dictionary<Guid, decimal> { [assembly.Id] = 4 }, seed.Source.Id, null, Worker, now));
+        AssignTestNumber(ordered);
+        await using (var db = database.CreateDbContext())
+        {
+            db.Add(ordered);
+            await db.SaveChangesAsync();
+        }
+
+        var conflicting = Value(ReplenishmentTask.Order(Guid.NewGuid(), seed.Warehouse.Id, seed.Sku.Id,
+            new Dictionary<Guid, decimal> { [assembly.Id] = 4 }, seed.Source.Id, null, Worker, now));
+        AssignTestNumber(conflicting);
+        Value(conflicting.StartSource(Guid.NewGuid(), seed.Source.Id, Worker, now));
+        await using (var db = database.CreateDbContext())
+        {
+            db.Add(conflicting);
+            var exception = await Assert.ThrowsAsync<DbUpdateException>(() => db.SaveChangesAsync());
+            Assert.Contains(DatabaseObjectNames.ReplenishmentOpenIndex, exception.InnerException!.Message);
+        }
+
+        await using (var db = database.CreateDbContext())
+        {
+            var persisted = await db.ReplenishmentTasks.Include(x => x.Contributions)
+                .SingleAsync(x => x.Id == ordered.Id);
+            Success(persisted.Cancel(Worker, now));
+            await db.SaveChangesAsync();
+            db.Add(conflicting);
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(2, (await ReadTasksAsync(seed)).Length);
     }
 
     [Fact]
@@ -212,6 +370,33 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         }
     }
 
+    private Task<OperationResult<Guid>> ReconcileBatchAsync(DateTimeOffset now, params Seed[] seeds)
+    {
+        const string commandType = "test.replenishment.batch";
+        var requestId = Guid.NewGuid();
+        var warehouseId = seeds[0].Warehouse.Id;
+        var dispatcher = Dispatcher(database);
+        return new CommandExecutor(new CommandExecutionStore(database)).ExecuteAsync(
+            commandType, requestId, CommandExecutor.ComputeHash(requestId.ToString("N")), Worker,
+            async (session, ct) =>
+            {
+                var locked = await dispatcher.LockSkusAsync(session, warehouseId,
+                    seeds.Select(x => x.Sku.Id).ToArray(), ct);
+                if (!locked.IsSuccess) return locked.Error!;
+                foreach (var seed in seeds.OrderBy(x => x.Sku.Id))
+                {
+                    var reconciled = await dispatcher.ReconcileAsync(session, warehouseId, seed.Sku.Id, Worker, now, ct);
+                    if (!reconciled.IsSuccess) return reconciled.Error!;
+                }
+
+                var audit = WarehouseAuditEvent.Create(commandType, now, Worker, null, null, null,
+                    seeds[0].Sku.Id, null, null, "{}", commandUserId: Worker,
+                    commandType: commandType, requestId: requestId);
+                if (!audit.IsSuccess) return audit.Error!;
+                return new CommandExecutionResult(requestId, [audit.Value!]);
+            }, default);
+    }
+
     private static ReplenishmentRecheck NewFact(Seed seed) =>
         new(seed.Warehouse.Id, seed.Sku.Id, "test.stock.changed", Worker, Guid.NewGuid(), seed.Source.Id,
             DateTimeOffset.UtcNow);
@@ -248,15 +433,16 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
     private async Task<ReplenishmentTask[]> ReadTasksAsync(Seed seed)
     {
         await using var db = database.CreateDbContext();
-        return await db.ReplenishmentTasks.AsNoTracking().Where(x => x.WarehouseId == seed.Warehouse.Id)
+        return await db.ReplenishmentTasks.AsNoTracking().Where(x => x.WarehouseId == seed.Warehouse.Id
+                && x.StockKeepingUnitId == seed.Sku.Id)
             .Include(x => x.Contributions).Include(x => x.SourceCycles).ThenInclude(x => x.Transfers)
             .ThenInclude(x => x.Allocations).AsSplitQuery().ToArrayAsync();
     }
 
-    private async Task<Seed> SeedAsync()
+    private async Task<Seed> SeedAsync(StockKeepingUnit? existingSku = null)
     {
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Shared replenishment lifecycle" };
-        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Replenished SKU" };
+        var sku = existingSku ?? new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Replenished SKU" };
         var reserve = Zone(warehouse.Id, "RES", ZoneType.Reserve);
         var storage = Zone(warehouse.Id, "CMP", ZoneType.Storage);
         var receiving = Zone(warehouse.Id, "REC", ZoneType.Receiving);
@@ -266,7 +452,9 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         var inbound = Location(warehouse.Id, receiving, 1);
         var date = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30);
         await using var db = database.CreateDbContext();
-        db.AddRange(warehouse, sku, reserve, storage, receiving, source, later, destination, inbound);
+        db.AddRange(warehouse, reserve, storage, receiving, source, later, destination, inbound);
+        if (existingSku is null)
+            db.Add(sku);
         await db.SaveChangesAsync();
         return new Seed(warehouse, sku, source, later, destination, inbound, date);
     }

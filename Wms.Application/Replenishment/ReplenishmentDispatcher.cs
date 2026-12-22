@@ -15,8 +15,10 @@ public interface IReplenishmentDispatchStore
         Guid skuId, CancellationToken ct);
     Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(Guid warehouseId,
         IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
-    Task<IReadOnlyList<ReplenishmentTask>> LoadActiveTasksAsync(ICommandExecutionContext session, Guid warehouseId,
+    Task<ReplenishmentTask?> LoadOpenTaskAsync(ICommandExecutionContext session, Guid warehouseId,
         Guid skuId, CancellationToken ct);
+    Task<OperationResult> AssignNumberAsync(ICommandExecutionContext session, ReplenishmentTask task,
+        CancellationToken ct);
     Task<ReplenishmentRecheck?> FindNextAsync(DateTimeOffset now, CancellationToken ct);
     Task<ReplenishmentRecheck?> LoadEventAsync(ICommandExecutionContext session, Guid id, CancellationToken ct);
     Task DeferEventAsync(Guid id, DateTimeOffset retryAt, CancellationToken ct);
@@ -42,7 +44,7 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
     {
         var availability = await stock.ReadSkuAsync(session, warehouseId, skuId, ct);
         var locationList = await tasks.LoadLocationsAsync(session, warehouseId, availability, ct);
-        var activeTasks = await dispatch.LoadActiveTasksAsync(session, warehouseId, skuId, ct);
+        var openTask = await dispatch.LoadOpenTaskAsync(session, warehouseId, skuId, ct);
         var work = (await dispatch.LoadDemandAsync(session, warehouseId, skuId, ct)).ToList();
         if (starting is not null && work.All(x => x.Assembly?.Id != starting.Id))
             work.Add(new PickingWorkState(starting, [], null, []));
@@ -52,20 +54,18 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         if (!coverage.IsSuccess) return coverage.Error!;
         var (reserve, needs, _) = coverage.Value!;
 
-        foreach (var task in activeTasks.Where(x => x.Status == ReplenishmentTaskStatus.InProgress)
-            .OrderBy(x => x.OrderedAtUtc).ThenBy(x => x.Id))
+        if (openTask is { Status: ReplenishmentTaskStatus.InProgress })
         {
-            var contribution = task.Contributions.ToDictionary(x => x.PickingAssemblyId,
+            var contribution = openTask.Contributions.ToDictionary(x => x.PickingAssemblyId,
                 x => Math.Min(x.RemainingQuantity, needs.GetValueOrDefault(x.PickingAssemblyId)));
-            task.ReduceStartedDemand(contribution, now);
-            foreach (var (owner, quantity) in contribution)
-                if (quantity > 0)
-                    needs[owner] -= quantity;
-
-            var held = availability.Where(x => x.Group.ExpirationDate is null || x.Group.ExpirationDate >= date)
-                .Where(x => x.Hold is { OwnerType: StorageLocationLockOwnerType.ReplenishmentTask } hold && hold.OwnerId == task.Id)
-                .Sum(x => x.AvailableForReplenishment(task.Id));
-            Take(reserve, Math.Max(0, task.RemainingQuantity - held));
+            openTask.ReduceStartedDemand(contribution, now);
+            if (openTask.Status == ReplenishmentTaskStatus.Completed)
+            {
+                // Issue a successor only after this task's completion is committed.
+                RecheckAfter(session, warehouseId, [skuId], "replenishment.task.completed",
+                    actor, openTask.Id, openTask.Id, now);
+            }
+            return OperationResult.Success();
         }
 
         var source = reserve.FirstOrDefault(x => x.Quantity > 0)?.Location.Id;
@@ -78,19 +78,21 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
             remainingCapacity -= covered;
         }
 
-        var waiting = activeTasks.SingleOrDefault(x => x.Status == ReplenishmentTaskStatus.Ordered);
         if (desired.Count == 0)
-            return waiting is null ? OperationResult.Success() : waiting.Cancel(actor, now);
+            return openTask is null ? OperationResult.Success() : openTask.Cancel(actor, now);
 
         var target = locationList.Where(x => x.IsActive && !x.IsHeld && x.ZoneType == ZoneType.Storage
                 && x.RelevantSkuIds.Contains(skuId) && (x.AllowsMultipleSkus || x.DistinctSkuCount == 1))
             .OrderBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Id).FirstOrDefault()?.Id;
-        if (waiting is not null)
-            return waiting.UpdateOrder(desired, source, target, now);
+        if (openTask is not null)
+            return openTask.UpdateOrder(desired, source, target, now);
 
         var created = ReplenishmentTask.Order(Guid.NewGuid(), warehouseId, skuId, desired, source, target, actor, now);
         if (!created.IsSuccess) return created.Error!;
-        session.Stage(created.Value!);
+        var task = created.Value!;
+        var numbered = await dispatch.AssignNumberAsync(session, task, ct);
+        if (!numbered.IsSuccess) return numbered;
+        session.Stage(task);
         return OperationResult.Success();
     }
 

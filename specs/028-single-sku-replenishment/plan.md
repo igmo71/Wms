@@ -166,7 +166,7 @@ migration, so the schema is applied to empty replenishment tables.
 
 ## Verification Scope
 
-The existing lifecycle test `First_scan_freezes_contributors_and_surplus_reconciles_the_next_order`
+The first-scan lifecycle scenario `First_scan_freezes_contributors_and_successor_uses_actual_surplus`
 must reflect the new business rule. Extend it for full surplus, exact result
 identity for an assembly that never contributed, and replay. Add the minimum
 distinct SQL cases for residual successor after terminal commit, completion by

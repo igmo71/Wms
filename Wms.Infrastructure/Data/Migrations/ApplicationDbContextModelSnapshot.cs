@@ -1254,6 +1254,26 @@ namespace Wms.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Wms.Domain.PickingReplenishmentResult", b =>
+                {
+                    b.Property<Guid>("PickingAssemblyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StockKeepingUnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ReplenishmentTaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("PickingAssemblyId", "StockKeepingUnitId");
+
+                    b.HasIndex("ReplenishmentTaskId");
+
+                    b.HasIndex("StockKeepingUnitId");
+
+                    b.ToTable("PickingReplenishmentResults");
+                });
+
             modelBuilder.Entity("Wms.Domain.PickingReservation", b =>
                 {
                     b.Property<Guid>("PickingEntryId")
@@ -1824,6 +1844,11 @@ namespace Wms.Data.Migrations
                     b.Property<DateTimeOffset?>("CompletedAtUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(13)
+                        .HasColumnType("nvarchar(13)");
+
                     b.Property<DateTimeOffset>("OrderedAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -1866,6 +1891,10 @@ namespace Wms.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Number")
+                        .IsUnique()
+                        .HasDatabaseName("UX_ReplenishmentTasks_Number");
+
                     b.HasIndex("RecommendedDestinationStorageLocationId");
 
                     b.HasIndex("RecommendedSourceStorageLocationId");
@@ -1874,13 +1903,15 @@ namespace Wms.Data.Migrations
 
                     b.HasIndex("WarehouseId", "StockKeepingUnitId")
                         .IsUnique()
-                        .HasDatabaseName("UX_ReplenishmentTasks_OrderedWarehouseSku")
-                        .HasFilter("[Status] = 0");
+                        .HasDatabaseName("UX_ReplenishmentTasks_OpenWarehouseSku")
+                        .HasFilter("[Status] IN (0, 1)");
 
                     b.HasIndex("WarehouseId", "Status", "OrderedAtUtc");
 
                     b.ToTable("ReplenishmentTasks", t =>
                         {
+                            t.HasCheckConstraint("CK_ReplenishmentTasks_NumberFormat", "LEN([Number]) = 13 AND [Number] LIKE '[0-9][0-9][0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]'");
+
                             t.HasCheckConstraint("CK_ReplenishmentTasks_Quantity", "[OrderedQuantity] > 0 AND [TransferredQuantity] >= 0");
                         });
                 });
@@ -3307,6 +3338,27 @@ namespace Wms.Data.Migrations
                     b.HasOne("Wms.Domain.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Wms.Domain.PickingReplenishmentResult", b =>
+                {
+                    b.HasOne("Wms.Domain.PickingAssembly", null)
+                        .WithMany()
+                        .HasForeignKey("PickingAssemblyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.ReplenishmentTask", null)
+                        .WithMany()
+                        .HasForeignKey("ReplenishmentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.StockKeepingUnit", null)
+                        .WithMany()
+                        .HasForeignKey("StockKeepingUnitId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

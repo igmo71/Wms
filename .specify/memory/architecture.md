@@ -252,8 +252,11 @@ Each shortage has a required foreign key to its picking assembly.
 Picking and replenishment have separate hold owner types. The replenishment
 aggregate stores source cycles, dated transfers and per-assembly contributions.
 Each transfer links to one inventory movement and stores the original route
-allocation by assembly. SQL Server enforces at most one Ordered task per
-warehouse and SKU with a filtered unique index. A link from cancellation to
+allocation by assembly. SQL Server enforces at most one open replenishment
+task per warehouse and SKU with a unique filtered index covering Ordered and
+InProgress. Task numbers have their own global unique index and are allocated
+under a transaction-owned number lock acquired after the relevant SKU locks,
+including numbers already staged in the command. A link from cancellation to
 an open replenishment source cycle persists until the source is returned.
 
 Picking start acquires the warehouse start lock, then replenishment pair locks
@@ -264,6 +267,10 @@ same pair lock before reading live stock and task state. Stock-changing
 commands without a synchronous reconciliation stage a durable fact in their
 own command session. The fact carries the source command key, resource and
 warehouse/SKU pair. A unique index guards against duplicate publication.
+When reconciliation completes a started task between source cycles, it stages
+a completion fact in the same transaction. Source return stages its own fact
+after releasing the hold. A successor order is evaluated after the terminal
+task state is committed.
 The WebApi worker reads the shared database, reconciles from current state
 and records processing, audit and the receipt in one transaction. Failures
 leave the fact available for delayed retry.

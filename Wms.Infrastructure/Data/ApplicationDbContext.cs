@@ -50,6 +50,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<PickingRouteReservation> PickingRouteReservations => Set<PickingRouteReservation>();
     public DbSet<StockShortage> StockShortages => Set<StockShortage>();
     public DbSet<ReplenishmentTask> ReplenishmentTasks => Set<ReplenishmentTask>();
+    public DbSet<PickingReplenishmentResult> PickingReplenishmentResults => Set<PickingReplenishmentResult>();
     public DbSet<ReplenishmentSourceCycle> ReplenishmentSourceCycles => Set<ReplenishmentSourceCycle>();
     public DbSet<ReplenishmentTransfer> ReplenishmentTransfers => Set<ReplenishmentTransfer>();
     public DbSet<InventoryTransfer> InventoryTransfers => Set<InventoryTransfer>();

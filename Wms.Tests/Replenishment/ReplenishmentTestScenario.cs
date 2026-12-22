@@ -1,3 +1,4 @@
+using System.Globalization;
 using Wms.Application.Authorization;
 using Wms.Application.Picking;
 using Wms.Application.Replenishment;
@@ -11,6 +12,7 @@ namespace Wms.Tests.Replenishment;
 
 internal static class ReplenishmentTestScenario
 {
+    private static long _testNumberSequence;
     public const string Worker = "replenisher";
     public const string Manager = "manager";
 
@@ -46,6 +48,11 @@ internal static class ReplenishmentTestScenario
         return new ReplenishmentDispatcher(store, store, new StockAvailabilityStore(database),
             new BuildPickingRoute(), TimeProvider.System);
     }
+
+    public static void AssignTestNumber(ReplenishmentTask task) =>
+        Success(task.AssignNumber(new DateTime(2097, 1, 1)
+            .AddSeconds(Interlocked.Increment(ref _testNumberSequence))
+            .ToString("yyMMdd-HHmmss", CultureInfo.InvariantCulture)));
 
     public static WarehousePermission Permission() => new(new BothRoles());
 

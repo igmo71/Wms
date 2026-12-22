@@ -1,3 +1,4 @@
+using System.Globalization;
 using Wms.Common;
 using Wms.Domain.Enums;
 
@@ -10,6 +11,7 @@ public sealed class ReplenishmentTask
     private ReplenishmentTask() { }
 
     public Guid Id { get; private set; }
+    public string Number { get; private set; } = null!;
     public Guid WarehouseId { get; private set; }
     public Guid StockKeepingUnitId { get; private set; }
     public decimal OrderedQuantity { get; private set; }
@@ -48,6 +50,18 @@ public sealed class ReplenishmentTask
         };
         var updated = task.UpdateOrder(contributions, sourceId, destinationId, now);
         return updated.IsSuccess ? task : updated.Error!;
+    }
+
+    public OperationResult AssignNumber(string number)
+    {
+        if (!string.IsNullOrEmpty(Number))
+            return OperationError.Conflict("Номер Подпитки уже назначен.");
+        if (number is null || number.Length != 13
+            || !DateTime.TryParseExact(number, "yyMMdd-HHmmss",
+                CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+            return OperationError.Invalid("Номер Подпитки должен иметь формат yyMMdd-HHmmss.");
+        Number = number;
+        return OperationResult.Success();
     }
 
     public OperationResult UpdateOrder(IReadOnlyDictionary<Guid, decimal> contributions,

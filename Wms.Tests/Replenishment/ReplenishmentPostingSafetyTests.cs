@@ -34,6 +34,7 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
         var (capacityOwner, capacitySource) = ActiveAssembly(warehouse.Id, sku.Id, WarehouseQuantity.Maximum);
         var task = Value(ReplenishmentTask.Order(Guid.NewGuid(), warehouse.Id, sku.Id,
             new Dictionary<Guid, decimal> { [assembly.Id] = 8 }, source.Id, destination.Id, Worker, now));
+        AssignTestNumber(task);
         var cycle = Value(task.StartSource(Guid.NewGuid(), source.Id, Worker, now));
         await using (var seed = database.CreateDbContext())
         {

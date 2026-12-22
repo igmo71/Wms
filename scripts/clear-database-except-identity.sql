@@ -34,6 +34,7 @@ BEGIN TRY
     DELETE FROM [dbo].[StockShortages];
     DELETE FROM [dbo].[PickingReservations];
     DELETE FROM [dbo].[PickingRouteReservations];
+    DELETE FROM [dbo].[PickingReplenishmentResults];
     DELETE FROM [dbo].[ReplenishmentSourceCycles];
     DELETE FROM [dbo].[ReplenishmentTasks];
     DELETE FROM [dbo].[ReplenishmentRechecks];

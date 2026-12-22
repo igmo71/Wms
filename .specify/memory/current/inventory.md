@@ -178,11 +178,16 @@ For remaining demand, it considers available, unexpired Reserve stock after
 holds, shortages and picking commitments. Receiving stock is informational.
 The dispatcher orders only the quantity that available Reserve stock can cover.
 
-Each warehouse and SKU has at most one task awaiting a source scan. Its assembly
-contributions adjust as needs and availability change. A task with no remaining
-order is cancelled and stays in history. After the first scan, this task keeps
-its membership and ordered volume. Existing contributions can decrease and new
-demand can join the next waiting task when eligible stock is available.
+Each warehouse and SKU has at most one open replenishment task, ordered or in
+progress. Every task receives a unique `yyMMdd-HHmmss` number when ordered.
+Before the first source scan its assembly contributions adjust as needs and
+availability change. An order with no remaining quantity is cancelled and stays
+in history. After the first scan the task keeps its membership and ordered
+volume. Existing contributions can decrease. New demand waits for the active
+task while the dispatcher continues reconciling its original live demand.
+After completion is committed, the dispatcher recalculates demand from current
+stock, including transferred surplus, and orders only the coverable shortage
+that remains.
 Warehouse facts that change demand or usable stock queue a recalculation. Placement
 adds the fact with its stock posting. The dispatcher uses the current balances
 and active assemblies when it processes the fact.

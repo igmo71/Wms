@@ -86,7 +86,11 @@ public sealed class ReplenishmentTaskStateTests
         Assert.Equal(4m, task.TransferredQuantity);
     }
 
-    private static ReplenishmentTask Order(decimal quantity) =>
-        ReplenishmentTask.Order(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+    private static ReplenishmentTask Order(decimal quantity)
+    {
+        var task = ReplenishmentTask.Order(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
             new Dictionary<Guid, decimal> { [AssemblyId] = quantity }, null, null, Worker, StartedAt).Value!;
+        ReplenishmentTestScenario.AssignTestNumber(task);
+        return task;
+    }
 }

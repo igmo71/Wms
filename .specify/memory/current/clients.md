@@ -627,9 +627,10 @@ quantity is informational and separate from picking and replenishment coverage.
 
 The replenishment icons on the SKU and first route card show ordered in yellow,
 in progress in orange, ready to pick in green, and uncovered with no active
-order in gray. They open an information dialog with the quantities available
-to pick, ordered, in progress and uncovered for the assembly's SKU. The first
-read after a successful start shows the automatic order.
+contribution in gray. They open an information dialog with the quantities
+available to pick, ordered, in progress and uncovered for the assembly's SKU.
+The assembly replenishment read includes its explicit contributions, including
+those created by the dispatcher during the assembly start.
 
 ### Cell selection, confirmation and return
 

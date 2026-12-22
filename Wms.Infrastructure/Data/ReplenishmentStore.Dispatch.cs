@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.CommandExecution;
 using Wms.Application.Picking;
@@ -52,12 +53,37 @@ public sealed partial class ReplenishmentStore : IReplenishmentDispatchStore
         return assemblies.Select(x => new PickingWorkState(x, byAssembly[x.Id].ToArray(), null, [])).ToArray();
     }
 
-    public async Task<IReadOnlyList<ReplenishmentTask>> LoadActiveTasksAsync(ICommandExecutionContext context,
+    public async Task<ReplenishmentTask?> LoadOpenTaskAsync(ICommandExecutionContext context,
         Guid warehouseId, Guid skuId, CancellationToken ct) =>
         await Session(context).Db.ReplenishmentTasks.Include(x => x.Contributions).Include(x => x.SourceCycles)
             .Where(x => x.WarehouseId == warehouseId && x.StockKeepingUnitId == skuId
                 && (x.Status == ReplenishmentTaskStatus.Ordered || x.Status == ReplenishmentTaskStatus.InProgress))
-            .AsSplitQuery().ToArrayAsync(ct);
+            .AsSplitQuery().SingleOrDefaultAsync(ct);
+
+    public async Task<OperationResult> AssignNumberAsync(ICommandExecutionContext context,
+        ReplenishmentTask task, CancellationToken ct)
+    {
+        var db = Session(context).Db;
+        if (!await PickingAssemblyStore.AcquireApplicationLockAsync(db, "replenishment-number", ct))
+            return OperationError.Conflict("Не удалось выделить номер Подпитки; повторите создание.");
+
+        var candidate = task.OrderedAtUtc.LocalDateTime;
+        while (true)
+        {
+            var number = candidate.ToString("yyMMdd-HHmmss", CultureInfo.InvariantCulture);
+            if (!db.ReplenishmentTasks.Local.Any(x => x.Number == number)
+                && !await db.ReplenishmentTasks.AnyAsync(x => x.Number == number, ct))
+                return task.AssignNumber(number);
+            try
+            {
+                candidate = candidate.AddSeconds(1);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return OperationError.Conflict("Свободный номер Подпитки не найден.");
+            }
+        }
+    }
 
     public async Task<ReplenishmentRecheck?> FindNextAsync(DateTimeOffset now, CancellationToken ct)
     {
