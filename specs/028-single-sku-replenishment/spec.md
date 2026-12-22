@@ -1,0 +1,270 @@
+# Feature Specification: Single open replenishment per warehouse and SKU
+
+**Feature Branch**: `028-single-sku-replenishment`
+**Created**: 2026-12-22
+**Status**: Draft
+**Input**: Consolidate replenishment work for a SKU in a warehouse and show its
+current order number and status to the pickers waiting for stock.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Consolidate replenishment work (Priority: P1)
+
+As a replenisher, I receive one open task per SKU in my warehouse, so that
+another replenisher is not sent to perform a parallel replenishment for the
+same SKU and the operators can avoid interfering with each other in the aisle.
+
+**Why this priority**: It prevents overlapping replenishment work for the same
+SKU and consolidates demand before work begins.
+
+**Independent Test**: Start several assemblies in one warehouse that need the
+same SKU, both before and after the replenisher starts the first task. Check the
+number of open tasks and their ordered quantities.
+
+**Acceptance Scenarios**:
+
+1. **Given** a SKU with no open replenishment and a shortage of 10 units that
+   eligible Reserve stock can cover, **When** the assembly starts, **Then** one
+   ordered replenishment for 10 units is created.
+2. **Given** that task is still ordered, **When** another assembly develops a
+   coverable shortage of 4 units of the same SKU in the same warehouse,
+   **Then** the existing task retains its identity and its order increases to
+   14 units, with the respective assembly contributions.
+3. **Given** a task ordered for 10 units has been started, **When** another
+   assembly develops a shortage of 4 units, **Then** the started task retains
+   its ordered quantity and membership, and no second task is created.
+4. **Given** the started task has posted a transfer or has returned one pallet
+   but remains in progress, **When** a new demand or stock change triggers a
+   recalculation, **Then** the same task remains the only open replenishment
+   for that SKU in the warehouse.
+5. **Given** an open replenishment for a SKU, **When** a different SKU in the
+   same warehouse or the same SKU in another warehouse has coverable demand,
+   **Then** it can receive its own replenishment independently.
+6. **Given** several SKUs need replenishment at the same time, **When** their
+   tasks are created, **Then** each receives a distinct number in the
+   `yyMMdd-HHmmss` format. Increasing an order or starting work does not change
+   its number.
+
+---
+
+### User Story 2 - Use transferred surplus before ordering again (Priority: P1)
+
+As a picker whose shortage arose during an existing replenishment, I can use
+the additional stock transferred by the replenisher. After the existing task
+finishes, any new order reflects the actual shortage that remains.
+
+**Why this priority**: Avoids unnecessary repeat work and requests only the
+quantity still required after the first replenisher's physical work.
+
+**Independent Test**: Order replenishment for 10 units, start the task, add a
+late shortage of 4 units and complete the task with different actual transfer
+quantities.
+
+**Acceptance Scenarios**:
+
+1. **Given** an active task for the initial 10 units and a late shortage of 4
+   units, **When** the replenisher transfers 14 units and finishes the task,
+   **Then** the late need is covered and no second replenishment is created.
+2. **Given** the same initial conditions, **When** the replenisher transfers
+   12 units and finishes the task, **Then** the next replenishment orders 2
+   units if eligible Reserve stock can cover them.
+3. **Given** an active replenishment whose original demand is already covered
+   by a posted transfer, **When** the source pallet is still held and another
+   assembly remains short, **Then** no replacement task can be issued before
+   the active task finishes.
+4. **Given** waiting demand after the active task, **When** the final
+   recalculation finds no eligible Reserve stock, **Then** the shortage
+   remains visible and no unfulfillable replenishment is ordered.
+
+---
+
+### User Story 3 - See the shared replenishment in picking (Priority: P2)
+
+As a picker, I see the number of the current replenishment next to its icon on
+the Mobile picking shortages (`Недостачи`) page. Pickers with a shortage of
+the same SKU in the same warehouse can refer to the same replenishment while
+waiting for available stock.
+
+**Why this priority**: The picker can identify shared work and its state even
+when their own assembly joined after the replenisher began working.
+
+**Independent Test**: Open the shortages page of two assemblies with the same
+SKU shortage before and after a replenishment starts, then after it finishes
+with an insufficient transfer and a new order is created.
+
+**Acceptance Scenarios**:
+
+1. **Given** an ordered replenishment for the shortage SKU, **When** a picker
+   views that SKU on the shortages page, **Then** the shared task's number is
+   shown beside a blue replenishment icon.
+2. **Given** that task is in progress and a different assembly has a shortage
+   for that SKU without an explicit contribution to the task, **When** that
+   assembly loads its shortages page, **Then** it shows the same number and
+   a yellow icon, including when its own ordered quantity is zero.
+3. **Given** the current task finishes and a new task is ordered for residual
+   demand, **When** affected pickers refresh their shortages pages, **Then**
+   those rows show the new number and the blue ordered icon.
+4. **Given** the current task's result covers an assembly's shortage,
+   **When** its current stock information is refreshed, **Then** the SKU is
+   removed from the shortages page and its shortage count decreases.
+5. **Given** a shortage for which no task is open and replenishment cannot
+   presently be ordered, **When** the picker views the SKU, **Then** the icon
+   is gray without a diagonal strike and no current task number is shown.
+6. **Given** a picker has been waiting for a replenishment, **When** the
+   confirmed transfer makes enough eligible stock available for that SKU but
+   the replenisher is still returning the source pallet, **Then** the SKU and
+   applicable route indicator is green, and the SKU no longer appears in
+   shortages. If the quantity is still insufficient, the shortage remains
+   yellow with the current task's number until the task finishes.
+7. **Given** a picker sees a replenishment number, **When** the replenisher
+   opens their queue or that task's details, **Then** both views show the same
+   number as the picker sees. The queue card shows it in the header, with the
+   linked assembly numbers on a separate line.
+8. **Given** an assembly with a shortage and no explicit contribution to an
+   in-progress replenishment, **When** its picker opens the replenishment
+   information dialog, **Then** the current shared task is identified as in
+   progress and the assembly's own quantities still reflect its actual
+   coverage and shortage.
+
+### Edge Cases
+
+- Simultaneous assembly starts, stock changes, replenishment start/completion
+  and repeated calculation requests cannot create overlapping open tasks.
+- An ordered task can decrease or be cancelled when demand decreases. An
+  in-progress task remains the only open task until it is completed, including
+  between source cycles and while an empty or partially used pallet is held.
+- Existing active contributions can decrease as stock or assembly demand
+  changes; late shortages cannot increase or join the started order.
+- A shortage awaiting the current task can disappear through an unrelated
+  stock increase, picking plan change or assembly closure. Only current
+  demand participates in the next calculation.
+- If a task completes with no outstanding original contribution and no held
+  source, the next task can be ordered even when completion was caused by
+  recalculation instead of a final pallet return.
+- History, actual stock movements and their allocation must remain intact if
+  existing work created under the former rules needs reconciliation before
+  the new one-open-task rule takes effect.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: The system MUST allow at most one open replenishment task in the
+  combined `Ordered` and `InProgress` states for a warehouse and SKU at any
+  time. Completed and cancelled tasks remain in history.
+- **FR-002**: When no open task exists, the system MUST order replenishment for
+  genuine unmet active assembly demand, within the quantity coverable by
+  eligible Reserve stock, using the existing demand and priority rules.
+- **FR-003**: While a task is ordered and has not started, the system MUST
+  maintain one shared order by recalculating its quantities and contributions
+  against current demand, cancelling it if no quantity remains to order. Its
+  number MUST remain the same for the lifetime of that task.
+- **FR-004**: While a task is in progress, the system MUST suppress the creation
+  of new replenishment tasks for the same warehouse and SKU across all
+  causes of recalculation. The first accepted source scan fixes its ordered
+  quantity and contribution membership. Existing live contributions may
+  decrease under the existing rules. Any additional demand remains a current
+  shortage until covered by available stock or a subsequent replenishment.
+- **FR-005**: Actual transfers MUST continue to post when confirmed; the
+  additional transferred quantity beyond original live contributions MUST
+  remain available for picking under existing stock eligibility and allocation
+  rules. An expected excess transfer MUST NOT be counted as available stock
+  or a confirmed contribution for a waiting assembly.
+- **FR-006**: Once the current task completes, the system MUST automatically
+  recalculate current demand using actual posted stock, the existing fact and
+  route reservations, eligible free stock, and existing picking priorities.
+  It MUST issue one new order only for the coverable residual shortage (if
+  any) after accounting for the transferred surplus and other stock changes.
+- **FR-007**: Concurrent work and repeated requests MUST preserve the single
+  open task invariant and the existing protection of stock movements and
+  reservations against duplicate posting.
+- **FR-008**: Each replenishment task MUST receive a stable number in the
+  existing picking assembly format `yyMMdd-HHmmss`, based on the time the
+  task was ordered and unique among replenishment tasks across warehouses,
+  including tasks ordered at the same time and historical tasks. It MUST
+  retain its number across its lifetime. Both the Mobile replenisher's queue
+  and task detail MUST show it. The queue card MUST identify the replenishment
+  by its own number in the header and show the linked assembly numbers
+  separately below.
+- **FR-009**: The Mobile picking shortages page MUST display the number of the
+  warehouse and SKU's current open replenishment next to the icon for each
+  SKU with a current shortage, irrespective of whether its assembly has a
+  contribution to that task. Displaying a shared task MUST NOT change that
+  assembly's ordered or allocated quantities or its actual shortage. The
+  information MUST update on the page's normal reload and refresh actions.
+- **FR-010**: A SKU with an outstanding shortage MUST show the current open
+  task status: ordered in the standard interface blue, in progress in yellow,
+  and unavailable in gray when there is no open replenishment and the shortage
+  cannot presently be replenished. The gray icon MUST have no diagonal strike.
+  The same colors MUST be used by the picking SKU, route and shortages views.
+- **FR-011**: The picking replenishment indicator MUST use green for a SKU
+  with a current replenishment or recorded contribution as soon as sufficient
+  eligible stock is actually available to complete its remaining pick, even
+  if the replenisher is still returning the source pallet. This preserves the
+  existing meaning of green as readiness for picking. A SKU that is still
+  short uses the current open task's state. On the shortages page only SKUs
+  that still have a current shortage remain visible.
+- **FR-012**: The replenishment information dialog MUST distinguish the
+  assembly's own ordered and in-progress quantities from its expectation of
+  another task's transferred surplus when it has no explicit contribution.
+  It MUST show accurate available and uncovered quantities.
+
+### Key Entities
+
+- **Replenishment task**: Numbered work for a single SKU in one warehouse;
+  carries an order, transferred quantities, lifecycle state, assigned operator
+  and source cycles. Its first source scan marks the start of active work.
+- **Replenishment contribution**: An assembly's explicit share of the order,
+  with ordered and remaining quantities. Waiting for the outcome of an active
+  task does not itself constitute a contribution.
+- **Current picking shortage**: The assembly SKU's unmet need after confirmed
+  picks, usable route reservations and eligible free Storage stock; it can
+  change while a replenishment is in progress.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: In all scenarios including concurrent requests, the number of
+  ordered or in-progress tasks combined never exceeds one per warehouse/SKU.
+- **SC-002**: A started order retains its original ordered quantity and
+  contributor membership in every late-demand scenario, and no parallel
+  task becomes available to a second replenisher for that same warehouse/SKU.
+- **SC-003**: Full, partial and zero surplus scenarios yield respectively no
+  successor when covered, a correctly reduced successor when still partially
+  short, and the unchanged remaining demand subject to current Reserve
+  availability when no surplus is transferred.
+- **SC-004**: All refreshed shortage cards for the same warehouse/SKU show
+  the identical number and state of the current open task, including
+  assemblies without explicit contributions, and switch to its successor's
+  number when a successor is ordered.
+- **SC-005**: All four picking indicator states use the specified colors and
+  no unavailable indicator displays a diagonal strike.
+- **SC-006**: Each replenishment has one unique number in the standard
+  date-time format; simultaneous orders are distinguishable, and its number
+  agrees in every picker shortage card and replenisher queue or task detail
+  that displays that task.
+
+## Assumptions
+
+- The existing priority, expiry eligibility, warehouse stock protections,
+  source-pallet workflow, actual movement posting, and surplus allocation
+  rules described in [inventory](../../.specify/memory/current/inventory.md#replenishment)
+  continue to apply.
+- Waiting for a replenishment does not reserve its expected surplus, change
+  a historical distribution, or alter the cancellation/physical-return rules
+  for its original contributors.
+- Open tasks are `Ordered` or `InProgress`; the latter continues across all
+  necessary source cycles until original live demand is satisfied and no
+  pallet remains held. A different warehouse or SKU has independent work.
+- The current shortages page already filters out fully covered needs; the
+  change uses the existing refresh behavior and shared replenishment indicator
+  across Mobile picking views.
+- Waiting without an explicit contribution is a reference to the current open
+  task. After that task finishes and the shortage is covered, normal covered
+  SKU display applies; no historical contribution is added merely to retain an
+  indicator for that assembly.
+- The number currently shown on the replenishment queue card is the number
+  of a linked picking assembly (or a list of assembly numbers). The header
+  will use the new replenishment number while retaining the assembly numbers
+  as separate information.
