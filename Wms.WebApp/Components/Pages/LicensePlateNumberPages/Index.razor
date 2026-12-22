@@ -1,46 +1,114 @@
 @page "/lpn-labels"
 @attribute [Authorize(Roles = ApplicationRoles.OperatorOrManager)]
+@using Wms.Common
 @using Wms.Domain
+@using Wms.Domain.Enums
+@using Wms.Data
 
-<PageTitle>Этикетки LPN</PageTitle>
-<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">Этикетки LPN</MudText>
-<MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Wrap="Wrap.Wrap" Class="mb-4">
-    <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Style="max-width:100%">
-        <div style="width:10rem;max-width:100%">
-            <MudNumericField T="int" Label="Количество этикеток" @bind-Value="_quantity" Min="1"
-                             Max="LicensePlateNumberBatch.MaximumQuantity" Disabled="InputsLocked" />
-        </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="InputsLocked" OnClick="IssueAsync">Выпустить пакет</MudButton>
-        @if (_pending is not null && !_busy)
-        {
-            <MudButton Color="Color.Warning" OnClick="ExecuteAsync">Повторить выпуск</MudButton>
-        }
-    </MudStack>
-    <div style="width:16rem;max-width:100%">
-        <MudTextField T="string" Label="Поиск по коду" Value="@_search" ValueChanged="SearchAsync"
-                      Immediate="true" DebounceInterval="300" Clearable="true" />
+<PageTitle>LPN</PageTitle>
+<MudText Typo="Typo.h4" HtmlTag="h1" Class="mb-4">LPN</MudText>
+<MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap" Class="mb-4">
+    <div style="width:10rem;max-width:100%">
+        <MudNumericField T="int" Label="Количество этикеток" @bind-Value="_quantity" Min="1"
+                         Max="LicensePlateNumberBatch.MaximumQuantity" Disabled="InputsLocked" />
     </div>
-    <MudSwitch T="bool" Value="_includeClosed" ValueChanged="OnIncludeClosedChangedAsync"
-               Color="Color.Primary" Label="Показывать закрытые LPN" />
+    <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="InputsLocked" OnClick="IssueAsync">Выпустить пакет</MudButton>
+    @if (_pending is not null && !_busy)
+    {
+        <MudButton Color="Color.Warning" OnClick="ExecuteAsync">Повторить выпуск</MudButton>
+    }
 </MudStack>
+
+<MudPaper Outlined="true" Elevation="0" Class="pa-3 mb-4">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" sm="6" md="3">
+            <MudTextField T="string" Label="Код LPN" Value="@_search" ValueChanged="SearchAsync"
+                          Immediate="true" DebounceInterval="300" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="LicensePlateNumberStatus?" Label="Статус" Placeholder="Все"
+                       @bind-Value="_status" @bind-Value:after="ReloadFirstPageAsync" Clearable="true">
+                @foreach (var status in Enum.GetValues<LicensePlateNumberStatus>())
+                {
+                    <MudSelectItem T="LicensePlateNumberStatus?" Value="@((LicensePlateNumberStatus?)status)">@status.GetDisplayName()</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudTextField T="string" Label="Номер ордера WMS" @bind-Value="_orderNumber"
+                          @bind-Value:after="ReloadFirstPageAsync" Immediate="true" DebounceInterval="300" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="Guid?" Label="Склад" Placeholder="Все"
+                       @bind-Value="_warehouseId" @bind-Value:after="ReloadFirstPageAsync" Clearable="true">
+                @foreach (var warehouse in _warehouses)
+                {
+                    <MudSelectItem T="Guid?" Value="@((Guid?)warehouse.Id)">@(warehouse.Name ?? warehouse.Id.ToString())</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="2">
+            <MudSelect T="string" Label="Ответственный" Placeholder="Все"
+                       @bind-Value="_responsibleUserId" @bind-Value:after="ReloadFirstPageAsync" Clearable="true">
+                @foreach (var employee in _responsibleUsers)
+                {
+                    <MudSelectItem T="string" Value="@employee.Key">@employee.Value</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudTextField T="string" Label="SKU (наименование или код)" @bind-Value="_skuSearch"
+                          @bind-Value:after="ReloadFirstPageAsync" Immediate="true" DebounceInterval="300" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudSelect T="LicensePlateNumberPlacement?" Label="Размещение" Placeholder="Все"
+                       @bind-Value="_placement" @bind-Value:after="ReloadFirstPageAsync" Clearable="true">
+                @foreach (var placement in Enum.GetValues<LicensePlateNumberPlacement>())
+                {
+                    <MudSelectItem T="LicensePlateNumberPlacement?" Value="@((LicensePlateNumberPlacement?)placement)">@PlacementName(placement)</MudSelectItem>
+                }
+            </MudSelect>
+        </MudItem>
+        <MudItem xs="6" sm="3" md="2">
+            <MudDatePicker Label="Закрыт с" @bind-Date="_closedFrom" @bind-Date:after="ReloadFirstPageAsync"
+                           DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" />
+        </MudItem>
+        <MudItem xs="6" sm="3" md="2">
+            <MudDatePicker Label="Закрыт по" @bind-Date="_closedTo" @bind-Date:after="ReloadFirstPageAsync"
+                           DateFormat="dd.MM.yyyy" Editable="true" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12">
+            <MudStack Row="true" AlignItems="AlignItems.Center" Wrap="Wrap.Wrap">
+                <MudButton Variant="Variant.Outlined" OnClick="ClearFiltersAsync">Сбросить фильтры</MudButton>
+                <MudButton Variant="Variant.Text" OnClick="RefreshAsync" Disabled="_busy">Обновить</MudButton>
+            </MudStack>
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
 @if (_error is not null)
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
 }
 @if (_issued)
 {
-    <MudAlert Severity="Severity.Success" Class="mb-4">
-        Пакет выпущен.
-    </MudAlert>
+    <MudAlert Severity="Severity.Success" Class="mb-4">Пакет выпущен.</MudAlert>
 }
-<MudTable T="IGrouping<Guid, LicensePlateNumber>" @ref="_table" ServerData="LoadAsync" RowsPerPage="3"
+<MudTable T="IGrouping<Guid, LicensePlateNumberListRow>" @ref="_table" ServerData="LoadAsync" RowsPerPage="3"
           Breakpoint="Breakpoint.None" Dense="true" Hover="true" RowClass="lpn-batch-start">
     <HeaderContent>
         <MudTh>Код LPN</MudTh>
-        <MudTh>Выпущена</MudTh>
-        <MudTh>Сотрудник</MudTh>
-        <MudTh>Лента 100×50 мм</MudTh>
-        <MudTh>Печать A4</MudTh>
+        <MudTh>Статус</MudTh>
+        <MudTh>Ордер WMS</MudTh>
+        <MudTh>Склад</MudTh>
+        <MudTh>SKU</MudTh>
+        <MudTh>Количество</MudTh>
+        <MudTh>Срок годности</MudTh>
+        <MudTh>Размещение</MudTh>
+        <MudTh>Ответственный</MudTh>
+        <MudTh>Закрыл</MudTh>
+        <MudTh>Выпустил</MudTh>
+        <MudTh>Действия</MudTh>
         <MudTh>Весь пакет</MudTh>
     </HeaderContent>
     <RowTemplate Context="batch">
@@ -66,26 +134,72 @@
             <MudTr @key="label.Id">@LabelCells(label)</MudTr>
         }
     </ChildRowContent>
-    <NoRecordsContent><MudText>Этикетки не найдены.</MudText></NoRecordsContent>
+    <NoRecordsContent><MudText>LPN не найдены.</MudText></NoRecordsContent>
     <PagerContent><MudTablePager PageSizeOptions="new[] { 1, 3, 5 }" RowsPerPageString="Пакетов на странице" /></PagerContent>
 </MudTable>
 
 @code {
-    private RenderFragment<LicensePlateNumber> LabelCells => label => @<text>
-        <MudTd>@label.Code</MudTd>
-        <MudTd>@label.Batch.IssuedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudTd>
-        <MudTd>@UserName(label.Batch.IssuedBy)</MudTd>
+    private RenderFragment<LicensePlateNumberListRow> LabelCells => label => @<text>
+        <MudTd Style="white-space:nowrap">@label.Code</MudTd>
+        <MudTd Style="white-space:nowrap"><DocumentStatusText Status="@label.Status" /></MudTd>
+        <MudTd Style="white-space:nowrap">
+            @if (label.OrderId is Guid orderId)
+            {
+                <MudLink Href="@($"receiving-orders/{orderId}")">@(label.OrderNumber ?? orderId.ToString())</MudLink>
+            }
+            else
+            {
+                <text>—</text>
+            }
+        </MudTd>
+        <MudTd>@(label.WarehouseName ?? label.WarehouseId?.ToString() ?? "—")</MudTd>
         <MudTd>
-            <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
-                           Href="@($"lpn-labels/print/{label.Id}?roll=true")" Target="_blank" Rel="noopener"
-                           title="Распечатать этикетку на ленте 100×50 мм"
-                           aria-label="@($"Распечатать {label.Code} на ленте 100×50 мм")" />
+            @if (label.Item is { } item)
+            {
+                <span class="sku-name">@SkuName(item)</span>
+                @if (!string.IsNullOrWhiteSpace(item.SkuName) && !string.IsNullOrWhiteSpace(item.SkuCode)
+                    && item.SkuCode != item.SkuName)
+                {
+                    <MudText Typo="Typo.caption" Class="d-block">@item.SkuCode</MudText>
+                }
+            }
+            else
+            {
+                <text>—</text>
+            }
+        </MudTd>
+        <MudTd Style="white-space:nowrap">@(label.Item is { } quantityItem
+            ? $"{quantityItem.Quantity:0.###} {quantityItem.UnitOfMeasure ?? "—"}" : "—")</MudTd>
+        <MudTd Style="white-space:nowrap">@(label.Item is { } dateItem
+            ? dateItem.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан" : "—")</MudTd>
+        <MudTd>@PlacementName(label.Placement)</MudTd>
+        <MudTd>@UserName(label.ResponsibleUserId)</MudTd>
+        <MudTd>
+            @UserName(label.ClosedBy)
+            @if (label.ClosedAtUtc is { } closedAt)
+            {
+                <MudText Typo="Typo.caption" Class="d-block" Style="white-space:nowrap">@closedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+            }
         </MudTd>
         <MudTd>
-            <MudIconButton Icon="@Icons.Material.Filled.Print" Size="Size.Small"
-                           Href="@($"lpn-labels/print/{label.Id}")" Target="_blank" Rel="noopener"
-                           title="Распечатать этикетку на A4"
-                           aria-label="@($"Распечатать {label.Code} на A4")" />
+            @UserName(label.IssuedBy)
+            <MudText Typo="Typo.caption" Class="d-block" Style="white-space:nowrap">@label.IssuedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
+        </MudTd>
+        <MudTd Style="white-space:nowrap">
+            <MudButton Size="Size.Small" Variant="Variant.Text"
+                       Href="@($"lpn-labels/print/{label.Id}?roll=true")" Target="_blank" Rel="noopener"
+                       title="Распечатать этикетку на ленте 100×50 мм"
+                       aria-label="@($"Распечатать {label.Code} на ленте 100×50 мм")">Лента</MudButton>
+            <MudButton Size="Size.Small" Variant="Variant.Text"
+                       Href="@($"lpn-labels/print/{label.Id}")" Target="_blank" Rel="noopener"
+                       title="Распечатать этикетку на A4"
+                       aria-label="@($"Распечатать {label.Code} на A4")">A4</MudButton>
+            @if (CanDelete(label))
+            {
+                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                               Disabled="InputsLocked" OnClick="() => OpenDeletionAsync(label)"
+                               title="Удалить LPN" aria-label="@($"Удалить LPN {label.Code}")" />
+            }
         </MudTd>
     </text>;
 }

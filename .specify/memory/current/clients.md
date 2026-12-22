@@ -126,15 +126,37 @@ The selected cell's card shows the lock reason and time, and resolves the
 employee name on selection. A lookup failure leaves the recorded account
 identifier visible.
 
+## Web LPN list
+
+The «LPN» page at `/lpn-labels` lists all label statuses by default and is
+paginated by issuance batch. Each row shows the code, status, linked WMS receiving
+order and warehouse, active SKU, quantity in its base unit, expiration date,
+placement state, responsible employee, closing employee and local closing time,
+and issuance employee and local issuance time. The order number links to its
+card. Missing values use a dash. A selected SKU without a date shows «Не указан».
+A previously closed LPN shows its historical placement state with «Не размещён»
+when no putaway exists, «Частично размещён» when some quantity was placed, or
+«Полностью размещён» when all was placed. The state survives deletion. Labels
+without a posted receipt show a dash.
+
+Combined filters cover code, LPN status, WMS order number, warehouse, responsible
+employee, SKU name or code, placement state and inclusive local closing dates.
+Selection is applied to matching rows across all batches before pagination.
+Code search updates after a short pause in typing. Entering a complete LPN code
+clears the other filters. A user can clear all filters together. Changing filters
+returns to the first page, as does a successful label issuance with filters reset.
+
+A Manager can delete a closed LPN in a non-deleted receiving order directly from
+the list, using the same [deletion rules](receiving.md#putaway-and-corrections)
+and preview dialog as on the order card. The list reloads with its active filters
+when deletion succeeds. Uncertain confirmation retains the request ID for retry.
+Each label row has A4 and 100 × 50 mm roll print actions, and one shared cell
+offers both formats for the entire batch, even when filters hide some labels.
+
 ## Web label printing
 
 LPN and storage location labels open in a separate preview tab. The tab closes
 when the browser's print dialog finishes, including when printing is cancelled.
-
-The LPN list is paginated by batch. Code search updates after a short pause in
-typing and works together with the closed-label filter. Each label row has A4
-and 100 × 50 mm roll print actions, and one shared cell offers both formats for
-the entire batch.
 The roll layout prints one label per page with the Code 128 barcode
 and LPN number centered on the label. The printer handles the gap between
 labels through its media settings.

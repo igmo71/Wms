@@ -226,10 +226,9 @@ and printed text: `LPN` followed by exactly twelve digits. It is an internal
 WMS code, with no GS1/SSCC claim. SQL Server allocates it from a global,
 non-cycling sequence. Codes are unique and gaps are allowed.
 
-The Web `/lpn-labels` page issues 1–500 labels and supports searching and
-printing under the [LPN access rules](identity.md#identity-and-access).
-The list and code search hide labels with status Closed by default.
-«Показывать закрытые LPN» includes them in the results.
+The Web [LPN list](clients.md#web-lpn-list) issues 1–500 labels and supports
+searching, printing and Manager deletion under the
+[LPN access rules](identity.md#identity-and-access).
 Issuance saves the batch, labels, one issuance audit event, and the command
 receipt atomically. Replay returns the same batch. Printing reads persisted
 codes without allocating more or changing stock.
