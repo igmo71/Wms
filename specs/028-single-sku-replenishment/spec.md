@@ -4,7 +4,8 @@
 **Created**: 2026-12-22
 **Status**: Draft
 **Input**: Consolidate replenishment work for a SKU in a warehouse and show its
-current order number and status to the pickers waiting for stock.
+current order number and status to the pickers waiting for stock. Preserve
+the final shortages view for subsequent review of a closed assembly.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -84,7 +85,8 @@ As a picker, I see the number of the current replenishment next to its icon on
 the Mobile picking shortages (`Недостачи`) page. Pickers with a shortage of
 the same SKU in the same warehouse can refer to the same replenishment while
 waiting for available stock. A green result remains visible until I close my
-assembly, so I can see which replenishments have already made stock available.
+assembly, so I can see which replenishments have already made stock available
+during picking.
 
 **Why this priority**: The picker can identify shared work and its state even
 when their own assembly joined after the replenisher began working.
@@ -181,6 +183,51 @@ source recommendations and the ability to scan a different FEFO-eligible cell.
    cell, **Then** the command accepts it if the existing source eligibility,
    stock protection and expiration checks pass.
 
+---
+
+### User Story 5 - Review replenishment results after assembly closure (Priority: P2)
+
+As a picker, I can scan a linked 1C shipping document again after shipment,
+open the closed assembly and review its shortages as they were when the
+assembly closed, including successful replenishments and unmet needs.
+
+**Why this priority**: The assembly remains a record of picking work and its
+replenishment outcome even after the warehouse moves on to other orders.
+
+**Independent Test**: Close an assembly containing covered and unresolved
+shortage cards, then change stock and finish or cancel its previously open
+replenishments. Scan a linked shipping document, open `Недостачи` and compare
+its cards, quantities, numbers and shortage count with the closing state.
+
+**Acceptance Scenarios**:
+
+1. **Given** a green replenishment result for a fully picked SKU, **When**
+   the assembly closes and an authorized operator scans a linked 1C document,
+   **Then** the closed assembly opens and its shortages section shows that
+   green card with the covering task number and closing quantities.
+2. **Given** a Manager closes an assembly with approved unmet demand,
+   **When** it is reopened, **Then** its shortages show each unresolved SKU
+   with the blue, yellow or gray state that applied at closure, the selected
+   number where applicable, the actual shortage and the original quantities
+   in the replenishment dialog. This includes a late assembly waiting for a
+   shared task without an explicit contribution.
+3. **Given** a task shown in the closing snapshot subsequently completes,
+   is cancelled or is followed by another order, **When** the closed assembly
+   is reopened or refreshed, **Then** its saved cards, task numbers, colors,
+   quantities and shortage count remain identical to the closing snapshot.
+4. **Given** an assembly closes with no visible shortage or covered card,
+   **When** its shortages section is reopened, **Then** it shows the empty
+   state. If there are only green cards, it shows those cards with a zero
+   shortage count.
+5. **Given** the original closure attempt fails or is retried, **When** the
+   operation is resolved, **Then** a failed attempt leaves no final snapshot,
+   a successful closure retains exactly one snapshot, and subsequent retries
+   of closure or 1C exchange preserve it without posting stock again.
+6. **Given** an authorized operator opens a closed assembly, **When** they
+   view SKU and shortages, **Then** saved data is marked as the state at
+   closure and the replenishment information dialog can be opened in read-only
+   mode. The normal 1C exchange status and permitted retry remain available.
+
 ### Edge Cases
 
 - Simultaneous assembly starts, stock changes, replenishment start/completion
@@ -204,6 +251,16 @@ source recommendations and the ability to scan a different FEFO-eligible cell.
   otherwise unavailable quantities do not contribute to the balance used for
   ranking. Known eligible expiration dates precede unknown dates. Equal
   dates and available balances receive a stable address tie-breaker.
+- Closing an assembly and a replenishment transfer for its SKU can occur
+  concurrently. The saved view reflects the consistent state at the closing
+  operation, before its route reservations and live needs are released.
+- A covered result may refer to a task still in progress at closure. Its
+  card remains green in the snapshot. A gray card has no task number. The
+  snapshot retains one final card per applicable SKU, including result-only
+  SKUs removed from the current plan and fact.
+- A closed assembly with a failed historical read displays an error and
+  allows refreshing the saved state. An empty successful snapshot is a known
+  empty list.
 
 ## Requirements *(mandatory)*
 
@@ -299,6 +356,27 @@ source recommendations and the ability to scan a different FEFO-eligible cell.
   the held source remains the reference for that cycle. Quantity-based priority
   is advisory: another scanned source that passes the existing source
   eligibility and FEFO checks is accepted.
+- **FR-017**: Every successful assembly closure, including a Manager-approved
+  closure with a plan/fact discrepancy and a zero fact closure, MUST save the
+  shortages view as it exists immediately before the assembly's status, route
+  reservations and stock change through closure. It MUST preserve the visible
+  SKU rows (FR-009–014), closing plan and fact, quantities of availability,
+  actual shortage, ordered/in-progress/uncovered quantities and shared-task
+  indication, and the task number and state used for each indicator. An empty
+  snapshot is valid. The snapshot MUST commit atomically with warehouse closure.
+- **FR-018**: The closing snapshot MUST remain immutable after successful
+  closure, irrespective of later stock, source, task, contribution or catalog
+  changes and replays of the close or exchange operation. A failed or rolled
+  back closure MUST leave no snapshot for that attempt.
+- **FR-019**: Scanning a linked 1C shipping document from the existing picking
+  workplace MUST allow an authorized operator to reopen the closed assembly
+  and access its saved shortages and information dialogs, with the same card,
+  icon, number, quantity and shortage-count semantics as at closure. SKU and
+  shortages MUST clearly identify closing-state data, including after refresh.
+  Historical review MUST permit informational actions on the saved cards;
+  picking, returning, live stock lookup and the working route are unavailable.
+  Existing warehouse/access checks and 1C
+  document status and permitted exchange retries MUST continue to apply.
 
 ### Key Entities
 
@@ -315,6 +393,10 @@ source recommendations and the ability to scan a different FEFO-eligible cell.
   resolved a shortage for one of the assembly's SKUs and remains visible on
   the shortages page until the assembly closes, independently of whether
   its formal contribution was part of the task.
+- **Closing shortages snapshot**: The assembly's immutable view of remaining
+  shortages and successful replenishment results at the moment of warehouse
+  closure, including the quantities and indicators used to present those rows.
+  Lives with the closure result and is available for historical review.
 
 ## Success Criteria *(mandatory)*
 
@@ -349,12 +431,19 @@ source recommendations and the ability to scan a different FEFO-eligible cell.
   ascending available SKU balance for equal earliest expiration in all
   validation scenarios. Existing checks still allow a different eligible
   source at the same FEFO priority.
+- **SC-009**: In all closed-assembly review scenarios, each displayed shortage
+  or retained result matches its closing card and count, including after later
+  completion/cancellation of a shared task, new orders and stock changes.
+- **SC-010**: A successful closure has one immutable historical snapshot, and
+  failed closure, repeated close requests and exchange retries leave the
+  closure and stock history consistent. An authorized operator can review
+  that snapshot through a repeat scan of a linked shipping document.
 
 ## Assumptions
 
 - The developer will clear the development database's operational data before
-  applying this feature's migration. Existing replenishment work requires no
-  data conversion.
+  applying this feature's migrations. Existing replenishment work and closed
+  assemblies require no data conversion.
 - The existing priority, expiry eligibility, warehouse stock protections,
   source-pallet workflow, actual movement posting, and surplus allocation
   rules described in [inventory](../../.specify/memory/current/inventory.md#replenishment)
@@ -375,3 +464,8 @@ source recommendations and the ability to scan a different FEFO-eligible cell.
   of a linked picking assembly (or a list of assembly numbers). The header
   will use the new replenishment number while retaining the assembly numbers
   as separate information.
+- Closing snapshots apply to warehouse closure (`Закрыть и отгрузить`),
+  including closure with pending 1C exchange. Cancelled assemblies follow
+  their existing cancellation workflow. One final view per assembly captures
+  the last state of each displayed SKU; individual task and transfer history
+  continues to live in the existing replenishment records.

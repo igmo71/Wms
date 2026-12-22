@@ -82,17 +82,49 @@ operator action of its own.
    recompute coverage but retain the last successful result reference. A
    covered assembly continues to refer to its own result when another task
    opens for other assemblies.
-4. The row survives full picking, refresh and application restart. The active
-   assembly query stops displaying it upon closure or cancellation. Retain the
-   reference with other operational history, even if the SKU leaves the plan.
+4. The row survives full picking, refresh and application restart. At closure
+   its display data becomes part of the closing snapshot. Cancellation ends
+   its active display. Retain the reference with other operational history,
+   even if the SKU leaves the plan.
+
+## PickingClosure shortages snapshot
+
+Extend the existing one-to-one `PickingClosure` entity and table, keyed by
+`PickingAssemblyId`.
+
+| Field | Type / relationship |
+|---|---|
+| `ShortagesSnapshotJson` | Required `nvarchar(max)`, valid JSON object, versioned application projection with `Version = 1` and `View` containing the pre-close `PickingReplenishmentsView` data. A successful empty view is represented by empty collections. |
+| `ClosedAtUtc` | Existing closure timestamp, also the snapshot time. |
+
+The saved view retains plan/fact work rows and entry display fields,
+including SKU code, name and unit, reserved route and eligible free stock,
+receiving information, task contribution quantities, deficits and both task
+references, including retained result-only SKUs. The existing display rules
+derive cards, states, selected numbers, actual shortage count and dialog
+quantities from these captured values. Task IDs and numbers in the JSON are
+historical values. The existing task/result/transfer records continue to own
+their operational relationships.
+
+`ClosePickingAssembly` captures the view before the status change, stock
+posting and release of route reservations or holds, using the existing
+serializable command session and the same projection as the active read.
+The closure constructor accepts the snapshot once, validates the JSON object
+and persists it with the existing movements, allocations and command receipt.
+Every successful warehouse closure has this value, including a zero fact
+closure. Failed commands roll back the snapshot with the closure. Closed
+reads use that stored view and the recorded closing timestamp. Replay and
+subsequent 1C exchange use the original closure record.
 
 ## Migration and existing data
 
-Generate the EF migration only after the entity definitions and mappings are
-complete. The developer runs migration creation and application at the normal
-repository checkpoints, clearing the development database's operational data
-before applying the migration. The new schema starts with empty operational
-tables. Add the required task number with its format/unique constraints,
-replace the ordered-only filtered index with the open-task index and create
-the result table directly. Number allocation and coverage-result recording
-begin with new replenishment work on this schema.
+`SingleSkuReplenishment` is the reviewed first migration for the required
+task number, format/unique constraints, combined open-task index and result
+table. Keep it in the migration chain. Increment 5 adds a separate reviewed
+`PickingClosureShortagesSnapshot` migration with the required snapshot column
+on `PickingClosures`. Generate it after the new entity mapping is complete.
+The developer clears the operational data before applying the feature
+migrations; existing closure history needs no conversion. A synthetic empty
+snapshot default would misrepresent historical closure, so the required
+column has no fabricated backfill or persistent default. Both cleanup scripts
+already delete closure rows with their assembly history.

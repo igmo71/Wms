@@ -7,17 +7,20 @@ developer's reported results.
 
 ## Schema and build checkpoints
 
-After entity/model changes are ready, generate the migration:
+The first migration `SingleSkuReplenishment` has been generated and reviewed
+for the task number, combined open-task index and result table. After the
+increment 5 closure snapshot entity/model changes are ready, generate the
+second migration:
 
 ```powershell
-dotnet ef migrations add SingleSkuReplenishment --project Wms.Infrastructure/Wms.Infrastructure.csproj --startup-project Wms.WebApp/Wms.WebApp.csproj
+dotnet ef migrations add PickingClosureShortagesSnapshot --project Wms.Infrastructure/Wms.Infrastructure.csproj --startup-project Wms.WebApp/Wms.WebApp.csproj
 ```
 
-Review the migration and snapshot for the required number, filtered open-task
-index, unique number, result table and delete behavior described in
+Review the second migration and EF snapshot for the required closure snapshot
+column, and confirm the first migration's schema remains intact, as described in
 [data-model.md](data-model.md#migration-and-existing-data). The developer
-clears the operational data in the development database before applying this
-migration. Use the existing cleanup script version matching the pre-migration
+clears the operational data in the development database before applying the
+feature migrations. Use the existing cleanup script version matching the pre-migration
 schema or recreate the development database. The updated scripts target the
 schema with the new result table. When the reviewed migration is ready, apply
 it to the configured development database and run the relevant automated scenarios:
@@ -83,7 +86,8 @@ acceptance scenarios, using test warehouse data and authorized users.
    stock protection rules.
 4. Pick all units of the SKU in the late assembly. Return to `Недостачи`,
    refresh and reopen the app. Confirm the green card and N1 remain with an
-   actual shortage count of zero. Closing the assembly ends its active display.
+   actual shortage count of zero. Closing the assembly saves its final view
+   for the historical review in scenario F.
 
 ## Scenario C - Residual shortage and new task number
 
@@ -133,3 +137,55 @@ leaves no result without its authoritative posted stock.
    while its pallet is physically held, and the next recommendation appears
    after the return. When no unused eligible source remains, an eligible
    previously completed source can be recommended again.
+
+## Increment 5 - Closure snapshot automated verification
+
+After the second migration is generated and reviewed, run the focused
+replenishment, picking and maintenance scenarios together. The disposable
+LocalDB fixtures apply both migrations independently of the development
+database. Also rebuild WebApp because Manager closure uses the shared closure
+command, as well as WebApi and Mobile.
+
+```powershell
+dotnet test Wms.Tests/Wms.Tests.csproj --filter "FullyQualifiedName~Wms.Tests.Replenishment|FullyQualifiedName~Wms.Tests.Picking|FullyQualifiedName~Maintenance_cleanup"
+dotnet build Wms.WebApp/Wms.WebApp.csproj
+dotnet build Wms.WebApi/Wms.WebApi.csproj
+dotnet build Wms.Mobile/Wms.Mobile.csproj
+```
+
+Check that a closure rollback leaves no snapshot, replay and exchange retry
+preserve the original one, and frozen data survives later task and stock
+changes. Review the Manager mismatch and zero-fact closure outcomes.
+
+## Scenario F - Historical shortages after closure
+
+1. Cover an assembly SKU through actual replenishment, record its full fact,
+   and confirm the green card and task number remain in `Недостачи`. Also
+   include a result-only SKU if its plan and fact have been removed. Close the
+   assembly. From the picking queue scan any of its linked 1C shipping
+   documents again, including after exchange finishes. The closed assembly
+   opens; `Недостачи` displays the saved green cards and zero shortage count.
+2. Use another assembly with approved unmet demand. Prepare unresolved SKUs
+   with an ordered task in blue, an in-progress shared task in yellow (with
+   zero own contribution) and a shortage that cannot be replenished in gray.
+   Record the visible cards, numbers, plan/fact, reserve/free quantities,
+   shortages, count and the replenishment dialog. Close it via the normal
+   Manager workflow with an approved discrepancy. Reopen by scanning a
+   linked 1C document as an authorized operator, including a different
+   operator. Verify the same saved quantities and colors with the closing
+   time shown, including gray without a task number.
+3. Finish or cancel the originally open tasks as appropriate, allow a
+   successor for other assemblies and change the SKU stock. Refresh and
+   reopen the closed assembly. Verify the snapshot and count still match
+   step 2. Open the dialog and verify its saved own quantities and shared-task
+   indication. Check the original result, task and movements remain in history.
+4. Close an assembly with no shortage or retained result. Reopen its
+   shortages; confirm the successful empty message. Simulate a failed saved
+   read and verify the error can be refreshed without presenting a false
+   empty list or a live replenishment state.
+5. In closed SKU and shortages, verify the closing-state label and read-only
+   presentation. The route and pick/return/live stock actions are unavailable.
+   Navigate to `Документы 1С`, confirm exchange state and, if pending, retry
+   only the normal exchange operation. Reopen and verify the snapshot is
+   identical. Scan a document belonging to another warehouse and confirm
+   the existing warehouse check rejects it.

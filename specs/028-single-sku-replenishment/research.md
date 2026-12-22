@@ -125,6 +125,45 @@ still needs a small display projection for its retained green card.
 history and cancellation semantics. A second polling request would add traffic
 and increase opportunities for inconsistent status.
 
+## Historical shortages at assembly closure
+
+**Decision**: Capture the existing picking replenishment projection during
+`ClosePickingAssembly`, then persist its versioned JSON with the existing
+`PickingClosure` record. Reuse the assembly replenishments GET for the closed
+branch with a snapshot timestamp and the closed assembly identity/revision.
+
+**Rationale**: `PickingClosure` already records the accepted warehouse fact
+and reviewed source data in the closing transaction. Plan/fact entries and
+the last covering replenishment reference survive closure, but live route
+reservations and needs are released, task status and contribution quantities
+continue changing, and a late waiting picker can have no contribution to its
+shared task. The complete display inputs must be captured before these
+changes. Extract the existing live projection calculation so both reads use
+it. For closure, reuse the command session for work, stock, locations,
+contributions, open/covered references and shared demand. Serializable reads
+provide one consistent view relative to other warehouse commands. Pass the
+same local date to route/shelf calculations and the work projection. Capture
+before changing status or releasing any reservation or hold. The normal
+command conflict/rollback and receipt handling protect closure and persistence.
+
+The Mobile barcode resolver locates an attached assembly from its 1C source
+link and already opens a closed assembly by scanning that source. The Mobile
+operator work query already permits viewing closed work, regardless of the
+former responsible employee. Extend the replenishment query's closed branch
+with the same access and warehouse checks. The saved projection has sufficient
+data for the existing shortage and indicator rules, including green while a
+task was still active and yellow without own contributions. Reusing the
+existing rendering inputs also preserves the shortage badge calculation.
+The client distinguishes closing data by its timestamp and enables only
+view actions on historical cards. The current 1C exchange UI remains driven
+by the assembly overview.
+
+**Alternatives considered**: Reconstructing the view from history on demand
+cannot recover precise live availability or shared waiting-task identity at
+closure. Capturing on the TSD would depend on its last refresh and would miss
+Manager closures. A separate history table for card rows would duplicate the
+one closure record and add relationships for a single immutable read payload.
+
 All material implementation choices above are resolved. The feature uses the
 existing projects, stock calculations, command receipt system and Mobile V1
 transport.

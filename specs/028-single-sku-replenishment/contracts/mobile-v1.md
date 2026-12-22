@@ -4,12 +4,13 @@
 
 | Method and route | Response change |
 |---|---|
-| `GET /api/mobile/v1/picking-assemblies/{assemblyId}/replenishments?warehouseId=...` | Assembly contribution task numbers and per-SKU open-task / covered-task references |
+| `GET /api/mobile/v1/picking-assemblies/{assemblyId}/replenishments?warehouseId=...` | Assembly contribution task numbers, per-SKU open-task / covered-task references and optional closing snapshot timestamp |
 | `GET /api/mobile/v1/replenishment-tasks?warehouseId=...` | Task number on every queue item |
 | `GET /api/mobile/v1/replenishment-tasks/{taskId}?warehouseId=...` | Task number in task detail |
 
 Continue using the existing authenticated Mobile V1 endpoints, warehouse checks,
-active assembly ownership check and task GUIDs for command requests. Assembly
+active assembly ownership check and task GUIDs for command requests. Closed
+snapshot reads use the existing Operator permission for closed work. Assembly
 revision and pending-command handling remain the existing source of picking
 command concurrency control. The feature adds fields to the existing read
 responses and does not add a separate request to load replenishment status.
@@ -102,6 +103,33 @@ Suppress the empty-message display whenever any card is visible. Preserve
 unknown-availability behavior (`null`) on failed reads and the current
 revision guard for the route. Entry, swipe refresh and return from work
 continue to reload the existing response.
+
+## Closed assembly response and presentation
+
+Extend the assembly response with nullable `snapshotAtUtc`. Active responses
+have a null timestamp and retain the existing owner check. Closed responses
+carry the `PickingClosure.ClosedAtUtc` timestamp and use the persisted view
+for `work.skus`, `work.entries`, `tasks`, `deficits`, `pickableBySku`,
+`stockBySku` and `replenishmentBySku`. The response and nested `work` carry
+the closed assembly identity/revision and `work.status = Closed`. In this
+branch, references (including `currentTask`) and quantities denote their
+values at closure. The query performs no live availability or task
+recalculation for these saved values. For a failed snapshot read use the
+existing Mobile problem response; empty saved collections are valid.
+
+The existing warehouse-scoped barcode resolve opens the closed linked
+assembly; the Mobile client then loads this response. The closed assembly
+allows SKU, `Недостачи` and 1C document navigation. Its SKU and shortages
+pages show the timestamp with a concise closing-state label. Use the same
+shortage filter, selection rules, colors, quantities, badge and dialog as
+the active view against the saved data. Historical information dialogs are
+available to any authorized viewer (including a different operator). Picking,
+returning and live stock-by-cell actions on the historical cards are disabled,
+and the route stays disabled. The ordinary assembly overview supplies current
+1C exchange status and permitted retries.
+
+If the historical read fails, show the error and keep refresh available.
+Only a successful snapshot with no visible cards displays `Недостач нет`.
 
 ## Replenisher queue and detail
 

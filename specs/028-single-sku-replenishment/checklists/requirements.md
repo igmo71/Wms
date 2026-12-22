@@ -42,4 +42,8 @@
 - Source recommendations use FEFO and ascending total available SKU balance
   among equal earliest eligible expiration dates. Quantity priority is a
   recommendation, and the original source scan eligibility checks apply.
+- User Story 5 and FR-017–019 capture the same final shortage view atomically
+  at warehouse closure. The independent historical review covers all four
+  states, late shared demand, empty and green-only views, updates after
+  closure, scan access, rollback and replay (SC-009–010 and scenario F).
 - Checked items indicate specification quality review, not implementation.
