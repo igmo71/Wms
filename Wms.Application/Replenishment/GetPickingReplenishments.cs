@@ -5,8 +5,13 @@ using Wms.Domain.Enums;
 
 namespace Wms.Application.Replenishment;
 
-public sealed record PickingReplenishmentTaskView(Guid Id, Guid StockKeepingUnitId, decimal OrderedQuantity,
+public sealed record PickingReplenishmentTaskView(Guid Id, string Number, Guid StockKeepingUnitId, decimal OrderedQuantity,
     decimal RemainingQuantity, ReplenishmentTaskStatus Status);
+
+public sealed record ReplenishmentTaskReference(Guid Id, string Number, ReplenishmentTaskStatus Status);
+
+public sealed record PickingSkuReplenishment(ReplenishmentTaskReference? CurrentTask,
+    ReplenishmentTaskReference? CoveredTask, string? SkuCode = null, string? SkuName = null, string? Unit = null);
 
 public sealed record ReplenishmentDeficit(Guid StockKeepingUnitId, decimal Quantity);
 
@@ -14,7 +19,8 @@ public sealed record PickingReplenishmentsView(
     Guid PickingAssemblyId, Guid WarehouseId, long Revision,
     IReadOnlyList<ReplenishmentDeficit> Deficits, IReadOnlyList<PickingReplenishmentTaskView> Tasks,
     PickingWorkView Work, IReadOnlyDictionary<Guid, decimal> PickableBySku,
-    IReadOnlyDictionary<Guid, PickingSkuStock> StockBySku);
+    IReadOnlyDictionary<Guid, PickingSkuStock> StockBySku,
+    IReadOnlyDictionary<Guid, PickingSkuReplenishment> ReplenishmentBySku);
 
 public sealed record PickingSkuStock(PickingFreeStock Storage, PickingFreeStock Reserve, decimal FreeStorageQuantity);
 
@@ -32,8 +38,10 @@ public sealed class GetPickingReplenishments(GetPickingWork workQuery, BuildPick
 
         var remaining = work.Skus.Where(x => x.PlannedQuantity > x.ConfirmedQuantity)
             .ToDictionary(x => x.SkuId, x => x.PlannedQuantity - x.ConfirmedQuantity);
-        var availability = await stock.ReadSkusAsync(work.WarehouseId, work.Skus.Select(x => x.SkuId).ToArray(), ct);
+        var skuIds = work.Skus.Select(x => x.SkuId).ToArray();
+        var availability = await stock.ReadSkusAsync(work.WarehouseId, skuIds, ct);
         var tasks = await store.ReadAssemblyTasksAsync(assemblyId, ct);
+        var replenishments = await store.ReadPickingReplenishmentsAsync(assemblyId, work.WarehouseId, skuIds, ct);
         var locations = await store.ReadLocationsAsync(work.WarehouseId, availability, ct);
         var locationById = locations.ToDictionary(x => x.Id);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
@@ -63,7 +71,7 @@ public sealed class GetPickingReplenishments(GetPickingWork workQuery, BuildPick
         var taskViews = tasks.Select(task =>
         {
             var contribution = task.Contributions.Single(x => x.PickingAssemblyId == assemblyId);
-            return new PickingReplenishmentTaskView(task.Id, task.StockKeepingUnitId, contribution.OrderedQuantity,
+            return new PickingReplenishmentTaskView(task.Id, task.Number, task.StockKeepingUnitId, contribution.OrderedQuantity,
                 contribution.RemainingQuantity, task.Status);
         }).ToArray();
         var ordered = taskViews.Where(x => x.Status is ReplenishmentTaskStatus.Ordered or ReplenishmentTaskStatus.InProgress)
@@ -73,6 +81,6 @@ public sealed class GetPickingReplenishments(GetPickingWork workQuery, BuildPick
                     - stockBySku[x.Key].FreeStorageQuantity - ordered[x.Key].Sum())))
             .Where(x => x.Quantity > 0).ToArray();
         return new PickingReplenishmentsView(assemblyId, work.WarehouseId, work.Revision, deficits,
-            taskViews, work, reserved, stockBySku);
+            taskViews, work, reserved, stockBySku, replenishments);
     }
 }

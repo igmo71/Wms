@@ -96,6 +96,28 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         return OperationResult.Success();
     }
 
+    internal async Task<OperationResult<IReadOnlyDictionary<Guid, decimal>>> ReadActualShortagesAsync(
+        ICommandExecutionContext session, ReplenishmentTask task, DateOnly date, CancellationToken ct)
+    {
+        var availability = await stock.ReadSkuAsync(session, task.WarehouseId, task.StockKeepingUnitId, ct);
+        var locations = await tasks.LoadLocationsAsync(session, task.WarehouseId, availability, ct);
+        var demand = await dispatch.LoadDemandAsync(session, task.WarehouseId, task.StockKeepingUnitId, ct);
+        var coverage = CalculateCoverage(task.WarehouseId, task.StockKeepingUnitId, date, demand, availability, locations);
+        if (!coverage.IsSuccess) return coverage.Error!;
+        return OperationResult<IReadOnlyDictionary<Guid, decimal>>.Success(coverage.Value!.Needs);
+    }
+
+    internal async Task<OperationResult> RecordCoveredShortagesAsync(ICommandExecutionContext session,
+        ReplenishmentTask task, DateOnly date, IReadOnlyDictionary<Guid, decimal> before, CancellationToken ct)
+    {
+        if (before.Count == 0) return OperationResult.Success();
+        var after = await ReadActualShortagesAsync(session, task, date, ct);
+        if (!after.IsSuccess) return after.Error!;
+        var covered = before.Keys.Where(x => !after.Value!.ContainsKey(x)).ToArray();
+        return covered.Length == 0 ? OperationResult.Success()
+            : await tasks.RecordCoveredShortagesAsync(session, task, covered, ct);
+    }
+
     internal async Task<OperationResult<IReadOnlyDictionary<Guid, decimal>>> ReadShelfCoverageAsync(Guid assemblyId,
         Guid warehouseId, DateOnly date, IReadOnlyCollection<Guid> skuIds, IReadOnlyList<StockAvailability> availability,
         IReadOnlyList<ReplenishmentLocation> locations, CancellationToken ct)

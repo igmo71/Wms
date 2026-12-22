@@ -297,6 +297,12 @@ The dispatcher and assembly read model share the calculation of FEFO coverage
 from free Storage stock. The assembly read model displays the currently usable
 route, live contributions and uncovered demand. Historical task and movement
 projections read the recorded contribution and allocation links.
+Positive replenishment postings and positive step corrections calculate
+actual assembly shortages before and after the staged stock and route changes.
+The covering task reference is upserted into `PickingReplenishmentResults`
+with a composite assembly/SKU key in the same posting transaction, under the
+warehouse/SKU lock. Mobile assembly reads project open tasks and retained
+results separately from formal contributions, with batched SKU queries.
 
 Mobile assembly lookups use a separate overview projection: header with worker
 display name, active source statuses with exchange errors, and the WMS plan.

@@ -94,6 +94,31 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
             EffectiveQuantity(task, transfer, cycle, corrections), corrections.Length);
     }
 
+    public async Task<OperationResult> RecordCoveredShortagesAsync(ICommandExecutionContext context,
+        ReplenishmentTask task, IReadOnlyCollection<Guid> assemblyIds, CancellationToken ct)
+    {
+        var db = Session(context).Db;
+        var ids = assemblyIds.Distinct().ToArray();
+        var validCount = await db.PickingAssemblies.CountAsync(x => ids.Contains(x.Id)
+            && x.WarehouseId == task.WarehouseId && x.Status == PickingAssemblyStatus.InProgress
+            && x.PlanLines.Any(line => line.StockKeepingUnitId == task.StockKeepingUnitId), ct);
+        if (validCount != ids.Length)
+            return OperationError.Conflict("Состав сборок, ожидающих Подпитку, изменился.");
+
+        await db.PickingReplenishmentResults.Where(x => ids.Contains(x.PickingAssemblyId)
+            && x.StockKeepingUnitId == task.StockKeepingUnitId).LoadAsync(ct);
+        var results = db.PickingReplenishmentResults.Local.Where(x => ids.Contains(x.PickingAssemblyId)
+            && x.StockKeepingUnitId == task.StockKeepingUnitId).ToDictionary(x => x.PickingAssemblyId);
+        foreach (var id in ids)
+        {
+            if (results.TryGetValue(id, out var result))
+                result.RecordTask(task.Id);
+            else
+                context.Stage(new PickingReplenishmentResult(id, task.StockKeepingUnitId, task.Id));
+        }
+        return OperationResult.Success();
+    }
+
     public async Task<IReadOnlyList<ReplenishmentTaskSummary>> ReadAssemblyTaskSummariesAsync(
         Guid assemblyId, CancellationToken ct)
     {
@@ -198,7 +223,7 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
             .Where(x => skuIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.Code, ct);
         var today = DateOnly.FromDateTime(DateTime.Today);
-        return new ReplenishmentTaskDetail(task.Id,
+        return new ReplenishmentTaskDetail(task.Id, task.Number,
             task.WarehouseId, task.StockKeepingUnitId,
             skus.GetValueOrDefault(task.StockKeepingUnitId),
             task.OrderedQuantity, task.TransferredQuantity, task.RemainingQuantity, task.Status,
@@ -388,7 +413,7 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
             skus.TryGetValue(task.StockKeepingUnitId, out var sku);
             var contributors = task.Contributions.Where(x => numbers.ContainsKey(x.PickingAssemblyId))
                 .Select(x => x.PickingAssemblyId).ToArray();
-            return new ReplenishmentQueueEntry(task.Id, contributors.Select(id => numbers[id]).Order().ToArray(),
+            return new ReplenishmentQueueEntry(task.Id, task.Number, contributors.Select(id => numbers[id]).Order().ToArray(),
                 task.StockKeepingUnitId, sku?.Code, sku?.Name,
                 task.OrderedQuantity, task.TransferredQuantity, task.RemainingQuantity, task.Status,
                 task.AssignedTo, task.OrderedAtUtc,
@@ -435,6 +460,47 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
         return await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
             .Where(x => x.Contributions.Any(c => c.PickingAssemblyId == assemblyId))
             .OrderBy(x => x.OrderedAtUtc).ThenBy(x => x.Id).ToArrayAsync(ct);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, PickingSkuReplenishment>> ReadPickingReplenishmentsAsync(
+        Guid assemblyId, Guid warehouseId, IReadOnlyCollection<Guid> skuIds, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        var covered = await (
+            from result in db.PickingReplenishmentResults.AsNoTracking()
+            join task in db.ReplenishmentTasks.AsNoTracking() on result.ReplenishmentTaskId equals task.Id
+            join sku in db.StockKeepingUnits.AsNoTracking() on result.StockKeepingUnitId equals sku.Id
+            where result.PickingAssemblyId == assemblyId && task.WarehouseId == warehouseId
+                && task.StockKeepingUnitId == result.StockKeepingUnitId
+            select new
+            {
+                result.StockKeepingUnitId, task.Id, task.Number, task.Status, sku.Code, sku.Name,
+                UnitDescription = sku.BaseUnitOfMeasure == null ? null : sku.BaseUnitOfMeasure.Description,
+                UnitName = sku.BaseUnitOfMeasure == null ? null : sku.BaseUnitOfMeasure.Name
+            }).ToArrayAsync(ct);
+
+        var references = covered.ToDictionary(x => x.StockKeepingUnitId, x => new PickingSkuReplenishment(
+            null, new ReplenishmentTaskReference(x.Id, x.Number, x.Status), x.Code, x.Name,
+            string.IsNullOrWhiteSpace(x.UnitDescription) ? x.UnitName : x.UnitDescription));
+
+        foreach (var batch in skuIds.Concat(references.Keys).Distinct().ToArray().Chunk(500))
+        {
+            var current = await db.ReplenishmentTasks.AsNoTracking()
+                .Where(x => x.WarehouseId == warehouseId && batch.Contains(x.StockKeepingUnitId)
+                    && (x.Status == ReplenishmentTaskStatus.Ordered || x.Status == ReplenishmentTaskStatus.InProgress))
+                .Select(x => new { x.StockKeepingUnitId, x.Id, x.Number, x.Status }).ToArrayAsync(ct);
+            foreach (var task in current)
+            {
+                var existing = references.GetValueOrDefault(task.StockKeepingUnitId)
+                    ?? new PickingSkuReplenishment(null, null);
+                references[task.StockKeepingUnitId] = existing with
+                {
+                    CurrentTask = new ReplenishmentTaskReference(task.Id, task.Number, task.Status)
+                };
+            }
+        }
+
+        return references;
     }
 
     private static async Task<IReadOnlyList<ReplenishmentLocation>> ReadLocationsCoreAsync(

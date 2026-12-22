@@ -213,6 +213,16 @@ protection rules. The audit preserves the correction and the original step
 keeps its distribution history. Replenishment reconciles against the resulting
 balances and current reservations.
 
+A positive replenishment transfer or positive step correction records the
+covering task for each active assembly/SKU whose actual shortage changes from
+positive to zero. This uses the shared demand calculation before and after the
+posting, including usable route reservations and eligible free Storage stock.
+It includes assemblies whose needs were covered by surplus. The result
+identifies the most recent task that covered the shortage. Later shortages
+are evaluated from current stock, and another successful replenishment can
+replace that reference. The result remains in assembly history after full
+picking and closure. It carries no ordered or reserved quantity of its own.
+
 ## Picking assembly closure and cancellation
 
 «Закрыть и отгрузить» posts the warehouse shipment when the picking assembly

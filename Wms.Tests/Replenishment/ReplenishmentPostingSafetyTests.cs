@@ -80,6 +80,7 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
             Assert.False(await verify.CommandReceipts.AnyAsync(x =>
                 x.RequestId == rejectedId));
             Assert.False(await verify.PickingRouteReservations.AnyAsync(x => x.PickingAssemblyId == assembly.Id));
+            Assert.False(await verify.PickingReplenishmentResults.AnyAsync(x => x.ReplenishmentTaskId == task.Id));
         }
 
         var firstRequest = new ConfirmReplenishmentTransferRequest(Guid.NewGuid(),
@@ -91,10 +92,12 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
             x.Group.StorageLocationId == destination.Id && x.Group.ExpirationDate == firstDate);
         Assert.Equal(4m, partial.AvailableForRoute(assembly.Id));
         Assert.Equal(0m, partial.AvailableQuantity);
-        Value(await transfer.ExecuteAsync(firstRequest with
+        var coveringRequest = firstRequest with
         {
             RequestId = Guid.NewGuid(), ExpirationDate = secondDate, Quantity = 6
-        }));
+        };
+        var coveringTransfer = Value(await transfer.ExecuteAsync(coveringRequest));
+        Assert.Equal(coveringTransfer, Value(await transfer.ExecuteAsync(coveringRequest)));
 
         await using var final = database.CreateDbContext();
         var posted = await final.ReplenishmentTasks.Include(x => x.SourceCycles)
@@ -126,5 +129,9 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
         Assert.Equal(2m, surplus.AvailableQuantity);
         Assert.True(await final.StorageLocationLocks.AnyAsync(x =>
             x.StorageLocationId == source.Id && x.OwnerId == task.Id));
+        var covered = Assert.Single(await final.PickingReplenishmentResults.Where(x => x.ReplenishmentTaskId == task.Id)
+            .ToArrayAsync());
+        Assert.Equal(assembly.Id, covered.PickingAssemblyId);
+        Assert.Equal(sku.Id, covered.StockKeepingUnitId);
     }
 }

@@ -54,16 +54,22 @@ internal static class MobileReplenishmentEndpoints
             view.Deficits.Select(x => new MobileReplenishmentDeficitResponse(
                 x.StockKeepingUnitId, x.Quantity)).ToArray(),
             view.Tasks.Select(x => new MobilePickingReplenishmentTaskResponse(
-                x.Id, x.StockKeepingUnitId, x.OrderedQuantity, x.RemainingQuantity,
+                x.Id, x.Number, x.StockKeepingUnitId, x.OrderedQuantity, x.RemainingQuantity,
                 (MobileReplenishmentTaskStatus)x.Status)).ToArray(),
             MobilePickingEndpoints.MapWork(view.Work), view.PickableBySku)
         {
             StockBySku = view.StockBySku.ToDictionary(x => x.Key, x =>
                 new MobilePickingSkuStockResponse(MobilePickingEndpoints.MapFreeStock(x.Value.Storage),
                     MobilePickingEndpoints.MapFreeStock(x.Value.Reserve))
-                { FreeStorageQuantity = x.Value.FreeStorageQuantity })
+                { FreeStorageQuantity = x.Value.FreeStorageQuantity }),
+            ReplenishmentBySku = view.ReplenishmentBySku.ToDictionary(x => x.Key, x =>
+                new MobilePickingSkuReplenishmentResponse(MapReference(x.Value.CurrentTask),
+                    MapReference(x.Value.CoveredTask), x.Value.SkuCode, x.Value.SkuName, x.Value.Unit))
         });
     }
+
+    private static MobileReplenishmentTaskReferenceResponse? MapReference(ReplenishmentTaskReference? task) =>
+        task is null ? null : new(task.Id, task.Number, (MobileReplenishmentTaskStatus)task.Status);
 
     private static async Task<IResult> ListAsync(
         Guid warehouseId, ClaimsPrincipal principal, GetReplenishmentTasks get,
@@ -79,7 +85,7 @@ internal static class MobileReplenishmentEndpoints
         var names = await userNames.GetDisplayNamesAsync(tasks.Select(x => x.AssignedTo), ct);
         return TypedResults.Ok<IReadOnlyList<MobileReplenishmentQueueItemResponse>>(
             tasks.Select(x => new MobileReplenishmentQueueItemResponse(
-                x.Id, x.AssemblyNumbers,
+                x.Id, x.Number, x.AssemblyNumbers,
                 x.StockKeepingUnitId, x.SkuCode, x.SkuName,
                 x.OrderedQuantity, x.TransferredQuantity, x.RemainingQuantity,
                 (MobileReplenishmentTaskStatus)x.Status,
@@ -107,7 +113,7 @@ internal static class MobileReplenishmentEndpoints
             return MobileEndpointResults.CommandProblem(OperationError.Conflict(
                 "Задание относится к другому складу."));
         return TypedResults.Ok(new MobileReplenishmentTaskResponse(
-            detail.Id, detail.WarehouseId,
+            detail.Id, detail.Number, detail.WarehouseId,
             detail.StockKeepingUnitId, detail.SkuName,
             detail.OrderedQuantity, detail.TransferredQuantity, detail.RemainingQuantity,
             (MobileReplenishmentTaskStatus)detail.Status,

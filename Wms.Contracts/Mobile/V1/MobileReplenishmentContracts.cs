@@ -10,8 +10,14 @@ public enum MobileReplenishmentTaskStatus
 
 public sealed record MobileReplenishmentDeficitResponse(Guid SkuId, decimal Quantity);
 
-public sealed record MobilePickingReplenishmentTaskResponse(Guid Id, Guid SkuId, decimal OrderedQuantity,
+public sealed record MobilePickingReplenishmentTaskResponse(Guid Id, string Number, Guid SkuId, decimal OrderedQuantity,
     decimal RemainingQuantity, MobileReplenishmentTaskStatus Status);
+
+public sealed record MobileReplenishmentTaskReferenceResponse(Guid Id, string Number, MobileReplenishmentTaskStatus Status);
+
+public sealed record MobilePickingSkuReplenishmentResponse(
+    MobileReplenishmentTaskReferenceResponse? CurrentTask, MobileReplenishmentTaskReferenceResponse? CoveredTask,
+    string? SkuCode, string? SkuName, string? Unit);
 
 public sealed record MobilePickingReplenishmentsResponse(
     Guid PickingAssemblyId, long Revision,
@@ -21,6 +27,8 @@ public sealed record MobilePickingReplenishmentsResponse(
 {
     public IReadOnlyDictionary<Guid, MobilePickingSkuStockResponse> StockBySku { get; init; } =
         new Dictionary<Guid, MobilePickingSkuStockResponse>();
+    public IReadOnlyDictionary<Guid, MobilePickingSkuReplenishmentResponse> ReplenishmentBySku { get; init; } =
+        new Dictionary<Guid, MobilePickingSkuReplenishmentResponse>();
 }
 
 public sealed record MobilePickingSkuStockResponse(MobilePickingFreeStockResponse Storage,
@@ -30,7 +38,7 @@ public sealed record MobilePickingSkuStockResponse(MobilePickingFreeStockRespons
 }
 
 public sealed record MobileReplenishmentQueueItemResponse(
-    Guid Id, IReadOnlyList<string> AssemblyNumbers,
+    Guid Id, string Number, IReadOnlyList<string> AssemblyNumbers,
     Guid SkuId, string? SkuCode, string? SkuName,
     decimal OrderedQuantity, decimal TransferredQuantity, decimal RemainingQuantity,
     MobileReplenishmentTaskStatus Status, string? AssigneeDisplayName,
@@ -62,7 +70,7 @@ public sealed record MobileReplenishmentSourceStockResponse(
     Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity);
 
 public sealed record MobileReplenishmentTaskResponse(
-    Guid Id, Guid WarehouseId,
+    Guid Id, string Number, Guid WarehouseId,
     Guid SkuId, string? SkuName, decimal OrderedQuantity,
     decimal TransferredQuantity, decimal RemainingQuantity, MobileReplenishmentTaskStatus Status,
     string? AssignedTo, DateTimeOffset OrderedAtUtc,

@@ -630,7 +630,11 @@ in progress in orange, ready to pick in green, and uncovered with no active
 contribution in gray. They open an information dialog with the quantities
 available to pick, ordered, in progress and uncovered for the assembly's SKU.
 The assembly replenishment read includes its explicit contributions, including
-those created by the dispatcher during the assembly start.
+those created by the dispatcher during the assembly start. Its response also
+contains separate per-SKU references to the current open warehouse task and
+the task that most recently covered the assembly's shortage, with task numbers
+and status. Retained results include catalog display fields for SKUs no longer
+in the plan. Assembly quantities remain specific to explicit contributions.
 
 ### Cell selection, confirmation and return
 
@@ -683,7 +687,8 @@ plan or source discrepancies.
 
 Mobile V1 exposes assembly coverage, the replenisher's ordered and active queue,
 and task detail with source cycles, dated transfers and stock available on the
-held source. The queue opens in picking priority order for the selected warehouse.
+held source. The queue and task detail responses include each task's own number.
+The queue opens in picking priority order for the selected warehouse.
 Each card shows the SKU, linked assembly numbers, source and destination, order,
 actual transfer, remaining demand, status and assigned operator. The shipping
 queue type uses the caption style alongside its 20-unit icon.

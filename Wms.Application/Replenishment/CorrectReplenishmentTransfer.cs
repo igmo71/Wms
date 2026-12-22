@@ -16,7 +16,7 @@ public sealed record CorrectReplenishmentTransferRequest(
 public sealed class CorrectReplenishmentTransfer(
     CommandExecutor executor, IReplenishmentStore replenishments,
     PostInventoryMovement.Handler posting, WarehousePermission permission,
-    TimeProvider clock)
+    TimeProvider clock, ReplenishmentDispatcher dispatcher)
 {
     private const string CommandType = "replenishment.transfer.correct";
 
@@ -63,6 +63,14 @@ public sealed class CorrectReplenishmentTransfer(
                     ? transfer.DestinationStorageLocationId
                     : state.Cycle.SourceStorageLocationId;
                 var now = clock.GetUtcNow();
+                var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+                IReadOnlyDictionary<Guid, decimal>? shortagesBefore = null;
+                if (change > 0)
+                {
+                    var shortages = await dispatcher.ReadActualShortagesAsync(session, task, today, token);
+                    if (!shortages.IsSuccess) return shortages.Error!;
+                    shortagesBefore = shortages.Value!;
+                }
                 var movement = InventoryMovement.Create(Guid.NewGuid(),
                     task.WarehouseId, sourceId, destinationId,
                     task.StockKeepingUnitId, Math.Abs(change), now,
@@ -78,6 +86,13 @@ public sealed class CorrectReplenishmentTransfer(
                 if (!posted.IsSuccess) return posted.Error!;
                 var corrected = task.CorrectTransfer(transfer.Id, change, now);
                 if (!corrected.IsSuccess) return corrected.Error!;
+
+                if (shortagesBefore is not null)
+                {
+                    var covered = await dispatcher.RecordCoveredShortagesAsync(session, task, today,
+                        shortagesBefore, token);
+                    if (!covered.IsSuccess) return covered.Error!;
+                }
 
                 ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
                     CommandType, request.UserId, request.RequestId, transfer.Id, now);

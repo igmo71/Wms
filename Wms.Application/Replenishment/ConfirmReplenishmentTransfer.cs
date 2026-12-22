@@ -112,6 +112,8 @@ public sealed class ConfirmReplenishmentTransfer(
                 var reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
                     request.UserId, now, token);
                 if (!reconciled.IsSuccess) return reconciled.Error!;
+                var shortagesBefore = await dispatcher.ReadActualShortagesAsync(session, task, today, token);
+                if (!shortagesBefore.IsSuccess) return shortagesBefore.Error!;
                 var movement = InventoryMovement.Create(Guid.NewGuid(),
                     task.WarehouseId, source.Id, destination.Id,
                     task.StockKeepingUnitId, request.Quantity, now,
@@ -132,6 +134,9 @@ public sealed class ConfirmReplenishmentTransfer(
                     destination, new StockGroupKey(task.WarehouseId, destination.Id, task.StockKeepingUnitId,
                         request.ExpirationDate), available, today, token);
                 if (!reserved.IsSuccess) return reserved.Error!;
+                var covered = await dispatcher.RecordCoveredShortagesAsync(session, task, today,
+                    shortagesBefore.Value!, token);
+                if (!covered.IsSuccess) return covered.Error!;
                 ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
                     CommandType, request.UserId, request.RequestId, transfer.Value!.Id, now);
                 var audit = WarehouseAuditEvent.Create(

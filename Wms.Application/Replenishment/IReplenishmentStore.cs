@@ -70,7 +70,7 @@ public sealed record ReplenishmentSourceStockView(
     Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity);
 
 public sealed record ReplenishmentTaskDetail(
-    Guid Id, Guid WarehouseId,
+    Guid Id, string Number, Guid WarehouseId,
     Guid StockKeepingUnitId, string? SkuName, decimal OrderedQuantity,
     decimal TransferredQuantity, decimal RemainingQuantity, ReplenishmentTaskStatus Status,
     string? AssignedTo, DateTimeOffset OrderedAtUtc,
@@ -84,7 +84,7 @@ public sealed record ReplenishmentTaskDetail(
 }
 
 public sealed record ReplenishmentQueueEntry(
-    Guid Id, IReadOnlyList<string> AssemblyNumbers,
+    Guid Id, string Number, IReadOnlyList<string> AssemblyNumbers,
     Guid StockKeepingUnitId, string? SkuCode, string? SkuName,
     decimal OrderedQuantity, decimal TransferredQuantity, decimal RemainingQuantity,
     ReplenishmentTaskStatus Status, string? AssignedTo,
@@ -119,6 +119,9 @@ public interface IReplenishmentStore
     Task<ReplenishmentTransferCorrectionState?> LoadTransferCorrectionAsync(
         ICommandExecutionContext session, Guid transferId, CancellationToken ct);
 
+    Task<OperationResult> RecordCoveredShortagesAsync(ICommandExecutionContext session,
+        ReplenishmentTask task, IReadOnlyCollection<Guid> assemblyIds, CancellationToken ct);
+
     Task<IReadOnlyList<ReplenishmentTaskSummary>> ReadAssemblyTaskSummariesAsync(
         Guid assemblyId, CancellationToken ct);
 
@@ -129,6 +132,9 @@ public interface IReplenishmentStore
 
     Task<IReadOnlyList<ReplenishmentTask>> ReadAssemblyTasksAsync(
         Guid assemblyId, CancellationToken ct);
+
+    Task<IReadOnlyDictionary<Guid, PickingSkuReplenishment>> ReadPickingReplenishmentsAsync(
+        Guid assemblyId, Guid warehouseId, IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
 
     Task<IReadOnlySet<Guid>> ReadReservedLocationIdsAsync(
         ICommandExecutionContext session, Guid warehouseId,

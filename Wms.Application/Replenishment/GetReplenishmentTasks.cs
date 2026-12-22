@@ -6,7 +6,7 @@ using Wms.Domain.Enums;
 namespace Wms.Application.Replenishment;
 
 public sealed record ReplenishmentTaskListItem(
-    Guid Id, IReadOnlyList<string> AssemblyNumbers,
+    Guid Id, string Number, IReadOnlyList<string> AssemblyNumbers,
     Guid StockKeepingUnitId, string? SkuCode, string? SkuName,
     decimal OrderedQuantity, decimal TransferredQuantity, decimal RemainingQuantity,
     ReplenishmentTaskStatus Status, string? AssignedTo,
@@ -31,7 +31,7 @@ public sealed class GetReplenishmentTasks(
 
         var entries = await store.ReadQueueAsync(warehouseId, ct);
         var ordered = entries.Select(x =>
-            new ReplenishmentTaskListItem(x.Id, x.AssemblyNumbers, x.StockKeepingUnitId, x.SkuCode, x.SkuName,
+            new ReplenishmentTaskListItem(x.Id, x.Number, x.AssemblyNumbers, x.StockKeepingUnitId, x.SkuCode, x.SkuName,
                 x.OrderedQuantity, x.TransferredQuantity, x.RemainingQuantity, x.Status, x.AssignedTo,
                 x.OrderedAtUtc, x.SourceQueues.OrderBy(ShippingQueuePriority.Rank).FirstOrDefault(),
                 x.RecommendedSourceLocationId, x.RecommendedSourceCode,
