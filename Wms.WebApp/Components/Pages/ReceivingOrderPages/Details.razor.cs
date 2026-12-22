@@ -341,7 +341,8 @@ public partial class Details
                 { x => x.LpnId, lpn.Id },
                 { x => x.LpnCode, lpn.Code },
                 { x => x.UserId, _userId },
-                { x => x.OrderItems, _order.Items }
+                { x => x.SkuNames, _order.Items.ToDictionary(x => x.SkuId,
+                    x => x.SkuName ?? x.SkuCode ?? x.SkuId.ToString()) }
             };
             var dialog = await DialogService.ShowAsync<ReceivingLpnDeletionDialog>(
                 $"Удалить LPN {lpn.Code}", parameters,

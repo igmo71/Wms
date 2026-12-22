@@ -49,7 +49,7 @@
                 @if (preview.RequiresNegativeConfirmation)
                 {
                     <MudAlert Severity="Severity.Warning">После удаления появятся отрицательные остатки.</MudAlert>
-                    <MudCheckBox T="bool" @bind-Value="_confirmNegative" Label="Подтверждаю отрицательные остатки по указанным ячейкам" Disabled="_busy" />
+                    <MudCheckBox T="bool" @bind-Value="_confirmNegative" Label="Подтверждаю отрицательные остатки по указанным ячейкам" Disabled="@(_busy || _pending is not null)" />
                 }
             }
         </MudStack>
@@ -58,7 +58,7 @@
         <MudButton Disabled="_busy" OnClick="Cancel">Отмена</MudButton>
         <MudButton Color="Color.Error" Variant="Variant.Filled"
                    Disabled="@(_busy || _preview is null || _preview.RequiresNegativeConfirmation && !_confirmNegative)"
-                   OnClick="DeleteAsync">Подтвердить удаление LPN</MudButton>
+                   OnClick="DeleteAsync">@(_pending is null ? "Подтвердить удаление LPN" : "Повторить удаление LPN")</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -68,7 +68,7 @@
     [Parameter, EditorRequired] public Guid LpnId { get; set; }
     [Parameter, EditorRequired] public string LpnCode { get; set; } = null!;
     [Parameter, EditorRequired] public string UserId { get; set; } = null!;
-    [Parameter, EditorRequired] public IReadOnlyList<ReceivingWorkItemView> OrderItems { get; set; } = [];
+    [Parameter, EditorRequired] public IReadOnlyDictionary<Guid, string> SkuNames { get; set; } = new Dictionary<Guid, string>();
 
     [Inject] private PreviewReceivingLpnDeletion PreviewDeletion { get; set; } = null!;
     [Inject] private DeleteReceivingLpn DeleteLpn { get; set; } = null!;
@@ -130,12 +130,15 @@
                     await LoadPreviewAsync();
             }
         }
-        catch (Exception exception) { _error = exception.Message; }
+        catch (Exception exception)
+        {
+            _error = $"Ответ на удаление не подтверждён. Повторите удаление с тем же запросом. {exception.Message}";
+        }
         finally { _busy = false; }
     }
 
     private string SkuName(Guid skuId) =>
-        OrderItems.FirstOrDefault(x => x.SkuId == skuId)?.SkuName ?? skuId.ToString();
+        SkuNames.GetValueOrDefault(skuId) ?? skuId.ToString();
 
     private static string Format(decimal quantity) => quantity.ToString("0.###");
 
