@@ -101,7 +101,7 @@
                                                             Clicked="OnReplenishmentClicked"
                                                             ToolTipProperties.Text="{Binding Replenishment.Hint}"
                                                             SemanticProperties.Description="{Binding Replenishment.Hint}" />
-                                                    <Label Text="{Binding Replenishment.Number}" FontSize="11"
+                                                    <Label FormattedText="{Binding Replenishment.FormattedNumber}" FontSize="12"
                                                            TextColor="#202124" VerticalOptions="Center"
                                                            IsVisible="{Binding Replenishment.HasNumber}" />
                                                 </HorizontalStackLayout>

@@ -145,6 +145,14 @@ with an insufficient transfer and a new order is created.
     successor is ordered for shortages in other assemblies, **When** the first
     assembly's picker refreshes the page, **Then** its green card still shows
     the number of the replenishment that covered its shortage.
+13. **Given** a card or task detail displays a replenishment number, **When**
+    a picker or replenisher views it, **Then** the full number remains visible
+    and its last four digits are 30 percent larger than the preceding digits.
+14. **Given** a replenisher completes the last source cycle, **When** the
+    operation returns a completed task, **Then** Mobile automatically returns
+    to the refreshed replenishment queue. An unfinished task stays open for
+    the next source. An unsuccessful command or result read stays on task
+    detail with its explanation and normal retry or refresh action.
 
 ---
 
@@ -302,7 +310,9 @@ its cards, quantities, numbers and shortage count with the closing state.
   It MUST retain its number across its lifetime. Both the Mobile replenisher's queue
   and task detail MUST show it. The queue card MUST identify the replenishment
   by its own number in the header and show the linked assembly numbers
-  separately below.
+  separately below. Picking cards MUST use the ordinary caption size for the
+  number. Picking cards, replenishment queue cards and task detail MUST display
+  the last four digits 30 percent larger than the preceding digits.
 - **FR-009**: The Mobile picking shortages page MUST display the number of the
   warehouse and SKU's current open replenishment next to the icon for each
   SKU with a current shortage, irrespective of whether its assembly has a
@@ -377,6 +387,11 @@ its cards, quantities, numbers and shortage count with the closing state.
   picking, returning, live stock lookup and the working route are unavailable.
   Existing warehouse/access checks and 1C
   document status and permitted exchange retries MUST continue to apply.
+- **FR-020**: Upon receiving a completed replenishment task from a successful
+  command, retry or refresh, the Mobile work page MUST automatically return to
+  the replenishment queue when no command outcome is pending. A task with
+  remaining work MUST stay open. Failed commands and failed task reads MUST
+  keep the page open with an explanation and the appropriate retry or refresh.
 
 ### Key Entities
 
@@ -420,7 +435,8 @@ its cards, quantities, numbers and shortage count with the closing state.
 - **SC-006**: Each replenishment has one unique number in the standard
   date-time format; simultaneous orders are distinguishable, and its number
   agrees in every picker shortage card and replenisher queue or task detail
-  that displays that task.
+  that displays that task. The complete number is visible with its last four
+  digits emphasized on those views.
 - **SC-007**: Every SKU whose shortage was covered by replenishment retains
   its card until assembly closure, with a green icon and corresponding task
   number whenever its current needs are covered,
@@ -438,6 +454,10 @@ its cards, quantities, numbers and shortage count with the closing state.
   failed closure, repeated close requests and exchange retries leave the
   closure and stock history consistent. An authorized operator can review
   that snapshot through a repeat scan of a linked shipping document.
+
+- **SC-011**: On Mobile, confirmed replenishment completion returns to the
+  refreshed queue. Incomplete source work and failures retain the task page,
+  with actionable feedback in each error scenario.
 
 ## Assumptions
 

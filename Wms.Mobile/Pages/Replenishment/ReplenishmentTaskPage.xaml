@@ -6,7 +6,8 @@
              Title="Подпитка"
              HideSoftInputOnTapped="True">
     <Shell.TitleView>
-        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}" />
+        <Label x:Name="HeaderTitleLabel" Style="{StaticResource WorkflowNavigationTitle}"
+               MaxLines="2" HeightRequest="48" />
     </Shell.TitleView>
     <ContentPage.Resources>
         <Style x:Key="LocationAddressCard" TargetType="Button" BasedOn="{StaticResource AppButtonStyle}">

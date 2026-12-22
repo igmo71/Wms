@@ -28,10 +28,14 @@ public sealed class MobileReplenishmentClient
                 "Сервер вернул некорректную очередь Подпитки.");
     }
 
-    public Task<MobileReplenishmentTaskResponse> TaskAsync(
-        Guid taskId, Guid warehouseId, CancellationToken ct = default) =>
-        GetAsync<MobileReplenishmentTaskResponse>(
+    public async Task<MobileReplenishmentTaskResponse> TaskAsync(
+        Guid taskId, Guid warehouseId, CancellationToken ct = default)
+    {
+        using var response = await transport.GetAsync(
             $"{TasksRoute}/{taskId:D}?warehouseId={warehouseId:D}", ct);
+        return await MobileApiTransport.ReadCommandResponseAsync<MobileReplenishmentTaskResponse>(
+            response, "Сервер вернул некорректные данные задания Подпитки.", ct);
+    }
 
     public Task<MobileReplenishmentResourceIdResponse> StartSourceAsync(
         Guid taskId, MobileReplenishmentStartSourceRequest request,

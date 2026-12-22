@@ -88,6 +88,8 @@ Use the established `DocumentStatusSymbols` blue palette, existing yellow,
 green and gray action colors, and contrast appropriate to the existing icon.
 In `PickingSkuPage.xaml` show the selected number beside its icon and remove
 the diagonal overlay in both SKU/shortages and `PickingRoutePage.xaml`.
+Use the ordinary 12-unit caption size; increase the last four digits by
+30 percent while retaining the entire number.
 Retain the compact card's information dialog and ensure its accessible name
 includes the relevant number and state. The dialog shows the picker-specific
 quantities `Доступно к отбору`, `Заказано`, `В работе`, `Без покрытия` and
@@ -153,6 +155,14 @@ through `ReplenishmentQueueEntry`, `ReplenishmentTaskDetail`,
   separately below.
 - `ReplenishmentTaskPage.xaml` / `.xaml.cs` display the same number in the
   task's document header, following `DocumentPageTitle`.
+
+Both replenisher views use a 13-unit number with its last four digits 30
+percent larger. Task detail places the number on a separate title line. Upon
+confirmed `Completed` status and with no pending command, the task page
+returns to the queue, which refreshes on appearance. In-progress work with
+another source remains on task detail; failed commands and task reads show
+the corresponding error there. A failed detail read after a successful
+command retains its request for idempotent retry.
 
 The existing Web Manager task summaries keep actual contributions and transfer
 allocations as their basis. Shared Mobile references and result records do not

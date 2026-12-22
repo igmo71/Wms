@@ -8,6 +8,7 @@ public sealed record PickingReplenishmentAction(PickingReplenishmentState State,
     public static PickingReplenishmentAction Hidden { get; } = new(PickingReplenishmentState.Hidden);
     public bool IsVisible => State != PickingReplenishmentState.Hidden;
     public bool HasNumber => !string.IsNullOrWhiteSpace(Number);
+    public FormattedString FormattedNumber => ReplenishmentNumberText.Format(Number, 12);
 
     private string StatusText => State switch
     {

@@ -83,18 +83,18 @@ public partial class ReplenishmentTaskPage : ContentPage
         try
         {
             _task = await _client.TaskAsync(_taskId, _warehouseId);
-            Apply();
+            await ShowTaskOrReturnAsync();
             if (!_process.HasPendingCommand) ErrorLabel.Text = string.Empty;
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
-        catch (HttpRequestException) { ErrorLabel.Text = "Не удалось обновить задание Подпитки."; }
+        catch (HttpRequestException) { ErrorLabel.Text = "Не удалось обновить задание Подпитки. Потяните вниз для повтора."; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
     private void Apply()
     {
         if (_task is null) return;
-        DocumentPageTitle.Set(this, HeaderTitleLabel, "Подпитка", _task.Number);
+        DocumentPageTitle.Set(this, HeaderTitleLabel, "Подпитка", _task.Number, highlightReplenishmentNumber: true);
         var cycle = ActiveCycle;
         SkuLabel.Text = _task.SkuName ?? _task.SkuId.ToString();
         var progress = $"Заказано {_task.OrderedQuantity:0.###} · Перенесено {_task.TransferredQuantity:0.###}"
@@ -291,16 +291,32 @@ public partial class ReplenishmentTaskPage : ContentPage
         {
             _task = await action();
             QuantityEntry.Text = string.Empty;
-            Apply();
+            await ShowTaskOrReturnAsync();
         }
-        catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
+        catch (MobileApiException exception)
+        {
+            ErrorLabel.Text = _process.HasPendingCommand
+                ? $"Команда подтверждена, но задание не удалось обновить. Повторите ту же команду.\n{exception.Message}"
+                : exception.Message;
+        }
         catch (HttpRequestException)
         {
             ErrorLabel.Text = _process.HasPendingCommand
-                ? "Ответ не подтверждён. Повторите ту же команду."
+                ? "Не удалось подтвердить состояние задания. Повторите ту же команду."
                 : "Команда выполнена, но карточка не обновилась. Потяните вниз.";
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
+    }
+
+    private async Task ShowTaskOrReturnAsync()
+    {
+        if (_task?.Status == MobileReplenishmentTaskStatus.Completed && !_process.HasPendingCommand
+            && _visible && Navigation.NavigationStack.LastOrDefault() == this)
+        {
+            await Navigation.PopAsync();
+            return;
+        }
+        Apply();
     }
 
     private void SetBusy(bool busy)

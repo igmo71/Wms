@@ -46,4 +46,7 @@
   at warehouse closure. The independent historical review covers all four
   states, late shared demand, empty and green-only views, updates after
   closure, scan access, rollback and replay (SC-009–010 and scenario F).
+- Mobile acceptance adds the full-number suffix emphasis and automatic return
+  to the queue after confirmed completion, preserving task detail on failure
+  and unfinished work (FR-008, FR-020 and SC-011).
 - Checked items indicate specification quality review, not implementation.

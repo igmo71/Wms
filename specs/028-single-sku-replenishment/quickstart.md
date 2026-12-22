@@ -83,7 +83,8 @@ acceptance scenarios, using test warehouse data and authorized users.
    the first time since the task began. Confirm its green result shows N1 and
    its own contribution remains absent. There is no successor order for the
    two assemblies. Confirm the free surplus was available under the ordinary
-   stock protection rules.
+   stock protection rules. The replenisher automatically returns from the
+   completed task to the refreshed queue, with N1 gone from that queue.
 4. Pick all units of the SKU in the late assembly. Return to `Недостачи`,
    refresh and reopen the app. Confirm the green card and N1 remain with an
    actual shortage count of zero. Closing the assembly saves its final view
@@ -134,8 +135,8 @@ leaves no result without its authoritative posted stock.
    with live demand remaining. Confirm the same task now recommends the smallest
    eligible balance at the earliest date among its remaining preferred sources,
    using current availability. Check that the actual source stays displayed
-   while its pallet is physically held, and the next recommendation appears
-   after the return. When no unused eligible source remains, an eligible
+   while its pallet is physically held, and the task page remains open with the
+   next recommendation after the return. When no unused eligible source remains, an eligible
    previously completed source can be recommended again.
 
 ## Increment 5 - Closure snapshot automated verification
@@ -189,3 +190,15 @@ changes. Review the Manager mismatch and zero-fact closure outcomes.
    only the normal exchange operation. Reopen and verify the snapshot is
    identical. Scan a document belonging to another warehouse and confirm
    the existing warehouse check rejects it.
+
+## Mobile completion and number display follow-up
+
+Rebuild Mobile after the UI changes. Confirm every visible replenishment
+number on SKU, shortages, route, replenishment queue and task detail retains
+all digits and shows the last four 30 percent larger than the preceding digits.
+Check that the number and associated fact remain readable on the TSD screen.
+Try completing a source with a rejected or unconfirmed command. Verify the
+task page stays open with the error and applicable retry. When a retry or
+refresh confirms the final task is completed with no pending command, the
+queue opens and reflects the latest tasks. Return of a pallet with live
+demand remaining keeps the same task page open.

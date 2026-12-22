@@ -112,6 +112,8 @@ public sealed record ReplenishmentQueueRow(Guid Id, string Number, string Assemb
     MobileReplenishmentTaskStatus Status, string? AssigneeDisplayName,
     string? Source, string? Destination)
 {
+    public FormattedString FormattedNumber => ReplenishmentNumberText.Format(Number, 13, FontAttributes.Bold);
+
     public string PriorityIcon => Enum.TryParse<MobileShippingOrderQueue>(Priority, out var queue)
         ? queue.GetIcon() : MobileShippingOrderQueue.Unknown.GetIcon();
 

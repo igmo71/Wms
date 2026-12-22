@@ -157,6 +157,12 @@ recommended-source fields and Mobile queue/detail response.
    detail, with linked assembly numbers on a separate line in the queue.
 3. Run targeted verification and builds at the developer checkpoint. This
    increment was verified with 18 successful tests and both successful builds.
+4. As part of Mobile acceptance, emphasize the last four digits of the full
+   replenishment number on picking cards, queue and task detail. Return to the
+   refreshed queue when a confirmed task is completed; retain task detail for
+   unfinished work or failures and preserve the original retry identity.
+   Verify the follow-up with the Mobile build and device checks in
+   [quickstart.md](quickstart.md#mobile-completion-and-number-display-follow-up).
 
 ### Increment 5 - Closed assembly shortages snapshot (FR-017–019)
 

@@ -41,7 +41,7 @@
                                             <Image Source="{Binding PriorityIcon}" WidthRequest="20" HeightRequest="20"
                                                    VerticalOptions="Center" />
                                             <Label Style="{StaticResource WorkflowCaption}" Grid.Column="1" Text="{Binding PriorityText}" VerticalOptions="Center" />
-                                            <Label Grid.Column="2" Text="{Binding Number}" FontAttributes="Bold"
+                                            <Label Grid.Column="2" FormattedText="{Binding FormattedNumber}" FontAttributes="Bold"
                                                    FontSize="13" VerticalOptions="Center" />
                                         </Grid>
                                         <Label Text="{Binding AssemblyNumbersText}" IsVisible="{Binding HasAssemblyNumbers}"

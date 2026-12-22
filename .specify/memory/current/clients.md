@@ -643,8 +643,9 @@ current shortage with no open task in gray. The gray icon has no diagonal
 strike. A still-short SKU shows the current task's number beside its icon,
 including assemblies waiting without an explicit contribution. A covered SKU
 shows the last covering task's number, even when a successor works for other
-assemblies. The information dialog shows available, ordered, in-progress and
-uncovered quantities for the assembly's SKU and identifies shared work when
+assemblies. The number beside the icon uses the 12-unit caption size, with
+its last four digits 30 percent larger. The information dialog shows available,
+ordered, in-progress and uncovered quantities for the assembly's SKU and identifies shared work when
 it awaits the task's result.
 The assembly replenishment read includes its explicit contributions, including
 those created by the dispatcher during the assembly start. Its response also
@@ -707,20 +708,25 @@ and task detail with source cycles, dated transfers and stock available on the
 held source. The queue and task detail responses include each task's own number.
 The queue opens in picking priority order for the selected warehouse.
 Each queue card shows its replenishment number in the header and the linked
-assembly numbers on a separate line below. It shows the SKU, source and
-destination, order, actual transfer, remaining demand, status and assigned
+assembly numbers on a separate line below. The full replenishment number is
+shown at 13 units with its last four digits 30 percent larger. The card shows the
+SKU, source and destination, order, actual transfer, remaining demand, status and assigned
 operator. The shipping queue type uses the caption style alongside its
 20-unit icon.
 
-Task detail displays the same replenishment number in its navigation title.
+Task detail displays the same highlighted replenishment number on a separate
+line in its navigation title.
 It shows the actual address for returning a held pallet and the
 available quantity by expiration group. The replenisher can enter a quantity
 above the order within the available stock of the selected group. A scan or a
 tap on the suggested address opens confirmation for the step. Rescanning the
 held source prompts for return. The page then shows the [next recommended source](inventory.md#replenishment)
 when live demand and a suitable source remain, and prompts for the next scan.
-Each mutation retains the exact request and client request
-ID for retry after an uncertain response.
+When a successful command or task refresh confirms completion, Mobile returns
+to the replenishment queue and reloads it. A failed operation stays on task
+detail with its error. Each mutation retains the exact request and client
+request ID for retry after an uncertain response or failure to reload the
+confirmed command's task detail.
 
 ## Mobile receiving
 

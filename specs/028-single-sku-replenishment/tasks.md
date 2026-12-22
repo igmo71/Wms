@@ -169,14 +169,17 @@ application and manual acceptance.
 ## Phase 9 - Cross-cutting verification and current-state documentation
 
 - [x] T030 Developer checkpoint: clear operational data in the development database using the cleanup script matching its current schema, or recreate the database. Apply both reviewed feature migrations in `Wms.Infrastructure/Data/Migrations/` using the database-update command in `specs/028-single-sku-replenishment/quickstart.md`. Wait for the result and resolve any issue before application launches. (Depends on T006, T040 and code/model completion.)
-- [ ] T033 Developer checkpoint: launch using the existing application/device workflow and complete manual scenarios A–F in `specs/028-single-sku-replenishment/quickstart.md`. Verify all numbers, shortage states, green cards, source ranking, alternative FEFO scans and historical snapshot reopening. Record actual results and resolve acceptance issues. (Depends on T030, T044.)
+- [x] T045 Apply the Mobile acceptance follow-up for FR-008 and FR-020 in `Wms.Mobile/Pages/Replenishment/ReplenishmentTaskPage.xaml.cs`, `.xaml`, `ReplenishmentQueuePage.xaml`, `.xaml.cs`, `ReplenishmentNumberText.cs`, `Wms.Mobile/Pages/DocumentPageTitle.cs`, `Wms.Mobile/Pages/Picking/PickingReplenishmentAction.cs`, `PickingSkuPage.xaml`, `PickingRoutePage.xaml` and `Wms.Mobile/Services/ReplenishmentTaskProcess.cs`, `MobileReplenishmentClient.cs`. Return to the refreshed queue on confirmed completion without a pending command, preserve task detail and retry identity for failures and unfinished work, and emphasize the final four digits of the complete replenishment number in all card and detail views.
+- [ ] T033 Developer checkpoint: rebuild Mobile after T045, launch using the existing application/device workflow and complete manual scenarios A–F and the Mobile completion and number display follow-up in `specs/028-single-sku-replenishment/quickstart.md`. Verify all numbers, shortage states, green cards, source ranking, alternative FEFO scans, historical snapshot reopening and completion navigation. Record actual results and resolve acceptance issues. (Depends on T030, T044, T045.)
 - [x] T034 [P] Update `.specify/memory/current/inventory.md` for the implemented single open task, successor calculation, posting/result, source recommendation and immutable closure snapshot rules, and `.specify/memory/architecture.md` for the changed index, lock order, durable recheck and result/closure persistence conventions. Keep detailed stock rules in the owning current-state section.
 - [x] T035 [P] Update `.specify/memory/current/clients.md` for the implemented current/covered replenishment read, shortage card retention/count, color and numbering display, replenishment task/queue source behavior and closed assembly historical view/access and navigation. Retain linked assembly and actual quantity semantics. (Can proceed alongside T034.)
-- [ ] T036 Check all FR-001–019 and SC-001–010 against the completed feature and `specs/028-single-sku-replenishment/quickstart.md`. Review the final diff, close completed tasks in this file and leave a concise handoff identifying developer verification results and any real remaining blocker. Keep the delivered feature artifacts as decision history.
+- [ ] T036 Check all FR-001–020 and SC-001–011 against the completed feature and `specs/028-single-sku-replenishment/quickstart.md`. Review the final diff, close completed tasks in this file and leave a concise handoff identifying developer verification results and any real remaining blocker. Keep the delivered feature artifacts as decision history.
 
 **Checkpoint**: The developer confirmed operational data was cleared and both
 `SingleSkuReplenishment` and `PickingClosureShortagesSnapshot` were applied
-successfully. Manual acceptance remains pending.
+successfully. The developer confirmed automatic return to the replenishment
+queue on completion; the number emphasis was adjusted to 30 percent after UI
+feedback. The remaining manual acceptance scenarios still await confirmation.
 
 ## Dependencies and execution order
 

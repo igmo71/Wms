@@ -46,15 +46,15 @@ public sealed class ReplenishmentTaskProcess(MobileReplenishmentClient client)
         _executing = true;
         try
         {
-            await pending.Execute(pending.RequestId);
+            try { await pending.Execute(pending.RequestId); }
+            catch (MobileApiException)
+            {
+                _pending = null;
+                throw;
+            }
             var detail = await client.TaskAsync(pending.TaskId, pending.WarehouseId);
             _pending = null;
             return detail;
-        }
-        catch (MobileApiException)
-        {
-            _pending = null;
-            throw;
         }
         finally { _executing = false; }
     }
