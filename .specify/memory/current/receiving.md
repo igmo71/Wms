@@ -1,234 +1,274 @@
-# Current receiving and LPN
+<a name="current-receiving-and-lpn"></a>
+# Приёмка и LPN
 
-This page records implemented receiving and putaway behavior.
+Здесь описано реализованное поведение приёмки и размещения.
 
-## Sources and WMS orders
+<a name="sources-and-wms-orders"></a>
+## Документы-источники и ордера WMS
 
-One WMS receiving order has its own ID, immutable human-readable `yyMMdd-HHmmss`
-number, and fixed warehouse. The number starts from the creation second in the
-WMS server's local time zone; if occupied, creation takes the next free second
-under a transaction lock. The actual `CreatedAtUtc` remains unchanged by a
-number collision. It may combine
-several distinct 1C documents identified by `Ref_Key`. Web can create the order
-from free sources; Mobile creates it from the first scanned document and attaches
-subsequent scans to the unfinished order. A linked document can open its WMS order.
-The mobile queue does not load a list of free 1C documents. Active source links
-retain history. If the selected sources exactly match all active links of one
-existing order, creation returns that order. Creation records the acting user,
-source versions, command receipt, and audit event in the same transaction.
-Repeating the same request ID returns its original order without another
-creation event.
-Receiving notifications update only the 1C source mirror and the current plan
-of an already linked WMS order; they never create a WMS order.
-The latest successful version supplies each source's own number, date, sender,
-warehouse and business operations, and basis document in order details. Their
-display values remain properties of individual sources.
-The order also stores the common 1C sender GUID independently of the sender
-reference type. Creation and attachment require a valid sender GUID and reject
-documents from a different sender. After the first posted receiving LPN the
-sender stays fixed even if all sources are detached, the LPN is deleted, or the
-order is reopened. Before the first posted LPN, detaching the last source clears
-the sender so another sender may be selected. Existing orders without a
-confirmed sender need separate data review before new attachment.
+### Создание и номер ордера
 
-Successful source checks retain separate source lines and immutable versions.
-The current plan sums known contributions by SKU. An unposted, deleted, or
-different-warehouse source contributes zero. An unresolved quantity or metadata
-makes only the affected known SKU plan unknown; valid plans for other SKUs
-remain visible. Former SKU rows remain stored with zero when their contribution
-disappears, preserving fact, zero confirmations, and open LPN work. The current
-Mobile plan/fact list shows only SKU from the latest versions of linked
-sources or active closed LPNs; former SKU without either is hidden. The Web
-plan/fact table also shows a stored SKU while it has an open LPN, with its
-current plan and stored fact state. A posted
-SKU without a current source line remains visible with known plan zero and its
-fact. Newly known rows are added. An identical check does not advance
-the order revision. A failed check records the error and retains the last
-successful version and plan. Source changes do not rewrite the WMS warehouse,
-fact, LPNs, movements, or lifecycle status.
-If a linked 1C document changes its sender or loses a valid sender GUID,
-its new version is rejected as a failed check; the previously accepted version
-and plan remain in force.
+Приходный ордер WMS имеет собственный идентификатор, неизменяемый читаемый
+номер `yyMMdd-HHmmss` и фиксированный склад. Номер формируется из секунды
+создания в локальном часовом поясе сервера WMS. Если этот номер занят, создание
+берёт следующую свободную секунду под транзакционной блокировкой. Фактическое
+значение `CreatedAtUtc` при совпадении номеров сохраняется. Один ордер может
+объединять несколько различных документов 1С, идентифицируемых по `Ref_Key`.
+В Web ордер создаётся из свободных документов-источников. Mobile создаёт его из
+первого отсканированного документа и присоединяет последующие сканы к
+незавершённому ордеру. Из связанного документа можно открыть его ордер WMS.
+Связи с
+источниками сохраняют историю. Если выбранные источники точно совпадают со
+всеми активными связями одного существующего ордера, создание возвращает этот
+ордер. Создание в одной транзакции фиксирует сотрудника, версии источников,
+квитанцию команды и событие аудита. Повтор того же идентификатора запроса
+возвращает исходный ордер без нового события создания.
 
-An Operator may attach a freshly checked source through Mobile to an
-unfinished order when its warehouse matches. An Operator may detach one through
-Mobile before the first posted receiving LPN. Web source changes require Manager
-and a matching preview token, including before the first posted LPN. After
-completion, the Web-channel command permits attachment and detachment with the
-same Manager requirement. Detaching the last source retains the order and its stored
-SKU rows with zero plan. Web Managers can check all linked sources again,
-including on a completed order; the view distinguishes an empty source list,
-last successful checks, and latest attempt errors. Source changes and manual
-checks retain command audit.
-The Manager-only source-composition preview checks the target and shows changed
-SKU plans before and after, posted fact, and projected excess without changing
-the order, fact, or movements. For attachment
-it first refreshes the free 1C source. The returned state token covers the order
-revision, active links, source versions, and target link.
-Stale Web preview state, including a changed fact, is rejected before its changes
-are saved. The Web order shows current discrepancies separately from preserved
-cycle snapshots and exposes manual source attachment/detachment audit with the
-document, actor, and time. Command receipt replay still returns the original
-result. Mobile source changes retain their existing
-request and receipt behavior.
+### Источники и отправитель
 
-The Mobile LPN editor lists current order SKU from the order view and offers
-manual search of the synchronized catalog by name, code, or barcode. A scanned
-barcode resolves against the entire catalog. Adding a catalog SKU creates one
-stored order row with known plan zero and unchecked fact; it enters the current
-plan/fact list when it appears in a linked source or a receiving LPN is posted.
-Repetition does not duplicate it. Later source checks can update that row's plan.
-The Mobile order response also reports whether each current SKU has a barcode.
-An Operator participating in the active cycle can add a scanned barcode for a
-current order SKU through the Mobile API. The command trims and validates the
-value, rejects a value assigned to another SKU with that SKU identified, and
-records a local association, audit event, and replay receipt together. An
-existing pair is left unchanged. The new pair is immediately available to SKU
-lookup and does not change stock facts or write to 1C. A concurrent order-state
-change rejects the save; barcode imports and manual writes share a database
-lock.
+Уведомления о приёмке обновляют только проекцию источника 1С и текущий план
+уже связанного ордера WMS. Ордер создаётся отдельной складской операцией.
+Последняя успешная версия определяет собственный номер, дату, отправителя,
+склад, хозяйственные операции и документ-основание каждого источника в
+карточке ордера. Эти отображаемые сведения относятся к отдельным источникам.
+Ордер также хранит общий GUID отправителя 1С независимо от типа ссылки на
+отправителя. При создании и присоединении требуется действительный GUID
+отправителя. Документы от другого отправителя отклоняются. После первого
+проведённого LPN приёмки отправитель остаётся фиксированным, даже если все
+источники отсоединены, LPN удалён или ордер возобновлён. До первого проведённого
+LPN отсоединение последнего источника очищает отправителя, и можно выбрать
+другого. Существующие ордера без подтверждённого отправителя требуют отдельной
+проверки данных перед новым присоединением.
 
-## Cycle and receiving work
+### План, факт и проверка источников
 
-The active WMS order lifecycle is ready for receiving, in receiving, or received.
-Joining checks linked sources and their posting, deletion mark, and warehouse.
-The first current-cycle participant selects an active unlocked Receiving
-location in the fixed warehouse. Later participants use that same location.
-Joining does not write to 1C. Mobile lists unfinished WMS orders for the
-selected warehouse; the order screen shows plan and fact separately.
+Успешные проверки сохраняют отдельные строки источника и создают новую
+неизменяемую версию только при изменении содержимого. Текущий план суммирует известные количества по SKU.
+Непроведённый, удалённый или относящийся к другому складу источник даёт ноль.
+Неразрешённое количество или метаданные делают план неизвестным только для
+затронутого известного SKU. Действительные планы других SKU остаются видимыми.
+Прежние строки SKU сохраняются с нулевым планом, когда их вклад исчезает, с
+сохранением факта, подтверждений нуля и работы с открытыми LPN. Текущий список
+план-факт в Mobile показывает только SKU из последних версий связанных
+источников или из действующих закрытых LPN. Прежний SKU без обоих признаков
+скрывается. Таблица план-факт Web также показывает сохранённый SKU с открытым
+LPN, текущим планом и состоянием сохранённого факта. Проведённый SKU без
+актуальной строки источника остаётся видимым с известным нулевым планом и своим
+фактом. Новые известные строки добавляются. Проверка неизменившегося источника
+сохраняет ревизию ордера. Неудачная проверка записывает ошибку и сохраняет
+последнюю успешную версию и план. Изменения источника сохраняют ранее
+зафиксированные склад WMS, факт, LPN, движения и жизненный статус ордера.
+Если документ 1С сменил отправителя или утратил действительный GUID отправителя,
+новая версия отклоняется как неудачная проверка. Продолжают действовать прежняя
+принятая версия и план.
 
-An Operator participating in the current cycle binds an issued label to an open
-receiving LPN. Its order,
-creator, responsible user, creation time, and original receiving location are
-retained. The code cannot be reused for another order, and one employee may
-hold several open LPNs. An open receiving LPN has at most one current SKU row
-with an absolute nonnegative quantity and optional expiration date. The
-responsible Operator may edit or cancel it, including after editing; an Operator
-with Manager may edit or cancel another user's open LPN in Mobile. Drafts and
-cancellation do not post stock. An Operator in the current cycle may explicitly
-confirm a SKU as checked zero when no active LPN contains it. An absent fact
-remains unchecked.
+### Изменение состава источников
 
-The responsible Operator or an Operator with Manager may clear the current SKU,
-quantity and expiration date from an open LPN. Clearing requires the LPN revision
-shown to the user; a stale revision is rejected. The former item remains marked deleted
-for audit, while the LPN stays open and can receive another SKU. Clearing does
-not post stock or change the order's received fact.
+Оператор через Mobile может присоединить только что проверенный документ-источник
+к незавершённому ордеру при совпадении склада и отсоединить его до первого
+проведённого LPN приёмки. В Web изменение источников требует роли `Manager` и
+совпадающего токена предварительного просмотра, в том числе до первого
+проведённого LPN. После завершения ордера команда Web допускает присоединение
+и отсоединение с тем же требованием роли `Manager`. При отсоединении последнего
+источника ордер и его сохранённые строки SKU остаются с нулевым планом.
+Менеджер в Web может повторно проверить все связанные источники, в том числе
+для завершённого ордера. Представление различает пустой список источников,
+последние успешные проверки и ошибки последней попытки. Изменения источников
+и ручные проверки сохраняют аудит команды.
 
-Closing requires one SKU and a positive quantity. It checks every linked 1C
-source first and uses the current plan when that succeeds. On a failed check it
-uses the last numeric plan, marked unconfirmed. Plan excess or an unknown plan
-requires Manager in addition to Operator in Mobile. The close posts one receipt
-at the LPN's original Receiving location, updates the order's checked fact from
-closed LPNs, and commits movement, audit, and command receipt together. Concurrent changes to its
-decision inputs reject all staged effects. A closed LPN cannot reopen.
-When every source has been detached during an active cycle, the known plan is
-zero; closing a positive LPN then requires Manager in addition to Operator in
-Mobile. A Web Manager may close an open LPN through the same posting command
-after confirming the saved SKU, quantity, and date. If the LPN changed since it was
-displayed for confirmation, Web closing is rejected and requires a refresh.
+Предварительный просмотр состава источников, доступный менеджеру, проверяет
+целевой документ и показывает изменившиеся планы SKU до и после операции,
+проведённый факт и прогноз превышения плана. Просмотр сохраняет ордер, факт и
+движения. При присоединении он сначала обновляет свободный источник 1С.
+Выданный токен состояния охватывает ревизию ордера, активные связи, версии
+источников и целевую связь. Устаревший предварительный просмотр Web, в том
+числе при изменении факта, отклоняется до сохранения изменений. Ордер Web
+показывает текущие расхождения отдельно от сохранённых снимков циклов и
+показывает аудит ручного присоединения и отсоединения источника с документом,
+сотрудником и временем. Повтор по квитанции команды возвращает исходный
+результат. Изменения источников в Mobile сохраняют действующие правила
+запросов и квитанций.
 
-The local SKU expiration-tracking flag belongs to WMS. A Web Manager can switch
-it with an audit event; catalog imports preserve it. Saving an LPN item or
-closing its LPN requires an explicit date when the SKU flag is enabled. Any
-supplied date must be at or after the current UTC day.
-Closing rechecks a saved date even when the flag is off. Saved dates survive a
-later flag change and keep their stock groups separate.
+### Добавление SKU и штрихкодов
 
-A current-cycle Operator in Mobile or Manager in Web can complete an order when
-no receiving LPN is open. Completion tries to check every linked source, then
-stores an immutable snapshot of that cycle's stored plan/fact rows, source versions, and check
-failure. Discrepancy or unchecked fact does not require Manager approval.
-Completion posts no stock and does not write to 1C. A Web Manager may reopen a
-completed order as a new cycle with a new location and participant set. Earlier
-cycle snapshots, participants, and closed LPNs remain in history; current plan
-and fact can change independently of those snapshots.
+Редактор LPN в Mobile показывает текущие SKU ордера и позволяет вручную искать
+по наименованию, коду или штрихкоду во всём синхронизированном справочнике.
+Отсканированный штрихкод также разрешается по всему справочнику. Добавление
+SKU из справочника создаёт одну сохранённую строку ордера с известным нулевым
+планом и непроверенным фактом. Она появляется в текущем списке план-факт, когда
+SKU присутствует в связанном источнике или проведён LPN приёмки. Повтор
+действия сохраняет единственную строку. Последующие проверки источника могут
+обновить её план. Приёмка позволяет участнику текущего цикла
+добавить штрихкод текущего SKU по [общим правилам штрихкодов](integration.md#локальные-штрихкоды).
 
-## Putaway and corrections
+<a name="cycle-and-receiving-work"></a>
+## Цикл и выполнение приёмки
 
-Mobile starts putaway from its independent LPN screen by scanning a closed
-receiving LPN, including before order completion. Receiving screens do not
-offer putaway actions. Mobile takes the single active SKU directly from the
-LPN. The operator confirms a positive quantity and scans a destination.
-The command moves that quantity from the LPN's original Receiving
-location to an active unlocked Storage or Reserve location in the same warehouse. It
-checks both the unplaced quantity of that LPN and physical source balance,
-retains its SKU and expiration date, and commits the linked movement, history,
-audit, and command receipt together. The same commit records the placement fact
-for the [replenishment dispatcher](inventory.md#replenishment).
-Receiving orders have no placement status
-or order-level putaway command. The destination also follows the
-[Storage location SKU-mixing rule](inventory.md).
-On the Mobile quantity screen, editing or focusing an amount revokes its
-confirmation. Finishing input or choosing the entire remainder confirms a
-valid positive amount. Scans queued before confirmation cannot post. After a
-conflict, an insufficient remainder revokes confirmation. Busy or uncertain
-commands use the shared explicit retry flow. A rejected destination leaves the
-confirmed quantity available for another scan.
+### Начало цикла и участие
 
-The destination suggestions show active unlocked Storage and Reserve locations with
-positive stock of the LPN's SKU first, then locations with a retained zero
-balance row for that SKU and no nonzero balances. Locations with negative
-balances are not presented as empty; other empty locations are omitted. A
-location that prohibits multiple SKUs is omitted while another nonzero SKU
-remains in it. A location
-with no `PickSequence` follows locations with a sequence; ties use address and
-location ID. Suggestions are snapshots; an eligible cell may also be scanned
-when absent from the list. Posting rechecks destination purpose, SKU-mixing
-permission, topology and lock. The Mobile putaway barcode context
-accepts Storage and Reserve destinations; the Storage context used by other
-operations remains restricted to Storage. Capacity and storage groups do not
-participate.
+Активный жизненный цикл ордера WMS включает состояния готовности к приёмке,
+приёмки и завершённой приёмки. При присоединении проверяются связанные
+источники, их проведение, пометка удаления и склад. Первый участник текущего
+цикла выбирает активную неудерживаемую ячейку зоны `Receiving` на фиксированном
+складе. Последующие участники используют ту же ячейку. Присоединение ведётся
+внутри WMS. [Рабочее место приёмки](clients.md#mobile-receiving).
 
-A Web Manager may correct a closed receiving LPN's quantity, including after
-order completion, until its first putaway. The nonnegative replacement keeps
-its SKU and expiration date. The difference posts at the original Receiving
-location and updates the order fact. An increase is rejected if the saved date
-has expired or the current SKU flag requires a date that the LPN lacks; a
-decrease remains available. Any putaway blocks correction.
+### Открытые LPN и физический факт
 
-Before deleting a closed LPN, Web previews its receipt, corrections, and
-putaways in reverse order with original addresses and dates, plus forecast
-balances. A Manager confirms that exact snapshot; changed history or balance
-requires a new preview. A negative forecast needs explicit confirmation.
-Deletion posts one linked reversal per own movement, retains independent stock
-operations, marks the LPN Deleted, and recalculates the order fact. With no
-other closed LPN for that SKU, the fact returns to checked zero only when an
-earlier explicit zero confirmation exists; otherwise it is unchecked. Deleted
-LPNs and their history remain visible.
+Оператор текущего цикла привязывает выпущенную этикетку к открытому LPN
+приёмки. Сохраняются ордер, создавший и ответственный сотрудник, время
+создания и исходная ячейка приёмки. Код нельзя повторно использовать для
+другого ордера. Один сотрудник может держать несколько открытых LPN.
+Открытый LPN приёмки содержит не более одной текущей строки SKU с абсолютным
+неотрицательным количеством и необязательной датой срока годности.
+Ответственный оператор может исправить или отменить LPN, в том числе после
+редактирования. Оператор с ролью `Manager` может в Mobile исправить или
+отменить чужой открытый LPN. Черновики и отмена сохраняются без складского
+проведения. Оператор текущего цикла может явно подтвердить проверенный ноль
+для SKU, которого нет ни в одном действующем LPN. Отсутствующий факт остаётся
+непроверенным.
 
-A Web Manager may delete a receiving order in any active lifecycle state only
-when none of its assigned LPNs has ever had a putaway, including an LPN already
-marked Deleted. The order remains with its number, terminal Deleted status,
-deletion actor and time. All assigned open, closed, and cancelled LPNs become
-Deleted; previously deleted LPNs keep their original deletion actor and time.
-Outstanding receipt and correction movements are compensated by linked reversal
-movements, preserving the original movements and turnover history. Existing
-reversals are not repeated. The command updates balances and turnover, resets
-current SKU fact according to remaining closed LPNs and explicit zero
-confirmations, clears the current source plan, detaches all active 1C source
-links, and records audit and command receipt in one transaction. It does not
-write to 1C. Detached documents can be used in a new WMS order.
+Ответственный оператор или оператор с ролью `Manager` может очистить текущие
+SKU, количество и дату из открытого LPN. Для очистки нужна ревизия LPN,
+отображённая пользователю. Устаревшая ревизия отклоняется. Прежняя строка
+остаётся помеченной удалённой для аудита. LPN остаётся открыт для другого SKU.
+Очистка выполняется без складского проведения и изменения принятого факта
+ордера.
 
-The Manager previews all LPNs, outstanding reversals, and one combined balance
-forecast before confirmation. A negative final balance needs explicit
-acknowledgement. A changed order, LPN, link, movement, or affected balance
-invalidates the preview; repeating the same request ID returns its original
-result. Deleted orders remain readable in Web but accept no new receiving,
-source, or putaway work. Mobile excludes them from work lists and direct work
-reads.
+### Проведение прихода
 
-## LPN issuance
+Закрытие требует одного SKU и положительного количества. Сначала команда
+проверяет все связанные источники 1С и при успехе использует текущий план.
+При неудачной проверке применяется последний числовой план с отметкой
+неподтверждённого плана. Превышение плана или неизвестный план в Mobile требует
+роли `Manager` дополнительно к `Operator`. Закрытие проводит один приход в
+исходной ячейке приёмки LPN, обновляет проверенный факт ордера по закрытым LPN
+и совместно сохраняет движение, аудит и квитанцию команды. Параллельное
+изменение данных, на которых основано решение, отклоняет все подготовленные
+эффекты. Закрытый LPN остаётся закрытым.
+Если все источники отсоединены в активном цикле, известный план равен нулю.
+Закрытие положительного LPN в Mobile тогда требует `Manager` дополнительно к
+`Operator`. Менеджер в Web может закрыть открытый LPN той же командой
+проведения после подтверждения сохранённых SKU, количества и даты. При
+изменении LPN с момента отображения для подтверждения закрытие через Web
+отклоняется и требуется обновить данные.
 
-`LicensePlateNumber` is the issued-number entity; `lpn` is an acceptable local
-abbreviation. Its stored `Code` is used for display, Code 128 barcode payload,
-and printed text: `LPN` followed by exactly twelve digits. It is an internal
-WMS code, with no GS1/SSCC claim. SQL Server allocates it from a global,
-non-cycling sequence. Codes are unique and gaps are allowed.
+### Срок годности
 
-The Web [LPN list](clients.md#web-lpn-list) issues 1–500 labels and supports
-searching, printing and Manager deletion under the
-[LPN access rules](identity.md#identity-and-access).
-Issuance saves the batch, labels, one issuance audit event, and the command
-receipt atomically. Replay returns the same batch. Printing reads persisted
-codes without allocating more or changing stock.
+Локальный признак учёта срока годности SKU принадлежит WMS. Менеджер в Web
+может переключать его с записью аудита. Импорты справочников сохраняют этот
+признак. При включённом признаке сохранение строки LPN или закрытие его LPN
+требуют явно указанной даты. Любая указанная дата должна быть не ранее
+текущего дня UTC. Закрытие повторно проверяет сохранённую дату даже при
+отключённом признаке. Сохранённые даты переживают последующее изменение
+признака и сохраняют отдельные группы остатков.
+
+### Завершение и возобновление цикла
+
+Оператор текущего цикла в Mobile или менеджер в Web может завершить ордер при
+отсутствии открытых LPN приёмки. Завершение пытается проверить все связанные
+источники, затем сохраняет неизменяемый снимок сохранённых строк план-факт
+этого цикла, версий источников и ошибки проверки. Для расхождения или
+непроверенного факта подтверждение менеджера при завершении не требуется.
+Завершение фиксирует решение о цикле приёмки внутри WMS без складского
+проведения. Менеджер в Web может возобновить завершённый ордер новым циклом с
+новой ячейкой и составом участников. Снимки прежних циклов, участники и
+закрытые LPN остаются в истории. Текущие план и факт могут меняться независимо
+от этих снимков.
+
+<a name="putaway-and-corrections"></a>
+## Размещение и исправления
+
+### Размещение принятого товара
+
+Mobile начинает размещение с самостоятельного экрана LPN по сканированию
+закрытого LPN приёмки, в том числе до завершения ордера. Экраны приёмки не
+предлагают размещение. Mobile получает единственный действующий SKU прямо из
+LPN. Оператор подтверждает положительное количество и сканирует назначение.
+Команда перемещает это количество из исходной ячейки приёмки LPN в активную
+неудерживаемую ячейку хранения или комплектации того же склада. Проверяются
+неразмещённое количество LPN и физический остаток в источнике, сохраняются
+SKU и дата срока годности. Связанное движение, история, аудит и квитанция
+команды фиксируются совместно. Та же транзакция записывает факт размещения
+для [диспетчера подпитки](inventory.md#replenishment). У приходного ордера
+нет статуса размещения или команды размещения на уровне всего ордера.
+Назначение также подчиняется
+[правилу смешения SKU в ячейке](inventory.md#cell-holds-and-sku-mixing).
+
+### Рекомендации адресов
+
+Рекомендации назначения сначала показывают активные неудерживаемые ячейки
+хранения и комплектации с положительным остатком SKU из LPN, затем ячейки с
+сохранённой нулевой строкой этого SKU при отсутствии ненулевых остатков.
+Ячейки с отрицательными остатками не показываются как пустые. Другие пустые
+ячейки не предлагаются. Ячейка, запрещающая несколько SKU, исключается при
+наличии другого ненулевого SKU. Ячейки с `PickSequence` идут перед ячейками без
+него, при совпадении используется адрес и идентификатор ячейки. Рекомендации
+представляют снимок состояния. Можно отсканировать допустимую ячейку, даже если
+её нет в списке. Проведение повторно проверяет назначение, разрешение смешения
+SKU, топологию и удержание. Контекст сканирования Mobile при размещении
+принимает назначения `Storage` и `Reserve`. Контекст `Storage`, используемый
+другими операциями, остаётся ограниченным зоной `Storage`. Вместимость и
+группы хранения в этих правилах не участвуют.
+
+### Исправление и удаление LPN
+
+Менеджер в Web может исправить количество закрытого LPN приёмки, в том числе
+после завершения ордера, до первого размещения. Неотрицательное новое
+количество сохраняет SKU и дату LPN. Разница проводится в исходной ячейке
+приёмки и обновляет факт ордера. Увеличение отклоняется, если сохранённая дата
+истекла или текущий признак SKU требует отсутствующую у LPN дату. Уменьшение
+остаётся доступным. Любое размещение блокирует исправление.
+
+Перед удалением закрытого LPN система в Web показывает предварительный
+просмотр его приёмки, корректировок и размещений в обратном порядке с исходными
+адресами и датами, а также прогноз остатков. Менеджер подтверждает именно этот
+снимок. Изменение истории или остатков требует нового просмотра. Отрицательный
+прогноз требует явного подтверждения. Удаление проводит одно связанное
+сторнирующее движение для каждого собственного движения LPN, сохраняет
+независимые складские операции, помечает LPN удалённым и пересчитывает факт
+ордера. При отсутствии других закрытых LPN для данного SKU факт возвращается
+к проверенному нулю только при наличии прежнего явного подтверждения нуля.
+Иначе факт остаётся непроверенным. Удалённые LPN и их история видны.
+
+### Удаление ордера
+
+Менеджер в Web может удалить приходный ордер в любом активном состоянии
+жизненного цикла только если ни у одного назначенного ему LPN никогда не было
+размещения, включая уже удалённые LPN. Ордер сохраняет номер, конечный статус
+`Deleted`, сотрудника и время удаления. Все назначенные открытые, закрытые и
+отменённые LPN становятся удалёнными. Ранее удалённые LPN сохраняют прежнего
+сотрудника и время удаления. Незакрытые компенсациями движения приёмки и
+корректировки компенсируются связанными сторнирующими движениями с сохранением
+исходных движений и истории оборотов. Выполненные сторно не дублируются.
+Команда в одной транзакции обновляет остатки и обороты, пересчитывает текущий
+факт SKU по оставшимся закрытым LPN и явным подтверждениям нуля, очищает текущий
+план источников, отсоединяет все активные связи с 1С, записывает аудит и
+квитанцию команды. Операция выполняется внутри WMS. Отсоединённые документы
+можно использовать в новом ордере WMS.
+
+Перед подтверждением менеджер просматривает все LPN, предстоящие сторно и
+единый совокупный прогноз остатков. Отрицательный итоговый остаток требует
+явного подтверждения. Изменение ордера, LPN, связи, движения или затронутого
+остатка делает просмотр недействительным. Повтор того же идентификатора запроса
+возвращает исходный результат. Удалённые ордера остаются доступными для чтения
+в Web и недоступны для новых операций приёмки, источников и размещения. Mobile
+исключает их из рабочих списков и непосредственного доступа для выполнения
+работ.
+
+<a name="lpn-issuance"></a>
+## Выпуск LPN
+
+`LicensePlateNumber` — сущность выданного номера, `lpn` — допустимое локальное
+сокращение. Её сохранённый `Code` используется для отображения, значения
+штрихкода Code 128 и печатного текста. Формат — `LPN`, за которым следуют ровно
+двенадцать цифр. Это внутренний код WMS, без заявления соответствия GS1/SSCC.
+SQL Server выделяет его из глобальной незакольцованной последовательности.
+Коды уникальны, допускаются пропуски.
+
+В [списке LPN Web](clients.md#web-lpn-list) можно выпустить 1–500 этикеток,
+выполнить поиск, печать и удаление менеджером согласно
+[правилам доступа к LPN](identity.md#identity-and-access). Выпуск атомарно
+сохраняет пакет, этикетки, одно событие аудита выпуска и квитанцию команды.
+Повтор возвращает тот же пакет. Печать читает сохранённые коды без выдачи новых
+и изменения остатков.

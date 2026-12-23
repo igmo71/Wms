@@ -1,21 +1,22 @@
 # Wms.Tests
 
-`Wms.Tests` is the only automated test project and uses xUnit.
-The [testing policy](../.specify/memory/architecture.md#testing-strategy) defines when a
-test is necessary and how to keep verification minimal.
+`Wms.Tests` — единственный проект автоматических тестов. Он использует xUnit.
+[Стратегия тестирования](../.specify/memory/architecture.md#стратегия-тестирования)
+определяет, когда нужен тест и как ограничить объём проверки.
 
-Run commands from the repository root on Windows with the project's .NET SDK
-and SQL Server LocalDB (`MSSQLLocalDB`) available. SQL tests create a uniquely
-named temporary database, apply migrations and delete it during fixture cleanup.
+Выполняйте команды из корня репозитория в Windows. Нужны .NET SDK проекта
+и экземпляр SQL Server LocalDB `MSSQLLocalDB`. Тесты с SQL создают временную
+базу с уникальным именем, применяют миграции и удаляют базу при очистке
+тестовой фикстуры.
 
-The developer runs builds and tests; Codex runs them only on explicit request.
-For a focused check, replace the placeholder with the selected test method name:
+Сборки и тесты запускает разработчик. Codex выполняет их по явной просьбе.
+Для запуска отдельного теста подставьте имя метода вместо `<TestMethodName>`.
 
 ```powershell
 dotnet test Wms.Tests/Wms.Tests.csproj --filter "FullyQualifiedName~<TestMethodName>"
 ```
 
-For an agreed full-suite checkpoint:
+Для согласованного запуска полного набора используйте следующую команду.
 
 ```powershell
 dotnet test Wms.Tests/Wms.Tests.csproj

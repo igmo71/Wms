@@ -1,1037 +1,1108 @@
-# Current client behavior
-
-This page describes the implemented Web and Mobile interfaces.
-
-## Shared behavior
-
-Web and Mobile use `SKU` and `LPN` in user-facing labels and messages. LPN
-status wording treats the number as masculine (for example, «Открыт» and
-«Закрыт»). Integration identifiers and 1C field names retain their source names.
-SKU lists and SKU search results in Web and Mobile default to ascending displayed
-SKU name. Server-paged views apply that order before paging. Web grids honor an
-explicit sort chosen by the user. Lists of inventory movements and other event
-history retain their event order.
-Search fields provide a clear button. Clearing removes the current search
-filter or resets the search results when a query is required.
-SKU quantity editors accept manual decimal entry and provide controls that add
-or subtract one unit. Web uses numeric spin buttons and the warehouse queue fact
-editor offers adjacent increment and decrement buttons. TSD places a minus and
-plus button around the quantity field. Increasing an empty field enters one,
-and decreasing is bounded at zero. TSD prevents an increment past the known
-quantity limit for putaway, transfers, replenishment, whole-pallet picking and
-a return from picking. The controls follow the editor's availability and
-pending-command state. In putaway, a button adjustment confirms the edited
-quantity and enables the destination scan when the quantity is valid.
-The Web SKU catalog and document views preserve spaces in displayed SKU names
-so operators can copy a name into the catalog search. The catalog matches a
-substring of the stored name, including its spaces, before server paging.
-
-Administrators open «Переход со старой WMS» from «Конфигурация». They review
-and confirm topology first, then select an XLSX file to preview and confirm
-opening stock after SKU synchronization. The page lists blocking issues by
-reason and shows warnings for mixed cells that need manual correction.
-The Administrator acknowledges the warnings before confirming. The saved
-protocol includes each stage's source hash, actor, time, accepted and excluded
-counts, approved exceptions, and each imported mixed cell's current violation
-status. It is available after selecting the warehouse again. A new stock preview
-requires selecting the file again. See the
-[opening stock rules](inventory.md#opening-stock-cutover).
-
-Operator SKU cards and lists in receiving, putaway, picking and mobile stock
-information provide an «i» action for
-[availability for new work](inventory.md#stock-availability) by cell
-and expiration group in the selected warehouse. The report shows the accounting
-balance separately when it differs from «Доступно». The unit appears once or is
-marked unknown. The Web receiving plan and LPN rows use the same view. In Web
-shipping, «План - Факт»
-and the selected 1C shipping document's SKU table open it from their first column.
-Mobile reads it through an Operator-only endpoint; Web uses the shared
-application availability query with the same role check.
-
-Mobile is online-only. Urovo ScanWedge intent input and the ML Kit camera
-fallback implement one scanner boundary; operational screens prefer the
-embedded scanner when available. Manual SKU search, where present, uses name,
-code, or barcode and rejoins the same operation as scanning. Decimal 1C GUID
-barcodes accept and normalize leading zeroes.
-
-The receiving putaway destination scan accepts Комплектация and Хранение cells.
-
-The Urovo ScanWedge profile must emit barcode data through its broadcast Intent
-only. Simultaneous keyboard-wedge output is disabled because its trailing Enter
-can activate a focused UI action after the Intent scan has already navigated.
-Scanner-driven pages ignore queued scan callbacks from a previous period of
-page activity, including after leaving and returning to the same live page.
-
-### Document status and quantity comparisons
-
-Operational document lists and details in Web and Mobile use status symbols
-alongside the workflow's status text when space allows. Compact lists can place
-the symbol next to the number with a screen-reader description. The blue «◇»
-means waiting, amber «○» means in progress, and green «✓» means completed.
-Red «⚠» signals a failed check or exchange that needs attention, «⊘» a
-cancellation, and «×» a deletion. Outlined symbols use bold weight for legibility.
-Shipping keeps the assembly status and its 1C exchange status distinct.
-
-A green «✓» beside a recorded fact marks a match with the workflow's target.
-Receiving uses the active plan, picking the assembly plan, and inventory
-counting the expected physical shelf quantity. A recorded zero can match, and
-an empty fact is distinct from a recorded zero. Receiving also shows «≠» for
-a checked difference and «?» for an unchecked fact.
-
-### Mobile document screens
-
-The navigation title next to Back shows the workflow name on the main screen,
-usually its document list. The document and its working pages add the document
-number to that title. A short heading inside the page can identify a step when
-the content alone does not make it clear. Document navigation titles are
-left-aligned. Where the screen shows both status and
-operator, the first row places status on the left and the operator's name on
-the right. The name uses the space that remains after the status.
-Receiving and picking use the SKU list's text size for the status row.
-
-Work lists scroll above the fixed action area. Document sections occupy fixed
-positions in the lower navigation bar. The current section is visible and
-disabled, and the document number and status identify the open document.
-Section buttons in receiving and picking share the same type and dimensions.
-Available section buttons use the same theme colors as primary actions.
-Disabled buttons use the app's shared gray palette. Section icons are
-contrasted with their current background in both themes. Pending or
-unavailable work can disable other sections too. When an action
-takes time, a native activity spinner appears by the actions with any operation
-error. Swipe refresh uses its own native spinner. Camera
-actions use a barcode icon with a text label. SKU availability actions use the
-same information icon in receiving, putaway and picking.
-
-When the server confirms the final action and the operator has no next step
-in the document, Mobile goes straight back to the refreshed work list.
-The workflow can still ask for confirmation before submitting the action.
-
-Receiving shows progress by the number of current SKU lines with recorded fact.
-Inventory counting shows counted lines out of the total. Replenishment shows
-the order, actual transferred quantity and remaining contributions. Task detail
-includes a progress bar when the ordered quantity is positive.
-
-## Web topology
-
-Managers open «Топология» from «Справочники». The tree renders visible rows
-in a scrollable viewport. «Только мульти-SKU» displays cells permitting several
-SKUs with their expanded parent paths and follows the deactivated-cell filter.
-For an active Комплектация or Хранение cell, the card displays and edits the
-[mixing permission](inventory.md#cell-holds-and-sku-mixing) through the
-«Разрешить несколько SKU» switch. A rejected change restores its saved value.
-A confirmed change refreshes the tree, removing a cell from the
-filtered view when its permission is disabled. Locked cells show their status
-in the tree.
-The selected cell's card shows the lock reason and time, and resolves the
-employee name on selection. A lookup failure leaves the recorded account
-identifier visible.
-
-## Web LPN list
-
-The «LPN» page at `/lpn-labels` lists all label statuses by default and is
-paginated by issuance batch. Each row shows the code, status, linked WMS receiving
-order and warehouse, active SKU, quantity in its base unit, expiration date,
-placement state, responsible employee, closing employee and local closing time,
-and issuance employee and local issuance time. The order number links to its
-card. Missing values use a dash. A selected SKU without a date shows «Не указан».
-A previously closed LPN shows its historical placement state with «Не размещён»
-when no putaway exists, «Частично размещён» when some quantity was placed, or
-«Полностью размещён» when all was placed. The state survives deletion. Labels
-without a posted receipt show a dash.
-
-Combined filters cover code, LPN status, WMS order number, warehouse, responsible
-employee, SKU name or code, placement state and inclusive local closing dates.
-Selection is applied to matching rows across all batches before pagination.
-Code search updates after a short pause in typing. Entering a complete LPN code
-clears the other filters. A user can clear all filters together. Changing filters
-returns to the first page, as does a successful label issuance with filters reset.
-
-A Manager can delete a closed LPN in a non-deleted receiving order directly from
-the list, using the same [deletion rules](receiving.md#putaway-and-corrections)
-and preview dialog as on the order card. The list reloads with its active filters
-when deletion succeeds. Uncertain confirmation retains the request ID for retry.
-Each label row has A4 and 100 × 50 mm roll print actions, and one shared cell
-offers both formats for the entire batch, even when filters hide some labels.
-
-## Web label printing
-
-LPN and storage location labels open in a separate preview tab. The tab closes
-when the browser's print dialog finishes, including when printing is cancelled.
-The roll layout prints one label per page with the Code 128 barcode
-and LPN number centered on the label. The printer handles the gap between
-labels through its media settings.
-
-## Inventory count
-
-Web and TSD «Инвентаризация» show signed accounting stock, confirmed picks
-awaiting shipment, expected shelf quantity and counted fact by SKU and
-expiration group. Open drafts also show current route reservations and cell
-hold information. The displayed expected shelf quantity has a minimum of zero.
-
-Web provides a history of count documents with a calendar period, warehouse,
-zone, address area, employee, SKU, status and discrepancy filters. A fresh
-open uses the available default warehouse from the user's profile and the
-current calendar month. The all-warehouses selection and applied filters
-survive navigation to the document and back. The open-drafts filter includes
-older unfinished counts. History totals count posted documents, distinct cells,
-and posted documents with and without discrepancies within the selection.
-When filtering by SKU, discrepancy indicators and totals refer to that SKU.
-The read-only document card shows all item groups, opening and posting actors,
-available audit events and posted correcting movements. A Manager can delete
-an open draft after confirmation and retry an uncertain deletion with its
-original request. The card warns of held-cell shipment restrictions when there
-are confirmed picks.
-
-The coverage view uses the active count-eligible cells in the selected
-warehouse, zone and address area, including empty cells. It counts distinct
-cells with a posted count during the selected period, shows the number of
-counts in each cell and the last posted count across the available history.
-The coverage total is independent of the displayed All, Counted or Missed
-mode and of employee or SKU selection. Current open drafts show their latest
-recorded action and link to the document. Other holds and unresolved shortages
-are displayed together with their reasons. These cells remain in the coverage
-denominator. Print lists all missed cells in address order with their current
-state and formation time, regardless of the visible table page.
-
-The discrepancies view groups nonzero posted count corrections by SKU for the
-calendar period. Shortages sum the absolute negative corrections and surpluses
-sum positive corrections. The net is surplus minus shortage, so a SKU with
-offsetting corrections remains visible even when the net is zero. The affected
-cell count is distinct by cell. Each original count line contributes once,
-including corrections split into several movements. Employee and SKU filters
-are shared with history. Detail shows the underlying cell, warehouse, expiration
-group, signed correction, posting time and employee with a link to the count
-document. Returning restores the selected SKU, filters and detail page.
-
-Each Web count report exports an Excel workbook with the applied filters, all
-matching rows and the relevant totals, independent of screen pagination.
-Coverage respects the selected mode and includes the current cell state.
-Discrepancies exports the full filtered SKU summary and corresponding
-individual count lines in the same workbook and read snapshot, including when
-a SKU's detail is open. Dates and ordinary warehouse quantities are Excel
-values; exceptionally large aggregates that exceed Excel's numeric precision
-retain their exact value as text. Tables exceeding the worksheet row limit
-continue on additional numbered sheets. An exceptionally long list of cell
-shortages continues on a separate shortage-detail sheet.
-
-TSD performs the count. A scan adds one to the confirmed group. When a date is
-required, the operator can choose an existing date, enter the label date or
-select «Срок неизвестен». Manual search opens from the toolbar and can add a
-discovered group and set its quantity. The SKU cards show each quantity on its
-own row and the unit beside the SKU name. Posting, draft deletion and quantity
-confirmation stay below the scrolling content. The loading indicator has a
-fixed space above those actions. Posting opens a read-only, compact preview of
-the same SKU cards. On success, TSD returns to the inventory count list.
-See the [count rules](other-workflows.md#inventory-count).
-
-## Inventory transfer
-
-TSD opens the transfer screen for the selected warehouse. The first cell scan
-shows SKU cards with accounting and available quantities by expiration group.
-The quantity starts with the available balance, and zero excludes that group.
-The second cell scan sets the destination. The route uses the replenishment
-direction icons and large addresses, with a change action beside each cell.
-One confirmation posts the selected
-groups. During an uncertain result, TSD retains the exact request for retry.
-A stale source requires a fresh snapshot and confirmation.
-
-Web «Перемещения» lists posted manual transfers and replenishment steps with
-type, operator, dates, locations, SKU, expiration, quantity and origin.
-Warehouse, period, location, SKU and type filters apply before pagination.
-A manual origin opens all rows of the transfer. A replenishment origin opens
-the posted step, its per-assembly allocation and corrections, with links to the
-contributing assemblies and other steps of the same task.
-## Mobile stock information
-
-The TSD home screen opens «Информация» with the shared warehouse selection.
-The screen accepts a scan from the embedded scanner or camera. A cell barcode
-shows its SKUs with quantities and base units. An SKU barcode shows its cell
-addresses and transit with quantities and one base unit for the SKU. Both lists show
-[accounting balances](inventory.md#stock-information) in the selected warehouse.
-Each SKU row in a cell result offers the shared «i» action to open its
-availability by cell and expiration group in that warehouse. Returning restores
-the cell result and resumes scanning.
-When the same value identifies a cell and one SKU, the operator chooses which
-result to view. A value assigned to multiple SKUs reports ambiguity. A matching
-cell remains readable with that warning. A recognized cell or SKU without
-balances shows «Учётных остатков нет».
-
-## Stock correction
-
-Manual stock correction («Корректировка») is temporarily hidden from the Web
-navigation and the TSD session menu. The Web page remains available at
-`/stock-corrections` under its existing authorization. The TSD page and the
-Mobile API retain their implementation.
-
-The retained TSD screen opens the cell scanner; the Web screen offers warehouse
-and cell selectors. Both screens show each SKU and expiration
-group with accounting stock, confirmed picks, route reservations, shortage blocks
-and free stock. A held cell shows the reason. The user selects a row or finds a
-SKU and chooses its expiration group. TSD accepts barcode scans, and Web searches
-by name, code or barcode. The user enters the quantity and confirms «+ Добавить»
-or «− Списать». After posting, the screen reloads the cell. If the posting
-response is uncertain, the retry sends the same request. See the
-[posting rules](inventory.md#manual-cell-stock-correction).
-
-## Putaway history
-
-Independent putaway starts from its own LPN screen. Scanning opens the quantity
-screen directly with the LPN's SKU, received, placed and remaining quantities,
-expiration date and placement history with cell addresses. The full-remainder
-button shows the remaining quantity. Recommendations show formatted cell
-addresses and current stock of the LPN's SKU. A single destination scan hint
-appears after quantity confirmation. Successful partial placement refreshes the
-remainder, recommendations and history on the same screen and clears the
-quantity input. Full placement returns to the LPN scanner. Scanning an LPN with
-no remaining quantity or an ineligible status opens the same screen read-only.
-If placement succeeds but the refresh fails, the screen offers an explicit
-reload and blocks new placement until the current LPN state is loaded.
-
-Web has a read-only placement history page under «Размещение» for Operator and
-Manager. Its LPN number links to the associated WMS receiving order. It lists
-the actor, LPN, SKU, quantity, destination address, warehouse and local time,
-newest first, with server paging. The page filters
-by inclusive local date range, LPN number, SKU name substring, user name or
-login, and destination cell address; filters can be combined.
-
-## Cell stock statement
-
-«Ведомость» is the first link under «Остатки и Обороты». The form accepts
-a warehouse, both dates, one address or a folder, location types and optional
-SKU selections. The location-type selector supports multiple values, with
-«Хранение» and «Комплектация» selected initially. The address and SKU pickers
-open in dialogs. «Применить» updates the filters on the page. Inline clear
-buttons reset individual filters. The SKU picker searches substrings of the
-name, code, article number and linked barcodes. It shows the total number of
-matching SKUs and lists each match once. The picker preloads the next batch
-as the list approaches it and reuses recent batches within the same search.
-Changing the search starts the list at the top and preserves selected SKUs.
-
-«Сформировать» applies the filters. A filter change clears the previous result.
-The table sorts by column and offers page sizes of 10, 25 and 50. Cell
-addresses stay on one line. For a selected folder, a SKU with one address
-after filtering appears as an address row. A SKU with several addresses
-appears as a collapsed total with address rows available on expansion.
-See the [calculation rules](inventory.md#cell-stock-statement) and
-[access rules](identity.md#identity-and-access).
-
-## Empty cells report
-
-«Отчеты» → «Пустые ячейки» accepts a warehouse, «На дату», an address or folder,
-and one or more location types. The date defaults to today. The initial
-location types are «Хранение» and «Комплектация». Both inventory reports use
-the same virtualized «Адресная область» dialog. «Сформировать» applies the
-filters, and a filter change clears the result. The table shows the address and
-location type, sorts by column and offers page sizes of 10, 25 and 50.
-See the [calculation rules](inventory.md#empty-cells-report) and
-[access rules](identity.md#identity-and-access).
-
-## Mixed stock report
-
-«Отчеты» → «Смешение SKU» shows the address and number of distinct SKUs for each
-cell with a [mixing violation](inventory.md#cell-holds-and-sku-mixing) on the
-selected warehouse. The report can be refreshed and the table supports sorting
-and paging. See [access rules](identity.md#identity-and-access).
-
-## Stock reconciliation report
-
-Web opens «Сверка остатков» from «Отчеты». «Сформировать» and «Обновить» read
-both sources and show their separate read times. The page holds the result in
-server memory. A failed refresh clears the previous result and displays the
-error. The optional warehouse filter lists the imported warehouse catalog and
-defaults to «Все склады». The grid shows only discrepancies by default and
-highlights them in light red. «Показать все строки» also shows matching pairs.
-The grid searches SKU name or code, sorts all displayed columns, defaults to
-ascending SKU name with warehouse as the next key, and pages the filtered rows.
-An SKU missing from the WMS catalog appears by GUID with an explicit label.
-Filters and paging use the loaded result. See the
-[comparison rules](inventory.md#stock-reconciliation) and
-[access rules](identity.md#identity-and-access).
-
-## Web 1C document lists
-
-The receiving and shipping 1C lists use «1С - Приходный ордер на товары» and
-«1С - Расходный ордер на товары» as their page titles. The selected document's
-composition shows its number as the heading and places the SKU availability
-action in the first column where a SKU and warehouse are known.
-The source lists show the sender or recipient above the warehouse, with
-matching two-line column headings.
-Both lists filter by warehouse and displayed queue type using options from
-loaded documents. An unresolved warehouse name uses its ID; receiving can
-also select «Склад не указан» for documents without a warehouse ID. Documents
-without a queue can be found with «Очередность не указана» when present.
-Both lists show the queue icon and name above the saved 1C status and its
-symbol in «Очередь / Статус». That column also carries posting and deletion
-warnings. «Сверка» uses a green check for success, a red error icon for a
-failed attempt, and a neutral question mark before the first check. The
-timestamp appears under the icon. The tooltip describes the result, and the
-selected document shows the error above its saved lines when a check fails.
-
-## Web WMS order details
-
-Receiving and shipping orders use the same style for their collapsible
-sections. «План - Факт» is the first section and opens by default when the
-operator enters an order. Other sections start collapsed and can open
-independently. Section headers show the number of entries in their lists.
-Reloading the same order retains which sections are open. Main actions,
-closure blockers and actions to retry 1C exchange stay above the sections.
-A link to a specific replenishment task also opens «Подпитки» and brings the
-linked row into view.
-
-## Web warehouse queues
-
-«Складские очереди» opens the receiving and shipping boards within the
-account's [warehouse access](identity.md#identity-and-access). The overview
-shows a warehouse filter with «Все склады» selected by default and labels
-each card with its warehouse. Store receiving has «К поступлению», «В работе»
-and «Принят». Store shipping has «Подготовлен», «К отбору» and «Отгружен».
-The monitor displays the initial status of the selected order kind. Both boards
-show four columns in a fixed order on every tab. Receiving uses «Под клиента»,
-«Срочно в продажу», «Просрочено» and «Очередность не указана». Shipping uses
-«Живая очередь», «Собрать к дате», «Собственная доставка» and «Очередность не указана».
-The fourth column also includes unrecognized 1C queue types. Each column has
-an icon, a count and independent vertical scrolling. Empty columns keep their
-width. Narrow screens scroll the board horizontally. Search matches order number.
-The open board reloads its saved projection about every five seconds, preserving the
-selected kind, tab, search and warehouse filter.
-Outlined board cards show the line count, weight and any 1C comment.
-A board comment occupies one line with an ellipsis when needed. Its tooltip and
-the opened order show the full text. Weight uses the stored plan in active
-source statuses and the stored fact in the final status.
-
-Selecting a card opens a separate page with the saved order header and product
-rows, including the SKU article number, quantities, unit and weight. The header
-pairs the number and date with the status symbol and text and displays the total weight
-after the queue type.
-«К очередям» returns to the same selection and
-search. See [source reads](integration.md#warehouse-queue-source-reads).
-
-«Печать» opens a separate A4 sheet and starts the browser print dialog. When
-the dialog closes, the print tab closes and the originating order page returns
-to the same board selection and filters. The sheet contains the order header,
-a Code 128 document barcode and item rows.
-The A4 header places date, warehouse and counterparty on the left, and status,
-queue type and weight on the right. The comment spans the full sheet width.
-It prints plan quantities, or fact for a completed order whose original plan
-is unavailable. The card remains printable after the order leaves the monitor.
-
-The board and order page accept a keyboard scanner. The scanner profile uses
-`F8` as the prefix and `Enter` as the suffix. The browser consumes the framed
-keys before they reach the focused field or its handlers. An unprefixed burst
-ending with `Enter` is recognized outside editable controls. Badge scans accept
-English and Russian keyboard layouts. A complete badge
-GUID also works when a button or link has focus and consumes the final `Enter`.
-Unprefixed document scans leave the focused button or link's Enter action available.
-A scanned order opens in its own kind and current status. The return link keeps
-the originating board, status tab and filters.
-
-On an eligible store card, a badge scan starts the order. The card shows an
-unconfirmed posting and its error after an interrupted exchange. A new badge
-scan can continue when the server allows recovery. On first confirmation the
-browser opens the print dialog and the card returns to the originating board.
-Manual printing remains available from the working card.
-
-The working store card refreshes the order from 1C on open and on «Обновить».
-It polls the saved WMS projection every five seconds. Fact defaults to plan.
-An operator enters actual quantities and selects a reason for each discrepancy.
-The card retains input by 1C line number, SKU and package during refresh.
-Edits for removed or replaced lines remain visible for reconciliation. When
-the plan changes, the operator checks the changes against the printed plan
-and confirms the displayed version before scanning a badge. Leaving the
-card discards the unsent draft.
-
-A completion interrupted after submission displays the saved line facts
-and reasons. Its card stays on the working tab until confirmation. A badge
-continues the saved exchange when recovery is allowed. On confirmation the
-card returns to the originating board. The completed card shows the accepted
-plan, fact and historical reason for each original line, plus the badge
-holders and times for the confirmed start and completion.
-
-«Справочники → Причины расхождений СО» manages a single catalog for receiving
-and shipping. An entry has a name and an applicability of receiving, shipping,
-or both. Marking an entry deleted retains it in the catalog and hides it from
-the default list. The «Показать помеченные удалёнными» switch shows those entries.
-
-## Web picking assemblies
-
-The Web «Отгрузка» group contains «Документы 1С» and «Ордера WMS»
-for Operator and Manager. «Расходные ордера WMS» searches by the WMS
-number or a linked 1C shipping order number. Its filter bar combines the number
-search with creation date (inclusive local calendar dates with optional bounds),
-warehouse, WMS status, responsible employee name substring, and the presence
-or absence of warnings. It can also show closed orders awaiting confirmation
-of 1C exchange. Completed rows are green
-when the 1C exchange is confirmed. Active work and rows requiring attention
-are amber. Cancelled rows and drafts without warnings use the default
-background. The 1C document page supports combined filters for number or
-document ID, recipient name substring, document date (inclusive optional
-bounds), saved 1C status, including unknown status, and
-[warehouse and queue type](#web-1c-document-lists). Name searches in both
-lists ignore case. Both filter bars appear below the page heading, operate on
-the loaded lists, and support clearing all filters together. Changing a filter
-returns its list to the first page. Status and warehouse options are drawn
-from loaded rows. A direct link to a different 1C document clears the source
-filters and selects that document. The source page shows stored document
-lines, warehouse, receiver, latest check and
-active WMS assembly link when that assembly is accessible to the user. The
-«Ордер WMS» column shows a dash when the document has no active assembly link.
-The assembly detail links back to each source document. The source page reads the
-last saved WMS projection, not live 1C;
-an unsuccessful check leaves the saved lines visible with its error. The second
-page is the existing picking assembly list and detail, without a Web creation
-action. Its aggregate SKU plan/fact rows are neutral before picking starts,
-green when equal after it starts, and yellow when different. A linked 1C
-document's plan versus allocated fact is colored only after assembly closure.
-
-The Manager «Расходные ордера WMS» page lists picking assemblies across warehouses;
-Operator sees all closed assemblies awaiting 1C exchange and can retry that
-exchange regardless of who closed them. The detail header shows the WMS order
-number, creation date, status, responsible user, warehouse and closing time when
-available. During «Подготовка 1С», the detail shows failed start attempts next to
-the header with the affected 1C order number and the recorded reason.
-«План - Факт» expands each
-picked SKU to show the cell, expiration date, quantity, picker name and
-confirmation time for each entry. One «Документы 1С» panel lists linked documents
-with their status, receiver, queue icon and name, planned shipping date and latest check. Each
-document expands to its SKU comparison, which shows «План WMS», «План 1С»
-from the latest saved source and either the proposed or posted allocation. A SKU row can expand
-when it combines multiple imported 1C lines from that document. A pending
-manual allocation is identified in the comparison.
-
-For a Manager, the header offers «Сверить с 1С» and «Закрыть и отгрузить».
-The close action posts the shipment as part of assembly closure in Web and on the TSD,
-using the same [outbound exchange](integration.md#outbound-source-and-exchange).
-«Обновить» reloads saved WMS data and resets the current closure review. It
-also clears the unsubmitted allocation when there is no close request to retry.
-A fresh check retrieves each document, shows blockers and review issues near
-the actions and offers «Распределить недобор» when a shared SKU needs a split.
-The card prompts for the next step, and closing becomes available after the
-check allows it and the Manager enters a reason. During picking, the Manager
-sees «Изменить план» in each expanded document row. The action refreshes 1C
-before opening the editor. Saving requires a reason and the reviewed source
-snapshot. The close action checks 1C again and retains the same request ID
-if its response is uncertain.
-After warehouse closure, the same action retries exchange for unconfirmed
-1C documents and shows their individual stages and errors. For a new source
-discrepancy, the Manager reads and reviews the fresh 1C document, records a
-reason, and then retries the exchange without changing the warehouse fact.
-Physical picking quantities remain editable only through the TSD workflow.
-«Подпитки» lists the assembly's ordered, in-progress, completed and cancelled
-tasks with their ordered and transferred quantities. Each task with posted steps
-expands to their original and current effective quantities, the replenisher who
-confirmed each step and its confirmation time. A Manager can enter
-the actual transferred quantity and reason. The dialog keeps its command ID for
-an uncertain response. The separate
-correction movement and task progress are described in [inventory](inventory.md).
-The same Manager detail page lists picking shortage reports with separate SKU
-and cell columns, expiration group, expected and found quantities, current held fact, blocked
-quantity and resolution. Its decision dialog explains the stock effect:
-confirming a shortage posts a correction for the blocked quantity; rejecting
-the report releases the block without a stock movement. Both require a reason
-and preserve the command ID for an uncertain reply. Resolving the cell shortage
-does not change the assembly plan or approve shipping fewer units. When fact
-is below plan, the Web card directs the Manager to recheck 1C, allocate a shared
-SKU if needed, and close with a reason or wait for further picking. The cancellation action
-requires a reason and zero remaining picked fact. The server also checks
-reservations and returned pallets. «Отменить сборку» starts the return of
-linked documents through the [1C exchange](integration.md#outbound-source-and-exchange).
-The Web card shows the source pallets still awaiting return for this assembly
-and lists each linked document with any return error and an action to retry the
-return. The TSD displays «Отменяется» while cancellation is pending and
-«Отменена» once it finishes. The TSD 1C section directs the operator to the
-Web card while cancellation is pending.
-
-## Mobile picking
-
-The Mobile home «Отбор и Отгрузка» button opens the assembly queue.
-Its cards show the assembly number and status on one line and list the linked
-1C shipping document numbers below, each with its own queue icon, and exchange
-warnings when applicable. The mobile «Документы 1С» section shows the icon and
-queue name for each document. Mobile V1 includes the current queue type per
-source in both the assembly list and details.
-
-### Loading and diagnostics
-
-Mobile assembly details contain the header, WMS plan and active source-document
-statuses and exchange errors. Source JSON snapshots and detailed imported 1C
-lines are read only by the Web detail query, not by this Mobile response.
-
-SKU and shortages get plan, fact, route availability and replenishment data from
-one response for the responsible operator's active assembly. If that request fails, SKU loads
-plan and fact separately and shows availability as unknown. For a closed assembly
-the same endpoint returns the view saved at warehouse closure. The route response
-includes the work rows used to calculate its steps. When navigation supplies a
-just-read assembly for the same ID and warehouse, SKU reuses it once and still
-refreshes work and availability. A newly opened SKU or shortages page displays
-its header while loading and publishes the cards once the work response arrives.
-If the initial work load for an active assembly fails, its plan is available on SKU with
-unknown availability. Ordinary returns and swipe refresh load
-current assembly details. After a pick or shortage from the route, the fact
-page refreshes plan and fact from the recalculated route.
-
-The picking performance strip is off by default. Set
-`EnablePerformanceDiagnostics` in `Resources/Raw/mobile-api.json` before
-building Mobile to show the latest load and action on picking screens. Each
-result shows elapsed time, API call count, total HTTP time and failures, build
-configuration and debugger status. Section-switch timings include page creation
-and navigation. «Показать HTTP-запросы» expands the result into calls
-in start order with their start offset from the beginning of the operation,
-method, path, duration, status, «Сессия ТСД» and «API».
-The «До заголовков» and «После» timings divide the logical HTTP duration at
-the point where the client receives response headers.
-Missing timings appear as a dash. The expanded state persists between picking
-screens. See [measurement boundaries](../architecture.md#client-organization).
-
-### Assembly work and closure
-
-The Mobile V1 picking API exposes the assembly work list with
-per-SKU plan and confirmed fact, original-cell fact entries, a recalculated
-route, SKU availability, scanned-cell inspection, pallet hold/return, pick
-confirmation, scanned return and shortage reporting. It also exposes a fresh
-closure check and operator-only warehouse close. Every mutating request carries
-a client request ID and the expected assembly revision. A closed assembly
-accepts a replay of its original close request without posting stock again;
-the same close action with a new request ID retries unconfirmed 1C documents.
-After the initial WMS close is confirmed from SKU or Route, Mobile returns to
-the assembly queue, including when 1C exchange is still pending.
-The close response includes the result for each document. On the Mobile 1C
-page, each closed assembly's document card shows its exchange stage and any
-exchange error. Closed
-assemblies awaiting exchange remain in every Operator's work list for their
-selected warehouse until all documents are confirmed. Picking uses the SKU base unit
-`Description`, falling back to `Name`; the Mobile API exposes Russian display
-names for 1C shipping document statuses. SKU, route, shortages and 1C documents
-share a single bottom navigation row. SKU and 1C use short text labels.
-Route and shortages use icons with accessible names. The shortages button
-shows the number of SKUs with a current shortage when the count is positive.
-Section changes replace the current section in the stack, while pending commands block navigation;
-unavailable work sections remain disabled. The first route card has a stronger
-border and gray background. The SKU and route cards show the assembly's plan,
-confirmed fact and «Резерв», the quantity in the [reserved route](inventory.md#picking)
-per SKU. The SKU card breaks that quantity down into «Комплектация» and eligible
-whole «Хранение» pallets, while each route card shows the SKU's total across
-its steps. The unit appears next to plan. SKU cards use green when fact equals
-plan, yellow for a positive fact that differs from plan and white for zero
-fact against an outstanding plan. An expired reservation can add a warning
-alongside the quantity. Unknown availability is shown as a dash.
-Route cards appear in route order without step numbers. Each card shows its
-address prominently with «Взять» and the step quantity on the same line, the
-SKU name on the left, and plan, reserved route quantity and fact on the right.
-When the reserve falls short of the remaining plan, both screens show available
-nonexpired Комплектация stock as «Свободный остаток». «Не хватает» shows the
-remaining quantity after counting the reserve and that free stock. The route
-shows these quantities on the first card for the SKU. «Недостачи» is available
-to the responsible operator in an active assembly. It shows the same SKU
-cards and actions, including replenishment, for current shortages and retained
-successful replenishment results, with one card per SKU. A covered card stays
-visible during assembly work until closure or cancellation even after full picking. A SKU
-removed from the work plan and fact can appear as an informational result card.
-The count includes only current shortages. After a successful start, Mobile
-opens this section if there are current shortages. The list and count refresh
-on entry, swipe refresh and after returning from work on a SKU. The section
-shows «Недостач нет» when the read succeeds and there are no cards to display.
-An authorized Operator can reopen a closed assembly by scanning one of its
-linked 1C shipping documents in the picking workplace. SKU and «Недостачи» show
-the saved closing-state data with its timestamp, including the green results,
-unresolved shortage states, their original numbers, quantities and count.
-The replenishment dialog also shows closing data. Pick, return, live stock by
-cell and route actions are unavailable in this state. 1C document status and
-permitted exchange retry continue to use the current assembly overview. A
-failed snapshot read leaves an error and the option to refresh.
-An outstanding SKU with no step
-gets a card that opens cell selection for that SKU. When the fact covers the plan, the empty route shows
-«Отбор по маршруту завершён». The scan instruction and scanner are available
-while there are route steps. The Route page refreshes the assembly status and
-owner before requesting working steps and offers closing to the active owner.
-Date and pallet details take a line only when present.
-Scanning a cell on the current route
-opens the first matching step's fact page with the cell automatically checked;
-quantity and any whole-pallet action still require confirmation. An unmatched
-scan stays on the route with an explanation. The route supports the device
-scanner and camera. SKU, route and 1C documents use «Отбор · номер»
-in the [shared layout](#mobile-document-screens). The shortages title is
-«Недостачи · номер». The active bottom button identifies the section.
-Picking pages label an active assembly
-«В работе» and one awaiting the 1C transition «Запрос в 1С КОтбору».
-The SKU section omits its redundant heading.
-The SKU card opens stock by cell through its info button. Its compact action row
-places information and replenishment on the left and confirmed facts on the right.
-Each fact retains its original cell address, quantity, expiration date when known,
-and a return icon for the current owner of an active assembly. Facts from different
-cells or expiration groups stay separate without repeating the SKU name in a
-second list. Tapping the name/quantity block opens picking; action buttons and fact
-rows do not open it. The card uses 36-by-36 action buttons with 24-by-24 symbols.
-
-The SKU list and picking fact card show «Ожидает размещения» for positive
-accounting stock with a valid or unknown expiration date in Receiving. The
-quantity is informational and separate from picking and replenishment coverage.
-
-The replenishment icons on the SKU, shortages and first route card show ordered
-in blue, in progress in yellow, covered by replenishment in green, and a
-current shortage with no open task in gray. The gray icon has no diagonal
-strike. A still-short SKU shows the current task's number beside its icon,
-including assemblies waiting without an explicit contribution. A covered SKU
-shows the last covering task's number, even when a successor works for other
-assemblies. The number beside the icon uses the 12-unit caption size, with
-its last four digits 30 percent larger. The information dialog shows available,
-ordered, in-progress and uncovered quantities for the assembly's SKU and identifies shared work when
-it awaits the task's result.
-The assembly replenishment read includes its explicit contributions, including
-those created by the dispatcher during the assembly start. Its response also
-contains separate per-SKU references to the current open warehouse task and
-the task that most recently covered the assembly's shortage, with task numbers
-and status. Retained results include catalog display fields for SKUs no longer
-in the plan. Assembly quantities remain specific to explicit contributions.
-
-### Cell selection, confirmation and return
-
-Unavailable demand may require a Manager decision, and a wrong-cell message
-identifies stocked SKU by name rather than a GUID. Visible cell addresses use
-`StorageLocation.Name`, falling back to `Code`; scanning and validation continue
-to use `Code`. Addresses are larger on picking and replenishment work screens,
-including the shared stock-by-cell view. From SKU, the fact screen lists
-positive accounting balances in active «Комплектация» cells and the free
-expiration groups of eligible whole pallets in «Хранение». Each row shows
-«Остаток» and «Доступно» for one cell and expiration group and flags included
-expired stock. Shelf and pallet icons distinguish the two zones in the SKU
-totals, route cards and cell list. The cell list sorts by
-expiration ascending with unknown dates last, then by available quantity
-descending and the [picking route's physical address order](inventory.md#picking).
-The info button opens the full
-stock-by-cell report. «Доступно» is red when the row can be
-picked now and its available quantity is below the remaining SKU demand.
-Tapping a row uses the same source check as scanning its cell. The fact input
-starts empty after checking a cell or holding a pallet. The operator enters the
-physical quantity manually. In Комплектация it can include additional free stock
-under the [picking rules](inventory.md#picking).
-The fact and return pages show plan,
-confirmed fact and remaining or return quantity beside the SKU, with the unit
-beside plan. They show the recommended or original address separately from the
-scanned cell's stock and expiry. The device scanner and camera are available
-from both SKU and the route, with list selection also available from SKU.
-An animated MAUI ActivityIndicator shows loading and command execution.
-Confirmation and pallet actions stay below the scrolling content. The shortage
-hint appears only for a scanned pick, not a return. Inputs and actions are
-disabled while a command is running or awaiting an explicit retry.
-Opened from the route, the fact card refreshes the next route step in place.
-When no route steps remain after a pick or shortage confirmation, the app
-returns to the route if there are outstanding SKU cards, and to the SKU list
-if the route has no gaps.
-Opened from SKU, it returns to that SKU list after each successful pick or
-shortage confirmation, even if the SKU is not complete. An uncertain response
-keeps the page open; a successful explicit retry follows the same navigation.
-Holding a pallet keeps the page open. Entering less than the offered quantity,
-including zero, opens the [shortage](inventory.md#picking) confirmation with
-the offered pick, expected physical quantity for the whole group, found amount
-and amount to block.
-When closure needs a Manager, the TSD shows the reasons in a visible dialog.
-Returning a confirmed fact requires scanning its original cell and confirming
-the physical return. Other SKU remain selectable when one is unavailable.
-A fresh closure check prevents the TSD Operator from overriding
-plan or source discrepancies.
-
-## Mobile replenishment
-
-Mobile V1 exposes assembly coverage, the replenisher's ordered and active queue,
-and task detail with source cycles, dated transfers and stock available on the
-held source. The queue and task detail responses include each task's own number.
-The queue opens in picking priority order for the selected warehouse.
-Each queue card shows its replenishment number in the header and the linked
-assembly numbers on a separate line below. The full replenishment number is
-shown at 13 units with its last four digits 30 percent larger. The card shows the
-SKU, source and destination, order, actual transfer, remaining demand, status and assigned
-operator. The shipping queue type uses the caption style alongside its
-20-unit icon.
-
-Task detail displays the same highlighted replenishment number on a separate
-line in its navigation title.
-It shows the actual address for returning a held pallet and the
-available quantity by expiration group. The replenisher can enter a quantity
-above the order within the available stock of the selected group. A scan or a
-tap on the suggested address opens confirmation for the step. Rescanning the
-held source prompts for return. The page then shows the [next recommended source](inventory.md#replenishment)
-when live demand and a suitable source remain, and prompts for the next scan.
-When a successful command or task refresh confirms completion, Mobile returns
-to the replenishment queue and reloads it. A failed operation stays on task
-detail with its error. Each mutation retains the exact request and client
-request ID for retry after an uncertain response or failure to reload the
-confirmed command's task detail.
-
-## Mobile receiving
-
-
-The Mobile receiving queue lists unfinished WMS orders for the selected
-warehouse; received orders are hidden from the queue. A linked received order
-can still be opened by scanning its 1C document.
-«Создать ордер» opens an empty document screen; the first successful scan creates
-the order, and later scans attach documents. Scanning on the queue opens a
-linked order or creates one from a free document. A scan of an already linked
-document on the empty creation screen offers to open its order. Back before the
-first scan creates nothing; afterward the order remains in the queue. The queue
-accepts the device scanner or camera fallback without loading free documents.
-Each card shows the WMS number with its status symbol and text and the linked
-1C document numbers from the latest saved versions.
-The queue reads full details when the operator opens an order.
-The SKU, LPN and 1C document screens of an existing order show its number and
-status. All three screens place the selected receiving cell address to the right
-of the status and leave that space empty until a location is selected.
-The SKU screen labels the progress count «Принято» on the next row.
-The lower bar shows SKU, LPN
-and 1C in that order. Section switches replace the current page in the stack.
-Back returns to the queue, while a detail page returns to its originating
-section. A shared join screen is reachable from all three sections and returns
-to the origin. Its entry reads «Начать» for a ready order or «Присоединиться»
-for one in progress. Location selection appears only when starting a cycle and
-lists each location by address. Pending commands block navigation until
-explicit retry.
-
-The SKU and LPN lists accept LPN and SKU scans through the device scanner or
-camera. A closed LPN in the order opens read-only without joining the cycle;
-a scanned SKU opens its distribution card. An SKU outside the order requires
-confirmation before adding it with plan zero. Quantity entry stays in an open
-LPN. The SKU list sorts by displayed name without row numbers,
-using code and ID when a name is unavailable. Each SKU card keeps its name left
-and semibold plan and fact on two right-aligned lines without labels (plan above
-fact), with the unit shown once. The compact zero-confirmation button sits below
-the fact in the quantity block.
-A barcode action follows the zero-confirmation button when it is present and
-occupies the same action area otherwise. Its icon is prominent when the SKU has
-at least one barcode and pale when it has none; either state opens the add panel
-for a current-cycle participant. The panel captures device or camera scans
-without triggering the SKU list's usual scan action, shows the selected SKU and
-captured value, and requires an explicit save. A confirmed save closes the panel
-and refreshes the order; an uncertain response keeps the same request for an
-explicit retry.
-If a scanned value belongs to another SKU, the conflict shows its name, or its
-code when the name is missing, without a technical identifier.
-Closing the add panel or starting a new scan clears its previous error.
-An unchecked fact is a blue question mark on a neutral card. Equal known plan
-and fact show a green «✓» beside the fact and a soft green background; a checked
-difference shows a red «≠» beside the fact and a soft yellow background.
-An unknown plan leaves the card neutral and its known fact has no comparison
-symbol.
-The order SKU screen hides green cards by default and reapplies the filter when
-the order refreshes, including after LPN closure. An eye button sits to the right
-of the progress count. On both this screen and the LPN editor, the plain eye
-shows matched cards and the crossed-out eye hides them.
-Order progress uses the full list, and scanning can open a hidden SKU.
-In the SKU detail, a current-cycle participant can scan an issued available or
-empty open LPN even when the SKU already has other LPN rows. The resulting LPN editor has that SKU selected
-for quantity entry; an LPN already containing another SKU or in a final status
-does not open for editing. Existing open and closed LPNs shown for that SKU open
-from the detail list by tap or scan; a closed LPN opens for reading even outside
-an active receiving cycle. Each LPN row shows the responsible employee's display
-name instead of an internal user ID. A delayed response uses the same explicit
-retry flow.
-Each receiving LPN card shows its number and status, its one SKU or «SKU не выбран»,
-and the order plan, fact, and LPN quantity in a right-aligned block. The unit
-appears only with the plan. A saved expiration date remains visible even if
-the SKU no longer requires one; otherwise the expiration line appears only
-when the SKU requires a date. The Mobile LPN list follows SKU name order, with
-empty LPNs last and code breaking ties. The card omits putaway quantities.
-The empty receiving LPN editor uses the order's current SKU, sorted by displayed
-name. It hides matched SKU by default:
-a match has a known plan and a checked equal fact, including a confirmed zero.
-The bottom action row has the same eye button as the order SKU screen. SKU
-selection by scan or catalog search includes hidden matches. The adjacent search
-button opens manual search across the entire synchronized catalog and closes it
-back to the order list. The eye button is absent while catalog search is open.
-With no selected SKU, these buttons share the bottom row with «Отменить».
-Both the order list and catalog results sort by
-displayed name and show right-aligned plan and fact. Known matches use a soft
-green card background, checked differences a soft yellow one, and unchecked or
-unknown-plan candidates a neutral background.
-On Mobile lists the order and LPN symbols sit beside their numbers, and a
-document check warning sits beside the 1C number. See the
-[shared status rules](#document-status-and-quantity-comparisons).
-An open LPN opens one editor from its list or a SKU distribution. An empty LPN
-starts with the current order SKU list; a populated one shows its saved quantity.
-A closed LPN opens read-only, without edit actions or a SKU scanning hint.
-After SKU selection, the bottom row shows «Закрыть» and «Отменить».
-Search becomes «✕ Поиск» while catalog search is open.
-«Закрыть» confirms receipt posting, saves changed SKU, quantity and date, then
-closes the LPN and opens the order SKU list, whether the LPN was entered from
-the SKU detail or LPN list. A failed close leaves the saved LPN open. Uncertain
-save and close responses retain separate command IDs for explicit retry. «Отменить»
-requires confirmation. Action descriptions remain available to a screen reader.
-Receiving screens have no putaway actions; putaway starts from its own LPN screen.
-
-The document screen shows «Новый ордер» before creation and the WMS number
-after the first scan. Documents within an order sort by 1C number ascending,
-with missing numbers last. Each document row
-shows number and date, then sender name and warehouse operation, with no field
-labels. A tap reveals the source details, the line count from the last saved
-1C document, and any latest check error. An unavailable line count appears as
-a dash. A failed check marks its row with a warning symbol. The newest attached document is
-highlighted gray. A sender mismatch shows an error without leaving the screen.
-A cross detaches a document before the first posted LPN. Before the first scan,
-section navigation is hidden; afterward it appears without a «Готово» action.
-Back from an existing order returns to the queue. An uncertain response retains
-the barcode or source ID and command ID for explicit retry, including creation.
-The LPN editor shows an empty date field when a selected SKU tracks expiration.
-A saved date remains visible after the flag turns off. See the
-[receiving expiry checks](receiving.md#cycle-and-receiving-work) for saving and closing.
-A rejected close after a changed input refreshes the LPN and shows the specific
-server error.
-When an open LPN has no selected SKU, the editor shows the current order SKU
-list and accepts SKU scans. A selected SKU replaces the list and has a cross
-beside its name.
-The cross discards an unsaved selection locally or, after confirmation, clears
-the saved SKU, quantity and expiration date on the server. The LPN remains open
-and the filtered order SKU list appears again. A closed LPN has no cross.
-
-A current-cycle Operator can use «Завершить приемку» from the SKU or LPN list
-when no LPN remains open. Mobile confirms the decision and retains the
-command ID for uncertain retry. A confirmed completion, including after a
-retry, returns to the refreshed active receiving queue for the same warehouse.
-
-## Web receiving
-
-The Web menu group «Приёмка» opens separate 1C documents and WMS orders pages.
-`/receiving-orders` lists WMS orders with their own numbers and actual
-creation times, including deleted orders. Search matches the WMS number
-or a linked 1C receiving order number from the latest saved version.
-The WMS order list has a filter bar below the heading with combined filters
-for number, creation date (inclusive local calendar dates with optional
-bounds), warehouse, WMS status, and presence or absence of discrepancies and
-unchecked SKU, including new discrepancies after completion. Filtering uses
-the loaded orders and returns to the first page when a filter changes.
-All filters can be reset together.
-`/receiving-sources` lists both free
-and linked 1C documents by 1C number ascending, with missing numbers last,
-and shows their WMS order link. The list supports combined filters by number
-or document ID, displayed sender substring (case-insensitive), document date
-with inclusive optional bounds, saved 1C status, including unknown status, and
-[warehouse and queue type](#web-1c-document-lists).
-The filters apply to the loaded list, and a document without a readable date
-is excluded while a date filter is active. The status options come from the
-loaded documents. Filters can be cleared together and changing a filter
-returns the list to its first page. The filter bar spans both tables below the
-page heading and fits in one row on wide screens. A direct link to a document
-brings it to the top of the filtered list and clears the previous filters.
-Managers may select free documents of one warehouse,
-inspect their summed plan and create an order. Clicking a source shows its last
-saved 1C lines, including when linked; selecting free sources shows their
-combined plan. The source and SKU tables sit side by side on wide screens and
-stack on narrow ones; the active or selected source has a subtle gray background.
-Both SKU tables sort by displayed name. A document number on the order card
-links to its highlighted row and lines on the source page.
-Receiving lists and cards show synchronized warehouse, SKU and partner names,
-local receiving and putaway addresses, and IDs for unresolved references. The
-order card omits the sender-type suffix and heads with its WMS number and actual
-creation time; its route uses the internal ID. It shows current plan and fact,
-source versions and errors, LPN quantities, dates and putaway history.
-Each receiving LPN shows its own status; its active SKU row shows the expiration
-date or "Не указан" without a separate item-state label.
-Unchecked fact is textual; different SKU quantities are not totaled together.
-A Web order card has no controls to select an SKU or enter a quantity into an
-open LPN; physical counting stays in Mobile. A Manager may close a saved,
-positive LPN after reviewing its SKU, quantity, plan and date. Closing rejects
-a changed LPN revision or an expired date; expired stock cannot be confirmed.
-Only a Manager may complete or reopen an order in Web. The lifecycle and order
-deletion buttons share one aligned row with spacing. When open LPNs block
-completion, its disabled button explains that they must be closed or cancelled
-in its title. The reopen button's title explains that reopening starts a new
-cycle without a location or participants and retains prior data. An uncertain
-completion retains its command ID for explicit retry; success reloads status
-and cycle snapshots.
-The order card separates current plan/fact discrepancies from immutable cycle
-completion snapshots and shows source check failures and unknown-plan reasons.
-Below the heading, the order shows warehouse, status, receiving location and
-cycle number. Plan/fact, LPNs, documents, link history and cycles use expandable
-panels, following the [shared order layout](#web-wms-order-details).
-Cycle cards head with location
-and completing user and expand directly to a SKU plan/fact table. The current
-plan/fact table sorts by SKU name and shades known matches and differences;
-unchecked facts or unknown plans remain unshaded.
-The LPN table sorts by SKU name, with empty LPNs last and code breaking ties.
-It shows status, the user who closed the LPN and the local closing time when
-recorded, a placement checkmark when any putaway exists for that LPN,
-SKU, date, order plan and fact, and LPN quantity. Manager correction and
-deletion use compact icon buttons with title text and dialogs; deletion
-previews reverse movements and forecast balances. An LPN with putaway or
-deletion history expands to placed and remaining quantity, putaway quantity,
-cell, date and user, and the deletion actor. Missing addresses use a dash.
-A Manager sees the order deletion button
-until the order is deleted. Once any LPN has putaway history, the button is
-disabled and its title explains why. The dialog shows all LPNs, compensating
-movements, and one combined balance forecast; a negative final balance needs
-explicit acknowledgement. An uncertain response retains the request ID for
-retry. Deleted orders remain in the Web list and open read-only, with the
-deletion actor and time, LPN deletion details, movement history, and detached
-source history. Mobile hides deleted orders from active work and direct reads.
-User-facing screens call linked sources "Документы 1С" and receiving cycles
-"Приёмки". Cycle history shows the completing user's name and a plan/fact
-snapshot; link history shows the actor's name. In the order list, ready orders
-are uncolored; active and completed orders show subtle warning or success color
-for current discrepancies. Completed orders also mark a change since their
-latest cycle snapshot.
-The order card lists linked documents by 1C number ascending, with missing
-numbers last, and shows number, date, sender, warehouse and operations. Its
-recheck button shows the latest attempt time and checks all
-linked sources. A Manager changes composition in a separate dialog with live
-number filters. Before confirmation it shows the document, warehouse, changed
-SKU plans and fact-preservation warning; a stale preview needs a new selection.
-An uncertain response retains its request ID for retry; success reloads plan,
-fact and links. Operators view composition without change controls.
-
-## Web catalog imports
-
-On each Web catalog page that supports a manual 1C import, «Обновить из 1С»
-becomes disabled and displays «Загрузка из 1С…» with an indeterminate progress
-bar from the start of the request through the refresh of the list. When the
-request finishes, the page displays the result and releases the import button.
-
-## Web barcode catalog
-
-The barcode list searches values and SKU names or codes, sorts and pages on the
-server, and can include inactive SKUs. A «Только дубли» switch shows values
-linked to more than one distinct SKU among the visible catalog rows. Each row
-shows its source and duplicate status. A Manager can confirm removal of a
-WMS-owned association; 1C-owned rows have no removal control. A stale
-confirmation for a removed or promoted row produces a refreshed list and an
-error message. An uncertain
-removal retains its request ID for explicit retry. The full import reports
-whether the source reconciliation changed any associations. When there are
-changes, it displays counts of added, removed and promoted associations.
-
-## Mobile home screen
-
-The Mobile navigation bar shows the build environment on the sign-in screen
-and work pages. The home title retains WMS and the signed-in user's display
-name. Long names are truncated to one line. If the server is unreachable
-while restoring a saved session, the right side shows «Сессия сохранена».
-
-The session menu shows one full-width button per row. The warehouse actions
-and sign-out have a pictogram on the left and a centered text label.
-
-«Приёмка», «Отбор и Отгрузка» and «Подпитка» show the number of entries
-in their Mobile queues on the right, using the current warehouse and the same
-scope as the screens they open. Counts refresh after sign-in, session restoration
-and returning to the menu. A count is hidden when the queue is empty, the
-current warehouse is unknown or the queue cannot be loaded.
-
-See [stock correction](#stock-correction) for the availability of «Корректировка».
-
-The home screen hides «Диагностика сканера» and «Проверить подключение» by
-default. Set `ShowDiagnostics` to `true` in `Resources/Raw/mobile-api.json`
-before building the APK to show both controls. Connection diagnostics are
-available on the sign-in screen and in the session menu. Scanner diagnostics
-are available in the session menu. Standard connection error messages are
-shown independently of this setting.
-
-## Mobile input
-
-The packaged Mobile profile selects the environment label, API address and
-Android package. Separate packages keep app data and sign-in sessions
-independent. Android accepts user-installed CA certificates for the exact Dev
-and Test API hosts. See the [staging runbook](../../runbooks/staging.md#5-mobile)
-for profile selection and device setup.
-
-An editable Android `Entry` opens the keyboard on the first tap or when
-activated through accessibility. Automatic focus changes, including focus
-restoration, leave the keyboard closed if it was closed. Completing input or
-tapping outside dismisses the keyboard.
-
-Client organization, receipt compatibility, error codes and retry rules belong
-in [architecture](../architecture.md#client-organization).
+<a name="current-client-behavior"></a>
+# Рабочие места Web и ТСД
+
+Здесь описано реализованное поведение веб-интерфейса и мобильного приложения.
+
+Бизнес-правила находятся в соответствующих [предметных областях](overview.md),
+права — в [identity.md](identity.md), технический протокол команд и повторов —
+в [архитектуре](../architecture.md#client-organization).
+
+- [Общие правила](#shared-behavior)
+- [Настройка, вход и устройство](#настройка-вход-и-устройство)
+- [Приёмка и размещение](#приёмка-и-размещение)
+- [Отгрузка и подпитка](#отгрузка-и-подпитка)
+- [Контроль склада и внутренние операции](#контроль-склада-и-внутренние-операции)
+- [Очереди магазина и монитор адресного склада](#web-warehouse-queues)
+- [Отчётность об остатках](#отчётность-об-остатках)
+
+<a name="shared-behavior"></a>
+## Общие правила интерфейсов
+
+В пользовательских подписях и сообщениях используются SKU и LPN. Статус LPN
+согласуется с мужским родом номера («Открыт», «Закрыт»). Идентификаторы
+интеграции и имена полей 1С сохраняют исходное написание.
+
+Списки и поиск SKU по умолчанию сортируются по отображаемому наименованию до
+пагинации, а Web-таблицы учитывают явную сортировку пользователя. Движения
+и другие события сохраняют порядок событий. Поля поиска имеют очистку.
+Для списков документов 1С и ордеров WMS фильтры применяются совместно к
+загруженным данным; даты локальные и включительные, границы необязательны,
+изменение фильтра возвращает к первой странице, имеется общий сброс.
+Варианты статусов источников берутся из загруженных документов. Поиск по имени без учёта
+регистра. Прямая ссылка на документ 1С сбрасывает предыдущие фильтры и выделяет
+нужный документ.
+
+Количества SKU отображаются форматом `0.###` без завершающих нулей дробной
+части, базовая единица указывается один раз для группы количеств или явно
+отмечается как неизвестная. Число строк и палет — целое, вес — в килограммах.
+Прогресс ордера не суммирует количества разных SKU.
+[Правила единиц и точности хранения](inventory.md#quantities-and-dimensions).
+
+Редакторы количества SKU принимают десятичный ввод вручную и имеют элементы
+управления для увеличения или уменьшения на одну единицу. Web использует
+кнопки числового поля, редактор факта складских очередей предлагает соседние
+кнопки увеличения и уменьшения. На ТСД кнопки минуса и плюса расположены по
+сторонам поля количества. Увеличение пустого поля вводит единицу, уменьшение
+ограничено нулём. ТСД не позволяет увеличивать количество сверх известного
+предела при размещении, перемещении, подпитке, отборе целой палеты и возврате
+из отбора. Доступность кнопок определяется состоянием редактора и ожидающей
+команды. При размещении изменение кнопкой подтверждает отредактированное
+количество и разрешает сканирование назначения при допустимом количестве.
+
+Справочник SKU и представления документов в Web сохраняют пробелы в
+отображаемых названиях SKU, чтобы оператор мог скопировать наименование в
+поиск справочника. Справочник ищет подстроку сохранённого имени, включая
+пробелы, до серверной пагинации.
+
+На карточках и списках SKU оператора при приёмке, размещении, отборе и просмотре
+остатков на ТСД действие «i» открывает
+[доступность для новой работы](inventory.md#stock-availability) по ячейкам
+и группам срока на выбранном складе. Отчёт отдельно показывает учётный остаток,
+когда он отличается от «Доступно». Единица отображается один раз или явно
+отмечается как неизвестная. Строки плана и LPN приёмки Web используют то же
+представление. В отгрузке Web «План - Факт» и таблица SKU выбранного расходного
+документа 1С открывают его из первого столбца. [Права доступа](identity.md) одинаковы для Web и ТСД.
+
+Mobile работает только при подключении к серверу. Ввод Urovo ScanWedge через
+Intent и резервный вариант со сканированием камерой ML Kit образуют общую
+границу сканера. Рабочие экраны предпочитают встроенный сканер, когда он
+доступен. Ручной поиск SKU, где он есть, использует имя, код или штрихкод и
+возвращает в ту же операцию, что и сканирование. Десятичные штрихкоды GUID 1С
+допускают и нормализуют ведущие нули.
+
+Профиль Urovo ScanWedge должен передавать данные штрихкода только через
+широковещательный Intent. Одновременный вывод через эмуляцию клавиатуры
+отключён, поскольку завершающий Enter может активировать действие в фокусе
+после того, как скан через Intent уже выполнил переход. Экраны со сканером
+игнорируют поставленные в очередь вызовы сканирования из предыдущего периода
+активности страницы, в том числе после ухода с той же живой страницы и
+возвращения к ней.
+
+При выполнении команды или неопределённом результате пользовательские
+действия, конфликтующие с командой, блокируются. При явном повторе сохраняются
+исходные входные данные и ID запроса; после успеха экран обновляет состояние
+и выполняет предусмотренную сценарием навигацию. Технические условия повтора,
+переходы между страницами и восстановление описаны в
+[архитектуре клиентов](../architecture.md#client-organization).
+Уникальные случаи восстановления указаны в описании соответствующих рабочих
+сценариев.
+
+<a name="document-status-and-quantity-comparisons"></a>
+### Статусы документов и сравнение количеств
+
+Списки и карточки рабочих документов в Web и Mobile показывают обозначения
+статусов рядом с текстом статуса процесса при наличии места. Компактные
+списки могут располагать знак рядом с номером с описанием для программы
+экранного доступа. Синий «◇» означает ожидание, янтарный «○» — работу, зелёный
+«✓» — завершение. Красный «⚠» означает ошибку проверки или обмена, требующую
+внимания, «⊘» — отмену, «×» — удаление. Контурные знаки имеют полужирное
+начертание для читаемости. В отгрузке статус сборки и статус обмена с 1С
+показываются отдельно.
+
+Зелёный «✓» рядом с записанным фактом отмечает совпадение с целью процесса.
+Приёмка сопоставляет факт с действующим планом, отбор — с планом сборки,
+инвентаризация — с ожидаемым физическим количеством в ячейке. Записанный ноль
+может совпадать с целью. Пустой факт отличается от записанного нуля. Для
+приёмки также используется «≠» при проверенном расхождении и «?» для
+непроверенного факта.
+
+<a name="mobile-document-screens"></a>
+### Экраны документов в Mobile
+
+Заголовок навигации рядом с кнопкой «Назад» показывает имя рабочего процесса
+на основном экране, обычно в списке документов. На документе и его рабочих
+страницах к заголовку добавляется номер документа. Короткий заголовок
+внутри страницы может указывать шаг, когда его назначение не очевидно из
+самого содержимого. Заголовки документов выровнены влево. Если экран показывает
+статус и оператора, первая строка размещает статус слева, имя оператора справа.
+Имя занимает оставшееся после статуса пространство. Приёмка и отбор используют
+для строки статуса размер текста списка SKU.
+
+Рабочие списки прокручиваются над закреплённой областью действий. Разделы
+документа занимают постоянные позиции в нижней панели навигации. Текущий раздел
+виден и недоступен для нажатия. Номер и статус определяют открытый документ.
+Кнопки разделов приёмки и отбора имеют общий тип и размер. Доступные кнопки
+разделов используют цвета темы основных действий, отключённые — общую серую
+палитру приложения. Иконки разделов контрастны текущему фону в обеих темах.
+Ожидающая команда или недоступная работа могут отключать и другие разделы.
+Если действие выполняется долго, рядом с действиями и сообщением об ошибке
+операции появляется нативный индикатор загрузки. Обновление свайпом использует
+собственный нативный индикатор. Действия камеры используют значок штрихкода
+с текстовой подписью. Действия просмотра доступности SKU используют общий
+информационный значок при приёмке, размещении и отборе.
+
+Когда сервер подтверждает последнее действие и у оператора в документе нет
+следующего шага, Mobile сразу возвращается к обновлённому рабочему списку.
+Сценарий может требовать подтверждения до отправки действия.
+
+Приёмка показывает прогресс по числу текущих строк SKU с записанным фактом.
+Инвентаризация показывает пересчитанные строки из общего числа. Подпитка
+показывает заказ, фактически перемещённое количество и оставшиеся вклады.
+Карточка задания содержит полосу прогресса при положительном заказанном
+количестве.
+
+<a name="web-1c-document-lists"></a>
+### Списки документов 1С в Web
+
+Списки приходных и расходных документов 1С используют заголовки страниц
+«1С - Приходный ордер на товары» и «1С - Расходный ордер на товары».
+В составе выбранного документа его номер служит заголовком, а действие
+доступности SKU размещается в первой колонке, когда известны SKU и склад.
+В списках источников имя отправителя или получателя находится над складом,
+с соответствующими двухстрочными заголовками колонок. Оба списка фильтруются
+по складу и отображаемому виду очереди с вариантами из загруженных документов.
+Для неразрешённого названия склада используется ID. В приёмке также можно
+выбрать «Склад не указан» для документов без идентификатора склада. Документы
+без очереди можно найти по «Очередность не указана», если этот вариант есть.
+Оба списка показывают значок и название очереди над сохранённым статусом 1С
+и его символом в колонке «Очередь / Статус». В этой колонке также отображаются
+предупреждения о проведении и удалении. «Сверка» использует зелёную отметку
+при успехе, красный значок ошибки при неудачной попытке и нейтральный
+вопросительный знак до первой проверки. Время находится под значком.
+Подсказка описывает результат, а выбранный документ при неудачной проверке
+показывает ошибку над сохранёнными строками.
+
+<a name="web-wms-order-details"></a>
+### Карточки ордеров WMS в Web
+
+Приходные и расходные ордера используют одинаковый стиль сворачиваемых
+разделов. «План - Факт» — первый раздел, открытый по умолчанию при входе в
+ордер. Остальные разделы изначально свёрнуты и могут открываться независимо.
+В заголовках разделов указано число записей в списках. Перезагрузка того же
+ордера сохраняет набор открытых разделов. Основные действия, препятствия
+закрытию и действия повтора обмена с 1С остаются над разделами. Ссылка на
+конкретное задание подпитки также открывает «Подпитки» и прокручивает к
+связанной строке.
+
+## Настройка, вход и устройство
+
+<a name="mobile-home-screen"></a>
+### Главный экран ТСД
+
+Панель навигации ТСД показывает окружение сборки на экране входа и
+рабочих страницах. В заголовке главного экрана остаются WMS и отображаемое
+имя вошедшего пользователя. Длинные имена сокращаются до одной строки.
+Если при восстановлении сохранённого сеанса сервер недоступен, справа
+появляется «Сессия сохранена».
+
+В меню сеанса каждая кнопка занимает всю ширину отдельной строки.
+У складских действий и выхода слева расположена пиктограмма, текстовая
+подпись выровнена по центру.
+
+«Приёмка», «Отбор и Отгрузка» и «Подпитка» показывают справа число записей
+в своих очередях ТСД с учётом текущего склада и тех же условий, что и
+открываемые ими экраны. Счётчики обновляются после входа, восстановления
+сеанса и возврата в меню. Счётчик скрыт, если очередь пуста, текущий склад
+неизвестен или очередь не загрузилась.
+
+Доступность «Корректировка» описана в разделе
+[корректировки остатков](#stock-correction).
+
+Главный экран по умолчанию скрывает «Диагностика сканера» и «Проверить
+подключение». Для отображения обоих элементов следует задать
+`ShowDiagnostics` равным `true` в `Resources/Raw/mobile-api.json` перед сборкой
+APK. Диагностика подключения доступна на экране входа и в меню сеанса.
+Диагностика сканера доступна в меню сеанса. Стандартные сообщения
+об ошибках подключения показываются независимо от этой настройки.
+
+<a name="mobile-input"></a>
+### Ввод данных на ТСД
+
+Профиль мобильного приложения задаёт наименование окружения, адрес API
+и пакет Android. Отдельные пакеты обеспечивают независимость данных приложения
+и сеансов входа. Android принимает установленные пользователем сертификаты
+центра сертификации для конкретных адресов API окружений Dev и Test.
+Выбор профиля и настройка устройства описаны в
+[руководстве по развёртыванию](../../runbooks/staging.md#5-mobile).
+
+Редактируемое поле Android `Entry` открывает клавиатуру при первом нажатии
+или активации средствами специальных возможностей. При автоматическом
+переносе фокуса, включая его восстановление, клавиатура остаётся
+закрытой, если до этого была закрыта. Завершение ввода или нажатие вне
+поля закрывает клавиатуру.
+
+Организация клиентов, совместимость приёмки, коды ошибок и правила
+повторной отправки описаны в
+[архитектуре](../architecture.md#организация-клиентов).
+
+<a name="web-topology"></a>
+### Топология в Web
+
+Менеджеры открывают «Топология» из «Справочники». Дерево отображает видимые
+строки в прокручиваемой области. «Только мульти-SKU» показывает ячейки с
+разрешением нескольких SKU, раскрытыми путями родителей и учитывает фильтр
+неактивных ячеек. Для активной ячейки комплектации или хранения карточка
+показывает и изменяет [разрешение смешения](inventory.md#cell-holds-and-sku-mixing)
+переключателем «Разрешить несколько SKU». При отклонении изменения
+восстанавливается сохранённое значение. После подтверждения дерево обновляется,
+при отключении разрешения ячейка исчезает из отфильтрованного представления.
+Удерживаемые ячейки показывают свой статус в дереве.
+Карточка выбранной ячейки показывает причину и время удержания и при выборе
+разрешает имя сотрудника. При ошибке поиска остаётся виден сохранённый
+идентификатор учётной записи.
+
+<a name="web-catalog-imports"></a>
+### Импорт справочников в Web
+
+На каждой странице справочника Web с поддержкой ручного импорта из 1С
+кнопка «Обновить из 1С» становится неактивной, показывает «Загрузка из 1С…»
+и индикатор неопределённого прогресса от начала запроса до обновления
+списка. После завершения запроса страница показывает результат и
+разблокирует кнопку импорта.
+
+<a name="web-barcode-catalog"></a>
+### Справочник штрихкодов в Web
+
+Список штрихкодов поддерживает поиск по значениям, наименованиям и кодам
+SKU, сортировку и пагинацию на сервере и может включать неактивные SKU.
+Переключатель «Только дубли» показывает значения, связанные более чем
+с одним различным SKU среди видимых строк справочника. Каждая строка
+показывает источник и признак дублирования. Менеджер может подтвердить
+удаление связи, принадлежащей WMS. У строк, принадлежащих 1С, действие
+удаления отсутствует. Устаревшее подтверждение для удалённой или
+переведённой в принадлежность 1С строки обновляет список и показывает
+сообщение об ошибке. Неопределённый ответ на удаление сохраняет
+идентификатор запроса для явного повтора. Полный импорт сообщает,
+изменились ли какие-либо связи при сверке источника. При изменениях
+показываются числа добавленных, удалённых и переведённых в принадлежность
+1С связей.
+
+<a name="web-label-printing"></a>
+### Печать этикеток в Web
+
+Этикетки LPN и складских позиций открываются в отдельной вкладке
+предварительного просмотра. Вкладка закрывается по завершении диалога
+печати браузера, в том числе при отмене печати. Рулонный формат печатает одну
+этикетку на странице со штрихкодом Code 128 и номером LPN по центру. Принтер
+обрабатывает промежуток между этикетками по настройкам носителя.
+
+### Переход со старой WMS
+
+Администратор открывает «Переход со старой WMS» из «Конфигурация». Сначала
+он просматривает и подтверждает топологию, затем после синхронизации SKU
+выбирает XLSX-файл для просмотра и подтверждения начальных остатков. На
+странице перечислены блокирующие замечания по причинам и предупреждения о
+смешанных ячейках, требующих ручного исправления. Администратор подтверждает
+предупреждения перед подтверждением этапа. Сохранённый протокол включает
+хеш источника, сотрудника, время, число принятых и исключённых строк,
+утверждённые исключения каждого этапа и текущее состояние нарушения в каждой
+импортированной смешанной ячейке. Протокол доступен после повторного выбора
+склада. Для нового просмотра остатков необходимо заново выбрать файл.
+См. [правила загрузки начальных остатков](inventory.md#opening-stock-cutover).
+
+## Приёмка и размещение
+
+<a name="mobile-receiving"></a>
+### Приёмка на ТСД
+
+#### Очередь, создание и присоединение
+
+Очередь содержит незавершённые ордера выбранного склада и их связанные
+документы 1С с номерами, статусами и последними сохранёнными версиями.
+Сканирование документа открывает его ордер (в том числе принятый) или создаёт
+ордер из свободного документа. «Создать ордер» открывает пустой экран: первый
+успешный скан создаёт ордер, последующие присоединяют документы. Если документ
+уже связан, предлагается открыть его ордер. Возврат до первого скана ничего
+не создаёт. Список свободных документов в очередь ТСД не загружается.
+Полные детали ордера читаются при открытии.
+
+Разделы SKU, LPN и 1С показывают номер, статус и выбранную ячейку приёмки.
+На SKU под ними отображается «Принято» по числу проверенных строк.
+Нижняя навигация переключает разделы с заменой страницы в стеке. «Назад»
+возвращает в очередь или исходный раздел. Из каждого раздела доступно
+«Начать» или «Присоединиться» с выбором ячейки только при старте цикла.
+[Правила цикла](receiving.md#cycle-and-receiving-work).
+
+#### SKU и факт
+
+Списки SKU и LPN принимают сканы SKU и LPN. SKU открывает распределение
+по LPN, добавление товара вне ордера с нулевым планом требует подтверждения.
+Карточка SKU содержит план, факт, единицу и действие подтверждения нуля.
+Непроверенный факт отображается синим «?». Равный известный план и факт
+отмечаются зелёным «✓» на светло-зелёной карточке, расхождение — красным «≠»
+на светло-жёлтой. При неизвестном плане карточка нейтральная.
+В списке SKU и редакторе пустого LPN совпадения скрыты по умолчанию; кнопка
+с глазом управляет фильтром, поиск и сканирование учитывают скрытые строки,
+прогресс относится к полному списку.
+
+Кнопка штрихкода показывает наличие штрихкодов у SKU. Участник цикла может
+открыть панель добавления с выбранным товаром и отсканированным значением,
+сохраняемым явно. Панель перехватывает сканы для добавления, не открывая другой
+SKU. При конфликте видны имя товара или код; новый скан или закрытие панели
+очищают ошибку. Успех закрывает панель и обновляет ордер.
+
+#### LPN
+
+Карточка LPN показывает номер, статус, SKU или «SKU не выбран», план и факт
+ордера, количество LPN, ответственного сотрудника и срок при обязательном
+учёте или наличии сохранённой даты. Список упорядочен по SKU, пустые LPN идут
+последними, при совпадении используется код. Количества размещения в списке
+приёмки отсутствуют.
+
+В деталях SKU можно открыть его LPN нажатием или сканированием, а также
+доступный выпущенный или пустой открытый LPN с выбранным SKU для ввода
+количества. LPN с другим SKU или конечным статусом недоступен для записи.
+Закрытый LPN открывается на чтение даже вне активного цикла.
+
+Пустой редактор показывает текущие SKU ордера с планом и фактом и содержит
+поиск по всему синхронизированному справочнику. В режиме поиска кнопка
+фильтра совпадений скрывается, «✕ Поиск» возвращает к списку. Выбор SKU
+заменяет список редактором количества и даты. Крестик рядом с SKU снимает
+несохранённый выбор локально или после подтверждения очищает сохранённые
+SKU, количество и дату на сервере. LPN остаётся открытым. Дата отображается
+и при последующем отключении признака учёта срока. Правила срока, редактирования
+и закрытия установлены в [приёмке](receiving.md#cycle-and-receiving-work).
+
+«Закрыть» сохраняет изменённые SKU, количество и дату, затем проводит
+закрытие LPN. При успехе открывается список SKU ордера из любого исходного
+раздела. При отказе сохранённый LPN остаётся открытым; изменившийся после
+ввода объект перечитывается с конкретной ошибкой сервера. Неопределённые
+ответы на сохранение и закрытие имеют отдельные команды для повтора.
+«Отменить» требует подтверждения. Закрытый LPN не содержит действий
+редактирования и подсказок сканирования. Размещение начинается из
+самостоятельного экрана LPN.
+
+#### Документы 1С и завершение
+
+Документы сортируются по номеру 1С с отсутствующими номерами в конце. Строка
+показывает номер, дату, отправителя и складскую операцию. Нажатие раскрывает
+источник, число строк последней версии (или прочерк), ошибку проверки. Последний
+присоединённый документ выделен серым. Несовпадение отправителей отображает
+ошибку на том же экране. Крестик отсоединяет документ до первого проведённого
+LPN. До первого скана показывается «Новый ордер», навигация разделов скрыта.
+После создания доступна обычная навигация. Неопределённый ответ на создание
+или присоединение сохраняет штрихкод либо ID источника в повторяемой команде.
+
+Оператор текущего цикла выполняет «Завершить приемку» из SKU или LPN после
+закрытия всех открытых LPN. Подтверждённое завершение возвращает в
+обновлённую очередь того же склада.
+
+<a name="web-receiving"></a>
+### Приёмка в веб-интерфейсе
+
+#### Списки ордеров и источников
+
+Группа «Приёмка» открывает «Документы 1С» (`/receiving-sources`) и
+«Ордера WMS» (`/receiving-orders`). Общие правила поиска и фильтрации —
+[в общем разделе](#shared-behavior).
+
+- Ордера WMS включают удалённые. Фильтры: номер WMS или связанного документа 1С,
+  дата создания, склад, статус WMS, наличие или отсутствие расхождений и
+  непроверенных SKU, в том числе новых расхождений после завершения.
+- Источники включают свободные и связанные документы с номером 1С, ссылкой
+  на ордер WMS и фильтрами по номеру или ID, отправителю, дате, сохранённому
+  статусу 1С, складу и типу очереди. Без читаемой даты документ исключается
+  при активном фильтре даты. Номера сортируются по возрастанию, отсутствующие
+  номера идут последними.
+
+Менеджер выбирает свободные источники одного склада, изучает общий план и
+создаёт ордер. Нажатие на документ показывает его сохранённые строки 1С,
+выбор свободных документов — их суммарный план. На широком экране таблицы
+источников и SKU размещены рядом, на узком — последовательно. Выбранный
+источник выделен, ссылка документа в карточке ордера возвращает к его строке.
+
+#### Карточка и план-факт
+
+В шапке видны номер WMS, фактическое время создания, склад, статус, место
+приёмки и номер цикла. Карточка использует [общие панели](#web-wms-order-details):
+план-факт, LPN, документы 1С, история связей и приёмок. Показаны синхронизированные
+имена складов, SKU и контрагентов, локальные адреса и идентификаторы для
+неразрешённых ссылок. Сравнение по SKU выделяет известные совпадения и
+расхождения; непроверенный факт и неизвестный план остаются нейтральными.
+Текущий план и факт отделены от неизменяемых снимков циклов. У завершённого
+ордера видны изменения после последнего снимка. Готовые строки списка
+нейтральны, активные и завершённые выделяют текущие расхождения.
+
+Таблица LPN показывает статус, закрывшего сотрудника и время закрытия, признак
+размещения, SKU, срок, план и факт ордера, количество LPN. Пустые LPN идут
+после товарных, при равном имени используется код. Детали истории включают
+размещённое и оставшееся количество, адрес, дату, количество и исполнителя
+каждого размещения, сведения о проведённых исправлениях и удалении. Циклы
+показывают место, завершившего сотрудника и снимок плана-факта. История связей
+показывает исполнителя.
+
+#### Управленческие и операционные действия текущей версии
+
+Менеджер может создавать ордер, изменять состав источников, переоткрывать,
+завершать и удалять ордер, закрывать сохранённый LPN с положительным фактом,
+исправлять и удалять закрытые LPN по [правилам приёмки](receiving.md).
+Физический ввод SKU и количества LPN выполняется на ТСД.
+Кнопки жизненного цикла имеют подсказки для заблокированных действий.
+
+Для изменения состава диалог показывает источник, склад, изменённый план
+и предупреждение о сохранении факта. Устаревший просмотр требует нового
+выбора. Удаление показывает предстоящие сторнирующие движения и прогноз
+остатков. Отрицательный прогноз требует явного подтверждения. История
+размещения блокирует удаление ордера. Удалённые ордера остаются на чтение
+в Web с сотрудником, временем, историей движений, LPN и отсоединённых источников.
+
+Связанные документы упорядочены по номеру 1С, отображают дату, отправителя,
+склад, операции, результат и время последней проверки. «Сверить» проверяет
+все источники. Ошибки, неизвестный план и расхождения доступны для анализа.
+Просмотр и изменяющие действия применяют [права доступа](identity.md).
+
+<a name="web-lpn-list"></a>
+### Список LPN в Web
+
+Страница «LPN» по адресу `/lpn-labels` по умолчанию показывает этикетки всех
+статусов с пагинацией по партиям выпуска. Каждая строка содержит код, статус,
+связанный приходный ордер WMS и склад, действующий SKU, количество в базовой
+единице, срок годности, состояние размещения, ответственного сотрудника,
+закрывшего сотрудника и локальное время закрытия, выпустившего сотрудника и
+локальное время выпуска. Номер ордера ведёт к карточке. Для отсутствующих
+значений используется тире. У выбранного SKU без даты отображается «Не указан».
+Ранее закрытый LPN показывает историческое состояние размещения «Не размещён»
+при отсутствии размещения, «Частично размещён» при размещении части количества
+или «Полностью размещён» при размещении всего количества. Состояние сохраняется
+после удаления. Для этикеток без проведённой приёмки показывается тире.
+
+Комбинированные фильтры включают код, статус LPN, номер ордера WMS, склад,
+ответственного сотрудника, наименование или код SKU, состояние размещения и
+включительные локальные даты закрытия. Отбор применяется к подходящим строкам
+всех партий до пагинации. Поиск по коду обновляется после небольшой паузы во
+вводе. Ввод полного кода LPN очищает прочие фильтры. Все фильтры можно очистить
+вместе. Изменение фильтров возвращает список на первую страницу. То же происходит
+при успешном выпуске этикеток со сбросом фильтров.
+
+Менеджер может удалить закрытый LPN неудалённого приходного ордера прямо из
+списка с теми же [правилами удаления](receiving.md#putaway-and-corrections)
+и диалогом предварительного просмотра, что и в карточке ордера. После
+успешного удаления список перезагружается с активными фильтрами. При
+неопределённом подтверждении сохраняется ID запроса для повтора.
+У каждой строки этикетки есть действия печати A4 и рулонной этикетки
+100 × 50 мм. Общая ячейка предлагает оба формата для всей партии, даже если
+фильтры скрывают часть этикеток.
+
+<a name="putaway-history"></a>
+### История размещения
+
+Самостоятельное размещение начинается с собственного экрана LPN.
+Сканирование непосредственно открывает экран количества со SKU LPN, принятым,
+размещённым и оставшимся количествами, датой срока годности и историей
+размещения с адресами ячеек. Кнопка всего остатка показывает оставшееся
+количество. Рекомендации показывают форматированные адреса и текущий остаток
+SKU из LPN. Одна подсказка сканирования назначения появляется после
+подтверждения количества. Успешное частичное размещение обновляет оставшееся
+количество, рекомендации и историю на том же экране и очищает поле количества.
+Полное размещение возвращает к сканированию LPN. Скан LPN без оставшегося
+количества или с недопустимым статусом открывает тот же экран на чтение.
+Если размещение успешно, а обновление не удалось, экран предлагает явную
+перезагрузку и блокирует новое размещение до загрузки текущего состояния LPN.
+
+На экране количества Mobile редактирование или фокус поля отменяют
+подтверждение количества. Завершение ввода или выбор всего остатка подтверждают
+действительное положительное количество. Сканы, поставленные в очередь до
+подтверждения, не проводят операцию. После конфликта недостаточный остаток
+отменяет подтверждение. Занятые или неопределённые команды используют общий
+сценарий явного повтора. Отклонённое назначение сохраняет подтверждённое
+количество для другого скана.
+
+В Web раздел «Размещение» содержит страницу истории размещения на чтение для
+`Operator` и `Manager`. Номер LPN ведёт к связанному приходному ордеру WMS.
+В списке указаны сотрудник, LPN, SKU, количество, адрес назначения, склад и
+локальное время, сначала новые записи, с серверной пагинацией. Страница
+фильтруется по включительному локальному диапазону дат, номеру LPN, подстроке
+наименования SKU, имени или логину пользователя и адресу назначения. Фильтры
+можно сочетать.
+
+## Отгрузка и подпитка
+
+<a name="mobile-picking"></a>
+### Отбор на ТСД
+
+Кнопка «Отбор и Отгрузка» на главном экране Mobile открывает очередь сборок.
+Карточки показывают номер и статус сборки на одной строке, ниже — номера
+связанных расходных документов 1С с собственными значками очереди и
+предупреждениями об обмене при наличии. Раздел Mobile «Документы 1С» показывает
+значок и наименование очереди каждого документа. Mobile V1 содержит текущий
+вид очереди каждого источника в списке и карточке сборки.
+
+<a name="loading-and-diagnostics"></a>
+#### Загрузка и диагностика
+
+Карточка сборки Mobile содержит шапку, план WMS, статусы активных документов-
+источников и ошибки обмена. Снимки JSON источников и детальные импортированные
+строки 1С читает отдельный запрос карточки Web.
+
+Разделы SKU и недостач получают план, факт, доступность маршрута и данные
+подпитки одним ответом для активной сборки ответственного оператора.
+При ошибке запроса SKU загружает план и факт отдельно и показывает
+доступность как неизвестную. Для закрытой сборки тот же эндпоинт возвращает
+представление, сохранённое при складском закрытии. Ответ маршрута включает
+рабочие строки, использованные для расчёта шагов. Когда навигация передаёт
+только что прочитанную сборку с тем же ID и складом, SKU однократно
+переиспользует её и всё равно обновляет работу и доступность. При открытии
+новой страницы SKU или недостач во время загрузки видна шапка, карточки
+публикуются после получения ответа по работе. Если начальная загрузка работы
+активной сборки не удалась, её план доступен в SKU с неизвестной доступностью.
+Обычные возвраты и обновление свайпом загружают актуальную карточку сборки.
+После отбора или недостачи из маршрута страница факта обновляет план и факт
+из пересчитанного маршрута.
+
+Панель диагностики производительности отбора по умолчанию отключена.
+Для отображения последних загрузки и действия на экранах отбора перед
+сборкой Mobile устанавливается `EnablePerformanceDiagnostics` в
+`Resources/Raw/mobile-api.json`. Каждый результат показывает прошедшее
+время, число вызовов API, суммарное время HTTP и ошибки, конфигурацию сборки
+и состояние отладчика. Измерение перехода между разделами включает создание
+страницы и навигацию. «Показать HTTP-запросы» раскрывает результат до
+вызовов в порядке старта со смещением времени старта относительно начала
+операции, методом, путём, длительностью, статусом, «Сессия ТСД» и «API».
+Показатели «До заголовков» и «После» разделяют логическую длительность HTTP
+в точке получения заголовков ответа клиентом. Отсутствующие измерения
+отображаются тире. Состояние раскрытия сохраняется между экранами отбора.
+См. [границы измерения](../architecture.md#организация-клиентов).
+
+<a name="assembly-work-and-closure"></a>
+#### Работа со сборкой и закрытие
+
+##### Рабочий документ и его закрытие
+
+API отбора Mobile V1 предоставляет рабочий список сборки с планом и
+подтверждённым фактом по SKU, записями факта с исходной ячейкой, пересчитанным
+маршрутом, доступностью SKU, проверкой отсканированной ячейки, удержанием и
+возвратом палет, подтверждением отбора, возвратом со сканом и регистрацией
+недостачи. Также доступны свежая проверка закрытия и складское закрытие для
+оператора. Каждый изменяющий запрос содержит ID клиентского запроса и
+ожидаемую ревизию сборки. Закрытая сборка принимает повтор исходного запроса
+закрытия без нового складского проведения. То же действие закрытия с новым
+ID повторяет обмен по неподтверждённым документам 1С. После подтверждения
+первого закрытия WMS из SKU или маршрута Mobile возвращается в очередь
+сборок, в том числе при ожидающем обмене с 1С. Ответ закрытия включает
+результат по каждому документу. На странице 1С Mobile карточка каждого
+документа закрытой сборки показывает стадию и ошибку обмена при наличии.
+Закрытые сборки в ожидании обмена остаются в рабочем списке каждого
+`Operator` его выбранного склада до подтверждения всех документов.
+
+Отбор использует `Description` базовой единицы SKU, при отсутствии — `Name`.
+Mobile API предоставляет русские отображаемые имена статусов расходных
+документов 1С. SKU, маршрут, недостачи и документы 1С используют одну нижнюю
+панель навигации. SKU и 1С используют короткие текстовые подписи. Маршрут и
+недостачи используют значки с доступными именами. Кнопка недостач показывает
+число SKU с текущей недостачей при положительном числе. Смена раздела заменяет
+текущий раздел в стеке. Ожидающие команды блокируют навигацию, недоступные
+рабочие разделы отключены. Первая карточка маршрута имеет более выраженную
+границу и серый фон. Карточки SKU и маршрута показывают план сборки,
+подтверждённый факт и «Резерв», количество в
+[зарезервированном маршруте](inventory.md#picking) по SKU. Карточка SKU
+разбивает количество на «Комплектация» и допустимые целые палеты «Хранение»,
+каждая карточка маршрута показывает итог SKU по его шагам. Единица указана
+рядом с планом. Карточки SKU зелёные при совпадении факта и плана, жёлтые
+при положительном факте с расхождением и белые при нулевом факте и
+неисполненном плане. Просроченный резерв может добавить предупреждение рядом
+с количеством. Неизвестная доступность показывается тире.
+
+##### Маршрут и отображение недостач
+
+Карточки маршрута располагаются по порядку маршрута без номеров шагов.
+Каждая выделяет крупный адрес и «Взять» с количеством шага на той же строке,
+имя SKU слева, план, количество резерва маршрута и факт справа. Если резерва
+недостаточно для оставшегося плана, оба экрана показывают доступный
+непросроченный товар комплектации как «Свободный остаток». «Не хватает»
+показывает остаток потребности после учёта резерва и этого свободного товара.
+Маршрут выводит эти количества на первой карточке SKU. «Недостачи» доступны
+ответственному оператору активной сборки. Раздел показывает те же карточки SKU
+и действия, включая подпитку, для текущих недостач и сохранённых результатов
+успешной подпитки, по одной карточке на SKU. Покрытая карточка остаётся видимой
+во время работы сборки до закрытия или отмены даже после полного отбора.
+SKU, исключённый из рабочего плана и факта, может отображаться
+информационной карточкой результата. Счётчик включает только текущие
+недостачи. После успешного старта Mobile открывает этот раздел при наличии
+текущих недостач. Список и счётчик обновляются при входе, обновлении свайпом
+и возврате из работы с SKU. «Недостач нет» отображается после успешного чтения
+при отсутствии карточек.
+
+##### Просмотр закрытых сборок
+
+Уполномоченный оператор может открыть закрытую сборку сканированием одного
+из связанных расходных документов 1С в рабочем месте отбора. SKU и
+«Недостачи» показывают сохранённые данные состояния при закрытии с его
+временем, включая зелёные результаты, неразрешённые состояния недостач,
+исходные номера, количества и счётчик. Диалог подпитки также показывает
+данные закрытия. Отбор, возврат, актуальные остатки по ячейкам и действия
+маршрута в этом состоянии недоступны. Статусы документов 1С и разрешённый
+повтор обмена продолжают использовать текущий обзор сборки. Неудачное чтение
+снимка оставляет ошибку и возможность обновления.
+
+##### Работа по маршруту
+
+SKU с невыполненным планом без шага получает карточку, открывающую выбор
+ячейки для SKU. При покрытии плана фактом пустой маршрут показывает «Отбор по
+маршруту завершён». Подсказка сканирования и сканер доступны при наличии
+шагов маршрута. Страница маршрута обновляет статус и владельца сборки перед
+запросом рабочих шагов и предлагает закрытие активному владельцу. Срок и
+сведения о палете занимают строку только при наличии.
+
+Сканирование ячейки текущего маршрута открывает страницу факта первого
+совпадающего шага с автоматически проверенной ячейкой. Количество и все
+действия с целой палетой всё равно требуют подтверждения. Несовпадающий скан
+остаётся на маршруте с пояснением. Маршрут поддерживает сканер устройства
+и камеру. SKU, маршрут и документы 1С используют «Отбор · номер» в
+[общем оформлении](#mobile-document-screens). Заголовок недостач —
+«Недостачи · номер». Активная нижняя кнопка обозначает раздел. Экраны отбора
+показывают «В работе» для активной сборки и «Запрос в 1С КОтбору» для
+ожидающей перехода 1С. Раздел SKU опускает лишний заголовок.
+
+Карточка SKU открывает остатки по ячейкам через кнопку информации. Компактная
+строка действий размещает информацию и подпитку слева, подтверждённые факты
+справа. Каждый факт сохраняет исходный адрес ячейки, количество, срок годности
+при наличии и значок возврата для текущего владельца активной сборки. Факты
+разных ячеек или групп срока остаются отдельными без повторения имени SKU
+во втором списке. Нажатие на блок имени и количества открывает отбор.
+Кнопки действий и строки факта отбор не открывают.
+
+Список SKU и карточка факта отбора показывают «Ожидает размещения» для
+положительного учётного остатка с действительным или неизвестным сроком в
+зоне `Receiving`. Количество информационное, учитывается отдельно от покрытия
+отбора и подпитки.
+
+##### Состояние подпитки
+
+Значки подпитки на SKU, недостачах и первой карточке маршрута показывают
+заказанное синим, выполняемое жёлтым, покрытое подпиткой зелёным и текущую
+недостачу без открытого задания серым. Серый значок без диагонального
+перечёркивания. SKU с оставшейся недостачей показывает номер текущего задания
+возле значка, включая сборки, ожидающие без явного вклада. Для покрытого SKU
+показывается номер последнего покрывшего задания даже при наличии следующего
+задания для других сборок. Последние четыре цифры номера визуально выделяются. Диалог информации показывает
+доступное, заказанное, выполняемое и непокрытое количества для SKU сборки и
+обозначает общее задание при ожидании его результата.
+
+Чтение подпитки сборки включает её явные вклады, в том числе созданные
+диспетчером во время запуска сборки. Ответ дополнительно содержит отдельные
+ссылки по SKU на текущее открытое задание склада и задание, последним покрывшее
+недостачу сборки, с номерами и статусом заданий. Сохранённые результаты
+включают отображаемые поля справочника для SKU, которых больше нет в плане.
+Количества сборки остаются специфичными для явных вкладов.
+
+<a name="cell-selection-confirmation-and-return"></a>
+#### Выбор ячейки, подтверждение и возврат
+
+Необеспеченная потребность может требовать решения менеджера. Сообщение о
+неподходящей ячейке указывает наименование имеющегося SKU. Видимые адреса
+ячеек используют `StorageLocation.Name`, при отсутствии — `Code`.
+Сканирование и проверка продолжают использовать `Code`. Адреса крупнее на
+рабочих экранах отбора и подпитки, включая общее представление остатков по
+ячейкам. При открытии из SKU экран факта перечисляет положительные учётные
+остатки в активных ячейках «Комплектация» и свободные группы срока допустимых
+целых палет в «Хранение». Каждая строка показывает «Остаток» и «Доступно»
+для одной ячейки и группы срока и отмечает включённый просроченный товар.
+Значки полки и палеты различают две зоны в итогах SKU, карточках маршрута
+и списке ячеек. Список сортируется по сроку по возрастанию с неизвестными
+датами в конце, затем по доступному количеству по убыванию и
+[физическому порядку адресов маршрута](inventory.md#picking).
+Кнопка информации открывает полный отчёт остатков по ячейкам. «Доступно»
+красное, когда товар строки можно отобрать сейчас и её доступное количество
+меньше оставшейся потребности SKU. Нажатие строки использует ту же проверку
+источника, что и сканирование ячейки. Поле факта изначально пустое после
+проверки ячейки или удержания палеты. Оператор вводит физическое количество
+вручную. В комплектации оно может включать дополнительный свободный товар
+по [правилам отбора](inventory.md#picking).
+
+Страницы факта и возврата показывают план, подтверждённый факт и оставшееся
+или возвращаемое количество рядом с SKU, единицу рядом с планом.
+Рекомендуемый или исходный адрес показывается отдельно от остатка и срока
+отсканированной ячейки. Из SKU и маршрута доступны сканер устройства и камера,
+из SKU также доступен выбор из списка. Анимированный `ActivityIndicator`
+MAUI показывает загрузку и выполнение команды. Подтверждение и действия
+с палетой закреплены под прокручиваемым содержимым. Подсказка недостачи
+появляется только при отборе со сканом. При выполнении команды или ожидании
+явного повтора ввод и действия отключены.
+
+При открытии из маршрута карточка факта обновляет следующий шаг маршрута
+на месте. Если после подтверждения отбора или недостачи шагов больше нет,
+приложение возвращается в маршрут при наличии невыполненных карточек SKU и
+в список SKU при отсутствии разрывов маршрута. При открытии из SKU оно
+возвращается в список SKU после каждого успешного отбора или подтверждения
+недостачи даже до полного отбора SKU. Неопределённый ответ оставляет страницу
+открытой. Успешный явный повтор выполняет ту же навигацию. Удержание палеты
+оставляет страницу открытой. Ввод меньше предложенного количества, включая
+ноль, открывает подтверждение [недостачи](inventory.md#picking) с
+предложенным отбором, ожидаемым физическим количеством всей группы, найденным
+количеством и количеством блокировки.
+
+Если для закрытия нужен менеджер, ТСД показывает причины в видимом диалоге.
+Возврат подтверждённого факта требует сканирования исходной ячейки и
+подтверждения физического возврата. Другие SKU остаются доступными для
+выбора, если один из них недоступен. Свежая проверка закрытия препятствует
+обходу оператором ТСД расхождений плана или источника.
+
+<a name="web-picking-assemblies"></a>
+### Сборки отбора в Web
+
+#### Списки и фильтры
+
+Группа «Отгрузка» в Web содержит «Документы 1С» и «Ордера WMS» для `Operator`
+и `Manager`. «Расходные ордера WMS» ищет по номеру WMS или номеру связанного
+расходного ордера 1С. Панель фильтров сочетает поиск номера с датой создания
+(включительные локальные календарные даты с необязательными границами),
+складом, статусом WMS, подстрокой имени ответственного и наличием либо
+отсутствием предупреждений. Также можно показать закрытые ордера, ожидающие
+подтверждения обмена с 1С. Завершённые строки зелёные при подтверждённом
+обмене с 1С. Активная работа и строки, требующие внимания, янтарные.
+Отменённые и черновые строки без предупреждений имеют обычный фон.
+Страница документов 1С поддерживает комбинированные фильтры номера или ID
+документа, подстроки получателя, даты документа (необязательные включительные
+границы), сохранённого статуса 1С, включая неизвестный, и
+[склада и вида очереди](#web-1c-document-lists). [Общие правила фильтрации](#shared-behavior) действуют для обоих списков.
+Склады выбираются из загруженных строк. Страница источника
+показывает сохранённые строки, склад, получателя, последнюю проверку и ссылку
+на активную сборку WMS при доступности сборки пользователю. Колонка
+«Ордер WMS» показывает тире для документа без активной связи со сборкой.
+Карточка сборки содержит обратные ссылки на каждый источник. Страница
+источника читает последнюю сохранённую проекцию WMS. При неуспешной проверке
+она показывает сохранённые строки и ошибку. Вторая страница представляет
+существующий список и карточку сборок отбора, без действия создания в Web.
+Совокупные строки план-факт по SKU нейтральны до старта, зелёные при
+совпадении после старта и жёлтые при расхождении. Сопоставление плана
+связанного документа 1С с распределённым фактом окрашивается только после
+закрытия сборки.
+
+#### Карточка сборки
+
+Доступность сборок и повторного обмена определяется [правами](identity.md#отбор-подпитка-и-отгрузка). Шапка карточки показывает
+номер ордера WMS, дату создания, статус, ответственного, склад и время
+закрытия при наличии. Во время «Подготовка 1С» карточка показывает возле
+шапки неудачные попытки старта с номером затронутого ордера 1С и записанной
+причиной. В «План - Факт» можно раскрыть отобранный SKU и увидеть ячейку,
+срок годности, количество, сборщика и время подтверждения каждой записи.
+Одна панель «Документы 1С» перечисляет связанные документы с их статусом,
+получателем, значком и названием очереди, плановой датой отгрузки и последней
+проверкой. Каждый документ раскрывается в сравнение по SKU со значениями
+«План WMS», «План 1С» из последнего сохранённого источника и предлагаемым
+или проведённым распределением. Строка SKU может раскрываться, если объединяет
+несколько импортированных строк одного документа 1С. Ожидающее ручное
+распределение обозначено в сравнении.
+
+#### Проверка и управленческие действия
+
+Для менеджера шапка предлагает «Сверить с 1С» и «Закрыть и отгрузить».
+Действие закрытия проводит отгрузку в составе закрытия сборки в Web и на ТСД
+с одним [обменом отгрузки](integration.md#outbound-source-and-exchange).
+«Обновить» перечитывает сохранённые данные WMS и сбрасывает текущую проверку
+закрытия. Также очищается неотправленное распределение при отсутствии запроса
+закрытия для повтора. Свежая проверка получает каждый документ, показывает
+блокирующие обстоятельства и вопросы для решения возле действий и предлагает
+«Распределить недобор», если общий SKU требует разделения. Карточка подсказывает
+следующий шаг, закрытие становится доступным после разрешающей проверки и
+ввода менеджером причины. Во время отбора менеджер видит «Изменить план» в
+каждой раскрытой строке документа. До открытия редактора обновляется 1С.
+Сохранение требует причины и рассмотренного снимка источника. Закрытие
+снова проверяет 1С и сохраняет тот же ID запроса при неопределённом ответе.
+После складского закрытия то же действие повторяет обмен для неподтверждённых
+документов 1С и отображает отдельные стадии и ошибки. При новом расхождении
+источника менеджер читает и рассматривает свежий документ 1С, фиксирует
+причину и повторяет обмен с сохранением складского факта. Физические
+количества отбора редактируются только через сценарий ТСД.
+
+#### Подпитки и недостачи
+
+«Подпитки» перечисляет заказанные, выполняемые, завершённые и отменённые
+задания сборки с заказанными и перемещёнными количествами. Каждое задание с
+проведёнными шагами раскрывается до исходного и текущего фактического
+количества, сотрудника подпитки, подтвердившего шаг, и времени подтверждения.
+Менеджер может указать фактически перемещённое количество и причину. Диалог
+сохраняет ID команды при неопределённом ответе. Отдельное корректирующее
+движение и прогресс задания описаны в [правилах учёта](inventory.md).
+
+Та же карточка менеджера перечисляет сообщения о недостачах при отборе с
+отдельными колонками SKU и ячейки, группой срока, ожидаемым и обнаруженным
+количеством, текущим удерживаемым фактом, заблокированным количеством и
+решением. Диалог решения поясняет складской эффект. Подтверждение недостачи
+проводит корректировку заблокированного количества, отклонение сообщения
+снимает блокировку без движения. Оба действия требуют причины и сохраняют
+ID команды при неопределённом ответе. Разрешение недостачи ячейки сохраняет
+план сборки, решение об отгрузке меньшего количества принимается отдельно.
+Если факт ниже плана, карточка Web направляет менеджера к повторной сверке
+1С, распределению общего SKU при необходимости и закрытию с причиной или
+ожиданию дальнейшего отбора. Действие отмены требует причины и нулевого
+оставшегося факта отбора. Сервер также проверяет резервы и возврат палет.
+«Отменить сборку» начинает возврат связанных документов через
+[обмен с 1С](integration.md#outbound-source-and-exchange). Карточка Web
+показывает палеты-источники, ещё ожидающие возврата для данной сборки, и
+все связанные документы с ошибкой возврата при наличии и действием повтора.
+ТСД показывает «Отменяется» в процессе отмены и «Отменена» после её
+завершения. Раздел 1С на ТСД направляет оператора к карточке Web до
+завершения отмены.
+
+<a name="mobile-replenishment"></a>
+### Подпитка на ТСД
+
+Мобильное приложение V1 показывает обеспеченность сборки, упорядоченную активную
+очередь подпитчика и детали задания с циклами работы с источником, перемещениями
+с датами и доступным остатком удерживаемого источника. Ответы очереди и
+детализации содержат собственный номер каждого задания. Очередь открывается
+в порядке приоритета отбора на выбранном складе.
+В заголовке карточки очереди указан номер подпитки, а номера связанных сборок
+выведены на отдельной строке ниже. Последние четыре цифры номера визуально выделены. Карточка показывает
+SKU, источник и назначение, задание, фактическое перемещение, оставшуюся
+потребность, статус и назначенного оператора. Тип очереди отгрузки представлен подписью и пиктограммой.
+
+В деталях задания такой же выделенный номер подпитки отображается отдельной
+строкой в заголовке навигации. Показаны фактический адрес возврата удерживаемой
+палеты и доступное количество по группам сроков годности. Подпитчик может
+ввести количество сверх задания в пределах доступного запаса выбранной группы.
+Сканирование или нажатие на предложенный адрес открывает подтверждение шага.
+Повторное сканирование удерживаемого источника предлагает возврат. Если
+сохраняются потребность и подходящий источник, страница показывает
+[следующий рекомендованный источник](inventory.md#replenishment)
+и предлагает очередное сканирование.
+Когда успешная команда или обновление задания подтверждает завершение, ТСД
+возвращается в очередь подпитки и обновляет её. При ошибке открыты детали
+задания с сообщением об ошибке. Каждая изменяющая операция сохраняет точный
+запрос и клиентский идентификатор запроса для повторной отправки после
+неопределённого ответа или сбоя обновления деталей задания после
+подтверждённой команды.
+
+## Контроль склада и внутренние операции
+
+<a name="inventory-count"></a>
+### Инвентаризация
+
+«Инвентаризация» в Web и на ТСД показывает учётный остаток со знаком,
+подтверждённый отбор в ожидании отгрузки, ожидаемое количество в ячейке и
+пересчитанный факт по SKU и группе срока годности. Черновики также показывают
+текущие резервы маршрутов и сведения об удержании ячейки. Отображаемое
+ожидаемое физическое количество имеет минимум ноль.
+
+Web содержит историю инвентаризаций с фильтрами периода, склада, зоны, адресной
+области, сотрудника, SKU, статуса и расхождений. При первом открытии применяются
+доступный склад по умолчанию и текущий месяц. Выбранные фильтры сохраняются
+при переходе в документ и обратно. Карточка показывает все группы товара,
+открывшего и проведшего сотрудников, события аудита и корректирующие движения.
+Менеджер удаляет черновик с подтверждением. При наличии подтверждённого
+отбора карточка предупреждает об ограничении отгрузки из удерживаемой ячейки.
+[Расчёт итогов](other-workflows.md#отчёты-инвентаризации).
+
+Покрытие отображает число пересчётов и последний проведённый документ по
+ячейке, текущий черновик со ссылкой и временем действия, прочие удержания и
+недостачи с причинами. Печать перечисляет все пропущенные ячейки в порядке
+адресов, с текущим состоянием и временем формирования, независимо от страницы
+таблицы. [Расчёт покрытия](other-workflows.md#отчёты-инвентаризации).
+
+Отчёт расхождений показывает сводку по SKU с недостачами, излишками, итогом и
+числом затронутых ячеек. Фильтры сотрудника и SKU общие с историей. Детализация
+показывает ячейку, склад, срок, корректировку со знаком, время и сотрудника
+со ссылкой на документ. Возврат сохраняет выбранный SKU, фильтры и страницу.
+[Расчёт расхождений](other-workflows.md#отчёты-инвентаризации).
+
+Каждый отчёт инвентаризации Web экспортирует книгу Excel с применёнными
+фильтрами, всеми подходящими строками и соответствующими итогами независимо
+от экранной пагинации. Покрытие учитывает выбранный режим и включает текущее
+состояние ячеек. Отчёт расхождений экспортирует полную отфильтрованную сводку
+по SKU и соответствующие отдельные строки инвентаризаций в одной книге и
+одном снимке чтения, в том числе при открытой детализации SKU. Даты и обычные
+складские количества являются значениями Excel. Исключительно крупные итоги,
+превышающие числовую точность Excel, сохраняют точное значение как текст.
+Таблицы, превышающие лимит строк листа, продолжаются на дополнительных
+пронумерованных листах. Исключительно длинный список недостач ячеек
+продолжается на отдельном листе детализации недостач.
+
+Пересчёт выполняется на ТСД. Сканирование добавляет единицу к подтверждённой
+группе. При обязательной дате оператор может выбрать существующую дату,
+ввести дату с этикетки или выбрать «Срок неизвестен». Ручной поиск открывается
+из панели инструментов и позволяет добавить обнаруженную группу и задать её
+количество. На карточках SKU каждое количество отображается собственной
+строкой, единица — рядом с наименованием SKU. Проведение, удаление черновика
+и подтверждение количества закреплены под прокручиваемым содержимым. Для
+индикатора загрузки есть постоянное место над этими действиями. Проведение
+открывает компактный предварительный просмотр тех же карточек SKU на чтение.
+При успехе ТСД возвращается в список инвентаризаций.
+См. [правила инвентаризации](other-workflows.md#инвентаризация).
+
+<a name="inventory-transfer"></a>
+### Перемещения
+
+На ТСД открывается экран перемещения выбранного склада. Первый скан ячейки
+показывает карточки SKU с учётным и доступным количеством по группам срока
+годности. Начальное количество равно доступному остатку, ноль исключает эту
+группу. Второй скан ячейки задаёт назначение. В маршруте используются значки
+направления подпитки и крупные адреса с действием изменения возле каждой
+ячейки. Одно подтверждение проводит выбранные группы. При неопределённом
+результате ТСД сохраняет точный запрос для повтора. Устаревший источник
+требует свежего снимка и подтверждения.
+
+«Перемещения» в Web отображают проведённые ручные перемещения и шаги подпитки
+с типом, сотрудником, датами, ячейками, SKU, сроком годности, количеством и
+основанием. Фильтры склада, периода, позиции, SKU и типа применяются до
+пагинации. Ручное основание открывает все строки перемещения. Основание
+подпитки открывает проведённый шаг, его распределение по сборкам и исправления
+со ссылками на участвующие сборки и другие шаги того же задания.
+
+<a name="mobile-stock-information"></a>
+### Информация об остатках на ТСД
+
+Главный экран ТСД открывает «Информация» с общим выбором склада. Экран
+принимает скан со встроенного сканера или камеры. Штрихкод ячейки показывает
+её SKU с количествами и базовыми единицами. Штрихкод SKU показывает адреса его
+ячеек с количествами и одной базовой единицей SKU. Оба списка показывают
+[учётные остатки](inventory.md#stock-information) выбранного склада.
+Каждая строка SKU в результате по ячейке имеет общее действие «i» для открытия
+его доступности по ячейкам и группам срока данного склада. Возврат
+восстанавливает результат по ячейке и продолжает сканирование.
+Когда одно значение идентифицирует ячейку и один SKU, оператор выбирает
+результат для просмотра. Значение, назначенное нескольким SKU, сообщает о
+неоднозначности. Совпадающая ячейка остаётся доступной для чтения с этим
+предупреждением. Для распознанной ячейки или SKU без остатков показывается
+«Учётных остатков нет».
+
+<a name="stock-correction"></a>
+### Корректировка остатков
+
+Ручная корректировка остатка («Корректировка») временно скрыта из навигации
+Web и меню сеанса ТСД. Страница Web остаётся доступной по адресу
+`/stock-corrections` с действующей авторизацией. Реализация экрана ТСД и
+Mobile API сохраняется.
+
+Сохранившийся экран ТСД открывает сканирование ячейки. Экран Web предлагает
+выбор склада и ячейки. Оба экрана показывают каждый SKU и группу срока с
+учётным остатком, подтверждённым отбором, резервом маршрута, блокировкой
+недостачи и свободным количеством. Удерживаемая ячейка показывает причину.
+Пользователь выбирает строку или находит SKU и выбирает группу срока
+годности. ТСД принимает сканы штрихкодов, а Web ищет по имени, коду или
+штрихкоду. Пользователь вводит количество и подтверждает «+ Добавить» или
+«− Списать». После проведения экран заново загружает ячейку. При
+неопределённом результате проведения повтор отправляет тот же запрос.
+См. [правила проведения](inventory.md#manual-cell-stock-correction).
+
+<a name="web-warehouse-queues"></a>
+## Складские очереди в Web
+
+«Складские очереди» открывает доски приёмки и отгрузки в пределах
+[доступных складов](identity.md#identity-and-access) учётной записи.
+Обзор показывает фильтр склада с начальным выбором «Все склады» и подписывает
+каждую карточку её складом. Приёмка магазина имеет статусы «К поступлению»,
+«В работе» и «Принят». Отгрузка магазина — «Подготовлен», «К отбору» и
+«Отгружен». Монитор показывает исходный статус выбранного вида ордера.
+Обе доски на каждой вкладке отображают четыре колонки в неизменном порядке.
+Приёмка использует «Под клиента», «Срочно в продажу», «Просрочено» и
+«Очередность не указана». Отгрузка использует «Живая очередь», «Собрать к дате»,
+«Собственная доставка» и «Очередность не указана». Четвёртая колонка также
+включает нераспознанные виды очередей 1С. У каждой колонки есть значок, счётчик
+и независимая вертикальная прокрутка. Пустые колонки сохраняют ширину.
+На узких экранах доска прокручивается по горизонтали. Поиск выполняется по
+номеру ордера. Открытая доска примерно каждые пять секунд обновляет сохранённую
+проекцию с сохранением выбранного вида, вкладки, поиска и фильтра склада.
+Контурные карточки доски показывают число строк, вес и комментарий 1С при
+наличии. Комментарий занимает одну строку с многоточием при необходимости.
+Полный текст доступен через подсказку и открытый ордер. Вес берётся по
+сохранённому плану в активных статусах источника и по сохранённому факту
+в конечном статусе.
+
+Выбор карточки открывает отдельную страницу с сохранённой шапкой ордера и
+строками товара, включая артикул SKU, количества, единицу и вес. Шапка
+сочетает номер и дату со значком и текстом статуса, общий вес отображается
+после вида очереди. «К очередям» возвращает к прежней выборке и поиску.
+См. [чтение источников](integration.md#warehouse-queue-source-reads).
+
+«Печать» открывает отдельный лист A4 и запускает диалог печати браузера.
+Когда диалог закрывается, вкладка печати закрывается, а исходная страница
+ордера возвращается к той же выборке доски и фильтрам. Лист содержит шапку
+ордера, штрихкод документа Code 128 и строки товара. В шапке A4 слева
+располагаются дата, склад и контрагент, справа — статус, вид очереди и вес.
+Комментарий занимает всю ширину листа. Печатаются плановые количества, а для
+завершённого ордера с недоступным исходным планом — факт. Карточка остаётся
+доступной для печати после ухода ордера с монитора.
+
+Доска и страница ордера принимают сканы из клавиатурного сканера. Профиль
+сканера использует `F8` как префикс и `Enter` как суффикс. Браузер поглощает
+ограниченные этими символами клавиши до их передачи полю в фокусе или его
+обработчикам. Последовательность без префикса, завершающаяся `Enter`,
+распознаётся вне редактируемых элементов. Сканирование бейджа принимает
+английскую и русскую раскладки. Полный GUID бейджа также работает при фокусе
+кнопки или ссылки и поглощает завершающий `Enter`. Сканы документов без
+префикса сохраняют возможность активировать `Enter` кнопку или ссылку в
+фокусе. Отсканированный ордер открывается в собственном виде и текущем
+статусе. Ссылка возврата сохраняет исходную доску, вкладку статуса и фильтры.
+
+На подходящей карточке магазина сканирование бейджа начинает ордер.
+Карточка показывает неподтверждённое проведение и его ошибку после прерванного
+обмена. При разрешённом сервером восстановлении новый скан бейджа может
+продолжить операцию. При первом подтверждении браузер открывает диалог печати,
+а карточка возвращается к исходной доске. Из рабочей карточки доступна ручная
+печать.
+
+Рабочая карточка магазина обновляет ордер из 1С при открытии и по «Обновить».
+Она опрашивает сохранённую проекцию WMS каждые пять секунд. Факт по умолчанию
+равен плану. Оператор вводит фактические количества и выбирает причину каждого
+расхождения. При обновлении карточка сохраняет введённые данные по номеру
+строки 1С, SKU и упаковке. Изменения удалённых или заменённых строк остаются
+видимыми для сверки. При изменении плана оператор сверяет изменения с
+напечатанным планом и подтверждает отображённую версию перед сканированием
+бейджа. Уход с карточки отбрасывает неотправленный черновик.
+
+Если завершение прервано после отправки, отображаются сохранённые факты строк
+и причины. Карточка остаётся на рабочей вкладке до подтверждения. При
+разрешённом восстановлении бейдж продолжает сохранённый обмен. После
+подтверждения карточка возвращается к исходной доске. Завершённая карточка
+показывает принятые план, факт и историческую причину каждой исходной строки,
+а также владельцев бейджей и время подтверждённых начала и завершения.
+
+«Справочники → Причины расхождений СО» ведёт общий справочник приёмки и
+отгрузки. Запись имеет наименование и применимость к приёмке, отгрузке или
+обоим процессам. Пометка удаления сохраняет запись в справочнике и скрывает
+от начального списка. Переключатель «Показать помеченные удалёнными» выводит
+такие записи.
+
+## Отчётность об остатках
+
+<a name="cell-stock-statement"></a>
+### Ведомость остатков в ячейках
+
+«Ведомость» — первая ссылка в разделе «Остатки и Обороты». Форма принимает
+склад, обе даты, один адрес или папку, виды позиций и необязательный набор
+SKU. Выбор видов позиций поддерживает несколько значений, по умолчанию
+выбраны «Хранение» и «Комплектация». Выбор адресов и SKU открывается в
+диалогах. «Применить» обновляет фильтры страницы. Кнопки очистки рядом с
+полями сбрасывают отдельные фильтры. Диалог SKU ищет подстроки наименования,
+кода, артикула и связанных штрихкодов. Он показывает общее число подходящих
+SKU и каждое совпадение один раз. Следующая партия предварительно
+загружается при приближении к концу списка, а недавно загруженные партии
+переиспользуются в рамках того же поиска. Изменение поиска возвращает к
+началу списка и сохраняет выбранные SKU.
+
+«Сформировать» применяет фильтры. Изменение фильтра очищает предыдущий
+результат. Таблица поддерживает сортировку по колонкам и размер страниц 10,
+25 и 50. Адреса ячеек остаются на одной строке. При выбранной папке SKU с
+одним адресом после фильтрации показывается строкой адреса. SKU с несколькими
+адресами отображается в свёрнутом итоге с возможностью раскрытия строк адресов.
+См. [правила расчёта](inventory.md#cell-stock-statement) и
+[права доступа](identity.md#identity-and-access).
+
+<a name="empty-cells-report"></a>
+### Отчёт по пустым ячейкам
+
+«Отчеты» → «Пустые ячейки» принимает склад, поле «На дату», адрес или папку и
+один или несколько видов позиций. По умолчанию используется сегодняшняя дата.
+Начальные виды позиций — «Хранение» и «Комплектация». Оба отчёта по складскому
+учёту используют общий виртуализированный диалог «Адресная область».
+«Сформировать» применяет фильтры, изменение фильтра очищает результат. Таблица
+показывает адрес и вид позиции, поддерживает сортировку по колонкам и размер
+страниц 10, 25 и 50.
+См. [правила расчёта](inventory.md#empty-cells-report) и
+[права доступа](identity.md#identity-and-access).
+
+<a name="mixed-stock-report"></a>
+### Отчёт по смешению SKU
+
+«Отчеты» → «Смешение SKU» показывает адрес и число различных SKU для каждой
+ячейки с [нарушением смешения](inventory.md#cell-holds-and-sku-mixing) на
+выбранном складе. Отчёт можно обновить, таблица поддерживает сортировку и
+пагинацию. См. [права доступа](identity.md#identity-and-access).
+
+<a name="stock-reconciliation-report"></a>
+### Отчёт сверки остатков
+
+В Web «Сверка остатков» открывается из «Отчеты». «Сформировать» и «Обновить»
+читают оба источника и показывают отдельное время каждого чтения. Страница
+хранит результат в памяти сервера. Неудачное обновление очищает предыдущий
+результат и показывает ошибку. Необязательный фильтр склада перечисляет
+импортированный справочник складов и по умолчанию использует «Все склады».
+Таблица по умолчанию отображает только расхождения и выделяет их светло-красным.
+«Показать все строки» отображает также совпадающие пары. Поиск выполняется по
+наименованию или коду SKU. Поддерживается сортировка всех отображаемых колонок,
+по умолчанию по имени SKU по возрастанию, затем по складу, и пагинация
+отфильтрованных строк. SKU, отсутствующий в справочнике WMS, показывается по
+GUID с явной отметкой. Фильтрация и пагинация используют загруженный результат.
+См. [правила сравнения](inventory.md#stock-reconciliation) и
+[права доступа](identity.md#identity-and-access).

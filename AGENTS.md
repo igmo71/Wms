@@ -1,62 +1,71 @@
-# Wms: instructions for Codex
+<a name="wms-instructions-for-codex"></a>
+# Wms — инструкции для Codex
 
-Before starting a task, read [the project constitution](.specify/memory/constitution.md),
-the [current-system overview](.specify/memory/current/overview.md), and the
-relevant subcontext in `.specify/memory/current/`.
-For work on a feature with a specification, read its `spec.md`;
-`.specify/feature.json` points to the current Spec Kit feature. A completed
-feature is historical, even if that pointer still names it. Read other
-specifications only when the user names them or the current feature directly
-requires their decision history. The `specs/archive/` directory is excluded
-from normal context gathering. Read archived material only when the user
-explicitly requests it.
+Перед началом задачи прочитайте [конституцию проекта](.specify/memory/constitution.md),
+[обзор текущего состояния](.specify/memory/current/overview.md) и описание
+затронутой области в `.specify/memory/current/`.
+Если у функции есть спецификация, прочитайте её `spec.md`. Путь к текущей
+функции Spec Kit указан в `.specify/feature.json`. Завершённая функция считается
+исторической, даже если указатель всё ещё ссылается на неё. Читайте другие
+спецификации, только если пользователь их назвал или текущая функция напрямую
+зависит от зафиксированных в них решений. Каталог `specs/archive/` исключён из
+обычного сбора контекста. Читайте архивные материалы только по явной просьбе
+пользователя.
 
-- Treat current documentation as the guide to implemented behavior and feature
-  specifications as intended behavior. The code remains the source of truth for
-  implementation details.
-- This is an MVP: prefer explicit, straightforward changes that fit the existing structure. Do not introduce abstractions, layers, or infrastructure unless the task needs them.
-- WMS is in development. Remove obsolete code, routes, contracts, and database fields when replacing or removing functionality. Historical compatibility is opt-in. Use migrations and, when needed, clear or recreate the development database.
-- Keep changes scoped to the request. Track deferred ideas in GitHub Issues and implement them only when brought into scope.
-- The `Wms` project is temporary legacy. Replace its scenarios in the corresponding new projects, remove replaced code and references, and eliminate `Wms` after its remaining responsibilities have been replaced.
-- When a task changes implemented business behavior or an integration boundary,
-  update the owning file in `.specify/memory/current/` in the same change.
-  Update `.specify/memory/architecture.md` when implemented technical structure
-  or lasting engineering conventions change.
-- Keep each detailed rule in one owning document and link to it elsewhere.
-  Current-state files describe implemented rules; GitHub Issues track deferred
-  work. Current-state files contain no implementation logs, test inventories, or repeated
-  handoffs; preserve decision history in frozen specs. Keep current-state and
-  architecture documents self-contained instead of relying on links to completed
-  feature artifacts or one-time migration steps.
-- Scale documentation to the task. A small, bounded issue may proceed from
-  discussion and resolved assumptions to implementation without a formal
-  `plan.md` or `tasks.md`. Use the Spec Kit `specs/NNN-feature-slug/` structure
-  when the business outcome needs a durable specification; add `plan.md` when
-  the technical approach needs explanation, and `tasks.md` when dependent
-  increments need tracking. Clarify material questions before implementation.
-  Follow the [feature naming convention](.specify/memory/architecture.md#feature-branches)
-  when starting a new feature, including before creating its worktree.
-- When a specified feature is complete, distill lasting rules into
-  `.specify/memory/current/` and retain its feature directory as decision
-  history without editing it. Give a later substantial change its own issue,
-  specification and branch instead of rewriting completed history. Small follow-ups may be
-  resolved in their issue and reflected in current documentation when built.
-- Treat one implementation increment as one task and leave a concise handoff.
-- The user authorizes local Git commits within the scope of the task without
-  additional confirmation in all Codex chats for Wms.
-- Minimize tool calls. Read only required file sections, batch independent reads,
-  keep command output bounded, and do not expand verification after sufficient
-  evidence is available.
-- The developer runs operational commands: builds, automated tests, application
-  launches, and migration creation and application. Do not run them unless the
-  user explicitly asks. Provide exact, minimal commands, wait for the reported
-  result, and inspect developer-created migration files before continuing.
-- Leave UI, device, and print verification as developer instructions unless the
-  user explicitly requests automated UI control.
-- Add automated tests only for material regression risks such as concurrency,
-  replay/idempotency, atomic posting, data loss, and database constraints,
-  when existing tests do not already protect the risk. No new test is the
-  default for routine changes. Follow the [testing policy](.specify/memory/architecture.md#testing-strategy)
-  when deciding whether a test is necessary.
-- Keep intermediate updates to two or three sentences and final reports to no
-  more than ten items.
+- Сверяйте реализованное поведение с документацией текущего состояния,
+  а ожидаемое поведение функции — с её спецификацией. Источником истины
+  о деталях реализации остаётся код.
+- WMS — MVP. Предпочитайте прямые, очевидные изменения в рамках существующей
+  структуры. Добавляйте абстракции, слои и инфраструктуру только по необходимости.
+- WMS находится в разработке. При замене или удалении функции убирайте устаревшие
+  код, маршруты, контракты и поля базы данных. Историческая совместимость
+  сохраняется по отдельному решению. Используйте миграции и при необходимости
+  очищайте или пересоздавайте базу разработки.
+- Соблюдайте границы запроса. Записывайте отложенные идеи в GitHub Issues и
+  реализуйте, когда они войдут в объём отдельной задачи.
+- Если задача меняет реализованное бизнес-поведение или границу интеграции,
+  обновите отвечающий за них файл в `.specify/memory/current/` в том же изменении.
+  При изменении реализованной технической структуры или долгосрочных инженерных
+  соглашений обновите `.specify/memory/architecture.md`.
+- Храните каждое подробное правило в одном отвечающем за него документе и
+  ссылайтесь на него из других. Файлы текущего состояния описывают реализованные
+  правила. GitHub Issues отслеживают отложенную работу. Журналы реализации,
+  списки тестов и повторяющиеся заметки о передаче работы не входят в текущее
+  описание. История решений хранится в зафиксированных спецификациях.
+  Документы о текущем состоянии и архитектуре должны быть самодостаточными,
+  без отсылок к завершённым функциям или разовым шагам миграции.
+- Соразмеряйте объём документации с задачей. Небольшую ограниченную задачу
+  можно реализовать после обсуждения и согласования допущений без формальных
+  `plan.md` и `tasks.md`. Когда бизнес-результат нужно зафиксировать надолго,
+  используйте структуру Spec Kit `specs/NNN-feature-slug/`. Добавляйте `plan.md`,
+  если технический подход требует объяснения, и `tasks.md`, если нужно
+  отслеживать зависимые этапы. Существенные вопросы выясняйте до реализации.
+  При начале новой функции, включая создание её рабочего дерева, соблюдайте
+  [правила именования веток](.specify/memory/architecture.md#feature-branches).
+- При подготовке выпуска и изменении схемы БД или контрактов работающей WMS
+  учитывайте [правила версионирования и выпуска](.specify/memory/architecture.md#release-management).
+- По завершении функции перенесите действующие правила в `.specify/memory/current/`
+  и сохраните каталог функции в качестве истории решений без изменений. Для
+  позднейшего существенного изменения заведите отдельные задачу, спецификацию
+  и ветку. Небольшие доработки можно согласовать в их задаче и после реализации
+  отразить в текущей документации.
+- Выполняйте один этап реализации за одну задачу и оставляйте краткую сводку.
+- Пользователь разрешает локальные коммиты Git в рамках задачи без дополнительного
+  подтверждения во всех чатах Codex по Wms.
+- Сокращайте число вызовов инструментов. Читайте нужные разделы файлов,
+  объединяйте независимые чтения, ограничивайте вывод команд и завершайте
+  проверку, когда собрали достаточные подтверждения.
+- Рабочие команды выполняет разработчик. Это сборки, автоматические тесты,
+  запуски приложения, создание и применение миграций. Запускайте их только
+  по явной просьбе пользователя. Давайте точные минимальные команды,
+  дождитесь результата и просмотрите созданные разработчиком файлы миграций
+  перед продолжением.
+- Оставляйте проверку интерфейса, устройств и печати разработчику в виде
+  инструкций, если пользователь явно не запросил автоматизированное управление UI.
+- Добавляйте автоматические тесты для существенных рисков, например конкуренции,
+  повторного выполнения, атомарности проведения, потери данных и ограничений
+  базы, когда существующие тесты не покрывают риск. Обычные изменения по
+  умолчанию не требуют новых тестов. Принимайте решение по
+  [стратегии тестирования](.specify/memory/architecture.md#стратегия-тестирования).
+- Укладывайте промежуточные сообщения в два или три предложения, а итоговые
+  отчёты — максимум в десять пунктов.
