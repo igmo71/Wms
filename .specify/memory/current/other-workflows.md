@@ -1,121 +1,158 @@
-# Current other warehouse workflows
+<a name="current-other-warehouse-workflows"></a>
+# Другие складские процессы WMS
 
-## Inventory count
+<a name="inventory-count"></a>
+## Инвентаризация
 
-A count covers one active Комплектация or Хранение cell. Opening a cell resumes
-its existing draft. A foreign cell hold blocks a new draft. An unresolved
-shortage blocks opening and posting for the whole cell and identifies the cell,
-SKU, expiration and disputed quantity awaiting the Manager's decision.
-Route reservations and confirmed picks awaiting shipment permit a count.
-Start atomically takes an exclusive cell hold and snapshots signed balances
-and confirmed picks by SKU and nullable expiration date. The hold blocks
-picking and shipment stock issues from the cell. Leaving the screen retains
-the draft and hold. Deleting a draft releases the hold without changing stock.
-An Operator deletes drafts on TSD. A Manager can delete an open draft in Web
-under the same cell lock and command audit. Correct an erroneous posted count
-by conducting a new count on TSD; both posted documents retain their history.
+Инвентаризация охватывает одну активную ячейку с назначением «Комплектация»
+или «Хранение». При открытии ячейки возобновляется существующий черновик.
+Удержание ячейки другим процессом блокирует создание черновика. Неразрешённая
+недостача блокирует начало и проведение инвентаризации всей ячейки. WMS
+показывает ячейку, SKU, срок годности и спорное количество, которое ждёт
+решения менеджера. Маршрутные резервы и подтверждённый отбор в ожидании
+отгрузки допускают пересчёт. При старте WMS атомарно устанавливает исключительное
+удержание ячейки и сохраняет снимок учётных остатков со знаком и подтверждённого
+отбора по SKU и сроку годности, включая неизвестный срок. Удержание блокирует
+отбор и списание из ячейки при отгрузке. При выходе с экрана черновик и удержание
+сохраняются. Удаление черновика освобождает ячейку без изменения остатка.
+Оператор удаляет черновики на ТСД. Менеджер может удалить открытый черновик
+в Web с той же блокировкой ячейки и аудитом команды. Ошибочно проведённую
+инвентаризацию исправляют новым пересчётом на ТСД. Оба проведённых документа
+сохраняют свою историю.
 
-The Operator scans to add one or manually sets a nonnegative quantity for a
-SKU and expiration group. A missing fact is uncounted and zero confirms that
-the group is absent. For a SKU that tracks expiration or has dated count rows,
-positive fact requires an explicit date or confirmation that the date is
-unknown. A readable expired date is recorded as found. A date change is the
-fact of the original and the discovered groups, each with its own quantity.
+Оператор сканированием добавляет единицу или вручную задаёт неотрицательное
+количество для группы SKU и срока годности. Пустое поле факта означает, что
+группу ещё не пересчитали. Ноль подтверждает её отсутствие. Для SKU с учётом
+срока годности или с датированными строками пересчёта положительный факт
+требует указать дату или подтвердить, что срок неизвестен. Читаемую истёкшую
+дату записывают как обнаруженную. При уточнении даты оператор вводит отдельные
+количества для исходной и обнаруженной групп.
 
-Posting verifies the complete fact, current balances and confirmed picks
-against the snapshot, and the [SKU-mixing rule](inventory.md) against final
-accounting stock. The correction for each SKU and expiration group is the
-physical count plus confirmed picks awaiting shipment minus the signed
-accounting balance. The physical count must cover current route reservations
-in its group. A shortfall identifies the SKU, expiration and missing quantity
-without changing stock or reservations. The operator deletes the draft to let
-the warehouse resolve the shortfall, then counts the cell again.
+При проведении WMS проверяет полноту факта, сверяет текущие остатки и
+подтверждённый отбор со снимком и применяет [правило смешения SKU](inventory.md#cell-holds-and-sku-mixing)
+к итоговому учётному остатку. Корректировка по группе SKU и срока равна
+физическому пересчёту плюс подтверждённый отбор в ожидании отгрузки минус
+учётный остаток со знаком. Физический факт должен покрывать текущие маршрутные
+резервы своей группы. При нехватке WMS показывает SKU, срок и недостающее
+количество. Остатки и резервы сохраняются. Оператор удаляет черновик, склад
+урегулирует нехватку, затем оператор пересчитывает ячейку снова.
 
-Posting commits the document, movements, balances, turnovers, audit,
-repeat-safe command receipt and release of the hold together. A repeat of the
-same command does not duplicate movements. A rejected posting retains the
-draft and hold.
-If mixing caused the rejection, a Manager can allow mixing in
-[Web topology](clients.md#web-topology) and the Operator can post the same draft.
-To redistribute the goods first, the Operator deletes
-the draft, the warehouse moves the goods and the Operator recounts the cell.
+Документ, движения, остатки, обороты, аудит, результат команды и снятие
+удержания сохраняются вместе. Повтор той же команды возвращает сохранённый
+результат без новых движений. При отказе черновик и удержание сохраняются.
+Если причина отказа — запрет смешения, менеджер может разрешить смешение в [топологии Web](clients.md#web-topology) и
+оператор проведёт тот же черновик. Если нужно сначала распределить товар,
+оператор удаляет черновик, склад перемещает товар и оператор пересчитывает
+ячейку заново.
 
-## Intra-warehouse transfer
+### Отчёты инвентаризации
 
-An operator confirms a direct transfer on TSD between two active Комплектация
-or Хранение cells on the same warehouse. Each line retains its exact SKU and
-expiration group, including an expired or unknown date. The source uses
-[free stock](inventory.md#stock-availability). Holds and the final
-[SKU mix](inventory.md#cell-holds-and-sku-mixing) can block the operation.
+Итоги истории инвентаризации считают проведённые документы, различные ячейки,
+проведённые документы с расхождениями и без них в пределах выборки.
+При фильтрации по SKU показатели расхождений и итоги относятся к выбранному SKU.
+Фильтр открытых черновиков включает более старые незавершённые документы.
 
-One confirmation posts the complete set of lines with one operation number,
-movements, balances, turnovers, audit and repeat-safe receipt. The Web
-[transfer history](clients.md#inventory-transfer) is read-only and includes
-manual transfers and replenishment. The workflow is internal to WMS.
-## Store warehouse queues
+Покрытие рассчитывается по активным, допустимым для пересчёта ячейкам выбранного
+склада, зоны и адресной области, включая пустые, удерживаемые и ячейки
+с неразрешённой недостачей. Числитель — различные ячейки с проведённым
+пересчётом в периоде. Для каждой ячейки определяется число пересчётов за период
+и последний проведённый документ за доступную историю. Общий показатель
+не зависит от режима показа («Все», «Пересчитаны», «Пропущены») и фильтров
+сотрудника или SKU.
 
-Store receiving and shipping work directly with the corresponding 1C order.
-The start and completion operations record their status transitions and audit
-in WMS. Local stock, WMS receiving orders and picking assemblies are outside
-this workflow. An address monitor serves as a read-only board with printing.
-The exchange serializes document writes and checks for an active address link
-before a store write. See [warehouse order posting](integration.md#warehouse-order-posting).
+Расхождения группируют ненулевые проведённые корректировки по SKU за
+календарный период. Недостачи — абсолютная сумма отрицательных корректировок,
+излишки — сумма положительных, итог — излишки минус недостачи. Нулевой итог
+при взаимопогашающих корректировках сохраняется в выборке. Затронутые ячейки
+считаются по различным адресам, исходная строка инвентаризации учитывается
+один раз, даже если корректировка разбита на несколько движений.
 
-A posted 1C order returned to an initial or working status can start another
-store cycle. The initial status allows start and print. The working status
-allows completion with the current plan. A saved unfinished exchange takes
-priority. The badge command identifies its cycle, and retries retain the
-original transition and audit.
+[Рабочие экраны и экспорт отчётов](clients.md#inventory-count).
 
-## Employee performance
+<a name="intra-warehouse-transfer"></a>
+## Внутрискладское перемещение
 
-The receiving-order LPN audit shows each worker's receiving contribution.
-The picking report groups positive fact entries from closed assemblies by
-assembly and confirming worker. The time span runs between that worker's
-first and last confirmations. Weight totals use current SKU data and mark
-incomplete results.
+Оператор подтверждает прямое перемещение на ТСД между действующими ячейками
+«Комплектация» и «Хранение» одного склада. Строки сохраняют точные группы
+SKU и срока годности, включая истёкший или неизвестный срок. Для источника
+учитывается [свободный остаток](inventory.md#stock-availability). Удержание
+или недопустимое [смешение SKU](inventory.md#cell-holds-and-sku-mixing)
+блокирует операцию.
 
-The same employee report lists store receiving and store shipping as separate
-document types. It counts each confirmed completion once for the original
-badge holder. The report counts positive fact lines from the saved completion
-and uses known base-unit weights. A positive line without a known weight
-makes the total incomplete. The period filters on confirmation of completion.
-The processing interval runs from confirmed store start to confirmed
-completion in the same cycle. A cycle that starts in 1C has an unknown interval.
-Each report row links to the current card for that 1C order. Older rows retain
-the fact of their own cycle. The card applies the queue's warehouse access rules.
+Одно подтверждение проводит все строки с общим номером, движениями, остатками,
+оборотами, аудитом и результатом для безопасного повтора. Веб показывает
+[историю ручных перемещений и подпиток](clients.md#inventory-transfer).
+Перемещение ведётся внутри WMS.
+<a name="store-warehouse-queues"></a>
+## Складские очереди магазина
 
-Employee details open for the warehouse of the selected summary row. When the
-summary shows all warehouses, returning from details restores that filter.
-Clearing the warehouse in details also returns to the all-warehouses summary.
+Приёмка и отгрузка магазина работают непосредственно с соответствующим ордером
+1С. Начало и завершение сохраняют переход статуса и аудит в WMS. Остатки и
+адресные ордера WMS в этом процессе остаются без изменений. Монитор адресного
+склада показывает очередь и позволяет печатать документы. Записи по одному
+документу выполняются последовательно. Перед записью из режима магазина
+проверяется активная связь документа с адресным ордером.
+[Проведение складских ордеров в 1С](integration.md#warehouse-order-posting)
 
-## Employee motivation report
+Проведённый ордер 1С, возвращённый в исходный или рабочий статус, может
+начать новый цикл магазина. В исходном статусе доступны начало работы и
+печать, в рабочем — завершение по текущему плану. Сохранённая незавершённая
+попытка обмена имеет приоритет. Команда по бейджу определяет свой цикл.
+При повторе сохраняются исходный переход и аудит.
 
-The Web «Отчет по мотивации» follows the employee-performance report's
-[access rules](identity.md#identity-and-access). It has one row per employee
-and filters by calendar period, warehouse and employee. A selectable default
-warehouse from the signed-in user's profile initializes the filter on a fresh
-open. An explicit selection or an explicitly cleared filter survives a trip
-to the breakdown. A clear filter combines work across the available warehouses.
+<a name="employee-performance"></a>
+## Производительность сотрудников
 
-The report counts one receipt per closed LPN and assigns it to the person who
-closed it. The breakdown also identifies the person who opened the LPN.
-Annulled receipts are excluded on refresh. Full placement counts once for the
-person who confirmed the final part. One confirmed manual transfer counts once at destination, with each SKU and
-expiration group visible in its breakdown. Each posted replenishment step
-counts at destination.
+Аудит LPN приходного ордера показывает вклад каждого сотрудника в приёмку.
+Отчёт по отбору группирует строки с положительным фактом из закрытых сборок
+по сборке и подтвердившему сотруднику. Интервал считается от первого до
+последнего подтверждения сотрудника. Итоговый вес считается по текущим данным
+SKU и отмечается как неполный, если данных не хватает.
 
-Picking facts enter the report after WMS closes the assembly. An ordinary or
-weight pick counts once per employee, assembly, source cell and SKU at the
-first confirmation that still has positive quantity after returns. A pallet
-counts once per evidenced hold with surviving positive facts and is assigned
-to the last confirming employee in that hold. A posted inventory count is
-classified as empty when all physical counts are zero, regardless of the
-initial accounting balance.
+В том же отчёте приёмка и отгрузка магазина показаны отдельными типами
+документов. Каждое подтверждённое завершение учитывается один раз за владельцем
+исходного бейджа. Отчёт считает строки с положительным фактом из сохранённого
+завершения и использует известный вес базовых единиц. Строка с положительным
+фактом без известного веса делает итог неполным. Период фильтруется по времени
+подтверждения завершения. Интервал обработки считается между подтверждёнными
+началом и завершением в одном цикле магазина. Для цикла, начатого в 1С,
+интервал неизвестен. Каждая строка ведёт к текущей карточке ордера 1С. Старые
+строки сохраняют факт своего цикла. Карточка применяет правила доступа к складу
+для очередей.
 
-The operation total adds the eight count columns. Picking weight sums each
-positive fact once at its own confirmation time, using the current SKU unit
-weight and marking incomplete totals. Refreshing recalculates past periods.
-Breakdowns preserve the applied filters, link to related documents within their
-existing access rules and list related shipping orders without repeating picked
-weight per order.
+Детализация по сотруднику открывается для склада выбранной строки сводки.
+Если сводка показывает все склады, при возврате из детализации этот фильтр
+восстанавливается. Очистка фильтра склада в детализации также возвращает к сводке
+по всем складам.
+
+<a name="employee-motivation-report"></a>
+## Отчёт по мотивации сотрудников
+
+В Web «Отчет по мотивации» применяет [правила доступа](identity.md#identity-and-access)
+отчёта по производительности. Отчёт показывает одну строку на
+сотрудника и фильтруется по календарному периоду, складу и сотруднику. При
+первом открытии в фильтр подставляется склад по умолчанию из профиля, если
+он доступен для выбора. При переходе в детализацию сохраняется и явный выбор,
+и явная очистка фильтра. Пустой фильтр объединяет работу по доступным складам.
+
+Каждый закрытый LPN даёт одну операцию приёмки сотруднику, который его закрыл.
+В детализации также виден открывший LPN сотрудник. При обновлении аннулированные
+приёмки исключаются. Полное размещение учитывается один раз за тем, кто
+подтвердил последнюю часть. Одно ручное перемещение учитывается один раз по месту назначения. В расшифровке
+видны все группы SKU и срока. Каждый проведённый шаг подпитки учитывается по
+месту назначения.
+
+Факт отбора попадает в отчёт после закрытия сборки WMS. Обычный или весовой
+отбор учитывается один раз на сотрудника, сборку, ячейку-источник и SKU по
+первому подтверждению, у которого после возвратов осталось положительное
+количество. Палета учитывается один раз на подтверждённое удержание с
+сохранившимся положительным фактом. Она относится к последнему подтвердившему
+сотруднику в рамках удержания. Проведённая инвентаризация считается пустой,
+если все физические количества равны нулю при любом исходном остатке в учёте.
+
+Итог операций складывается из восьми количественных колонок. Вес отбора
+учитывает каждую положительную запись факта один раз на момент её подтверждения,
+использует текущий вес единицы SKU и отмечает неполные итоги. При обновлении
+прошедшие периоды пересчитываются. Детализация сохраняет фильтры, ссылается
+на связанные документы с учётом действующих прав и перечисляет расходные ордера
+без повторного учёта веса по каждому из них.

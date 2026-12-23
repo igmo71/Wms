@@ -1,677 +1,734 @@
-# WMS architecture
+<a name="wms-architecture"></a>
+# Архитектура WMS
 
-This document describes the implemented code and its detailed engineering
-conventions. Project-wide principles live in the
-[WMS Constitution](constitution.md).
+В документе описаны реализованная техническая структура, границы ответственности
+и инженерные соглашения. [Конституция](constitution.md) определяет общие
+принципы, [текущее состояние](current/overview.md) — бизнес-правила,
+[руководство по развёртыванию](../runbooks/staging.md) — эксплуатационные процедуры.
 
-## Current project map
+<a name="current-project-map"></a>
+## Проекты решения
 
-| Project | Current responsibility |
-|---|---|
-| `Wms.Domain` | Extracted domain entities, transitions and shared value/result types; no WMS project dependencies. |
-| `Wms.Application` | Command execution, catalog imports, receiving, outbound, transfer and inventory-count use cases, shared stock availability and dated posting. References Domain. |
-| `Wms.Infrastructure` | EF Core context, configurations, catalog writes, Identity data types and migrations. References Application. |
-| `Wms.Integration` | 1C HTTP readers, OData mapping, notification processing and cutover XLSX reading. References Application. |
-| `Wms.Contracts` | Shared transport contracts. |
-| `Wms.WebApi` | Authenticated Mobile API and 1C integration endpoints. |
-| `Wms.WebApp` | Manager and warehouse Web interface. |
-| `Wms.Mobile` | Android operator workflows. |
-| `Wms.Tests` | Risk-based automated checks. |
+| Проект | Назначение |
+| --- | --- |
+| `Wms.Domain` | Доменные сущности, переходы состояния и общие типы значений и результатов. Зависимостей от других проектов WMS нет. |
+| `Wms.Application` | Выполнение команд, импорт справочников, сценарии приёмки, отгрузки, перемещений и инвентаризации, общие правила доступности и проведения по срокам годности. Ссылается на Domain. |
+| `Wms.Infrastructure` | Контекст и конфигурации EF Core, запись справочников, типы данных Identity и миграции. Ссылается на Application. |
+| `Wms.Integration` | HTTP-чтение 1С, преобразование OData, обработка уведомлений и чтение XLSX для перехода со старой WMS. Ссылается на Application. |
+| `Wms.Contracts` | Общие транспортные контракты. |
+| `Wms.WebApi` | Mobile API с аутентификацией и точки интеграции с 1С. |
+| `Wms.WebApp` | Веб-интерфейс руководителя и склада. |
+| `Wms.Mobile` | Рабочие сценарии оператора на Android. |
+| `Wms.Tests` | Автоматические проверки существенных рисков. |
 
-The core project references point inward. Application references Domain.
-Infrastructure and Integration reference Application. WebApi and WebApp
-compose Application, Infrastructure and Integration.
-Infrastructure supplies the shared EF context and
-command execution store and resolves role membership from Identity during
-command execution. Both hosts register the catalog imports and receiving and
-shipping readers. WebApi owns the 1C HTTP routes and registers the notification
-worker. Mobile consumes `Wms.Contracts`.
+Ядро работает на C# / .NET 10 и EF Core с SQL Server. WebApp использует
+ASP.NET Core, Blazor с серверной интерактивностью и MudBlazor, Mobile —
+.NET MAUI для Android. WebApp и WebApi собирают Application, Infrastructure
+и Integration, Mobile использует Wms.Contracts. Infrastructure предоставляет
+общий EF-контекст, хранилище команд и проверку ролей Identity. Оба хоста
+регистрируют сценарии импорта и чтения документов. WebApi принимает
+HTTP-уведомления 1С и запускает фоновый обработчик.
 
-WebApi and WebApp each declare the Serilog packages used by their host
-configuration. WebApi also declares its HTTP and SQL instrumentation packages.
-`Wms.Tests` references Infrastructure directly for database-backed tests.
-The Web and Mobile API catalog reads, user name lookups, and operational
-location searches use EF query services registered by Infrastructure.
-Location lookup criteria belong to Application.
-Web inventory balance, movement, and turnover lists and the employee
-performance report use Infrastructure queries and Application read contracts.
-Web topology administration, manual location holds, and address printing use
-Infrastructure services with Application topology contracts. The SKU-mixing
-operation uses the Application command executor and the inventory posting store
-to lock the same cell row as stock posting and check its nonzero balances.
-Web user administration uses an Infrastructure service and Application
-contracts. Identity writes resolve UserManager and the EF context in the
-same scope so they share the transaction.
+WebApi и WebApp явно объявляют пакеты Serilog для своих настроек.
+WebApi также подключает инструментацию HTTP и SQL. Wms.Tests ссылается
+на Infrastructure напрямую для проверок с базой данных.
 
-## Feature branches
+Запросы справочников, имён пользователей, топологии, остатков, движений,
+оборотов и отчётов используют контракты Application и хранилища чтения
+Infrastructure. Критерии запросов принадлежат Application. Сервисы управления
+топологией и пользователями используют те же контракты и единый EF-контекст.
+Изменение разрешения смешения SKU блокирует строку ячейки так же, как
+складское проведение. Операции Identity разрешают UserManager и EF-контекст
+в одной области зависимостей для общей транзакции.
 
-Choose one name for each new feature before creating its branch or worktree.
-Use the next available three-digit sequential number followed by a short,
-meaningful hyphenated name (`NNN-feature-slug`). Check existing feature
-directories, branches and worktrees when allocating the number. Use this exact
-name for the Git branch, the worktree directory and, when a specification is
-needed, the feature directory under `specs/`.
+<a name="direction"></a>
+## Подход
 
-When preparing a worktree for Mobile debugging in Visual Studio, carry over the
-local `Wms.Mobile/Wms.Mobile.csproj.user` from a checkout configured for the
-connected physical Android device. The device selection is ignored by Git.
-If the source configuration selects an emulator, select the connected device
-in Visual Studio instead. Check device availability with `adb devices`.
-
-## Opening stock import
-
-WebApp registers the cutover XLSX reader and the topology and stock preview and
-confirmation use cases. The reader supplies source rows to those use cases.
-
-Both confirmations rebuild and verify their preview signature in a serializable
-command session. Stock confirmation locks the warehouse's opening-import row
-before reading stock state. The final save commits the stage effects, import
-record, audit and command receipt. A unique warehouse import record and a
-filtered unique index on opening movement recorder lines guard concurrent
-saves. Opening movements use the import ID and worksheet row as provenance.
-These constraint failures are classified as command conflicts.
-
-The protocol query reads saved stage identities, actors, times and JSON
-summaries. A separate live query derives mixed-cell violations from current
-nonzero balances. See the [opening stock rules](current/inventory.md#opening-stock-cutover)
-for confirmation, reimport and stock effects.
-
-## Direction
-
-Prefer a direct feature-oriented implementation:
+Разделение ответственности следует [принципам реализации](constitution.md#iv-direct-feature-oriented-implementation)
+и показано ниже.
 
 ```text
-UI or HTTP endpoint
-  -> application use case
-       -> EF Core context for persisted and cross-aggregate state
-       -> domain operations for local invariants and transitions
-       -> application-owned port when the use case crosses into 1C
+Интерфейс или HTTP-точка входа
+  -> прикладной сценарий
+       -> контекст EF Core для хранения и состояния нескольких агрегатов
+       -> доменные операции для локальных инвариантов и переходов
+       -> порт Application для обращения к 1С
 
-1C notification endpoint
-  -> Integration.OneS queue and background worker
-  -> application import or synchronization use case
+Точка приёма уведомлений 1С
+  -> очередь и фоновый обработчик Integration.OneS
+  -> прикладной сценарий импорта или синхронизации
 ```
 
-The application layer owns orchestration and save boundaries. Domain code owns
-rules decidable from in-memory state. EF Core is the unit of work; 1C transport
-is an adapter. Introduce an abstraction for a demonstrated cohesive
-responsibility in a real use case.
+Прикладной слой управляет последовательностью действий и границами сохранения.
+Домен задаёт правила, которые можно проверить по состоянию в памяти. EF Core
+служит единицей работы, транспорт 1С реализован адаптером. Вводите абстракцию,
+когда в реальном сценарии видна конкретная связная обязанность.
 
-## Boundaries
+<a name="boundaries"></a>
+## Границы
 
-### UI and HTTP
+<a name="ui-and-http"></a>
+### Интерфейс и HTTP
 
-UI owns form and presentation state; endpoints own transport parsing and result
-mapping. They call application use cases and do not repeat business rules or use
-domain entities as mutable form models. Mobile endpoints decode 1C document
-barcodes before passing document ids to application queries.
+Интерфейс ведёт состояние формы и представления. HTTP-точки разбирают
+транспортные данные и преобразуют результаты. Они вызывают прикладные сценарии
+без дублирования бизнес-правил и без изменения доменных сущностей через модель
+формы. Точки входа Mobile декодируют штрихкоды документов 1С до передачи
+идентификаторов в запросы Application.
 
-Web and Mobile sign-in use the shared Identity account query and password
-validator. Account eligibility, sorting and password rules are described in
-[current identity](current/identity.md).
+Вход в Web и Mobile использует общий запрос учётных записей Identity и
+проверку пароля.
+[Доступность аккаунтов, сортировка и правила пароля](current/identity.md)
 
-WebApp loads warehouse queue modes from `WarehouseQueues:Warehouses`, a map
-from warehouse GUID to `Store` or `Monitor`. `WarehouseQueueWorkspace` resolves
-warehouse access and the applicable modes server-side from the signed-in account.
-Warehouse queue reads use the existing snapshot parsers. Receiving headers are
-part of the current snapshot JSON, so the receiving list applies its warehouse
-and status filters in application memory. Detail reads select the document by
-`Ref_Key` before parsing and batch-read SKU and unit data from the catalog.
-The interactive board and working card own cancellable five-second timers
-for reading the WMS projection. The working card keeps its draft in component
-state. The selected order kind, tab and filters travel in the page URLs.
-The warehouse queue scanner listener is installed by the board or detail page
-after interactive render and released on disposal. It uses a capture-phase
-browser handler and the shared 1C document barcode codec.
-The print endpoint uses the same scoped order lookup as the card and returns
-A4 HTML with the shared document code encoded as Code 128. Automatic printing
-loads that page in a same-origin frame on first confirmation. Manual printing
-opens it as a standalone page.
-Reconciliation uses the plan recorded at start. If a newer 1C import lands
-before the automatic print page loads, that page can show the newer plan.
+<a name="application"></a>
+### Прикладной слой
 
-### Application
+Прикладной сервис представляет один узнаваемый сценарий. Он загружает
+состояние, запрашивает внешние факты, вызывает доменные операции или интеграции,
+получает время и текущего пользователя и явно задаёт момент сохранения. Здесь
+размещаются проверки базы данных, доступа, нескольких агрегатов и внешних
+систем.
 
-An application service presents one recognizable use case. It loads state,
-queries external facts, invokes domain operations or integrations, obtains time
-and user identity, and makes persistence explicit. Database-backed,
-authorization, cross-aggregate, and external-system checks remain here.
+Application определяет порты чтения источника приёмки, источника и записи
+отгрузки. Уведомления вызывают прикладные сценарии синхронизации, а UI и
+HTTP-точки обращаются к ним без самостоятельной сборки конкретных сервисов 1С.
 
-Application owns the receiving source reader port and shipping source and
-execution-sink ports. Receiving notifications invoke source synchronization
-directly. UI and endpoints do not compose concrete 1C services.
+Организуйте прикладной код по бизнес-функциям. Разделяйте сервисы команд и
+запросов, когда у них разные публичные обязанности. Чтение, необходимое команде,
+остаётся с этой командой. Тип или каталог добавляется для отдельной обязанности.
 
-Organize application code by business feature. Separate command and query
-services only when they are distinct public responsibilities; reads needed by a
-command remain with that command. Add a type or folder for a distinct
-responsibility rather than for each method.
+Прикладной сценарий может быть внедряемым классом. Простые входные данные
+передавайте параметрами метода. Используйте неизменяемую команду или запрос
+для связанного набора входных данных или когда этого требует механизм
+выполнения. Выделяйте тип результата, если он передаёт несколько идентификаторов
+или значений. Ожидаемые ошибки возвращайте через `OperationResult`, неожиданные
+сбои оставляйте исключениями. Изменение одних имён или размещения типов само
+по себе не требует переработки работающего сценария.
 
-An application use case may be an injectable class. Pass simple inputs as method
-parameters; use an immutable command or query for a related set of inputs or
-when required by the execution mechanism. Use a separate result type when it
-conveys more than one ID or value. Return `OperationResult` for expected errors;
-let unexpected failures surface as exceptions. Existing working use cases do
-not need a structural rewrite for naming or type layout alone.
+<a name="domain"></a>
+### Домен
 
-### Domain
+Доменные операции отвечают за локальные инварианты и переходы, получают время
+и пользователя через входные параметры и допускают изменения состояния через
+контролируемые операции. Домен независим от команд, EF Core, интерфейса и
+DTO 1С. Используйте доменное поведение для жизненного цикла агрегатов WMS и
+интегрированных процессов. Факты складского учёта создаются контролируемо.
+Проведённая история неизменяема. Справочники 1С представлены простыми моделями
+импорта.
 
-`PickingAssembly` owns the WMS outbound document identity, responsible operator,
-status and operational revision. Its source links retain attach/detach history
-and the source JSON used for the working plan; plan lines are unique by assembly,
-source and SKU. A filtered database index permits one active link per 1C shipping
-order. Assembly relationships now constrain picking reservations and replenishment
-tasks; warehouse audit can point directly to the assembly. The existing
-`ShippingOrder` remains the 1C source projection after the old picking and
-shipping commands were removed. The shipping reader supplies an Application synchronization
-use case; the source projection retains its latest raw JSON and check outcome.
-Notification handling calls that use case, while the existing warehouse plan
-changes only for a linked draft assembly in the same EF transaction.
-The source projection reads the order and its two line collections through
-split queries in the same serializable transaction. Start progress commands
-load the assembly and its source links. Draft plan validation and stock
-allocation load the plan lines where they need them. Draft validation reads
-the assembly graph through split queries in a serializable transaction.
-Allocation loads the selected plan separately under the warehouse allocation
-lock. Mobile warehouse checks read the assembly's warehouse ID.
-New links and plan lines of an already tracked assembly are explicitly staged
-for insertion; source synchronization likewise stages newly added draft lines.
-The start use case records its freeze, short execution lease, source PATCH intent
-and per-source outcome through command receipts and audit. During each start
-attempt the source projection and assembly progress writes share one gate
-because both access the assembly and its links. The gate covers local
-transactions, and 1C calls for distinct orders run concurrently. The
-Integration writer owns the outbound PATCH
-and POST protocol. Once confirmations are persisted, each allocation command
-takes a warehouse-scoped SQL application lock, selects the next ready assembly,
-then locks candidate locations in ID order before rereading stock. It commits
-the route reservations, location revisions, assembly status, audit and receipt
-together. A repeated start can enter allocation from persisted confirmations.
+<a name="persistence-and-integration"></a>
+### Хранение и интеграция
 
-The `Wms.Picking` activity source records a start summary with the assembly,
-request, source counts, result and phase durations. Child spans time the 1C
-requests, full EF reads, source projection writes, exchange milestones,
-allocation locks, stock reads, route calculation and reservation commit.
-Source comparison spans report the names of differing fields. A shipping
-notification has its own background span and shares the order's `RefKey`
-with the exchange spans.
+Конфигурации EF определяют отображение в базе. Единственный
+`ApplicationDbContext` и цепочка его миграций находятся в `Wms.Infrastructure`
+в пространстве имён `Wms.Data`.
 
-Pick confirmation and shortage commands also take location locks in ID order.
-They include the scanned address and the SKU's stock and reservation locations
-so a manual substitution or a shared shortage can update all affected
-reservations in a single command.
-Confirmation of a replenishment transfer reserves its destination quantity for
-the active ordering assembly in the posting transaction, under the same
-destination lock.
-Plan changes and scanned returns maintain the route reservations within their
-command transaction. Closing or accepting cancellation releases outstanding
-route reservations in that same warehouse transaction.
-The picking query store returns assembly lists and details with the current
-responsible user's display name, source check outcomes and WMS plan. Takeover
-uses the assembly operational revision and the same command receipt/audit path;
-readers observe the new owner on their next refresh.
-Mobile picking request and response contracts and endpoint handlers are
-registered under Mobile V1 with the dedicated Operator-only policy.
-Mobile receiving and picking use the shared 1C document barcode codec in
-`Wms.Integration` to convert decimal labels to Ref_Key at the HTTP boundary.
-The codec also encodes Ref_Key as decimal text for printing.
-Mobile has a picking queue, source-document, SKU, route and fact-entry pages
-registered with dependency injection. The shared picking process
-retains one ClientRequestId and its exact command input through an uncertain
-HTTP response, then fetches the assembly before clearing the pending command.
-The main navigation opens the replacement picking assembly queue; the old
-Mobile shipping pages, contracts and endpoints have been removed.
-The outbound fact schema has dated picking entries, per-source SKU allocations,
-one immutable closure record per assembly, and one exchange target per
-assembly/source. The closure factory compares aggregate fact and allocation
-per SKU and rejects movements for a zero fact. Exchange targets retain the
-reviewed source, neutral WMS target decision, status and independent PATCH/POST
-progress. The target decision stores approved SKU plans and allocated fact;
-the Integration adapter derives concrete 1C rows for PATCH. Domain transitions
-and a database stage constraint require PATCH confirmation before POST
-confirmation; an approved new source review advances only that target's
-decision revision. The close command
-uses the shared posting handler and the command executor's transaction to
-commit stock issues, reservations, holds, allocation, target decisions, audit
-and receipt together. It does not hold a database transaction across the fresh
-1C GET. The per-document exchange executor holds a session-owned SQL
-application lock for the Ref_Key across its HTTP calls, with no warehouse
-transaction open during those calls. Short command transactions persist each
-PATCH/POST confirmation or error with audit and receipt. A combined application
-command uses the close command's receipt for warehouse posting and records a
-separate response receipt after independent document attempts. Mobile and Web
-close actions call this combined command.
-Cancellation return progress lives on each active source link, and the same
-per-document SQL application lock serializes its 1C calls. PATCH intent is
-committed before HTTP; short command transactions persist return confirmations
-and release the active source link only after the return is verified.
-Application has a pure address comparer and picking-route builder over the
-shared stock-availability view and supplied location metadata. The builder
-keeps FEFO before cell-clearing choices, selects only fully available one-SKU
-reserve cells for direct pallet picking, and reports unmet quantities. Initial
-allocation uses free quantities. The working route and replenishment use the
-same calculation restricted to the current assembly's route reservations.
-Physical confirmation repeats stock and location checks in its own command.
+`Integration.OneS` отвечает за DTO OData, имена метаданных, статусы протокола,
+маршрутизацию уведомлений и HTTP. Реализации используют имена 1С. Порты
+Application используют термины WMS. HTTP-клиент справочников использует общую
+с остальными средствами чтения конфигурацию `OneCClient` и трассирует чтение
+источника. Application координирует импорт справочников и его пакеты через порты
+источника и хранения. Infrastructure применяет и сохраняет импортированные поля.
 
-The outbound domain model distinguishes route reservations (`PickingRouteReservation`),
-confirmed-pick reservations (`PickingReservation`), reported shortages
-(`StockShortage`), and whole-location holds (`StorageLocationLock`).
-A route reservation stores positive quantity for one assembly and stock group.
-Its unique index includes groups with an unknown expiration date.
-Each shortage has a required foreign key to its picking assembly.
-Picking and replenishment have separate hold owner types. The replenishment
-aggregate stores source cycles, dated transfers and per-assembly contributions.
-Each transfer links to one inventory movement and stores the original route
-allocation by assembly. SQL Server enforces at most one open replenishment
-task per warehouse and SKU with a unique filtered index covering Ordered and
-InProgress. Task numbers have their own global unique index and are allocated
-under a transaction-owned number lock acquired after the relevant SKU locks,
-including numbers already staged in the command. A link from cancellation to
-an open replenishment source cycle persists until the source is returned.
+Штатная публикация 1С предоставляет REST-интерфейс OData. Расширение 1С
+передаёт ключ изменённого объекта, а WebApi помещает уведомление в очередь
+текущего процесса и обрабатывает его фоновым читателем. WMS самостоятельно
+читает данные и применяет прикладные правила. Контракт уведомлений, семантика
+подтверждений и восстановление описаны в [интеграции](current/integration.md#catalogs-and-receiving-sources).
 
-Picking start acquires the warehouse start lock, then replenishment pair locks
-in SKU order and the route location locks. It runs the replenishment dispatcher
-in the allocation transaction with the staged route and assembly. Commands
-that update the replenishment aggregate and the event consumer acquire the
-same pair lock before reading live stock and task state. Stock-changing
-commands without a synchronous reconciliation stage a durable fact in their
-own command session. The fact carries the source command key, resource and
-warehouse/SKU pair. A unique index guards against duplicate publication.
-When reconciliation completes a started task between source cycles, it stages
-a completion fact in the same transaction. Source return stages its own fact
-after releasing the hold. A successor order is evaluated after the terminal
-task state is committed.
-The WebApi worker reads the shared database, reconciles from current state
-and records processing, audit and the receipt in one transaction. Failures
-leave the fact available for delayed retry.
+<a name="commands-validation-and-outcomes"></a>
+## Команды, валидация и результаты
 
-The shared stock-availability reader and reservation store live in Infrastructure,
-behind Application-owned interfaces. Reservation and hold writes use a transaction
-with an update/serializable hold on the existing location row before reading the
-affected stock group. This protects empty reservation groups without serializing
-unrelated groups through a warehouse-wide range read. The owning location revision
-advances with every reservation or hold change. Queries include staged changes from
-the same EF context when a command performs several actions before its final save.
-Read-only route and replenishment queries load availability for their SKU set in
-batches of at most 500, without EF tracking, and share location and hold reads
-across that set. These SQL reads project only stock-group keys and quantities,
-the route reservation's assembly ID, confirmed reservation entry/assembly IDs
-and author, location ID/code/name, and hold
-owner/reason/author. Active shortage projections calculate blocked quantity
-as expected minus found; they omit report comments, lifecycle timestamps and
-row versions. Availability is assembled by warehouse, location, SKU and nullable
-expiration date using indexed in-memory lookups. Command-session reads retain tracking and include staged changes before the
-final save. Replenishment reads location metadata for the availability set
-and counts distinct SKU across all positive balances in those locations.
-Command-session location views use the same staged hold state as stock
-availability. Source return updates the next-source recommendation within
-its transaction after releasing the current hold. Source ranking groups the
-eligible supply by cell independently of the demand coverage order.
-The dispatcher and assembly read model share the calculation of FEFO coverage
-from free Storage stock. The assembly read model displays the currently usable
-route, live contributions and uncovered demand. Historical task and movement
-projections read the recorded contribution and allocation links.
-Positive replenishment postings and positive step corrections calculate
-actual assembly shortages before and after the staged stock and route changes.
-The covering task reference is upserted into `PickingReplenishmentResults`
-with a composite assembly/SKU key in the same posting transaction, under the
-warehouse/SKU lock. Mobile assembly reads project open tasks and retained
-results separately from formal contributions, with batched SKU queries.
-Warehouse closure captures the same replenishment projection in its existing
-serializable command session, including work rows, stock, shared demand and
-task/result reads, before posting the shipment or releasing reservations.
-The versioned `ShortagesSnapshotJson` on the one `PickingClosure` stores the
-immutable projection with the closure timestamp. Closed assembly replenishment
-reads use that stored projection and the closed assembly header. They require
-Operator access and preserve the original numbers and quantities through later
-stock, task and exchange changes.
+Команда — неизменяемые входные данные прикладного сценария. Выделяйте команду
+для связанных параметров, правил нескольких полей или существенной границы
+редактирования. Несколько простых параметров оставляйте параметрами метода.
+Имя `Request` зарезервировано для транспорта интерфейса, HTTP и интеграции.
 
-Mobile assembly lookups use a separate overview projection: header with worker
-display name, active source statuses with exchange errors, and the WMS plan.
-These are three read-only SQL projections without loading source JSON or imported
-document lines. The full Web detail projection continues to serve Manager review.
+Помещайте правило на самый нижний слой, которому хватает информации.
 
-Domain operations own local invariants and transitions, accept time and user
-identity as inputs, and expose controlled state rather than public mutation.
-Domain code does not depend on commands, EF Core, UI, or 1C DTOs.
+1. Объект-значение проверяет корректность создания.
+2. Команда проверяет сочетания входных данных.
+3. Доменная операция проверяет локальный переход.
+4. Прикладной сервис проверяет базу, доступ, интеграцию и состояние нескольких агрегатов.
+5. Ограничение базы гарантирует целостность при конкуренции.
 
-Use rich lifecycle behavior for WMS-owned and integrated-process aggregates.
-Inventory facts have controlled creation and immutable posted history.
-1C-owned catalogs are simple import models.
+Повторяющуюся проверку допустимости по данным базы можно вынести в одну
+узкую именованную политику. Её обязанность ограничена проверкой допустимости,
+а процесс, количество и сохранение остаются у вызывающей стороны.
 
-### Persistence and integration
+`OperationResult` и `OperationError` представляют ожидаемые неверные данные,
+отсутствующие записи и бизнес-конфликты в домене, Application и Integration.
+Ошибки содержат понятное сообщение для пользователя. Неожиданные ошибки
+инфраструктуры и программирования остаются исключениями и обрабатываются на
+внешней границе.
 
-EF configuration describes the persistence mapping. The single
-`ApplicationDbContext` and its migration chain belong to `Wms.Infrastructure`
-under the `Wms.Data` namespace.
-`Integration.OneS` owns OData DTOs, metadata names, protocol statuses,
-notification dispatch and HTTP mechanics. Its implementations use 1C names.
-Application ports use WMS terminology. The catalog HTTP client shares
-`OneCClient` configuration with the other 1C readers and traces source reads.
-Application coordinates catalog imports and their batches through source and
-store ports. Infrastructure applies the imported fields and persists them.
-`OneSDocumentWriter` sends PATCH and `/Post` for receiving and shipping orders.
-The writer records the HTTP status when received and exposes the updated
-document, status and flags from readable PATCH bodies. The shipping adapter
-uses the same document parser for GET and PATCH responses for assembly start,
-shipment and cancellation. Application commands own transition and recovery
-decisions. Assembly source links record the milestones for start and cancellation,
-and shipment targets record the milestones for closure. Both keep the POST request, successful
-response and local confirmation separate in short command transactions.
-Warehouse queue transitions can persist an intent, its source snapshot and
-target, PATCH and POST milestones, and the verified result. A filtered index
-allows one unfinished transition per document, and a second uniqueness rule
-keeps one transition per action and cycle. The transition store shares the shipping
-exchange session lock by Ref_Key. Final confirmation uses `CommandExecutor`
-to commit the transition, the original badge holder's audit event and the
-session's command receipt together.
-`WarehouseQueueOrderExchange` advances the saved transition under that lock.
-`WarehouseQueueOrderSource` uses the existing readers and shared writer.
-It checks the reviewed source and the saved target independently. For
-completion, `WarehouseQueueTargetBuilder` builds the PATCH from validated
-source line facts, reusing shipping row and basis allocation logic.
-Queue order detail exposes a fingerprint of the stored document snapshot.
-`StartWarehouseQueueOrder` compares that fingerprint before creating a new
-attempt and loads the reviewed snapshot from server storage. The exchange checks
-for an existing address receiving or picking link under the document lock.
-`WarehouseQueueQueryStore` compares the working rows with the plan at store
-start. `CompleteWarehouseQueueOrder` checks the same changes and reconciliation
-version that the card shows. `ValidateWarehouseQueueCompletion` checks explicit 1C line numbers and
-captures the reason name. The saved completion target contains the exact
-PATCH and the validated local line facts. Only the PATCH goes to 1C. The
-confirmation audit links to the saved target through the transition.
-The employee report filters confirmed store transitions in the database and
-reads the accepted rows from those targets. It combines them with the existing
-address-picking report data before applying the shared ordering and paging.
-The 1C SKU barcode adapter passes a complete source read to the
-Application barcode synchronization use case. Infrastructure coordinates
-barcode mutations across hosts with a database session lock and reconciles one
-source scope atomically. This also prevents an older overlapping import read
-from committing after a newer one.
-Mobile barcode additions and Web local removals use the same lock through
-their command receipt and audit save.
+## Транзакции, конкуренция и складское проведение
 
-Commands using the Application executor and its Infrastructure store look up
-the receipt before the operation. One EF save commits staged business state,
-audit events, and the receipt.
-The inventory posting handler locks the affected location rows in stable
-order and loads tracked four-dimensional balances, reservations and shortages
-through the Infrastructure store bound to that command session. It stages the
-movement, balance changes and turnovers for the executor's single commit.
-Receiving LPN closure and putaway use this handler. It also supports picking
-issues, replenishment transfers, intra-warehouse transfers, stock corrections and inventory counts with
-distinct recorder types. An authorized posting owner can use its own hold. A picking issue completes
-the exact entry's reservation, while replenishment keeps its source hold until
-the pallet-return command. Inventory count commands acquire the common cell row
-lock before reading or changing the held draft. Count lines have a unique
-document/SKU/nullable-expiration key. The count command validates the final cell
-composition before staging movements through the shared handler. Count and
-SKU-mixing audit events reference their cell.
-Web inventory count history uses Application report contracts and an EF read
-store. The detail read identifies count audit events by the cell and exact
-InventoryCountId recorded in event JSON. Manager and Operator draft-deletion
-entries share the command effect with distinct receipt and audit command types.
-WebApp generates count report Excel files using ClosedXML from Application read
-results. The export endpoints apply the same report filters and permissions;
-the read transaction ends before workbook serialization.
+### Квитанции команд и безопасный повтор
 
-Direct transfers use one Application command with both locations locked in ID
-order. It compares the source composition snapshot and checks final SKU mixing
-before staging the transfer and all its rows through the shared posting handler.
-The command receipt points to the one transfer. Web transfer history uses posted
-inventory movements and their recorder links.
-LPN issuance uses the Application command executor. It stages the batch and
-its labels and records one issuance audit event with the command receipt.
-The audit references one label and records the batch ID and quantity.
-SQL Server assigns the label codes on save. Web list and print requests
-read those codes through Infrastructure.
+Команды, использующие исполнитель Application и его хранилище Infrastructure,
+проверяют сохранённый результат перед операцией. Одно сохранение EF фиксирует
+подготовленное бизнес-состояние, события аудита и результат команды. Обработчик
+складского проведения блокирует затронутые строки ячеек в стабильном порядке
+и загружает отслеживаемые четырёхмерные остатки, резервы и недостачи через
+хранилище Infrastructure в сессии команды. Он подготавливает движение,
+изменения остатков и оборотов для единой фиксации исполнителем.
 
-The executor also handles a concurrent copy that reaches an expected rejection
-after the winning copy changed the stock. It disposes its session before looking
-up the winning receipt, and returns that recorded result when the request hash
-matches. Recognized stock conflicts raised during the command operation follow
-the same recovery as conflicts during the final save.
-An EF optimistic concurrency failure during that final save is a command
-conflict for any tracked entity. SQL deadlocks and known unique-index collisions
-are also reported as conflicts, including when EF wraps their exceptions.
-Persisted command types are stable strings, not CLR type names. Hashes use only
-deterministic semantic input; Mobile V1 hash compatibility is preserved.
+Ключ `CommandReceipts` состоит из пользователя, типа команды и идентификатора
+запроса. Запись хранит хеш запроса и идентификатор ресурса результата. Повтор
+идентификатора с другими данными даёт конфликт. Хеш описывает исходные параметры
+без подстановки текущего состояния из базы. Mobile V1 сохраняет имя
+`ClientRequestId`. Переименования схемы сохраняют существующие ключи, типы,
+хеши и результаты. Разбор штрихкода ячейки может предшествовать прикладной
+команде на границе API. В инвентаризации штрихкод разрешается после поиска
+сохранённого результата.
 
-`CommandReceipts` is keyed by user, command type and request id and stores the
-request hash and result resource id. An id reused with different input conflicts.
-Hashes describe original input, never resolved database state. Mobile V1 retains
-the `ClientRequestId` name; schema renames preserve existing receipt keys,
-types, hashes and results. Location barcode parsing may precede the application
-command at the API boundary; inventory-count barcode resolution follows receipt lookup.
+Исполнитель обрабатывает и случай, когда параллельный повтор получает ожидаемый
+отказ после изменения остатка первым запросом. Он освобождает сессию до чтения
+результата первого запроса и возвращает его при совпадении хеша. Распознанные
+конфликты остатков внутри команды восстанавливаются так же, как при итоговом
+сохранении. Ошибка оптимистической конкуренции EF при итоговом сохранении
+считается конфликтом команды для любой отслеживаемой сущности. Взаимные
+блокировки SQL и известные конфликты уникальных индексов также возвращаются
+как конфликты, включая исключения, обёрнутые EF. Типы сохранённых команд
+задаются стабильными строками независимо от имён типов CLR. Хеши строятся
+только из детерминированных входных данных со смыслом для операции. Совместимость
+хешей Mobile V1 сохраняется.
 
-The active receiving completion command checks linked source mirrors and saves
-an immutable cycle decision without posting stock. Receiving LPN close posts
-the receipt, and putaway posts each placement through the new executor.
-`CloseAndShipPickingAssembly` invokes picking closure to post the warehouse
-shipment and save per-document exchange targets atomically. It then attempts
-1C PATCH and POST through per-document serialization and short database
-commands. The same entry point retries pending exchange on closed assemblies.
+Складские команды скрывают подготовительные шаги оркестрации. Выделяйте
+бизнес-именованные закрытые методы для существенной логики. Административные
+изменения и синхронизация сохраняют свои явно определённые границы сохранения.
 
-Warehouse commands do not expose staging methods for Mobile receipt
-orchestration. Use business-named private helpers only where they clarify
-substantial logic. Administrative mutations and synchronization operations
-retain their own explicit save boundaries.
+Оптимистическая конкуренция уместна, когда сохранение устаревших данных
+угрожает документированному инварианту. Для координации общего ресурса
+можно использовать рабочую ревизию этого ресурса.
 
-Migrations are immutable after they may have reached a non-disposable database.
-Schema correction then requires a new migration. Replacing history is permitted
-only for an explicit pre-production baseline reset of every affected database.
-The EF Core SQL Server provider uses compatibility level 120 for the reported
-SQL Server 12.x deployment; SQL-dependent integration tests use the same level.
-EF excludes SQL parameter values from diagnostics by default. Local diagnostics
-can include them with the `Diagnostics:EnableSensitiveSqlLogging` setting.
-Infrastructure references the SQL Server driver directly. WebApi, WebApp and
-the database tests receive the same driver version through Infrastructure.
-EF migrations are created and applied with EF commands; generated files are
-reviewed, not edited manually. Migrations must avoid syntax introduced after
-SQL Server 2014.
+В бизнес-конфликты преобразуются только распознанные ошибки конкуренции и
+нарушения именованных ограничений. Остальные ошибки хранения остаются
+исключениями. Infrastructure классифицирует конфликты сохранения топологии
+и импортированных складов. Хранилище команд Infrastructure классифицирует
+конфликты записи остатков, после чего исполнитель Application преобразует
+их в конфликты команд. Application независим от EF.
 
-Use optimistic concurrency only where a stale save threatens a documented
-invariant. Shared-resource coordination may use a targeted operational revision.
-The new receiving work store provides EF concurrency guards for the plan
-quantity of an order SKU row and the SKU expiration flag. A caller can mark
-both loaded properties for conditional update in its final save; a changed
-input then rejects every staged effect of that command.
-Receiving order creation allocates its human-readable number under a
-transaction-scoped SQL application lock and `Serializable` isolation. A unique
-index and format constraint protect persisted numbers; number, source links,
-receipt, and audit commit together. Web source-composition commands compare a
-preview token after receipt lookup and guard the order revision and source
-versions in the final save, so changed decision inputs reject the command.
-Receiving close also conditionally writes the loaded source version and last
-successful check time, so a concurrent 1C refresh invalidates the close before
-its movement, audit and command receipt are committed.
-Only recognized concurrency failures and named constraint violations become
-business conflicts. Other persistence failures remain exceptions.
-Infrastructure classifies conflicts for topology and imported warehouse
-saves. Its command store classifies stock write conflicts before the
-Application executor maps them to command conflicts. Application has no EF
-dependency.
+### Общие блокировки и движения
 
-## Commands, validation, and outcomes
+Обычное проведение и изменения топологии или удержаний, влияющие на допустимость
+операций, увеличивают `StorageLocation.OperationalRevision`. Прямые
+перемещения дополнительно проверяют токены конкуренции перемещения и остатков
+и именованные ограничения базы данных. Сторно приёмки использует исторические
+адреса и отдельные [правила проведения](current/inventory.md#balances-movements-and-turnovers).
 
-A command is an immutable application input. Introduce one for related inputs,
-cross-field rules, or a meaningful editable boundary; keep a few obvious
-parameters as parameters. `Request` is reserved for UI, HTTP, or integration
-transport.
+Общие средства чтения доступности и хранения резервов находятся в Infrastructure
+за интерфейсами Application. При записи резервов и удержаний транзакция берёт
+блокировку обновления с семантикой `Serializable` на существующей строке ячейки
+до чтения затронутой группы остатка. Это защищает группы без резервов без
+диапазонного чтения по всему складу, которое последовательно обработало бы
+и несвязанные группы. Ревизия ячейки меняется при каждом изменении резерва
+или удержания. Когда команда выполняет несколько действий до итогового
+сохранения, запросы учитывают подготовленные изменения того же контекста EF.
 
-Place a rule at the lowest layer with enough information:
+Общий обработчик проведения используется закрытием LPN, размещением, отгрузкой,
+подпиткой, перемещениями, корректировками и инвентаризацией с отдельными
+типами регистратора. Полномочный владелец проведения может использовать собственное
+удержание. Списание завершает резерв конкретной записи отбора, а подпитка
+сохраняет удержание источника до команды возврата палеты.
 
-1. value object — valid construction;
-2. command — input combinations;
-3. domain operation — local transition;
-4. application service — database, authorization, integration, or
-   cross-aggregate state;
-5. database constraint — final concurrent integrity.
+Команды инвентаризации блокируют строку ячейки до чтения или изменения
+черновика. Ключ строки уникален по документу, SKU и допускающему пустоту сроку
+годности. Проверяется итоговый состав ячейки, затем общий обработчик подготавливает
+движения. Аудит пересчёта и смешения ссылается на ячейку. История использует
+Application-контракты и EF-чтение, события аудита выбираются по ячейке и
+`InventoryCountId` из JSON события. Удаление черновика через разные рабочие
+места имеет общий эффект с отдельными типами квитанций и аудита.
+WebApp формирует Excel через ClosedXML из результатов чтения: экспорт применяет
+те же фильтры и права, транзакция чтения заканчивается до сериализации книги.
 
-A repeated database-backed eligibility rule may become one narrow named policy.
-It does not own workflow, quantity, or persistence.
+Прямое перемещение выполняет одна команда Application под блокировками обеих
+ячеек в порядке ID. Она сверяет снимок источника и итоговый состав назначения
+перед проведением всех строк общим обработчиком. Результат команды ссылается на
+одно перемещение. История веба строится по проведённым складским движениям и их
+основаниям.
+Выдача LPN использует исполнитель команд Application. Он подготавливает партию
+и этикетки и сохраняет одно событие выдачи вместе с результатом команды.
+Аудит ссылается на одну этикетку, сохраняет идентификатор партии и количество.
+SQL Server назначает коды этикеток при сохранении. Запросы списка и печати
+в Web читают их через Infrastructure.
 
-`OperationResult` and `OperationError` represent expected invalid input, missing
-records, and business conflicts across domain, application, and integration.
-Errors carry an informative user-facing message. Unexpected infrastructure or
-programming failures remain exceptions and are handled at the outer boundary.
+### Приёмка и размещение
 
-## Client organization
+Хранилище приёмки обеспечивает проверки конкуренции EF для планового количества
+строки SKU ордера и признака учёта срока годности SKU. Вызывающая сторона
+может пометить оба загруженных свойства для условной записи при итоговом
+сохранении. Если входные данные изменились, отклоняются все подготовленные
+изменения команды. При создании приходного ордера читаемый номер выделяется
+под транзакционной прикладной блокировкой SQL с изоляцией `Serializable`.
+Уникальный индекс и ограничение формата защищают сохранённые номера. Номер,
+связи с источниками, результат команды и аудит сохраняются вместе.
 
-Web reads the active default warehouse through `CurrentUserWarehouse` and
-`WarehouseQueries`. Each page keeps its own selection. Web
-`DocumentStatusText` and Mobile `DocumentStatusSymbols` own status presentation
-for their clients.
+Команды изменения состава источников в Web сравнивают токен предварительного
+просмотра после поиска результата команды и при итоговом сохранении проверяют
+ревизию ордера и версии источников. Если данные, на которых основано решение,
+изменились, команда отклоняется. При закрытии LPN условно записываются
+загруженная версия источника и время последней успешной проверки. Если 1С
+обновилась параллельно, закрытие отклоняется до сохранения движения, аудита
+и результата команды.
 
-MAUI pages are grouped by operator workflow. Scanner adapters, feature HTTP
-clients, session handling, and platform helpers remain technical components.
-The shared `QuantityInput` layout adds decimal quantity step buttons around each
-workflow's native `Entry` and preserves its data bindings and input events.
-The Mobile project is the source of truth for build profiles. It embeds the API
-origin and environment label in assembly metadata alongside the build's Android
-identity. Navigation titles show the label in the page title or in the
-page's existing title view. Build and installation commands belong in the
-[staging runbook](../runbooks/staging.md#5-mobile).
+[Бизнес-правила приёмки и LPN](current/receiving.md) определяют точки проведения и ограничения складского факта.
 
-Application-wide MAUI styles in `Wms.Mobile/Resources/Styles` own shared
-workflow spacing, headings, cards, and control roles. Document pages use
-`DocumentPageTitle` for the workflow name and document number. A page owns its
-control layout, including the scrollable work area and fixed actions.
-Picking SKU, shortages and route screens build their variable-height cards
-directly from the loaded rows, creating optional views only when needed. The
-cards are attached to a `ScrollView` within the `RefreshView` as one list.
-Picking SKU card actions, including the fact and return pages, use bundled Material Symbols Outlined SVG assets under
-`Wms.Mobile/Resources/Images/material_*.svg`, converted by MAUI at build time.
-Asset comments retain upstream provenance and local modifications; the Apache 2.0
-license is packaged in `Resources/Raw/material-symbols-license.txt`.
-Feature clients and Mobile V1 contract source files are grouped by business
-feature over one authenticated transport.
-The Mobile stock information endpoint uses a dedicated EF read projection over
-inventory balances. See [stock information](current/inventory.md#stock-information).
-One singleton `CachedMobileSessionStore` wraps secure-storage persistence for
-both the identity client and authentication handler. It caches the immutable
-session snapshot and serializes initial reads and writes; its implementation
-uses no MAUI APIs. Session restoration, expiration and invalidation rules belong
-to [identity](current/identity.md).
-Picking performance diagnostics use monotonic client timers and operation scopes
-flowing through asynchronous calls. The transport and diagnostic collector are
-platform independent. The collector exposes `INotifyPropertyChanged`; the MAUI
-diagnostic view registers delivery of updates on the UI thread. Authentication,
-transport, and picking and replenishment feature clients do not capture the UI
-synchronization context across asynchronous waits. Pages resume on the UI thread
-to apply the results. The shared
-transport counts logical API calls,
-including failed attempts, and accumulates their duration; successful response
-JSON deserialization and page preparation belong to total operation time.
-Nested loads contribute to their enclosing operation, including loads started
-by navigation lifecycle callbacks. The diagnostic display retains the latest
-load and action independently in memory. The packaged Mobile setting enables
-client timers, measurement scopes and display together. See the
-[diagnostic display](current/clients.md#loading-and-diagnostics).
-Each operation retains its individual logical calls in start order, with start
-offset, method, duration and status, for the expandable diagnostic display. Displayed paths omit
-the common Mobile V1 prefix, query values and fragments, and replace GUID path
-segments with `{id}`; headers and request or response bodies are not retained.
-HTTP duration includes authentication refresh inside a logical call; it is not
-a count of underlying network exchanges or database commands. Summed HTTP time
-can exceed elapsed time for concurrent calls. Measurements do not capture frame
-rendering or add server requests.
-Measured Mobile V1 calls set `X-Wms-Measure-Duration: 1`. The API returns
-`X-Wms-Server-Duration-Ms` only for these requests, in invariant-culture
-milliseconds from before authentication through the response's `OnStarting`
-callback. This measures processing until headers
-start, not full response delivery or SQL alone. The Mobile authentication
-handler records session-preparation duration in local
-`HttpRequestMessage.Options`. This includes secure-storage reads and token
-refresh or wait. The display marks token refresh attempts. Session and server
-durations are optional components of the logical call's HTTP duration.
-The handler also records a monotonic timestamp when response headers become
-available to it. The transport splits HTTP duration into the time up to that
-timestamp, including session preparation and server processing, and the time
-after it, including response-buffer delivery and transport completion.
-Transport diagnostics ignore invalid or out-of-range timing headers.
+<a name="opening-stock-import"></a>
+## Импорт начальных остатков
 
-Mobile V1 preserves numeric values of existing location contexts.
-`PutawayDestination` and `TransferCell` resolve Storage or Reserve and return
-the actual zone type. Picking uses its own source
-inspection endpoint to check Storage or Reserve under the
-[picking rules](current/inventory.md#picking).
-Receiving reads use separate Mobile queue, Web list, Mobile detail, and full
-order queries. Mobile detail omits cycle history and destination-address data
-used only by Web while preserving the Mobile V1 response.
+WebApp регистрирует чтение XLSX для перехода, предварительный просмотр и
+подтверждение топологии и остатков. Средство чтения передаёт этим сценариям
+строки источника.
 
-A page retains controls, modes, scanner lifecycle, navigation, dialogs, and
-rendering. Distinct operator tasks use separate mobile screens with explicit
-navigation; sibling screens replace each other in the navigation stack when
-Back should return to their common parent. A concrete feature process may own
-retry-aware API sequences and stable request ids when that materially clarifies
-the page.
+Обе команды подтверждения заново вычисляют и проверяют подпись предварительного
+просмотра в сессии команды с изоляцией `Serializable`. При подтверждении
+остатков WMS блокирует строку начального импорта склада до чтения остатков.
+Итоговое сохранение фиксирует изменения этапа, запись импорта, аудит и
+результат команды. От конкурирующих сохранений защищают уникальная запись
+импорта склада и фильтрованный уникальный индекс строк регистратора начальных
+движений. Происхождение движения определяется идентификатором импорта и
+строкой листа. Нарушения этих ограничений классифицируются как конфликты команд.
 
-Web and Mobile retain the original command inputs, request id and user for
-explicit retry after transport failure, `408`, `5xx` or an unreadable successful
-response. Success or definitive business/client rejection releases the attempt;
-conflicting inputs and actions remain disabled while it is active or uncertain.
-Recovery lasts only for the live page/process or Interactive Server component:
-reload/recreation reads current server state and does not recover or replay the
-old intent automatically. Mobile error codes remain `invalid_command`,
-`resource_not_found`, `request_conflict` and `command_failed`.
+Запрос протокола читает сохранённые идентификаторы этапов, исполнителей, время
+и сводки JSON. Отдельный запрос находит действующие нарушения смешения по
+текущим ненулевым остаткам.
+[Подтверждение, повторный импорт и влияние на учёт](current/inventory.md#opening-stock-cutover)
 
-Mobile transport converts HTTP timeout cancellation into `HttpRequestException`,
-so existing uncertain-result handlers retain the command for explicit retry.
-Explicit cancellation of the caller's token remains `OperationCanceledException`;
-it is not a business rejection or evidence that a dispatched command did not
-commit. The transport never retries automatically.
+## Отбор, подпитка и отгрузка
 
-A multi-page workflow passes its retry process along the navigation chain rather
-than making it an application singleton. One unresolved command retains its
-original inputs and request id; refresh may update the display without replacing
-that intent. Retry remains available while conflicting actions and back
-navigation are blocked. The process is not persisted across a restart.
+### Идентичность сборки и выделение товара
 
-Treat roughly 300 lines as a review signal, not a limit. Extract a
-business-named or clearly technical cohesive responsibility only when it
-reduces the context required to follow the primary path. Keep cohesive
-algorithms and aggregates intact.
+`PickingAssembly` ведёт идентичность расходного ордера WMS, ответственного
+оператора, статус и рабочую ревизию. Связи с источниками хранят историю
+присоединения и отсоединения и JSON рабочего плана. Строки плана уникальны по
+сборке, источнику и SKU. Фильтрованный индекс допускает одну активную связь для
+расходного ордера 1С. Резервы и задания подпитки связаны со сборкой, аудит может
+ссылаться на неё напрямую. `ShippingOrder` — представление источника 1С, оно
+хранит текущий JSON и результат проверки. Синхронизация обновляет план
+связанного черновика в той же транзакции. Новые связи и строки отслеживаемой
+сборки явно помечаются для вставки.
 
-## Conventions
+Представление источника и проверка плана используют разделённые запросы
+в транзакции Serializable. Аллокация загружает выбранный план под блокировкой
+распределения склада. Команды запуска читают сборку и её связи, а проверки склада
+на Mobile используют идентификатор склада самой сборки.
 
-- User-visible messages and expected-operation errors are in Russian; external
-  protocol values keep their original spelling.
-- Cross-project and deliberate assembly boundaries are `public`; implementation
-  details are `internal`.
-- Verification is proportional to change risk. Schema changes require a
-  migration and migration-drift check; the task specification defines any
-  additional checks.
+Сценарий запуска сохраняет фиксацию плана, краткосрочное право выполнения,
+намерение PATCH источника и результат по каждому документу через квитанции
+команд и аудит. Изменения проекции источника и прогресса запуска используют
+общую блокировку сборки при локальных транзакциях. HTTP-вызовы по разным
+документам могут выполняться параллельно.
 
-## Testing strategy
+После сохранения подтверждений команда распределения берёт прикладную
+блокировку SQL в пределах склада, выбирает следующую готовую сборку, блокирует
+ячейки в порядке идентификаторов и заново читает остатки. Резервы маршрута,
+ревизии ячеек, статус сборки, аудит и квитанция сохраняются вместе. Повторный
+запуск продолжает работу с сохранённых подтверждений.
 
-This section owns the project's testing policy. `Wms.Tests` is the only
-automated test project and uses xUnit. Keep only the minimum tests needed to
-protect critical warehouse state. Coverage percentage, test count and a test
-for every feature are not objectives. Routine changes default to no new test.
+Подтверждение отбора и команды недостачи блокируют ячейки в порядке
+идентификаторов, включая отсканированный адрес и ячейки с остатками и резервами
+SKU. Это позволяет ручной замене или общей недостаче обновлять все затронутые
+резервы одной командой. Изменения плана, физические возвраты и освобождение
+маршрута при закрытии или отмене используют тот же транзакционный механизм.
+При перемещении подпитки количество назначения распределяется между активными
+вкладами сборок по их актуальной потребности в той же транзакции проведения
+под блокировкой назначения. [Правила резервирования и подпитки](current/inventory.md#replenishment).
 
-Before adding a test, identify the concrete failure it prevents, its material
-consequence, and why existing tests do not already protect it. Justified risks
-include lost or duplicated stock, data loss, non-atomic posting, unsafe replay,
-and database constraint or concurrency failures. A changed file, new handler,
-or conceivable edge case alone is not a reason to add a test.
+В Application есть чистый компаратор адресов и построитель маршрута отбора,
+принимающие представление доступности и метаданные ячеек. Одно вычисление
+применяется к свободным остаткам при первичной аллокации и к резервам сборки
+при построении рабочего маршрута и подпитке. Физическое подтверждение повторно
+проверяет доступность и ячейку в отдельной команде.
+[Правила подбора и FEFO](current/inventory.md#picking).
 
-Prefer integration tests with disposable SQL Server LocalDB databases when the
-guarantee depends on EF Core, migrations, constraints, transactions, optimistic
-concurrency, `InventoryBalance`, `InventoryMovement`, `InventoryTurnover`, or
-`CommandReceipt`. Use a unit/domain test only when the complete invariant lives
-in memory. UI, device, printer, and live-1C checks remain explicit developer
-verification unless a task specifically automates them.
+Хранилище запросов отбора возвращает списки и карточки сборок, рабочий план
+и результаты проверок источников. Смена ответственного защищена рабочей
+ревизией сборки. Приёмка, отбор и печать используют общий кодировщик
+`Wms.Integration`, преобразующий десятичные штрихкоды документов 1С в
+`Ref_Key` и обратно. [Права доступа к сценариям](current/identity.md).
 
-Cross-cutting command guarantees are tested once around `CommandExecutor` and
-must not be repeated in every vertical slice. Feature tests protect only their
-own business invariant. Do not add tests for trivial CRUD, accessors,
-constructors, straightforward mapping, framework behavior, or multiple inputs
-that exercise the same rule. Prefer extending a relevant existing scenario
-over creating another suite, provided it keeps one clear purpose. Use the
-smallest test that demonstrates the distinct risk; a feature may ship without
-a new test when existing protection is sufficient. Do not expand test helpers
-or infrastructure unless the necessary test requires it.
+### Резервы, подпитка и проекции
 
-Execution ownership and verification checkpoints are specified in
-[`AGENTS.md`](../../AGENTS.md). Local setup and commands belong in
-[`Wms.Tests/README.md`](../../Wms.Tests/README.md).
+Домен отгрузки различает маршрутный резерв (`PickingRouteReservation`), резерв
+подтверждённого отбора (`PickingReservation`), заявленную недостачу
+(`StockShortage`) и удержание ячейки целиком (`StorageLocationLock`). Маршрутный
+резерв хранит положительное количество для одной сборки и группы остатка.
+Уникальный индекс включает группы с неизвестным сроком. У каждой недостачи
+есть обязательный внешний ключ на её сборку. У отбора и подпитки разные типы
+владельцев удержания. Агрегат подпитки хранит циклы источника, перемещения
+по группам срока годности и вклады отдельных сборок. Каждый шаг связан с одним
+складским движением и хранит исходное распределение резервов маршрута по
+сборкам. SQL Server обеспечивает не более одного открытого задания подпитки
+по складу и SKU уникальным фильтрованным индексом для `Ordered` и `InProgress`.
+Номера заданий имеют собственный глобальный уникальный индекс и выделяются
+под транзакционной блокировкой номера после соответствующих блокировок SKU,
+с учётом уже подготовленных в команде номеров. Связь между отменой сборки и
+открытым циклом источника подпитки сохраняется до подтверждения возврата.
+
+При старте отбора берётся блокировка старта склада, затем блокировки пар
+склад/SKU для подпитки в порядке SKU и блокировки ячеек маршрута. Диспетчер
+подпитки работает в транзакции выделения товара с подготовленными маршрутом и
+сборкой. Команды изменения агрегата подпитки и потребитель событий берут
+ту же блокировку пары перед чтением текущих остатков и состояния задания.
+Команды, изменяющие остатки без синхронного согласования подпитки, подготавливают
+в своей сессии сохраняемый факт. Факт содержит ключ исходной команды, ресурс
+и пару склад/SKU. Уникальный индекс защищает от дублирования публикации.
+Когда согласование завершает начатое задание между циклами источников, оно
+подготавливает факт завершения в той же транзакции. Возврат источника
+подготавливает собственный факт после снятия удержания. Следующий заказ
+вычисляется после сохранения конечного состояния задания. Обработчик WebApi
+читает общую базу, согласует подпитку по актуальному состоянию и фиксирует
+обработку, аудит и квитанцию одной транзакцией. Сбои оставляют факт доступным
+для отложенного повтора.
+
+Запросы маршрута и подпитки для просмотра загружают доступность по SKU
+пакетами до 500, без отслеживания EF и с общими чтениями ячеек и удержаний.
+Проекции включают только необходимые ключи групп остатков, количества,
+идентификаторы резервов, сведения о ячейках, удержаниях и спорных недостачах.
+Доступность строится по складу, ячейке, SKU и допускающей пустое значение дате
+срока годности с индексированными группировками в памяти. В сессии команды
+чтения отслеживаются и учитывают подготовленные изменения до сохранения.
+
+Подпитка читает метаданные ячеек для набора доступности и число различных SKU
+по всем их положительным остаткам. Представления ячеек в сессии команды
+учитывают подготовленные удержания; возврат источника обновляет рекомендацию
+в своей транзакции после освобождения удержания. Ранжирование источников
+группирует допустимый запас по ячейкам независимо от расчёта покрытия спроса.
+
+Диспетчер и модель чтения сборки используют общий расчёт покрытия FEFO за счёт
+свободного товара зоны комплектации. Модель чтения сборки показывает текущий
+применимый маршрут, действующие вклады и непокрытую потребность. Исторические
+проекции заданий и движений читают сохранённые связи вкладов и распределения.
+
+Положительный шаг подпитки или положительная корректировка сравнивает
+фактическую недостачу до и после подготовленного проведения. Ссылка на
+покрывшее задание сохраняется в `PickingReplenishmentResults` по составному
+ключу сборка/SKU в той же транзакции под блокировкой пары склад/SKU.
+Актуальные задания, вклады и сохранённые результаты читаются отдельно
+от формального распределения.
+
+Закрытие сборки фиксирует проекцию недостач и подпиток в версии
+`ShortagesSnapshotJson` единственной записи `PickingClosure` до списания
+и освобождения резервов в той же транзакции Serializable. Для закрытой сборки
+запрос возвращает сохранённые значения и заголовки.
+[Бизнес-правила покрытия и снимка закрытия](current/inventory.md#picking-assembly-closure-and-cancellation).
+
+Краткая карточка Mobile читает заголовок, статусы активных источников с ошибками
+и рабочий план тремя SQL-проекциями. Полная карточка Web отдельно загружает
+исходный JSON и импортированные строки.
+
+### Закрытие, отмена и обмен по документам
+
+`OneSDocumentWriter` отправляет PATCH и `/Post` для приходных и расходных
+ордеров. Он сохраняет полученный HTTP-статус и извлекает обновлённый документ,
+статус и признаки из читаемого тела PATCH. Адаптер отгрузки использует единый
+разбор документа для ответов GET и PATCH при запуске сборки, отгрузке и отмене.
+Решения о переходе и восстановлении принадлежат командам Application. Связи
+с источниками хранят этапы запуска и отмены, а цели отгрузки — этапы закрытия.
+Обе модели отдельно записывают отправку POST, успешный ответ и локальное
+подтверждение в коротких транзакциях команд.
+
+Схема факта отгрузки содержит записи отбора по срокам годности, распределение
+SKU по источникам, одну неизменяемую запись закрытия на сборку и одну цель
+обмена на пару «сборка и источник». Фабрика закрытия сравнивает суммарный факт
+и распределение по каждому SKU и отклоняет движения для нулевого факта.
+Цели обмена хранят проверенный источник, решение WMS без привязки к формату
+1С, статус и отдельный прогресс PATCH и POST. Решение содержит согласованные
+планы SKU и распределённый факт. Конкретные строки 1С для PATCH формирует
+адаптер Integration. Доменные переходы и ограничение этапов в базе требуют
+подтверждения PATCH перед подтверждением POST. Одобрение новой проверки
+источника меняет ревизию решения только у его цели.
+
+Команда закрытия использует общий обработчик проведения и транзакцию исполнителя
+команд. Списания, резервы, удержания, распределение, решения по целям обмена,
+аудит и результат команды фиксируются вместе. Свежий GET из 1С выполняется
+вне транзакции базы. На время HTTP-вызовов исполнитель обмена по одному
+документу держит сессионную прикладную блокировку SQL для его `Ref_Key`.
+Складская транзакция во время этих вызовов закрыта. Короткие транзакции команд
+сохраняют подтверждение или ошибку PATCH и POST вместе с аудитом и результатом
+команды. Объединённая прикладная команда `CloseAndShipPickingAssembly` использует результат закрытия для
+складского проведения и сохраняет отдельный результат ответа после независимых
+попыток обмена по документам. Её вызывают действия закрытия на ТСД и в Web.
+
+Прогресс возврата при отмене хранится на каждой активной связи с источником.
+Та же прикладная блокировка SQL по документу упорядочивает его вызовы 1С.
+Намерение PATCH сохраняется до HTTP. Короткие транзакции записывают подтверждения
+возврата и снимают активную связь после проверки возврата.
+
+## Складские очереди магазина
+
+WebApp загружает режимы складских очередей из `WarehouseQueues:Warehouses`,
+сопоставляя GUID склада с `Store` или `Monitor`. `WarehouseQueueWorkspace` определяет
+доступные склады и режимы на сервере. Запросы используют разбор сохранённых
+JSON-проекций источников. Карточка выбирает документ по Ref_Key и пакетно
+загружает данные справочников. Доска и карточка используют отменяемые таймеры
+чтения проекции, черновик факта хранится в компоненте, параметры выбора — в URL.
+[Рабочий сценарий](current/clients.md#web-warehouse-queues).
+
+Доска и карточка подключают и освобождают обработчик сканера в течение
+жизненного цикла страницы. Браузерный обработчик использует фазу capture
+и общий кодировщик штрихкода документа 1С. Точка печати использует тот же
+ограниченный правами запрос ордера, что и карточка, и возвращает A4 HTML
+с Code 128. Автопечать использует фрейм того же источника, ручная печать —
+отдельную страницу. При сверке используется план, сохранённый при старте:
+если импорт обновился до загрузки страницы печати, на ней может быть новый план.
+
+Переход складской очереди может сохранять намерение, снимок источника, цель,
+этапы PATCH и POST и проверенный результат. Фильтрованный индекс допускает
+один незавершённый переход на документ. Другое ограничение уникальности
+допускает один переход на действие и цикл. Хранилище переходов использует
+общую с обменом отгрузки сессионную блокировку по `Ref_Key`. При финальном
+подтверждении `CommandExecutor` одновременно сохраняет переход, аудит для
+владельца исходного бейджа и результат команды сессии.
+
+`WarehouseQueueOrderExchange` продвигает сохранённый переход под этой
+блокировкой. `WarehouseQueueOrderSource` использует существующие средства
+чтения и общий компонент записи. Проверенный источник и сохранённая цель
+проверяются независимо. Для завершения `WarehouseQueueTargetBuilder` строит
+PATCH по проверенному факту строк источника, используя общую логику строк
+отгрузки и распределения по основаниям. Карточка ордера возвращает отпечаток
+сохранённого снимка документа. `StartWarehouseQueueOrder` сравнивает его до
+создания новой попытки и загружает проверенный снимок из серверного хранилища.
+Обмен проверяет существующую связь с адресной приёмкой или сборкой под
+блокировкой документа.
+
+`WarehouseQueueQueryStore` сравнивает рабочие строки с планом на момент начала
+обработки в магазине. `CompleteWarehouseQueueOrder` проверяет те же изменения
+и версию сверки, которые показывает карточка. `ValidateWarehouseQueueCompletion`
+проверяет явные номера строк 1С и сохраняет название причины. Сохранённая
+цель завершения содержит точный PATCH и проверенный локальный факт строк.
+В 1С отправляется только PATCH. Аудит подтверждения ссылается на сохранённую
+цель через переход. Отчёт по производительности фильтрует подтверждённые
+переходы магазина в базе и читает принятые строки из целей. Перед общей
+сортировкой и разбиением на страницы он объединяет их с данными адресного отбора.
+
+## Синхронизация штрихкодов
+
+Адаптер штрихкодов SKU передаёт полный результат чтения 1С сценарию
+синхронизации Application. Infrastructure координирует изменения штрихкодов
+между хостами сессионной блокировкой базы и атомарно сверяет одну область
+источника. Блокировка также защищает от сохранения более старого пересекающегося
+импорта после нового. Добавление штрихкодов на ТСД и удаление локальных связей
+в Web используют ту же блокировку до сохранения результата команды и аудита.
+
+<a name="client-organization"></a>
+## Организация клиентов
+
+Web читает активный склад по умолчанию через `CurrentUserWarehouse` и
+`WarehouseQueries`. Каждая страница хранит свой выбор. Представлением статусов
+в Web управляет `DocumentStatusText`, а в Mobile — `DocumentStatusSymbols`.
+
+Страницы MAUI сгруппированы по рабочим сценариям оператора. Адаптеры сканера,
+HTTP-клиенты функций, управление сессией и платформенные средства остаются
+техническими компонентами. Общее представление `QuantityInput` добавляет кнопки
+изменения десятичного количества вокруг штатного `Entry` каждого сценария,
+сохраняя привязки данных и события ввода. Проект Mobile определяет профили сборки. Он включает
+источник API и метку среды в метаданные сборки вместе с идентификатором
+Android. Навигация показывает метку в заголовке страницы или в существующем
+представлении заголовка.
+[Сборка и установка Mobile](../runbooks/staging.md#5-mobile)
+
+Общие стили MAUI в `Wms.Mobile/Resources/Styles` задают отступы рабочих экранов,
+заголовки, карточки и роли элементов управления. Страницы документов используют
+`DocumentPageTitle` для имени процесса и номера документа. Страница определяет
+расположение элементов, включая прокручиваемую область работы и фиксированные
+действия. Экраны SKU, недостач и маршрута отбора строят карточки переменной
+высоты непосредственно по загруженным строкам, создавая необязательные
+представления только при необходимости. Карточки добавляются в `ScrollView`
+внутри `RefreshView` единым списком. Действия на карточках SKU отбора, включая страницы факта и возврата,
+используют входящие в сборку ресурсы Material Symbols Outlined формата SVG
+в `Wms.Mobile/Resources/Images/material_*.svg`. MAUI преобразует их при сборке.
+Комментарии ресурсов сохраняют сведения об источнике и локальных изменениях.
+Лицензия Apache 2.0 включается как `Resources/Raw/material-symbols-license.txt`.
+Клиенты функций и исходные файлы контрактов Mobile V1 сгруппированы по
+бизнес-функциям и используют один транспорт с аутентификацией.
+
+Мобильная точка просмотра остатков использует отдельную проекцию EF для
+чтения складских остатков.
+[Сведения об остатках](current/inventory.md#stock-information)
+
+Один экземпляр `CachedMobileSessionStore` предоставляет защищённое хранилище
+клиенту Identity и обработчику аутентификации. Он кеширует неизменяемый снимок
+сессии и выполняет первое чтение и запись последовательно. Его реализация
+независима от API MAUI.
+[Восстановление, истечение и завершение сессии](current/identity.md)
+
+Mobile V1 сохраняет числовые значения существующих контекстов поиска ячеек.
+`PutawayDestination` и `TransferCell` разрешают ячейки «Комплектация» и
+«Хранение» и возвращают фактическое назначение зоны. Для проверки ячейки
+источника в отборе используется отдельная точка входа.
+[Правила отбора](current/inventory.md#picking)
+
+Приёмка использует отдельные запросы очереди Mobile, списка Web, карточки
+Mobile и полного ордера. Карточка Mobile сохраняет ответ Mobile V1 и опускает
+историю циклов и адреса назначения, используемые только в Web.
+
+Страница управляет элементами, режимами, жизненным циклом сканера, навигацией,
+диалогами и отрисовкой. Для разных рабочих задач оператора используются
+отдельные мобильные экраны с явной навигацией. Экраны одного уровня заменяют
+друг друга в стеке, когда «Назад» должен вернуть к их общему родителю.
+Последовательность вызовов API с повторами и стабильными идентификаторами
+можно поручить процессу конкретной функции, если это существенно упрощает
+страницу.
+
+### Повтор команд и транспорт
+
+При сбое транспорта, `408`, `5xx` или нечитаемом успешном ответе Web и Mobile
+сохраняют исходные параметры команды, идентификатор запроса и пользователя
+для явного повтора. Успех или окончательный отказ по правилам бизнеса или
+клиента завершает попытку. Несовместимые данные и действия блокируются,
+пока попытка выполняется или её результат неопределён. Восстановление возможно
+только в живом процессе, на открытой странице или в существующем компоненте
+Interactive Server. При перезагрузке или пересоздании читается текущее
+состояние сервера без автоматического восстановления и повтора старого действия.
+Коды ошибок Mobile остаются `invalid_command`, `resource_not_found`,
+`request_conflict` и `command_failed`.
+
+Транспорт Mobile преобразует отмену по тайм-ауту HTTP в `HttpRequestException`,
+поэтому обработчики неопределённого результата сохраняют команду для явного
+повтора. Явная отмена токена вызывающей стороны остаётся
+`OperationCanceledException`. Она не даёт бизнес-отказа или подтверждения,
+что отправленная команда не была сохранена. Автоматического повтора в транспорте
+нет.
+
+Рабочий сценарий с несколькими страницами передаёт объект процесса повторов
+по цепочке навигации. У одной незавершённой команды сохраняются исходные
+данные и идентификатор запроса. Обновление может освежить экран, сохранив
+ожидающую команду. Пока доступен повтор, конфликтующие действия и переход
+назад блокируются. После перезапуска процесс не восстанавливается.
+
+Процесс мобильного отбора сохраняет исходные данные команды и `ClientRequestId`
+при неопределённом результате. Перед освобождением ожидающей команды он
+запрашивает актуальную сборку. Общий протокол повторов описан в
+[организации клиентов](#client-organization).
+
+### Диагностика производительности
+
+Источник активности `Wms.Picking` записывает сводку запуска (сборка, запрос,
+число источников, результат и длительности фаз). Дочерние интервалы измеряют
+вызовы 1С, чтения EF, сохранение проекций и этапов обмена, блокировки,
+расчёт маршрута и сохранение резервов. Сравнение источников фиксирует имена
+различающихся полей. Фоновая обработка уведомления отгрузки использует тот же
+`RefKey` для связи интервалов.
+
+Диагностика производительности отбора использует монотонные таймеры клиента
+и области операций, которые передаются через асинхронные вызовы. Транспорт
+и сборщик диагностики независимы от платформы. Сборщик предоставляет
+`INotifyPropertyChanged`. Экран MAUI принимает обновления в потоке интерфейса.
+Аутентификация, транспорт и клиенты функций отбора и подпитки не захватывают
+контекст синхронизации интерфейса при асинхронном ожидании. Страницы
+возобновляются в потоке интерфейса для применения результатов.
+Общий транспорт считает логические вызовы API, включая ошибки, и накапливает
+их длительность. Десериализация JSON успешного ответа и подготовка страницы
+входят в полное время операции. Вложенные загрузки учитываются во внешней
+операции, в том числе при загрузке из обработчиков жизненного цикла навигации.
+Диагностика хранит в памяти последние загрузку и действие независимо друг
+от друга. Настройка пакета Mobile одновременно включает таймеры, области
+измерения и отображение.
+[Экран диагностики](current/clients.md#loading-and-diagnostics)
+
+Для раскрываемой диагностики операция хранит отдельные логические вызовы
+в порядке начала, со смещением времени старта, методом, длительностью и статусом. Отображаемые пути
+опускают общий префикс Mobile V1, значения параметров запроса и фрагменты,
+а сегменты GUID заменяют на `{id}`. Заголовки и тела запросов и ответов не
+сохраняются. Время логического HTTP-вызова включает обновление аутентификации.
+Количество сетевых обменов и команд базы отдельно не подсчитывается. Сумма
+времени HTTP может превышать прошедшее время для параллельных вызовов.
+Измерения не учитывают отрисовку кадров и не добавляют серверных запросов.
+
+Измеряемые вызовы Mobile V1 устанавливают `X-Wms-Measure-Duration: 1`.
+Только для них API возвращает `X-Wms-Server-Duration-Ms` в миллисекундах
+в формате инвариантной культуры. Время измеряется с момента до аутентификации
+до обработчика `OnStarting`, то есть до начала отправки заголовков. Обработчик
+аутентификации Mobile записывает время подготовки сессии в локальные
+`HttpRequestMessage.Options`. Оно включает чтение защищённого хранилища и
+обновление токена или ожидание обновления. Экран отмечает попытки обновления.
+Время сессии и сервера — необязательные составляющие длительности логического
+HTTP-вызова. Обработчик также фиксирует монотонную отметку момента доступности
+заголовков ответа. Транспорт разделяет длительность HTTP на время до этой
+отметки, включая подготовку сеанса и обработку сервером, и время после неё,
+включая получение буфера ответа и завершение транспортной операции.
+Диагностика транспорта пропускает некорректные значения
+заголовков времени или значения вне диапазона.
+
+<a name="conventions"></a>
+## Соглашения
+
+Размер около 300 строк — повод пересмотреть структуру. Выделяйте именованную
+бизнес-обязанность или цельную техническую часть, когда это сокращает контекст
+для чтения основного пути. Сохраняйте связные алгоритмы и агрегаты целиком.
+
+- Сообщения пользователю и ожидаемые ошибки операций пишутся по-русски.
+  Значения внешних протоколов сохраняют исходное написание.
+- Межпроектные и намеренно открытые границы сборок используют `public`,
+  детали реализации — `internal`.
+- Проверка соразмерна риску изменения. Изменения схемы требуют миграции и
+  проверки расхождений схемы и модели. Дополнительные проверки определяет
+  спецификация задачи.
+
+Как только миграция могла попасть в базу, которую нужно сохранять, эта
+миграция становится неизменяемой. Схему после этого исправляет новая миграция.
+Историю можно заменить только при явно согласованном сбросе исходной схемы
+во всех затронутых базах до запуска в эксплуатацию. Провайдер EF Core для
+SQL Server использует уровень совместимости 120 для SQL Server 12.x.
+Интеграционные тесты, зависящие от SQL, используют его же. Infrastructure
+напрямую ссылается на драйвер SQL Server. WebApi, WebApp и тесты с базой
+получают ту же версию через Infrastructure. Миграции создаются и применяются
+командами EF. Сгенерированные файлы проходят проверку без ручного редактирования.
+Миграции должны использовать синтаксис, доступный в SQL Server 2014.
+По умолчанию EF исключает значения SQL-параметров из диагностики. В локальной
+среде их можно включить настройкой `Diagnostics:EnableSensitiveSqlLogging`.
+
+<a name="feature-branches"></a>
+## Ветки для новых функций
+
+Перед созданием ветки или worktree выберите одно имя новой функции. Используйте
+следующий свободный трёхзначный порядковый номер и краткое осмысленное имя с
+дефисами (`NNN-feature-slug`). При выборе номера проверяйте существующие каталоги
+функций, ветки и worktree. Используйте это точное имя для ветки Git, каталога
+worktree и, если нужна спецификация, каталога функции в `specs/`.
+
+При подготовке worktree для отладки Mobile в Visual Studio переносите локальный
+`Wms.Mobile/Wms.Mobile.csproj.user` из рабочей копии, настроенной на подключённое
+физическое устройство Android. Git игнорирует выбор устройства. Если исходная
+конфигурация выбирает эмулятор, выберите подключённое устройство в Visual Studio.
+Проверяйте доступность устройства командой `adb devices`.
+
+<a name="testing-strategy"></a>
+## Стратегия тестирования
+
+Этот раздел определяет правила тестирования проекта. `Wms.Tests` — единственный
+проект автоматических тестов, он использует xUnit. Достаточно минимального
+набора тестов, защищающего критичное состояние склада. Процент покрытия,
+количество тестов и наличие теста для каждой функции не являются целями.
+Обычные изменения по умолчанию обходятся без новых тестов.
+
+Перед добавлением теста определите конкретный сбой, который он предотвращает,
+его существенное последствие и причину, по которой существующие тесты не
+защищают от него. К обоснованным рискам относятся потеря или дублирование
+запасов, потеря данных, неатомарное проведение, небезопасный повтор и ошибки
+ограничений базы или конкуренции. Изменённый файл, новый обработчик или
+возможный пограничный случай сами по себе не обосновывают новый тест.
+
+Предпочитайте интеграционные тесты на временных базах SQL Server LocalDB,
+если гарантия зависит от EF Core, миграций, ограничений, транзакций,
+оптимистической конкуренции, `InventoryBalance`, `InventoryMovement`,
+`InventoryTurnover` или `CommandReceipt`. Модульный или доменный тест уместен,
+когда весь инвариант проверяется в памяти. Интерфейс, устройства, печать и
+обмен с действующей 1С проверяет разработчик, если задача явно не автоматизирует
+такую проверку.
+
+Общие гарантии команд проверяются один раз на уровне `CommandExecutor`.
+Тест функции защищает её собственный бизнес-инвариант. Не добавляйте тесты
+на тривиальный CRUD, свойства, конструкторы, прямое преобразование, поведение
+фреймворка или несколько вариантов входа для одного правила. Предпочитайте
+расширение существующего сценария новому набору, если сохраняется одна ясная
+цель. Используйте самый маленький тест, который показывает отдельный риск.
+Если существующих проверок достаточно, функцию можно выпустить без нового
+теста. Расширяйте вспомогательные средства и инфраструктуру тестирования
+только по необходимости конкретного теста.
+
+[Ответственные за запуск и контрольные проверки](../../AGENTS.md).
+[Локальные требования и команды тестирования](../../Wms.Tests/README.md).

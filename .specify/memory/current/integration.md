@@ -1,337 +1,405 @@
-# Current 1C integration
+<a name="current-1c-integration"></a>
+# Интеграция WMS с 1С
 
-## Warehouse cutover export
+## Граница обмена
 
-The cutover XLSX reader accepts one worksheet with the ten known 1C columns,
-bounded to 20 MB and 100,000 data rows. It returns typed values, original row
-numbers and parse issues without changing WMS data. WebApp uses this reader for
-the topology preview and confirmation. After topology and SKU catalog loading,
-the separate opening-stock stage accepts its own workbook and requires a declared
-snapshot time. It checks stock addresses and purposes against the imported
-topology and resolves source SKU GUIDs against the local catalog and
-requires the source unit to match the SKU's canonical unit; it does not infer
-package conversion or skip unknown stock. The exact source unit text may match
-the base unit's 1C display description, full name or abbreviation; all three
-labels belong to the same base-unit record. The application command rebuilds
-the preview inside a serializable transaction and posts accepted rows through
-WMS history. The cutover import reads 1C data and writes no stock result back
-to 1C.
+WMS использует штатный REST-интерфейс платформы 1С по OData. На стороне 1С
+небольшое расширение передаёт уведомления об изменениях объектов.
+WMS читает актуальные данные, обрабатывает их и выполняет предусмотренную
+запись результатов через OData. 1С владеет исходными документами и импортируемыми
+полями справочников, WMS — рабочими ордерами и адресным складским фактом.
 
-## Catalogs and receiving sources
+Приёмка и размещение адресного склада обрабатываются внутри WMS. Отгрузка
+и отдельные складские очереди магазина используют предусмотренный обратный
+обмен. [Складские правила](inventory.md) описывают проведение запасов,
+этот документ — источники, протокол и восстановление обмена.
 
-Manual catalog imports are available from the WebApp catalog lists and the
-`GET /api/1c/.../import` endpoints. The access rule is in
-[identity.md](identity.md). The API returns `200 OK` after a successful import
-and `502 Bad Gateway` with the expected import error when one occurs. The
-resources are delivery directions (`Catalog_ЗоныДоставки_Endpoints`), SKUs
-(`Catalog_Номенклатура`), partners (`Catalog_Партнеры`), warehouses
-(`Catalog_Склады`), organizational units (`Catalog_СтруктураПредприятия`),
-individuals (`Catalog_ФизическиеЛица`), units
-(`Catalog_УпаковкиЕдиницыИзмерения`) and SKU barcodes
-(`InformationRegister_ШтрихкодыНоменклатуры`). The 1C HTTP client uses the
-`OneCClient` section for its address and credentials. WebApp and WebApi load
-`OneCClient:BaseAddress` from the active environment's `appsettings` file.
-The Docker deployments supply `OneCClient:Username` and `OneCClient:Password`
-as environment variables. The [deployment runbook](../../runbooks/staging.md#2-configure-the-environment-and-database)
-describes environment selection.
+<a name="catalogs-and-receiving-sources"></a>
+## Справочники и источники приёмки
 
-Each resource also has a `POST /api/1c/{resource}/notify` endpoint. Receiving
-and shipping use the same path pattern with
-`Document_ПриходныйОрдерНаТовары` and `Document_РасходныйОрдерНаТовары`.
-The 1C extension configures the destination URLs in its settings and calls
-WebApi through the integration network. The request body contains a string
-`Ref_Key`. The barcode endpoint takes an array of these objects and queues
-one synchronization per SKU key. `200 OK` acknowledges enqueueing in the
-current WebApi process. Each instance has one background reader and each
-notification has its own dependency scope. The worker applies
-`WmsSettings:ImportDelay` in seconds before synchronizing receiving or
-shipping orders. It logs failures with the notification type and key. To retry
-a failed notification or one lost when WebApi stops, 1C sends it again.
+### Справочники и ручной импорт
 
-The Dev and Test HTTPS API addresses require separate 1C Basic Auth accounts
-in Caddy for notification POSTs. Caddy removes the credential header before
-forwarding to the corresponding WebApi. Manual imports use their application
-authorization through the integration network. The
-[staging runbook](../../runbooks/staging.md#test-1c-over-https) covers setup and
-verification.
+Ручной импорт справочников доступен со страниц справочников WebApp и через
+эндпоинты `GET /api/1c/.../import`.
+[Правила доступа](identity.md) описывают необходимые роли. API возвращает
+`200 OK` при успешном импорте и `502 Bad Gateway` с ожидаемой ошибкой импорта
+при её возникновении. Ресурсы 1С:
 
-Full partner and SKU imports read and save batches. SKU imports first update
-units of measure. Enabled weight and volume are converted to kg and m³ using
-the imported units. Invalid values remain unknown and are logged. Full SKU
-import also reports counts of invalid weights and volumes. Warehouse imports
-update the operational revisions of its locations in the same save when the
-warehouse's activity changes. SKU imports preserve the WMS-owned
-expiration-tracking flag described in [receiving.md](receiving.md).
-Single-item and batch SKU imports store the 1C `Артикул` attribute separately
-from `Code`. A blank article number clears the stored value.
+- направления доставки (`Catalog_ЗоныДоставки_Endpoints`),
+- SKU (`Catalog_Номенклатура`),
+- партнёры (`Catalog_Партнеры`),
+- склады (`Catalog_Склады`),
+- подразделения (`Catalog_СтруктураПредприятия`),
+- физические лица (`Catalog_ФизическиеЛица`),
+- единицы измерения (`Catalog_УпаковкиЕдиницыИзмерения`),
+- штрихкоды SKU (`InformationRegister_ШтрихкодыНоменклатуры`).
 
-The SKU barcode register has a separate import rule. Both single-SKU
-notifications and full imports read the complete requested 1C set in one
-response before changing stored barcodes, then reconcile that set in one
-database transaction.
-Existing barcode rows are treated as 1C-owned. A 1C-owned pair absent from a
-successful source response is removed; a WMS-owned pair absent from 1C remains.
-When 1C supplies the same SKU and barcode as a WMS-owned pair, that pair becomes
-1C-owned without a second row. The original manual-addition audit remains
-after promotion or later source removal. The same barcode value may be
-imported for different SKUs; barcode
-lookup must not silently choose between them. A failed source read or save
-retains the previously stored set. Barcode imports do not write to 1C.
-The barcode catalog list can identify values linked to more than one distinct
-visible SKU. A Manager may remove a current WMS-owned pair with an audit event;
-the command rechecks ownership and rejects a pair already promoted to 1C.
-Imported pairs remain under 1C control and cannot be removed locally.
-Removing a local pair changes future barcode lookup only; receiving and
-inventory history remain unchanged.
+HTTP-клиент 1С использует раздел `OneCClient` для адреса и учётных данных.
+WebApp и WebApi загружают `OneCClient:BaseAddress` из файла `appsettings`
+активной среды. При развёртывании в Docker `OneCClient:Username` и
+`OneCClient:Password` передаются через переменные окружения. Выбор среды
+описан в [руководстве по развёртыванию](../../runbooks/staging.md#2-подготовьте-окружение-и-базу).
 
-The receiving reader fetches the current 1C document by `Ref_Key` and returns
-its JSON response. A successful check stores a new immutable source version
-only when content changes. An unchanged response updates the last successful
-check time and rebuilds line projections after catalog changes. Source lines
-remain separate: unsupported quantities and unknown SKUs retain reasons
-without hiding valid quantities of other SKUs. A failed read or unreadable
-response records the attempt error without replacing the last successful
-version. For linked WMS orders, successful checks recalculate only the current
-plan as described in [receiving.md](receiving.md).
-Linked-source checks also enforce the order's stored sender GUID. A changed or
-invalid sender is recorded as a failed check without replacing the accepted
-version or plan.
-The 1C sender type `StandardODATA.Catalog_Партнеры` denotes a reference to the
-partner catalog. Receiving views resolve its reference to the locally imported
-partner name when available; the source snapshot retains the original ID and
-type.
+### Уведомления об изменениях
 
-The 1C receiving notification checks and stores the source document. It does
-not create a WMS receiving order; a Web Manager or Mobile receiving worker
-creates that order explicitly from selected sources. Web Managers may check all
-sources of one WMS order manually.
-Manual checks record their outcome in audit.
+Для каждого ресурса также существует эндпоинт `POST /api/1c/{resource}/notify`.
+Приёмка и отгрузка используют тот же шаблон пути с
+`Document_ПриходныйОрдерНаТовары` и `Document_РасходныйОрдерНаТовары`.
+Расширение 1С задаёт целевые URL в своих настройках и обращается к WebApi по
+интеграционной сети. Тело запроса содержит строковый `Ref_Key`. Эндпоинт
+штрихкодов принимает массив таких объектов и ставит в очередь одну
+синхронизацию на ключ SKU. `200 OK` подтверждает помещение в очередь текущего
+процесса WebApi, а не завершение импорта. Очередь хранится в памяти процесса,
+поэтому при перезапуске уведомление может быть потеряно. У каждого экземпляра
+один фоновый читатель, у каждого уведомления своя область зависимостей. Обработчик применяет задержку
+`WmsSettings:ImportDelay` в секундах перед синхронизацией приходных и расходных
+ордеров. Ошибки регистрируются с видом уведомления и ключом. Для восстановления
+после ошибки обработки или потери очереди требуется повторная отправка
+уведомления со стороны 1С. WMS подтверждает приём в память и не выполняет
+автоматический повтор неудачного уведомления.
 
-Receiving and putaway do not write status, item tables, or comments to 1C.
-WMS owns its receiving location, facts, cycles, LPNs, movements, users, and
-timestamps. Current receiving has no direct line-comment command. Historical
-receiving comments remain WMS-owned annotations, not warehouse facts.
+HTTPS-адреса API сред Dev и Test требуют отдельных учётных записей 1С с Basic
+Auth в Caddy для POST-уведомлений. Caddy удаляет заголовок учётных данных перед
+передачей запроса соответствующему WebApi. Ручные импорты используют свою
+прикладную авторизацию через интеграционную сеть. Настройка и проверка описаны
+в [руководстве по развёртыванию](../../runbooks/staging.md#test-1c-over-https).
 
-## Stock reconciliation source
+### Правила синхронизации справочников
 
-The Web stock reconciliation reader makes one authenticated OData GET to
-`AccumulationRegister_ТоварыНаСкладах/Balance()` for all warehouses, selecting
-`Номенклатура_Key`, `Склад_Key`, and `ВНаличииBalance`. It reads signed quantities
-in the SKU's base unit. A transport error, invalid payload, or continuation
-marker fails the read as a whole. An empty valid collection is a successful read.
-See the [comparison rules](inventory.md#stock-reconciliation).
+Полный импорт партнёров и SKU читает и сохраняет данные пакетами. Импорт SKU
+сначала обновляет единицы измерения. Включённые вес и объём преобразуются в кг
+и м³ с использованием импортированных единиц. Недействительные значения
+остаются неизвестными и фиксируются в журнале. Полный импорт SKU также
+показывает количество недействительных значений веса и объёма. Импорт складов
+при изменении активности склада обновляет операционные ревизии его ячеек в
+том же сохранении. Импорт SKU сохраняет принадлежащий WMS признак учёта срока
+годности, описанный в [правилах приёмки](receiving.md). При импорте одного
+SKU и пакетном импорте реквизит 1С `Артикул` сохраняется отдельно от `Code`.
+Пустой артикул очищает сохранённое значение.
 
-## Outbound source and exchange
+Для регистра штрихкодов SKU действует отдельное правило импорта. Уведомления
+по одному SKU и полный импорт до изменения сохранённых штрихкодов считывают
+полный запрошенный набор 1С одним ответом, затем согласуют набор одной
+транзакцией базы данных. Существующие записи штрихкодов относятся к 1С.
+Принадлежащая 1С пара, отсутствующая в успешном ответе источника, удаляется,
+а принадлежащая WMS пара при отсутствии в 1С сохраняется. Когда 1С передаёт
+тот же SKU и штрихкод, что у пары WMS, принадлежность пары меняется на 1С,
+вторая запись не создаётся. Исходный аудит ручного добавления сохраняется
+после смены принадлежности или последующего удаления из источника. Одинаковое
+значение штрихкода может импортироваться для разных SKU. При поиске по
+штрихкоду система явно различает неоднозначность. Неудачное чтение или
+сохранение сохраняет прежний набор. Импорт штрихкодов ведётся без записи в 1С.
 
-Shipping notifications use the `Wms.Integration` reader and
-`SynchronizeShippingSource` use case. They read both item tables and preserve
-the current raw document JSON on the 1C source projection, including rows
-needed for later reconciliation and PATCH construction. A failed read or
-unsupported quantity records an error without turning it into a zero plan.
-For a linked draft assembly, a valid same-warehouse source updates its plan;
-after the first start attempt, source changes update only the 1C projection.
-Starting a picking assembly freezes its source set and WMS plan before any 1C
-write. Under the document exchange lock, WMS checks posting and the frozen
-content in a fresh GET, records PATCH intent, and writes `Статус = КОтбору`.
-WMS projects the PATCH response onto the same business fields selected by GET,
-including both item tables. It compares status and posting separately and
-ignores OData metadata. If the response confirms the target status and
-`Posted = true` but its content differs from the frozen snapshot, WMS reads and
-saves the current document with one fresh GET. POST requires a checked snapshot
-with the target status, `Posted = true` and unchanged content. After successful
-posting under the [shared exchange rules](#warehouse-order-posting), WMS saves
-that checked snapshot to its local source projection. The HTTP calls run outside
-the warehouse transaction.
+Список справочника штрихкодов может выявлять значения, связанные более чем с
+одним различным видимым SKU. Менеджер может удалить текущую пару,
+принадлежащую WMS, с записью аудита. Команда повторно проверяет принадлежность
+и отклоняет пару, уже перешедшую к 1С. Импортированные пары остаются под
+управлением 1С и недоступны для локального удаления. Удаление локальной пары
+изменяет будущий поиск по штрихкоду, история приёмки и складского учёта
+сохраняется.
 
-Start exchanges for all unconfirmed orders in the same assembly can overlap.
-Each exchange keeps the per-document lock and the documented order of calls.
-A failed document leaves the assembly in preparation. A retry skips confirmed
-documents. With recorded PATCH intent and no outstanding POST, a fresh GET can
-confirm the PATCH and allow POST. A saved successful POST response allows
-verification to continue by GET. An unknown POST result is shown for Manager
-review and blocks automatic resubmission. An unposted document stops the
-exchange. A per-assembly lease prevents overlapping start attempts. After all
-sources confirm, WMS [allocates stock](inventory.md#picking) from persisted
-confirmations.
+### Локальные штрихкоды
 
-For a started assembly, a Manager may change the WMS plan of one linked 1C
-document. The command checks the assembly revision and requires the source JSON
-shown during review to match the current stored projection. It records the
-reviewed source fingerprint, reason and each changed SKU quantity in audit;
-the source projection itself is not edited. A later source check still applies
-before closure. Allocation preview uses the approved per-document WMS plan and
-the physically confirmed aggregate fact: a single document or a complete
-multi-document SKU allocates automatically; a partial shared SKU needs an
-explicit Manager split within every document's plan. The allocation becomes
-warehouse history only when closure posts it.
+Ответ Mobile по ордеру также сообщает, есть ли штрихкод
+у каждого текущего SKU. Оператор, участвующий в активном цикле, может добавить
+отсканированный штрихкод текущего SKU ордера через Mobile API. Команда удаляет
+крайние пробелы, проверяет значение, отклоняет код, уже назначенный другому SKU,
+с указанием этого SKU и совместно сохраняет локальную связь, событие аудита и
+квитанцию повтора. Существующая пара сохраняется. Новая пара сразу доступна в
+поиске SKU, складской факт и данные 1С сохраняются. Параллельное изменение
+состояния ордера отклоняет сохранение. Импорт штрихкодов и ручная запись
+используют общую блокировку базы данных.
 
-The closure check fetches every linked 1C document again, updates
-its current projection, and compares it with the stored start snapshot. An
-unreadable source, missing posting, changed warehouse or warehouse operation,
-unexpected status or deletion mark blocks both roles. A changed receiver or
-item plan is shown for Manager review; queue, planned date and direction do
-not block closure. The check also compares the aggregate WMS plan with picked
-fact, flags known expired groups and previews the document allocation. A
-failed GET leaves the former projection visible as historical data, not as a
-successful current check. Closure still has to recheck its database state
-under the command revision before posting.
+### Источники приходных документов
 
-The close command performs the fresh check before opening its
-stock transaction, then verifies the same source JSON and assembly revision
-inside that transaction. It stores an immutable per-document target decision:
-the approved WMS plan, allocated SKU quantities, intended `Shipped` status and
-reviewed source JSON. Before posting any stock movement, closure asks the
-Integration target builder to construct every document's PATCH rows from the
-saved source and reviewed state. Missing or insufficient order-reference rows,
-or any other locally unbuildable target, blocks the entire closure without
-posting stock or saving an exchange target. The builder turns that decision
-and the saved original source rows into a concrete 1C PATCH body. It fills each
-SKU's original lines in order within their original quantities; an approved
-increase can use reviewed source quantities. Unshipped plan remains in
-`НеОтгружать` rows. Zero allocation keeps applicable rows as `НеОтгружать`
-and empties the basis table. Deleted original lines can be restored from the
-saved source with their original requisites and order references. The builder
-copies only writable row fields into PATCH. The stock commit does not call 1C.
-Both tabular sections are sent in source-line order with consecutive
-`LineNumber` values starting at one, encoded as JSON strings. Added split
-rows follow the original rows. Read-back matching compares row data in
-line-number order and accepts older numbering with gaps.
-For a closed assembly, the per-document executor serializes attempts by
-Ref_Key. It checks `Posted`, deletion mark and the approved source in a fresh
-GET, then records the PATCH request before sending the item tables and
-`Отгружен` status. The PATCH response must confirm the status, both tables and
-`Posted = true` before WMS calls `/Post`. On retry, fresh GET can confirm a
-target already reached by a recorded PATCH request. A source change outside
-that request requires Manager review. An explicitly unposted document stops
-the exchange. Deletion mark requires restoring and reviewing the document.
+Обработчик чтения приёмки получает текущий документ 1С по `Ref_Key` и возвращает
+его JSON-ответ. Неизменившийся ответ обновляет время последней успешной проверки
+и перестраивает проекции строк после изменения справочников. Неразрешённые SKU
+и количества сохраняют причину ошибки. [Правила источников и ордеров приёмки](receiving.md#sources-and-wms-orders)
+определяют версии, проверку отправителя, текущий план и поведение при ошибках.
 
-Shipment uses the [shared exchange rules](#warehouse-order-posting). The
-database checks the order of saved attempts and confirmations. An approved fresh source
-increments that document's decision revision and resets exchange progress
-while preserving the closed WMS target and stock fact.
+Тип отправителя 1С `StandardODATA.Catalog_Партнеры` обозначает ссылку на
+справочник партнёров. В представлении приёмки такая ссылка разрешается в
+локальное импортированное наименование партнёра, когда оно доступно. Снимок
+источника сохраняет исходные идентификатор и тип.
 
-«Закрыть и отгрузить» commits the warehouse shipment once, then attempts each unconfirmed 1C document
-independently in the same action. Its response receipt distinguishes
-replay of a lost answer from a new retry ID after a known failure. The same
-Mobile and Web close action retries only unconfirmed documents after warehouse
-closure. Any Operator can retry the exchange regardless of who closed the
-assembly; the original closing user remains recorded in the closure and audit.
-The active list retains the assembly until every document is confirmed.
-Per-document stages and errors remain visible in its detail.
-For a new discrepancy, the Manager approval
-command requires the exact fresh source JSON that was reviewed, records a
-reason, and advances only that document's decision revision; the warehouse
-fact and target quantities stay fixed.
+Уведомление 1С о приёмке синхронизирует документ-источник. Создание ордера и
+проверки связанных источников описаны в [правилах приёмки](receiving.md#sources-and-wms-orders).
 
-Cancelling an unclosed picking assembly does not call 1C inside the warehouse
-transaction. Source links with no confirmed or intended start PATCH are
-released immediately. Sources with a confirmed start or an uncertain PATCH
-intent remain linked to the assembly in `CancellationPending`, preventing a
-new assembly from taking them. Once the warehouse command commits, WMS attempts
-to restore each pending source to `Prepared` through 1C. A retry processes only
-sources still linked to the assembly. Return checks the frozen document content
-and requires `Posted = true` in the fresh GET and in the PATCH response. It
-records PATCH intent before HTTP and confirms the target status and content
-from the response. An unchanged document still in `Prepared` after an
-unconfirmed start intent can be released based on GET. An actual return uses the
-[shared exchange rules](#warehouse-order-posting). An unknown POST result, an
-unposted document or an unexpected source change leaves the document linked and
-shows the error to the Manager. On confirmation WMS saves the checked
-`Prepared` snapshot and releases its link in the same transaction. Cancellation finishes
-after all sources and started replenishments are done. The cancellation
-request and its reason are audited.
+Приёмка и размещение выполняются внутри WMS, без обратной записи статуса,
+табличных частей или комментариев в 1С. WMS владеет своей ячейкой приёмки,
+фактами, циклами, LPN, движениями, сотрудниками и временем операций. В текущей
+приёмке нет непосредственной команды изменения комментария строки.
+Исторические комментарии приёмки сохраняются как принадлежащие WMS аннотации
+без влияния на складской факт.
 
-Notification delivery uses an in-memory channel and can be lost on restart.
-WMS-to-1C multi-step transitions are not atomic across systems.
+<a name="warehouse-order-posting"></a>
+## Проведение складских ордеров в 1С
 
-## Warehouse order posting
+Адресный отбор и переходы складских очередей магазина используют общий
+OData-записыватель и правило подтверждения. Первоначальный GET проверяет
+текущий источник. Обычно WMS проверяет целевой статус, ожидаемое содержимое
+и `Posted = true` из ответа PATCH. WMS сохраняет запрос POST перед вызовом
+`/Post` и записывает успешный HTTP-ответ до локального подтверждения по
+проверенному снимку. Штатный сценарий использует этот снимок для локального
+подтверждения без дополнительного GET.
 
-Address picking and store queue transitions use the same OData writer and
-confirmation rule. An initial GET checks the current source. WMS usually
-verifies the target status, expected content and `Posted = true` from PATCH.
-WMS saves the POST request before calling `/Post` and records the successful
-HTTP response before confirming locally from the checked snapshot. The normal
-path uses that snapshot for local confirmation without another GET.
+После прерывания WMS заново читает текущий ордер. Сохранённый успешный ответ
+POST разрешает локальное подтверждение, когда GET соответствует цели.
+Отклонённый POST можно повторить после свежей проверки источника. Отсутствующий
+ответ POST либо HTTP `502` или `504` оставляет результат неизвестным и требует
+рассмотрения менеджером, даже если источник уже имеет ожидаемый статус и
+`Posted = true`. В очередях магазина карточка отмечает необходимость ручной
+проверки и блокирует дальнейшие сканы этого перехода. Записыватель
+журналирует отклонённые ответы с `Ref_Key`, методом, кодом статуса и
+ограниченным текстом ошибки. Читатели ордеров и записыватель журналируют
+исходящие методы, `Ref_Key` и HTTP-результаты.
 
-After an interruption WMS reads the current order again. A saved successful POST
-response allows local confirmation once GET matches the target. A rejected POST
-can be retried after a fresh source check. A missing POST response or an HTTP
-502 or 504 leaves the result unknown and requires Manager review, even when the
-source already has the expected status and `Posted = true`. In store queues the
-card flags the need for manual review and blocks further scans for that
-transition. The writer logs rejected
-responses with the Ref_Key, method, status code and bounded error text.
-Order readers and the writer log outbound methods, Ref_Key and HTTP results.
+При начале работы магазина в PATCH отправляется только поле рабочего статуса.
+Обмен магазина выполняет свежий GET, если PATCH возвращает целевой статус и
+`Posted = true`, но полученное содержимое отличается. Для POST требуется,
+чтобы этот GET подтвердил целевой статус, признак проведения и ожидаемое
+содержимое. Последующее сканирование бейджа может заново проверить ранее
+заблокированную попытку, если PATCH был запрошен, но не подтверждён, а POST ещё
+не начался. Совпадающий GET с целевым статусом подтверждает сохранённый PATCH.
+При старте совпадающий GET в исходном статусе разрешает отправить стартовый
+PATCH повторно.
 
-Store start sends the working status as the only PATCH field. The store
-exchange rechecks with a fresh GET if PATCH returns the target status and
-`Posted = true` but the returned content differs. POST requires that GET to
-confirm the target status, posting flag and expected content. A subsequent
-badge scan can recheck an earlier blocked attempt if PATCH was requested but
-unconfirmed and POST never started. A matching GET in the target status
-confirms the saved PATCH. For start, a matching GET in the initial status
-allows the start PATCH to be sent again.
+Адаптер завершения работы магазина применяет проверенный факт по номерам строк
+источника. Приёмка записывает полную табличную часть `Товары` с фактом в обоих
+полях количества. Отгрузка отмечает положительный факт действием `Отгрузить`
+и сохраняет остаток как `НеОтгружать`. Когда все количества совпадают с
+планом, PATCH записывает статус и строки отгрузки. При изменении количества
+также заменяется `ТоварыПоРаспоряжениям` с распределением положительного факта
+по исходным строкам оснований. Перед POST обмен сопоставляет получившиеся
+строки и действия с сохранённой целью PATCH. Необязательный OData `Ref_Key`
+строки табличной части эквивалентен отсутствующему, если совпадает с ключом
+родительского ордера. Сравнение при завершении журналирует имя первого
+различающегося поля или позицию в таблице.
 
-The store completion adapter applies validated fact by source line number.
-Receiving writes the complete `Товары` table with the fact in both quantity
-fields. Shipping marks positive fact as `Отгрузить` and keeps the remainder as
-`НеОтгружать`. When all quantities match the plan, the PATCH writes the
-status and shipment rows. A changed quantity also replaces
-`ТоварыПоРаспоряжениям` with the positive fact allocated to the original basis
-rows. Before POST the exchange checks the resulting rows and actions against
-the saved PATCH target. A table row's optional OData `Ref_Key` is equivalent
-to its absence when it matches the parent order. The completion comparison
-logs the first differing field name or table position.
-Completion checks the current card version. When the working plan differs from
-the plan at store start, the operator must confirm reconciliation for that
-version. The first accepted attempt retains every original line's plan, fact
-and discrepancy reason name. Recovery uses that decision and the original
-badge holder. The audit event links to the same transition for the line details.
+Завершение проверяет текущую версию карточки. Если рабочий план отличается от
+плана на момент начала работ магазина, оператор должен подтвердить сверку для
+этой версии. Первая принятая попытка сохраняет план, факт и наименование
+причины расхождения каждой исходной строки. Восстановление использует это
+решение и первоначального владельца бейджа. Событие аудита связано с тем же
+переходом для просмотра детализации строк.
 
-## Warehouse queue source reads
+<a name="outbound-source-and-exchange"></a>
+## Источники и обмен при отгрузке
 
-Successful source imports record an audit event when an order with confirmed
-store history returns from its final status to an initial or working status.
-The comparison uses the latest confirmed queue status if it is newer than the
-stored source. The event records both statuses and the check time in the same
-transaction as the source snapshot. An unchanged status keeps the existing
-event.
+Уведомления об отгрузке используют обработчик чтения `Wms.Integration` и
+сценарий `SynchronizeShippingSource`. Они читают обе товарные табличные части
+и сохраняют текущий исходный JSON документа в проекции источника 1С, включая
+строки для последующей сверки и формирования PATCH. Неудачное чтение или
+неподдерживаемое количество регистрируют ошибку без преобразования в нулевой
+план. Для связанной черновой сборки действительный источник того же склада
+обновляет план. После первой попытки старта изменения источника обновляют
+только проекцию 1С. Старт сборки отбора фиксирует набор источников и план WMS
+до первой записи в 1С. Под блокировкой обмена документа WMS проверяет
+проведение и зафиксированное содержимое свежим GET, сохраняет намерение PATCH
+и записывает `Статус = КОтбору`.
 
-The warehouse queue queries read the last successful receiving snapshot and the
-stored current shipping snapshot. A confirmed store transition supplies its
-checked 1C snapshot to these queries until a newer successful source import.
-This makes the board and print view reflect the transition immediately.
-Lists and detail lookups select posted, non-deleted orders within the user's
-warehouse scope. The monitor lists initial statuses. Store lists also have
-working and completed selections. In the
-overview, a warehouse without a configured mode uses the monitor rules.
-The working and completed selections include only Store warehouses. An
-unfinished completion remains on the working selection while its source is
-posted, including when PATCH has already set the final 1C status. The
-completed selection returns up to 50 orders of the selected kind, ordered by
-WMS confirmation time or by document date when an order was completed in 1C.
-Number and warehouse filters apply before that limit. Direct
-detail lookup by kind and `Ref_Key` allows any source status within the scope.
+WMS проецирует ответ PATCH на те же бизнес-поля, которые выбирает GET, включая
+обе товарные табличные части. Статус и проведение сравниваются отдельно,
+метаданные OData игнорируются. Если ответ подтверждает целевой статус и
+`Posted = true`, но содержимое отличается от зафиксированного снимка, WMS
+читает и сохраняет текущий документ одним свежим GET. POST требует
+проверенного снимка с целевым статусом, `Posted = true` и неизменившимся
+содержимым. После успешного проведения по
+[общим правилам обмена](#warehouse-order-posting) WMS сохраняет проверенный
+снимок в локальную проекцию источника. HTTP-вызовы выполняются вне складской
+транзакции.
 
-Barcode lookup first checks both stored document kinds. If neither is available,
-it reads both 1C resources by `Ref_Key`. An empty result is distinct from a
-failed read. A unique posted, non-deleted document within the user's warehouse scope
-is saved through the existing source import. A shipping source can be first
-imported after `Подготовлен`. Attaching it to an address picking assembly still
-uses the separate picking eligibility rules.
+Обмены старта для всех неподтверждённых ордеров одной сборки могут
+выполняться параллельно. Каждый обмен сохраняет блокировку отдельного
+документа и установленный порядок вызовов. Ошибка по документу оставляет
+сборку в подготовке. Повтор пропускает подтверждённые документы. При записанном
+намерении PATCH и отсутствии незавершённого POST свежий GET может подтвердить
+PATCH и разрешить POST. Сохранённый успешный ответ POST позволяет продолжить
+проверку через GET. Неизвестный результат POST отображается для решения
+менеджером и блокирует автоматическую повторную отправку. Непроведённый
+документ останавливает обмен. Аренда права выполнения на уровне сборки
+предотвращает параллельные попытки старта одной сборки. После подтверждения всех
+источников WMS [выделяет товар](inventory.md#picking) на основе сохранённых
+подтверждений.
 
-Detail rows retain the document's line numbers. When a receiving row lacks a
-usable 1C line number, its position can identify it on screen. Completion
-validation requires an explicit number to match that row when writing fact.
-Receiving reads `Количество` and checks it against `КоличествоУпаковок`
-when the latter is present. Shipping requires both values to be present and
-equal. In a completed shipping document, `НеОтгружать` contributes zero fact when the source
-quantities are valid. The original plan is unknown for completed documents
-read from the current source snapshot alone. A completion confirmed in WMS
-shows the saved original lines, plan, fact and historical reason names.
-An empty package reference uses the SKU's base unit and weight. The unit label
-uses the imported description and falls back to the full unit name. With a
-nonempty package reference, the unit
-and weight remain unknown until package metadata is available. Zero fact
-contributes zero weight. An order's known weight is partial if any row weight
-is unknown.
+Для начатой сборки менеджер может изменить план WMS одного связанного
+документа 1С. Команда проверяет ревизию сборки и требует совпадения исходного
+JSON, показанного при рассмотрении, с текущей сохранённой проекцией. В аудит
+записываются отпечаток рассмотренного источника, причина и каждое изменённое
+количество SKU. Сама проекция источника сохраняется. При закрытии по-прежнему
+выполняется последующая проверка источников. Предварительный просмотр
+распределения использует утверждённые планы WMS по документам и физически
+подтверждённый совокупный факт. Для одного документа или полностью собранного
+SKU нескольких документов распределение автоматическое. Частично собранный
+общий SKU требует явного распределения менеджером в пределах плана каждого
+документа. Распределение становится складской историей при проведении
+закрытия.
+
+Проверка закрытия заново получает каждый связанный документ 1С, обновляет его
+текущую проекцию и сравнивает с сохранённым снимком старта. Нечитаемый источник,
+отсутствие проведения, изменённый склад или складская операция, неожиданный
+статус или пометка удаления блокируют действия обеих ролей. Изменение
+получателя или плана товаров выводится для рассмотрения менеджером. Очередь,
+плановая дата и направление закрытие не блокируют. Проверка также сравнивает
+совокупный план WMS с собранным фактом, отмечает известные просроченные группы
+и предварительно показывает распределение по документам. Неудачный GET
+сохраняет прежнюю проекцию как исторические данные без отметки успешной
+текущей проверки. Закрытие перед проведением всё ещё должно проверить
+состояние базы под ревизией команды.
+
+Команда закрытия выполняет свежую проверку перед открытием складской
+транзакции, а внутри транзакции проверяет совпадение исходного JSON и ревизии
+сборки. Она сохраняет неизменяемое целевое решение для каждого документа,
+включающее утверждённый план WMS, распределённые количества SKU, целевой
+статус `Shipped` и рассмотренный JSON источника. До проведения любых движений
+закрытие запрашивает у Integration формирование целевых строк PATCH каждого
+документа по сохранённому источнику и рассмотренному состоянию. Отсутствие или
+недостаток строк распоряжений, а также иная локальная невозможность построить
+цель блокируют всё закрытие до проведения товара и сохранения цели обмена.
+Формирователь преобразует принятое решение и исходные строки в конкретное
+тело PATCH 1С. Он заполняет исходные строки каждого SKU по порядку в пределах
+их исходных количеств. При утверждённом увеличении могут использоваться
+рассмотренные количества источника. Неотгруженный план остаётся в строках
+`НеОтгружать`. При нулевом распределении применимые строки сохраняются как
+`НеОтгружать`, табличная часть оснований очищается. Удалённые исходные строки
+могут быть восстановлены по сохранённому источнику с исходными реквизитами и
+ссылками на распоряжения. В PATCH копируются только доступные для записи поля
+строк. В ходе складского сохранения вызовы 1С не выполняются.
+
+Обе табличные части отправляются в порядке исходных строк с последовательными
+значениями `LineNumber` начиная с единицы, закодированными строками JSON.
+Добавленные строки разбиения следуют за исходными строками. Сравнение при
+контрольном чтении использует данные строк по порядку номеров и принимает
+прежнюю нумерацию с пропусками.
+
+Для закрытой сборки исполнитель по документам выполняет попытки обмена
+последовательно по `Ref_Key`. Он проверяет `Posted`, пометку удаления и
+утверждённый источник свежим GET, затем записывает запрос PATCH до отправки
+табличных частей и статуса `Отгружен`. До вызова `/Post` WMS должна получить
+ответ PATCH, подтверждающий статус, обе таблицы и `Posted = true`. При повторе
+свежий GET может подтвердить цель, уже достигнутую записанным запросом PATCH.
+Изменение источника вне этого запроса требует рассмотрения менеджером. Явно
+непроведённый документ останавливает обмен. При пометке удаления требуется
+восстановить документ и рассмотреть его состояние.
+
+Отгрузка использует [общие правила обмена](#warehouse-order-posting).
+База данных проверяет порядок сохранённых попыток и подтверждений. Утверждение
+свежего источника увеличивает ревизию решения для данного документа и
+сбрасывает ход обмена, сохраняя закрытую цель WMS и складской факт.
+
+«Закрыть и отгрузить» однократно сохраняет складскую отгрузку, затем в том же
+действии независимо обрабатывает каждый неподтверждённый документ 1С. Квитанция
+ответа различает повтор потерянного ответа и новый идентификатор повтора после
+известной ошибки. Повтор завершённого запроса возвращает текущие состояния
+обмена без повторного проведения. Новый запрос закрытой сборки в Mobile или
+Web повторяет обмен только по неподтверждённым документам. Любой
+оператор может повторить обмен независимо от сотрудника, закрывшего сборку.
+Исходный закрывший сотрудник сохраняется в закрытии и аудите. Активный список
+сохраняет сборку до подтверждения всех документов. Стадии и ошибки по каждому
+документу остаются видимыми в карточке. При новом расхождении команда
+утверждения менеджером требует точно того свежего JSON источника, который был
+рассмотрен, фиксирует причину и увеличивает только ревизию решения этого
+документа. Складской факт и целевые количества сохраняются фиксированными.
+
+Отмена незакрытой сборки выполняется без вызова 1С внутри складской
+транзакции. Связи с источниками, для которых стартовый PATCH не подтверждён и
+не планировался, освобождаются сразу. Источники с подтверждённым стартом или
+неопределённым намерением PATCH остаются связаны со сборкой в
+`CancellationPending`, поэтому новая сборка не может их присоединить. После
+сохранения складской команды WMS пытается через 1С восстановить каждый
+ожидающий источник в `Prepared`. Повтор обрабатывает только ещё связанные со
+сборкой источники. Возврат проверяет зафиксированное содержимое документа и
+требует `Posted = true` в свежем GET и ответе PATCH. Намерение PATCH записывается
+до HTTP, целевой статус и содержимое подтверждаются ответом. Неизменившийся
+документ, оставшийся в `Prepared` после неподтверждённого намерения старта,
+может быть освобождён по результату GET. Фактический возврат использует
+[общие правила обмена](#warehouse-order-posting). Неизвестный результат POST,
+непроведённый документ или неожиданное изменение источника оставляют документ
+связанным и показывают ошибку менеджеру. При подтверждении WMS сохраняет
+проверенный снимок `Prepared` и освобождает его связь в одной транзакции.
+Отмена завершается после обработки всех источников и завершения начатых
+подпиток. Запрос отмены и его причина сохраняются в аудите.
+
+Многошаговые переходы WMS и 1С выполняются без общей транзакции между системами.
+[Общие правила проведения](#warehouse-order-posting).
+
+<a name="warehouse-queue-source-reads"></a>
+## Чтение источников складских очередей
+
+Успешные импорты источников записывают событие аудита при возврате ордера с
+подтверждённой историей магазина из конечного статуса в исходный или рабочий
+статус. При сравнении используется последний подтверждённый статус очереди,
+если он новее сохранённого источника. Событие фиксирует оба статуса и время
+проверки в одной транзакции со снимком источника. При неизменившемся статусе
+прежнее событие сохраняется.
+
+Запросы складских очередей читают последний успешный снимок приёмки и
+сохранённый текущий снимок отгрузки. Подтверждённый переход магазина передаёт
+этим запросам свой проверенный снимок 1С до следующего успешного импорта
+источника. Поэтому доска и представление печати сразу отражают переход.
+
+Списки и запросы карточек выбирают проведённые непомеченные на удаление
+ордера в пределах доступных пользователю складов. Монитор показывает исходные
+статусы. Списки магазина также содержат выборки рабочих и завершённых ордеров.
+В обзоре для склада без настроенного режима применяются правила монитора.
+Рабочие и завершённые выборки включают только склады режима `Store`.
+Незавершённая попытка окончания работы остаётся на рабочей выборке, пока её
+источник проведён, в том числе когда PATCH уже установил конечный статус 1С.
+Завершённая выборка возвращает до 50 ордеров выбранного вида в порядке времени
+подтверждения WMS или даты документа, когда ордер был завершён в 1С. Фильтры
+номера и склада применяются до этого ограничения. Прямой запрос карточки по
+виду ордера и `Ref_Key` допускает любой статус источника в пределах доступа.
+
+Поиск по штрихкоду сначала проверяет оба сохранённых вида документов. При
+отсутствии обоих читаются оба ресурса 1С по `Ref_Key`. Пустой результат
+отличается от неудачного чтения. Единственный проведённый непомеченный на
+удаление документ в пределах доступных пользователю складов сохраняется
+через действующий импорт источника. Источник отгрузки может впервые
+импортироваться после статуса `Подготовлен`. Его присоединение к сборке
+адресного отбора по-прежнему использует отдельные правила допустимости
+отбора.
+
+Строки карточки сохраняют номера строк документа. Если в строке приёмки нет
+пригодного номера строки 1С, её позиция может идентифицировать строку на
+экране. При записи факта в завершении проверка требует явного номера для
+сопоставления с такой строкой. Приёмка читает `Количество` и сопоставляет его
+с `КоличествоУпаковок` при наличии последнего. Для отгрузки оба значения
+обязательны и должны быть равны. В завершённом документе отгрузки действие
+`НеОтгружать` даёт нулевой факт при действительных количествах источника.
+Исходный план неизвестен для завершённых документов, прочитанных только из
+текущего снимка источника. Завершение, подтверждённое в WMS, показывает
+сохранённые исходные строки, план, факт и исторические наименования причин
+расхождений.
+
+Пустая ссылка на упаковку использует базовую единицу и вес SKU. Подпись единицы
+использует импортированное описание, а при его отсутствии — полное
+наименование единицы. При непустой ссылке на упаковку единица и вес остаются
+неизвестными до появления метаданных упаковки. Нулевой факт даёт нулевой вес.
+Известный вес ордера отмечается как неполный, если вес какой-либо строки
+неизвестен.
+
+<a name="stock-reconciliation-source"></a>
+## Источник сверки остатков
+
+Обработчик сверки остатков Web выполняет один аутентифицированный OData GET
+к `AccumulationRegister_ТоварыНаСкладах/Balance()` по всем складам с выборкой
+`Номенклатура_Key`, `Склад_Key` и `ВНаличииBalance`. Читаются количества со
+знаком в базовой единице SKU. При транспортной ошибке, недействительном теле
+ответа или признаке продолжения выдачи отклоняется всё чтение. Пустая
+действительная коллекция считается успешным чтением.
+См. [правила сравнения](inventory.md#stock-reconciliation).
+
+<a name="warehouse-cutover-export"></a>
+## Выгрузка для перехода склада на WMS
+
+Обработчик XLSX для перехода на WMS принимает один лист с десятью известными
+колонками 1С, размером до 20 МБ и до 100 000 строк данных. Он возвращает
+типизированные значения, исходные номера строк и ошибки разбора без изменения
+данных WMS. WebApp использует обработчик для предварительного просмотра и подтверждения
+топологии и остатков. [Правила перехода на WMS](inventory.md#opening-stock-cutover)
+определяют этапы, условия подтверждения и проведение. Неизвестный SKU не
+пропускается, пересчёт упаковок автоматически не выполняется. Точный текст исходной единицы может совпадать с отображаемым
+описанием, полным наименованием или сокращением базовой единицы 1С. Все три
+обозначения принадлежат одной записи базовой единицы. Выгрузка поступает из 1С, результат перехода сохраняется в WMS.
+[Технические гарантии импорта](../architecture.md#opening-stock-import).

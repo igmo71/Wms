@@ -1,432 +1,498 @@
-# Current storage and inventory
+<a name="current-storage-and-inventory"></a>
+# Хранение и складской учёт
 
-## Storage and inventory
+<a name="storage-and-inventory"></a>
+## Хранение и складской учёт
 
-A warehouse contains pickable storage (`Storage`, displayed as `Комплектация`),
-reserve (`Reserve`, displayed as `Хранение`), transit, receiving, and shipping
-zone types. New receiving putaway can post into either Storage or Reserve.
-Picking can use Storage and eligible one-SKU Reserve cells. Inventory counts
-cover both zones. [Transfers](other-workflows.md#intra-warehouse-transfer) use
-both zones for their physical endpoints.
+На складе есть функциональные зоны комплектации (`Storage`, отображается как
+«Комплектация»), резерва (`Reserve`, отображается как «Хранение»), приёмки и
+отгрузки. При размещении принятого товара можно проводить движения в зоны
+`Storage` и `Reserve`. Отбор выполняется из зоны комплектации и допустимых
+однотоварных ячеек хранения. Инвентаризация охватывает обе зоны.
+[Перемещения](other-workflows.md#внутрискладское-перемещение) используют
+обе зоны для физических источников и назначений.
 
-Locations form an arbitrary-depth physical tree within one warehouse. A folder
-may have no functional zone; an operational location belongs to one active zone
-of its warehouse.
+Складские позиции образуют физическое дерево произвольной глубины в пределах
+одного склада. Папка может быть без функциональной зоны. Рабочая позиция
+принадлежит одной активной зоне своего склада.
 
-- Folder locations are structural and cannot participate in inventory
-  operations.
-- WMS manages system transit locations. Physical topology administration,
-  address scanning and label printing apply to ordinary locations. Accounting
-  views can show system locations under the transit label.
-- `Zone.Code` is unique within a warehouse. `StorageLocation.Code` is the stable
-  compact address, unique within the warehouse, independent of zone and parent.
-  Manual addresses accept Latin letters and digits, with common visual
-  separators ignored. This distribution center uses room, rack row, section,
-  cell and level in that order, for example `1S02C3`. The physical tree groups
-  by room, row, section, level, then cell; level and cell have reversed order
-  relative to the address. Other warehouses may use a different tree.
-- Existing locations cannot be moved or readdressed. Activation follows the
-  parent chain, and a node with active children cannot be deactivated.
-- `PickSequence` is optional; duplicates use the location code as stable
-  secondary ordering.
-- A location barcode carries the compact address, looked up within the selected
-  warehouse. Printed Code 39 labels encode that value; scanner input must not
-  add an unknown prefix or suffix.
-- Administrators can preview and confirm topology from one bounded XLSX export
-  containing both topology and source balances. This stage creates no inventory.
-  It includes accepted empty cells, derives functional zones from physical area
-  and cell kind, shares room-row-section-level folders between picking and
-  reserve, and places gate cells directly under a `Ворота` root. Repeated source
-  addresses create one cell; matching existing cells are reused. A changed
-  preview, conflicting parent, zone, activation or SKU-mixing permission blocks
-  confirmation. Both cutover stages exclude legacy shipping addresses and their
-  stock. `8F88A1`, `9Z99A1`, `9Z99A2`, and `9Z99A3` are identified by address
-  even when a source row carries another label. Other gate addresses labelled
-  `Отгрузка` are excluded after normal address validation. Conflicting receiving
-  and shipping labels on such an address block import. Gate addresses classified
-  as receiving are eligible for import. The preview also shows the excluded
-  `0A00A0`, `0A00A1` and virtual addresses and the empty mismatched-room `4A10A1`.
-  Stock at `4A10A1` blocks confirmation until its disposition is decided.
-- Managers can generate up to 1,000 five-segment location addresses into
-  a selected active folder. The preview expands room, row, section, cell, and
-  level ranges, checks warehouse-wide code conflicts, and blocks creation when
-  any imported folder in the physical path disagrees with the generated address.
-  Range generation under the special `Ворота` root or its descendants is blocked.
-  Creation saves the accepted batch atomically and does not make nested folders.
-- The A4 location-label preview prints active operational addresses above a
-  Code 39 barcode carrying the compact address. Five-segment addresses use
-  middle-dot separators in the printed text; other addresses print as stored.
-  One label or up to 120 direct child locations of a folder can be printed; labels
-  are approximately 40 mm high. Exact adhesive-stock dimensions remain open.
+- Складские позиции-папки относятся к структуре и недоступны для складских
+  операций.
+- `Zone.Code` уникален в пределах склада. `StorageLocation.Code` — устойчивый
+  компактный адрес, уникальный в пределах склада независимо от зоны и
+  родительской позиции. При ручном вводе адресов используются латинские буквы
+  и цифры, распространённые визуальные разделители игнорируются. На данном
+  распределительном центре адрес содержит помещение, ряд стеллажей, секцию,
+  ячейку и уровень в таком порядке, например `1S02C3`. Физическое дерево
+  группируется по помещению, ряду, секции, уровню и ячейке. Уровень и ячейка
+  расположены в обратном порядке относительно адреса. На других складах
+  возможно другое дерево.
+- Для существующих позиций запрещено перемещение по дереву или изменение
+  адреса. Активация учитывает цепочку родителей. Позиция с активными дочерними
+  позициями не может быть деактивирована.
+- `PickSequence` необязателен. При совпадении используется код позиции как
+  устойчивый дополнительный порядок.
+- Штрихкод позиции содержит компактный адрес, который ищется в пределах
+  выбранного склада. Напечатанные этикетки Code 39 кодируют это значение.
+  Сканер должен передавать его без неизвестного префикса или суффикса.
+- Правила импорта топологии при переходе описаны в [загрузке начальных остатков](#opening-stock-cutover).
+- Менеджеры могут сгенерировать до 1 000 пятисегментных адресов в выбранной
+  активной папке. Предварительный просмотр разворачивает диапазоны помещений,
+  рядов, секций, ячеек и уровней, проверяет конфликты кодов в пределах склада
+  и блокирует создание, когда какая-либо импортированная папка физического
+  пути противоречит генерируемому адресу. Генерация диапазонов под специальным
+  корнем «Ворота» или его потомками заблокирована. Создание атомарно сохраняет
+  принятую группу адресов без создания вложенных папок.
+- В предварительном просмотре адресных этикеток формата A4 печатаются активные
+  рабочие адреса над штрихкодом Code 39 с компактным адресом. Пятисегментные
+  адреса показаны с разделителями в виде средней точки. Другие адреса
+  печатаются как сохранены. Можно напечатать одну этикетку или до 120
+  непосредственных дочерних позиций папки. Высота этикетки около 40 мм.
 
-## Stock information
+<a name="quantities-and-dimensions"></a>
+## Количества, размеры и вес
 
-[Mobile stock information](clients.md#mobile-stock-information) sums the
-nonzero signed accounting balance groups across expiration dates for each
-cell and SKU pair. It covers active operational cells in the selected warehouse
-and includes their accounting balances while the cells are held or the stock is
-reserved. The lookup is read-only and requires the Operator role.
+Складской учёт использует одну каноническую единицу измерения на SKU.
+Операционные количества представлены `decimal` в C# и хранятся как
+`decimal(15,3)` в SQL Server в соответствии с текущей границей 1С
+`Number(15,3)`. Количество с неподдерживаемой точностью или диапазоном
+отклоняется вместо округления. Физические размеры остаются `double`.
+Импортируемый вес выражается в килограммах на каноническую единицу, объём —
+в кубических метрах на каноническую единицу. Недействительные или недоступные
+физические сведения представлены `null`, а не числовым нулём. Отчёты отмечают
+соответствующие итоги как неполные. Физические свойства берутся из текущих
+значений справочника без исторических снимков.
 
-## Stock availability
+Размеры выражаются в метрах, максимальный вес — в килограммах, координаты —
+в локальной системе склада в метрах. Полезный объём вычисляется как
+`Volume * (VolumeFactor ?? 1)`. Значения вместимости сохраняются без применения
+ограничений по ним. Текущая интеграция требует соответствия количества
+документа и количества упаковок один к одному. Каноническая единица берётся
+из базовой единицы измерения SKU. Например, SKU с наименованием «(500 шт)»
+может быть пересчитан как пять `упак`, когда его базовая единица — `упак`.
+Число в наименовании не умножает количество. Переупаковка в упаковку другого
+размера представляется отдельным SKU. Ключи упаковок и характеристики не
+участвуют в идентичности SKU.
 
-Availability is calculated by warehouse, cell, SKU and nullable expiration
-date. Free quantity is the accounting balance minus stored route reservations,
-active confirmed-pick reservations and disputed shortage quantity, with a
-minimum of zero. A cell hold makes the entire cell unavailable for new work.
-When picking uses its own assembly's
-hold, the hold itself does not reduce availability, and all active reservations
-are still subtracted. The general stock report uses availability for new work.
+<a name="balances-movements-and-turnovers"></a>
+## Остатки, движения и обороты
 
-Issuing a picking assembly's reserved quantity uses the accounting balance
-after protecting other confirmed-pick reservations, route reservations and
-disputed quantity. A fully reserved group can therefore have zero available
-for new work while covering the owning
-assembly's issue. Physical scans, FEFO and assembly authorization are checked
-by each workflow.
+`InventoryBalance` хранит текущее количество со знаком по складу, складской
+позиции, SKU и допускающей пустое значение дате срока годности. SQL Server
+обеспечивает единственный ключ остатка и при дате `null`. Проведённый
+`InventoryMovement` фиксирует складское движение с происхождением из LPN,
+когда оно применимо. `InventoryTurnover` хранит неизменяемую историю движения
+в форме остатка до операции, изменения и остатка после. Нулевые строки
+остатков сохраняются и поддерживают рекомендации ячеек по историческому
+наличию. Точки проведения приёмки, размещения и завершения описаны в
+[правилах приёмки](receiving.md).
 
-The shared posting handler supports a dated picking issue against the exact
-reservation of a picking entry, a Reserve-to-Storage replenishment under its
-own source hold, and stock corrections. A picking issue completes its reservation
-in the movement's commit. Replenishment retains the source hold after posting.
-Corrections preserve picked stock and can consume the disputed quantity of the
-referenced shortage. The Manager use case resolves that report in the same
-session. Receiving putaway cannot occupy a cell held by picking or replenishment.
+Список остатков Web показывает по одной строке на склад, ячейку, SKU и дату
+срока годности с явным значением «Не указан» для остатка без даты. Разные даты
+остаются отдельными после отключения признака учёта срока SKU. Списки движений
+и оборотов в Web показывают номер приходного ордера WMS в «Основании» и
+позволяют фильтровать историю по этому номеру. Отдельный отчёт Web об остатках
+без срока годности перечисляет текущие ненулевые остатки без даты по SKU, у
+которых сейчас включён локальный признак учёта срока. Он показывает склад,
+ячейку, SKU и количество со знаком, в том числе отрицательные остатки. Нулевые
+строки и группы с датой исключаются. Отчёт работает на чтение.
 
-## Manual cell stock correction
+Обычное проведение проверяет активную топологию, статус папки, удержания и
+маршрут по функциональным зонам конкретного сценария. Размещение дополнительно
+требует достаточного физического остатка
+в источнике для выбранных SKU и даты. Корректировка и сторно приёмки могут
+образовать учётный отрицательный остаток, если это разрешено их правилами.
+Сторно использует исторические адреса того же склада, включая неактивные
+ячейки и ручные удержания. Удержание отбором, подпиткой или инвентаризацией
+блокирует сторно. При списании защищаются существующие резервы и спорные
+недостачи. При пополнении ячейки применяется правило смешения SKU.
+Предварительный просмотр удаления в Web показывает прогноз остатков.
+[Технические гарантии проведения и конкуренции](../architecture.md#транзакции-конкуренция-и-складское-проведение).
 
-The correction applies one signed quantity change to one SKU and expiration
-group in an active Комплектация or Хранение cell. Additions
-may create a group or increase existing stock. A cell hold blocks posting.
-Deductions are limited to current free stock by the shared posting rules.
-The operation preserves route reservations, confirmed picks and shortage
-blocks. Added stock becomes available under normal picking rules and can be
-selected by scanning the cell from an active assembly's SKU. It enters the
-assembly's fact when the operator confirms the pick.
+Границы перемещений и инвентаризации описаны в
+[других складских процессах](other-workflows.md). Правила списания при
+отгрузке описаны выше, правила обмена с 1С — в
+[интеграции](integration.md).
 
-A correction commits the movement, balance, turnover, audit event and command
-receipt together. The movement uses «Корректировка остатка». The separate
-manual correction audit records actor, cell, SKU, expiration, signed change
-and movement ID. An exact retry returns the original movement.
+<a name="stock-information"></a>
+## Информация об остатках
 
-## Expiration day
+[Информация об остатках на ТСД](clients.md#mobile-stock-information) суммирует
+ненулевые группы учётного остатка со знаком по разным срокам годности для
+каждой пары ячейки и SKU. Она охватывает активные рабочие ячейки выбранного
+склада и включает их учётные остатки при удержании ячеек или резервировании
+товара. Запрос работает на чтение. [Права доступа](identity.md).
 
-Picking and replenishment use the application server's local date for expiry
-checks and warnings. A dated group expires after its stated date. Receiving
-uses the [UTC day](receiving.md#cycle-and-receiving-work) for receiving LPNs.
+<a name="stock-availability"></a>
+## Доступность товара
 
-## Picking
+Доступность рассчитывается по складу, ячейке, SKU и допускающей пустое значение
+дате срока годности. Свободное количество равно учётному остатку за вычетом
+сохранённых резервов маршрута, активных резервов подтверждённого отбора и
+спорного количества недостачи, с минимумом ноль. Удержание ячейки делает всю
+ячейку недоступной для новой работы. При отборе под удержанием собственной
+сборки само удержание не уменьшает доступность, при этом вычитаются все
+активные резервы. Общий отчёт по остаткам использует доступность для новой
+работы.
 
-After all active 1C documents confirm their start, the assembly waits for
-stock allocation. The warehouse orders ready assemblies by the highest
-current queue priority of their active documents, then by the time the last
-document was confirmed and assembly ID. The priority order is live queue,
-collect by date, own delivery, then unspecified. Starting an assembly
-allocates available stock to its route and records the assembly in progress
-in the same command, including when no stock is available. Later starts
-leave already allocated quantities in place.
+Списание зарезервированного количества сборки использует учётный остаток после
+защиты резервов подтверждённых отборов других сборок, резервов маршрута и
+спорного количества. Полностью зарезервированная группа может иметь нулевую
+доступность для новой работы, покрывая при этом списание своей сборки.
+Физические сканы, FEFO и право выполнять операции сборки проверяет каждый
+соответствующий сценарий.
 
-Initial allocation applies FEFO to free stock. The working route applies the
-same order to the assembly's reservations, earliest known expiration first,
-then unknown dates. It excludes expired groups, can recommend an eligible
-whole one-SKU Reserve cell before Storage top-up, and reports unmet demand
-separately. The picking route's physical address order is room descending,
-row ascending, section ascending, level descending, then cell ascending.
-The horizontal components follow the distribution center's right-to-left labels.
-Picking can inspect a selected or scanned
-Storage or Reserve cell. Only active Storage and Reserve cells participate in
-the expiration order for picking, including scan validation and whole-pallet
-checks. An unknown date prompts a visual expiry check for a
-SKU that tracks expiration. The confirmed fact retains the unknown date.
-Confirming a pick records editable fact and its confirmed reservation without
-moving stock. The same command consumes the route reservation at the scanned
-address or releases the replaced quantity when the operator chooses another
-eligible address. Release uses ordinary cells first. A route reservation for
-an unheld Reserve pallet is released as a whole, and any returned demand is
-allocated again. Other held pallets remain assigned to their assembly.
-Reducing a fact requires a scan of its original cell and confirmation that the
-released quantity is physically there; the matching reservation is reduced
-in the same command. The return checks available stock for the reopened
-demand. A plan increase does the same for newly added demand. A plan decrease
-releases the excess route quantity and keeps established physical pallet
-holds until their own release. A scan in Комплектация offers the route-reserved
-quantity if present, otherwise the available free quantity, up to the remaining
-plan. A single confirmed pick can include the offered reservation plus free
-stock from the same SKU, cell and expiration group, within remaining demand
-and FEFO. The command rechecks these limits and reserves the confirmed total.
-When the operator finds less than the offered quantity,
-including zero, the found quantity means the entire remaining physical stock
-of that group in the cell. Expected physical quantity excludes confirmed
-picks and includes quantities still in the cell for other assemblies.
-The shortage command records the found fact, blocks the missing quantity and
-releases all route reservations in the group together. It searches other
-groups for replacements in queue priority order, then by assembly start time
-and ID. Uncovered quantities remain route gaps. A Manager either
-posts a stock correction for the blocked quantity or releases a mistaken block,
-preserving the report and decision. This stock decision does not approve a
-shipping plan/fact discrepancy. A direct Reserve pick first holds the whole
-one-SKU cell; each confirmed date group must be taken in full. Its hold can be
-released after a confirming scan when no positive fact remains from that cell.
+Общий обработчик проведения поддерживает списание при отборе с точным сроком
+годности по конкретному резерву записи отбора, подпитку из `Reserve` в `Storage`
+под собственным удержанием источника и корректировки остатков. Списание при
+отборе завершает его резерв при сохранении движения. Подпитка сохраняет
+удержание источника после проведения. Корректировки защищают отобранный товар
+и могут использовать спорное количество связанной недостачи. Сценарий
+менеджера разрешает эту недостачу в той же сессии. При размещении принятого
+товара нельзя занять ячейку, удерживаемую отбором или подпиткой.
 
-## Replenishment
+<a name="cell-holds-and-sku-mixing"></a>
+## Удержания ячеек и смешение SKU
 
-Replenishment moves one SKU from Reserve to Storage and can serve multiple
-picking assemblies in the same warehouse. Starting picking reserves the route
-first and reconciles replenishment in the same transaction. The dispatcher
-calculates remaining demand from confirmed picks, usable route reservations and
-a shared pool of free Storage stock, in picking priority and expiration order.
-For remaining demand, it considers available, unexpired Reserve stock after
-holds, shortages and picking commitments. Receiving stock is informational.
-The dispatcher orders only the quantity that available Reserve stock can cover.
+Активная рабочая позиция может иметь одно действующее удержание. Удержание
+сохраняет видимость позиции и исключает её из конкурирующей складской работы.
+Удерживаемую позицию нельзя деактивировать или преобразовать в папку.
+Менеджеры управляют ручными удержаниями. Черновик инвентаризации владеет своим
+удержанием до проведения или явного удаления. Снятие удержания удаляет
+активную запись, отдельная история удержаний не ведётся.
 
-Each warehouse and SKU has at most one open replenishment task, ordered or in
-progress. Every task receives a unique `yyMMdd-HHmmss` number when ordered.
-Before the first source scan its assembly contributions adjust as needs and
-availability change. An order with no remaining quantity is cancelled and stays
-in history. After the first scan the task keeps its membership and ordered
-volume. Existing contributions can decrease. New demand waits for the active
-task while the dispatcher continues reconciling its original live demand.
-After completion is committed, the dispatcher recalculates demand from current
-stock, including transferred surplus, and orders only the coverable shortage
-that remains.
-Warehouse facts that change demand or usable stock queue a recalculation. Placement
-adds the fact with its stock posting. The dispatcher uses the current balances
-and active assemblies when it processes the fact.
+Менеджер управляет разрешением размещения нескольких SKU в позициях `Storage`
+и `Reserve` отдельным действием Web-топологии. Менеджер может изменить его
+при удержании ячейки инвентаризацией. По умолчанию разрешение выключено при
+ручном создании и генерации диапазонов. При размещении из приёмки правило
+учитывается для назначений в обеих зонах. Позиции `Receiving` и `Shipping`
+остаются потоковыми. При выключенном разрешении итоговый учётный остаток в
+позиции хранения может содержать ненулевые остатки только одного различного
+SKU. Допускаются разные даты срока годности этого SKU. Сохранённые нулевые
+строки не занимают ячейку, отрицательные остатки считаются ненулевыми.
+Менеджер не может выключить разрешение, пока в ячейке остаётся несколько SKU.
+Размещение из приёмки, подпитка, корректирующие и сторнирующие поступления
+в ячейку хранения проверяют её итоговый состав при проведении.
+Прямое перемещение проверяет общий итог в ячейке назначения по всем строкам,
+а инвентаризация — итоговый состав пересчитанной ячейки. Недопустимое смешение
+отклоняет команду целиком. При инвентаризации один SKU может быть заменён другим,
+если в итоговом состоянии находится только второй. Возврат подтверждённого
+отбора уменьшает факт и резерв в исходной ячейке без складского движения.
+Отсканированное назначение проверяется при проведении.
 
-The recommended Reserve source follows FEFO among eligible cells, with known
-expiration dates before unknown dates. For cells with the same earliest
-eligible expiration, the dispatcher prefers the smallest total available
-quantity of the task's SKU across its eligible date groups. Address and cell
-identity break ties. Cells already completed by this task are considered when
-no unused eligible source remains. The quantity ranking is advisory.
-The source scan checks available stock and expiration order and holds the
-selected cell for the task. While a source cycle is open, its actual held
-address is retained. After confirming the return, the task receives a current
-next-source recommendation if a contribution still needs coverage. Later
-rechecks adjust the recommendation as availability changes.
+[Отчёт по смешению SKU](clients.md#mixed-stock-report) перечисляет ячейки
+`Storage` и `Reserve` с выключенным разрешением смешения и более чем одним
+различным SKU с ненулевым учётным остатком. Несколько групп срока одного SKU
+считаются один раз.
 
-Each transfer posts the actual quantity of one expiration group to an eligible
-Storage cell. The source group's available quantity limits the transfer. Active
-contributions receive route reservations in picking priority up to their live
-need. The remainder stays free. The movement, balances, turnovers, historical
-distribution, reservations, audit and command receipt commit together. The
-source hold is released only by the separate source-completion scan. The task
-completes when its contributions require no further coverage and no source is held.
-If another transfer covers the remaining need while this task holds a source,
-the worker can return the pallet or transfer additional stock to a free balance.
+<a name="manual-cell-stock-correction"></a>
+## Ручная корректировка остатка ячейки
 
-A Manager can correct a posted step with its actual quantity and a reason.
-A separate dated correction movement posts the difference under the same stock
-protection rules. The audit preserves the correction and the original step
-keeps its distribution history. Replenishment reconciles against the resulting
-balances and current reservations.
+Корректировка применяет одно изменение количества со знаком к одному SKU и
+группе срока годности в активной ячейке комплектации или хранения. Добавление
+может создать группу или увеличить существующий остаток. Удержание ячейки
+блокирует проведение. Уменьшение ограничивается текущим свободным остатком по
+общим правилам проведения. Операция сохраняет резервы маршрутов, подтверждённые
+отборы и блокировки недостач. Добавленный товар становится доступен по обычным
+правилам отбора и может быть выбран сканированием ячейки из SKU действующей
+сборки. В факт сборки он попадает при подтверждении отбора оператором.
 
-A positive replenishment transfer or positive step correction records the
-covering task for each active assembly/SKU whose actual shortage changes from
-positive to zero. This uses the shared demand calculation before and after the
-posting, including usable route reservations and eligible free Storage stock.
-It includes assemblies whose needs were covered by surplus. The result
-identifies the most recent task that covered the shortage. Later shortages
-are evaluated from current stock, and another successful replenishment can
-replace that reference. The result remains in assembly history after full
-picking and closure. It carries no ordered or reserved quantity of its own.
+Корректировка совместно сохраняет движение, остаток, оборот, событие аудита и
+квитанцию команды. Движение имеет вид «Корректировка остатка». Отдельный аудит
+ручной корректировки фиксирует сотрудника, ячейку, SKU, срок годности,
+изменение со знаком и идентификатор движения. Точный повтор возвращает
+исходное движение.
 
-## Picking assembly closure and cancellation
+<a name="expiration-day"></a>
+## День истечения срока годности
 
-«Закрыть и отгрузить» posts the warehouse shipment when the picking assembly
-closes. This is the sole outbound stock posting point. The command rechecks
-each positive entry against its own active reservation and protects other
-reservations and shortage blocks before issuing from the
-original cell and date group. All movements, signed turnovers, balances,
-allocation rows, closure result, released route reservations and pallet holds,
-audit and command receipt commit together. A zero fact creates no stock movements. There is no
-intermediate Shipping-zone balance.
-The closure also records the assembly's shortages view immediately before
-the change to closed status, shipment posting and release of its reservations.
-It includes plan and fact, available quantities, current tasks and retained
-successful replenishment results, including shared tasks without an explicit
-contribution. The snapshot is committed with the closure even for a Manager
-decision with unmet demand or zero fact. It remains immutable through later
-warehouse changes and closure or exchange retries. An empty snapshot records
-a closure without shortage or retained result cards.
-Closing a picking assembly removes its live replenishment need. Other assemblies
-retain their contributions, and posted transfers remain in their destination
-cells. An open source cycle can still be returned.
+Подбор товара, рекомендации, предупреждения и подтверждение отбора и подпитки
+используют локальную дату сервера приложения. При проведении списания
+отгрузки или перемещения подпитки общий обработчик дополнительно проверяет
+дату проведения в UTC. Группа просрочена, когда проверяемая дата позже
+указанного срока годности. Приёмка использует
+[текущий день UTC](receiving.md#cycle-and-receiving-work) для LPN приёмки.
 
-A Manager can request cancellation of an unclosed picking assembly only after
-every picked quantity has been returned through its original-cell scan, all
-confirmed-pick reservations are gone, and any direct-pick pallet hold has been
-released after its return scan. The acceptance command frees unpicked route
-reservations immediately, including for an assembly with pending work.
-Cancellation posts no stock movement. It removes the assembly's live replenishment
-need and records any open source cycles that still require a physical return
-for that assembly. The assembly stays pending until those cycles are returned
-and no linked 1C source remains. The replenisher may continue the shared task
-for other assemblies after that return. A physical shortage remains a separate
-blocked stock group for Manager review.
+<a name="picking"></a>
+## Отбор
 
-## Opening stock cutover
+После подтверждения начала всех действующих документов 1С сборка ожидает
+выделения товара. Склад упорядочивает готовые сборки по наивысшему текущему
+приоритету очереди их действующих документов, затем по времени подтверждения
+последнего документа и идентификатору сборки. Порядок приоритетов — живая
+очередь, собрать к дате, собственная доставка, затем очередь не указана. При
+старте сборки доступный товар выделяется в её маршрут, а сборка переводится
+в состояние работы в одной команде, в том числе при отсутствии доступного
+товара. Последующие старты сохраняют уже выделенные количества.
 
-The Administrator confirms opening stock separately from topology on the Web
-cutover page, using a separately selected XLSX file after SKU catalog
-synchronization. The stock file may differ from the topology file. The preview
-requires a previously imported topology, a declared snapshot time, active
-target cells with matching functional purposes, known SKU GUIDs, and
-matching canonical units. It blocks operational stock or work, unsupported
-quantities, and changed warehouse state. Missing SKUs and cells are not
-created during stock confirmation. Only one opening snapshot can
-be confirmed per warehouse between operational-data resets. An exact retry with
-the original command key returns the recorded result; a new request for the same
-or another workbook conflicts while that snapshot exists. The operational-data
-cleanup resets the stock stage and its command receipts while preserving topology;
-the next snapshot is previewed and confirmed against the retained cells.
+Первоначальное выделение применяет FEFO к свободному товару. Рабочий маршрут
+применяет тот же порядок к резервам сборки, от ближайших известных сроков к
+неизвестным. Исключаются просроченные группы. Возможна рекомендация целой
+допустимой однотоварной ячейки `Reserve` перед пополнением `Storage`.
+Необеспеченная потребность показывается отдельно. Физический порядок адресов
+в маршруте — помещение по убыванию, ряд по возрастанию, секция по возрастанию,
+уровень по убыванию и ячейка по возрастанию. Горизонтальные компоненты следуют
+нумерации распределительного центра справа налево. При отборе можно изучить
+выбранную или отсканированную ячейку `Storage` или `Reserve`. В порядок по
+срокам годности для отбора входят только активные ячейки `Storage` и `Reserve`,
+включая проверку скана и отбора целой палеты. Неизвестный срок у SKU с учётом
+сроков требует визуальной проверки срока годности. Подтверждённый факт сохраняет
+неизвестный срок.
 
-Accepted source rows with nonzero quantities produce one posted movement of
-positive magnitude and one signed turnover per row. A positive source quantity
-has only a destination; a negative quantity has only a source. The stock preview
-and saved stock protocol group excluded quantities by source address and unit,
-with row counts and separate positive and negative quantities. Balances
-accumulate by warehouse, cell, SKU and nullable
-expiration date, so repeated source rows share one balance while retaining
-separate movements and turnovers. A supplied past date remains as supplied;
-an absent required date remains unknown. An accepted source `Да` enables the
-SKU's local expiration requirement without disabling any existing requirement.
-Accepted zero rows make no movement. The import status, declared time, stock
-file name and hash, source summary, stock effects, SKU flags, audit and command
-receipt commit together; failed confirmation leaves the topology-only stage intact.
+Подтверждение отбора записывает редактируемый факт и его подтверждённый резерв
+без движения товара. Та же команда погашает резерв маршрута по отсканированному
+адресу либо освобождает замещённое количество, когда оператор выбирает другой
+допустимый адрес. Освобождение сначала использует обычные ячейки. Резерв
+маршрута для неудерживаемой палеты `Reserve` освобождается целиком, а
+возвращённая потребность выделяется заново. Другие удерживаемые палеты остаются
+закреплёнными за своей сборкой. Уменьшение факта требует сканирования исходной
+ячейки и подтверждения физического наличия возвращаемого количества в ней.
+Соответствующий резерв уменьшается в той же команде. Возврат проверяет
+доступный товар для вновь возникшей потребности. Увеличение плана выполняет
+то же для добавленной потребности. Уменьшение плана освобождает избыточный
+резерв маршрута и сохраняет установленные физические удержания палет до их
+собственного снятия. При сканировании ячейки комплектации предлагается
+количество, зарезервированное в маршруте, а при его отсутствии — доступное
+свободное количество в пределах оставшегося плана. Одно подтверждение отбора
+может включать предложенный резерв и свободный товар того же SKU, ячейки и
+группы срока в пределах оставшейся потребности и FEFO. Команда повторно
+проверяет эти ограничения и резервирует подтверждённый итог.
 
-The initial topology import permits several SKUs in these cells: `1C09A1`, `1G09A1`,
-`1K09A1`, `1M09A1`, `1O09A1`, `1Q09A1`, `1U11A1`, `2O01A1`, `2O02A1`,
-`2O03A1`, `2O04A1`, `2O05A1`, `2O06A1`, `2O07A1`, `2O08A1`. The stock stage
-uses the current cell permissions to identify mixing violations, including
-when they have been edited since the topology stage. In the opening snapshot,
-a Комплектация or Хранение cell with mixing disabled may retain
-several SKUs with nonzero balances across dates. The preview warns about each
-such cell for manual correction after cutover, and confirmation records the
-addresses in the import summary and audit. Receiving cells may contain several
-SKUs in the opening snapshot. Normal operations apply the
-[cell mixing rules](#cell-holds-and-sku-mixing). The current violation clears
-when the cell contains at most one SKU with a nonzero balance or the Manager
-enables mixing.
+Если оператор обнаружил меньше предложенного количества, включая ноль,
+найденное количество означает весь оставшийся физический товар этой группы
+в ячейке. Ожидаемое физическое количество исключает подтверждённые отборы и
+включает количество, всё ещё лежащее в ячейке для других сборок. Команда
+недостачи совместно фиксирует найденный факт, блокирует недостающее количество
+и освобождает все резервы маршрута в группе. Идёт поиск замены из других групп
+в порядке приоритета очереди, затем времени старта и идентификатора сборки.
+Непокрытое количество остаётся разрывом маршрута. Менеджер либо проводит
+корректировку остатка на заблокированное количество, либо освобождает ошибочную
+блокировку с сохранением сообщения и решения. Решение по остатку само по себе
+не утверждает расхождение плана и факта отгрузки. Прямой отбор из `Reserve`
+сначала удерживает целую однотоварную ячейку. Каждая подтверждаемая группа
+срока должна быть отобрана полностью. Удержание можно снять подтверждающим
+сканированием, когда по ячейке больше нет положительного факта.
 
-## Cell holds and SKU mixing
+<a name="replenishment"></a>
+## Подпитка
 
-An active operational location may have one active lock. A lock keeps the
-location visible and excludes it from competing warehouse work.
-A locked location cannot be deactivated or converted to a folder. Managers
-own manual locks; an inventory-count draft owns its lock until posting or
-explicit deletion. Lock release removes the active record; separate lock
-history is not retained.
+Подпитка перемещает один SKU из `Reserve` в `Storage` и может обслуживать
+несколько сборок на одном складе. При старте отбора сначала резервируется
+маршрут, затем в той же транзакции согласуется подпитка. Диспетчер рассчитывает
+оставшуюся потребность по подтверждённому отбору, применимым резервам маршрута
+и общему пулу свободного товара зоны комплектации в порядке приоритетов отбора
+и сроков годности. Для остатка потребности учитывается доступный непросроченный
+товар зоны хранения после вычета удержаний, недостач и обязательств отбора.
+Товар в зоне приёмки показывается информационно. Диспетчер заказывает только
+количество, которое может покрыть доступный товар зоны хранения.
 
-The Manager controls the permission to hold several SKUs for Storage and Reserve
-locations through a separate Web topology action. The Manager can change it while a
-count holds the cell. It is off by default for manual creation and range generation.
-New receiving putaway applies it to both Storage and Reserve destinations;
-Receiving and Shipping positions remain flow locations. With permission off,
-the final recorded stock in a storage-purpose location may contain nonzero balances
-of only one distinct SKU. Different expiration dates of that SKU are allowed;
-retained zero rows do not occupy the location, while negative balances count
-as nonzero. A Manager cannot turn permission off while several SKUs
-remain. Receiving putaway, direct and transit-backed transfers, inventory
-count posting, and current picking rollback reject a final mixed state
-without partial effects. A count may replace one SKU with another when its
-final state contains only the latter. Destination recommendations retain
-their existing scope; a scanned destination is checked at posting.
+На складе для одного SKU может быть не более одного открытого задания подпитки
+в статусе заказанного или в работе. Каждое задание при заказе получает
+уникальный номер `yyMMdd-HHmmss`. До первого скана источника вклады сборок
+изменяются по мере изменения потребности и доступности. Заказ без оставшегося
+количества отменяется и остаётся в истории. После первого скана задание
+сохраняет состав и заказанный объём. Существующие вклады могут уменьшаться.
+Новая потребность ожидает активное задание, пока диспетчер продолжает
+согласовывать его исходную действующую потребность. После сохранения
+завершения диспетчер пересчитывает потребность по текущим остаткам, включая
+перемещённый излишек, и заказывает лишь оставшуюся покрываемую недостачу.
+Складские факты, меняющие потребность или пригодный товар, ставят пересчёт в
+очередь. Размещение добавляет факт вместе со своим складским проведением.
+При обработке факта диспетчер использует текущие остатки и активные сборки.
 
-The [mixed stock report](clients.md#mixed-stock-report) lists Storage and
-Reserve cells that disallow mixing and have more than one distinct SKU with
-a nonzero recorded balance. Multiple expiration groups for a SKU count once.
+Рекомендуемый источник зоны хранения выбирается по FEFO среди допустимых
+ячеек, известные даты идут раньше неизвестных. Для ячеек с одинаковым
+ближайшим допустимым сроком диспетчер предпочитает наименьшее суммарное
+доступное количество SKU задания по допустимым группам дат. При совпадении
+используются адрес и идентификатор ячейки. Уже завершённые данным заданием
+источники рассматриваются при отсутствии ранее не использованных допустимых
+источников. Ранжирование по количеству носит рекомендательный характер.
+Скан источника проверяет доступный товар и порядок сроков годности и удерживает
+выбранную ячейку за заданием. Пока цикл источника открыт, сохраняется фактически
+удерживаемый адрес. После подтверждения возврата задание получает текущую
+рекомендацию следующего источника, если вклад всё ещё требует покрытия.
+Последующие проверки корректируют рекомендацию при изменении доступности.
 
-## Quantities and dimensions
+Каждый шаг перемещения проводит фактическое количество одной группы срока в
+допустимую ячейку `Storage`. Доступное количество группы источника ограничивает
+перемещение. Активные вклады получают резервы маршрута в порядке приоритетов
+отбора до своей действующей потребности. Остаток остаётся свободным. Движение,
+остатки, обороты, история распределения, резервы, аудит и квитанция команды
+сохраняются совместно. Удержание источника снимается только отдельным сканом
+завершения источника. Задание завершается, когда его вклады больше не требуют
+покрытия и нет удерживаемого источника. Если другое перемещение покрывает
+оставшуюся потребность, пока данное задание удерживает источник, сотрудник
+может вернуть палету или переместить дополнительный товар в свободный остаток.
 
-Inventory uses one canonical unit per SKU. Operational quantities are C#
-`decimal` persisted as SQL Server `decimal(15,3)`, matching the current 1C
-`Number(15,3)` boundary; unsupported scale or range is rejected, not rounded.
-Physical dimensions remain `double`. Imported weight is kilograms per canonical
-unit and volume is cubic meters per canonical unit. Invalid or unavailable
-physical data is `null`, never numeric zero, and reports mark affected totals as
-incomplete. Physical properties are current catalog values rather than
-historical snapshots.
+Менеджер может исправить проведённый шаг, указав фактическое количество и
+причину. Отдельное корректирующее движение с той же датой срока проводит
+разницу с соблюдением тех же правил защиты остатков. Аудит сохраняет
+корректировку, исходный шаг сохраняет историю распределения. Подпитка
+согласуется с получившимися остатками и текущими резервами.
 
-Dimensions use meters, maximum weight uses kilograms, and coordinates use the
-warehouse-local meter system. Usable volume is
-`Volume * (VolumeFactor ?? 1)`. Capacity values are stored but not enforced.
-The current integration requires document quantity and package quantity to
-match 1:1. The canonical unit comes from the SKU's base unit of measure:
-for example, a SKU named "(500 шт)" can be counted as five `упак` when its
-base unit is `упак`; the number in the name does not multiply its quantity.
-Refilling into another pack size is represented by a different SKU. Package
-keys and characteristics do not participate in SKU identity.
+Положительное перемещение подпитки или положительное исправление шага
+записывает покрывшее задание для каждой активной пары сборки и SKU, чья
+фактическая недостача изменилась с положительной на ноль. Используется общий
+расчёт потребности до и после проведения, включая применимые резервы маршрута
+и допустимый свободный товар зоны комплектации. Учитываются сборки, чья
+потребность покрыта излишком. Результат указывает на самое последнее задание,
+покрывшее недостачу. Последующие недостачи оцениваются по текущему остатку,
+и другая успешная подпитка может заменить эту ссылку. Результат остаётся в
+истории сборки после полного отбора и закрытия. Он не содержит собственного
+заказанного или зарезервированного количества.
 
-## Balances, movements, and turnovers
+<a name="picking-assembly-closure-and-cancellation"></a>
+## Закрытие и отмена сборки
 
-`InventoryBalance` is current signed quantity by warehouse, location, SKU,
-and nullable expiration date. SQL Server keeps one balance key even when the
-date is `null`. Posted `InventoryMovement` records warehouse movement with
-its LPN provenance when applicable, and `InventoryTurnover` is its immutable
-before/delta/after history. Closing a receiving LPN posts the receipt at its
-original Receiving location. Each confirmed partial putaway posts immediately
-from there to Storage or Reserve; order completion posts nothing. Zero balance
-rows are retained and support historical-location suggestions.
-The Web balance list shows one row per warehouse, location, SKU and expiration
-date, with an explicit "Не указан" for a balance without a date. Different dates
-remain separate even after the SKU's expiration-tracking flag is turned off.
-The Web movement and turnover lists show the receiving order's WMS number
-in «Основание» and support filtering that history by the same number.
-The separate Web report for undated expiration stock lists current nonzero
-balances without a date for SKUs whose local expiration flag is now enabled.
-It shows warehouse, location, SKU and signed quantity, including negative
-balances; zero rows and dated groups do not appear. The report only reads stock.
+«Закрыть и отгрузить» проводит складскую отгрузку при закрытии сборки отбора.
+Это единственная точка списания товара при отгрузке. Перед списанием из
+исходной ячейки и группы срока команда повторно проверяет каждую
+положительную запись по её собственному активному резерву и защищает прочие
+резервы и блокировки недостач. Движения, обороты со знаком, остатки, строки
+распределения, результат закрытия, освобождение резервов маршрута и удержаний
+палет, аудит и квитанция команды сохраняются совместно. Нулевой факт не создаёт
+складских движений. Промежуточный остаток в зоне `Shipping` не создаётся.
 
-Posting validates active topology, folder status, locks, and the
-workflow-specific zone route in the caller's save. Putaway also requires
-enough physical balance at the source for the selected SKU and date.
-Receiving correction and reversal can leave a signed negative balance when
-their own rules permit it; the Web deletion preview makes this explicit.
-Posting and eligibility-changing topology or lock updates advance
-`StorageLocation.OperationalRevision`. Transfers additionally use transfer and
-balance concurrency tokens plus named database constraints. Only recognized
-inventory concurrency failures become business conflicts.
+При закрытии также записывается представление недостач сборки непосредственно
+перед переходом в закрытый статус, проведением отгрузки и освобождением её
+резервов. Оно включает план и факт, доступные количества, текущие задания и
+сохранённые результаты успешных подпиток, в том числе общих заданий без явного
+вклада сборки. Снимок сохраняется вместе с закрытием, даже при решении
+менеджера с непокрытой потребностью или нулевым фактом. Он остаётся
+неизменяемым при последующих изменениях склада и повторах закрытия или
+обмена. Пустой снимок фиксирует закрытие без недостачи и карточек сохранённых
+результатов.
 
-Transfer and inventory-count boundaries are in
-[other warehouse workflows](other-workflows.md). The outbound stock rules are
-described above; the 1C exchange rules are in [integration](integration.md).
+Закрытие сборки устраняет её действующую потребность в подпитке. Другие сборки
+сохраняют свои вклады, а проведённые перемещения остаются в ячейках назначения.
+Открытый цикл источника по-прежнему можно завершить возвратом.
 
-## Cell stock statement
+Менеджер может запросить отмену незакрытой сборки только после возврата всего
+отобранного количества сканами исходных ячеек, освобождения всех резервов
+подтверждённого отбора и снятия удержания палет прямого отбора сканами возврата.
+Команда принятия отмены сразу освобождает неотобранные резервы маршрута, в том
+числе для сборки с ожидающей работой. Отмена не проводит складских движений.
+Она устраняет действующую потребность сборки в подпитке и записывает открытые
+циклы источников, по которым для этой сборки ещё нужен физический возврат.
+Сборка остаётся в состоянии ожидания отмены до возврата этих циклов и снятия
+всех связей с источниками 1С. После возврата сотрудник подпитки может продолжить
+общее задание для других сборок. Физическая недостача остаётся отдельной
+заблокированной группой остатка для решения менеджером.
 
-The [Web statement](clients.md#cell-stock-statement) uses signed posted turnover
-for the selected warehouse and physical addresses. Opening quantity sums
-changes before the first local calendar day. Incoming and outgoing quantity
-sum positive changes and the magnitude of negative changes within the inclusive
-date range. Closing quantity is opening plus incoming minus outgoing. For the
-current day, the statement includes postings visible at generation time.
-Each row combines expiry groups of one SKU at one address. A row is included
-when either balance is nonzero or the period has incoming or outgoing quantity.
-The closing-quantity filter applies to address rows before totals by SKU.
+<a name="opening-stock-cutover"></a>
+## Загрузка начальных остатков при переходе на WMS
 
-The known start of stock history is the posting time of the opening import
-when available. A period that ends before the start of known history yields
-an unavailable-data result.
+### Импорт топологии
 
-## Empty cells report
+Администраторы могут предварительно просмотреть и подтвердить топологию по
+одной ограниченной выгрузке XLSX, содержащей топологию и исходные остатки.
+Этот этап выполняется без создания остатков. Он включает принятые пустые
+ячейки, определяет функциональные зоны по физической области и виду ячейки,
+использует общие для комплектации и хранения папки помещения, ряда, секции
+и уровня и помещает ячейки ворот непосредственно под корень «Ворота».
+Повторяющиеся исходные адреса создают одну ячейку. Совпадающие существующие
+ячейки используются повторно. Изменённый предварительный просмотр,
+противоречащий родитель, зона, активность или разрешение смешения SKU
+блокируют подтверждение. Оба этапа перехода исключают адреса отгрузки старой
+WMS и их остатки. `8F88A1`, `9Z99A1`, `9Z99A2` и `9Z99A3` распознаются по
+адресу, даже если исходная строка имеет другое наименование. Остальные
+адреса ворот с наименованием «Отгрузка» исключаются после обычной проверки
+адреса. Противоречащие наименования приёмки и отгрузки по такому адресу
+блокируют импорт. Адреса ворот, классифицированные как приёмка, допустимы
+к импорту. В предварительном просмотре также видны исключённые `0A00A0`,
+`0A00A1`, виртуальные адреса и пустой адрес с несовпадающим помещением
+`4A10A1`. Остаток по `4A10A1` блокирует подтверждение до решения о его
+дальнейшей обработке.
 
-The [Web report](clients.md#empty-cells-report) uses the current active physical
-topology for the selected warehouse, address scope and location types. For a
-past date it sums posted turnover through the end of that local calendar day.
-For today it includes postings up to generation time. If the date ends before
-the known start of stock history, the report indicates that data is unavailable.
+### Подтверждение начальных остатков
 
-An address is empty when every SKU and expiration group has zero accounting
-quantity, including groups without an expiration date. An address with no
-recorded turnover qualifies as empty once stock history is available. Holds and
-reservations leave accounting quantities intact.
+Администратор подтверждает начальные остатки отдельно от топологии на странице
+перехода в Web, используя отдельный выбранный XLSX-файл после синхронизации
+справочника SKU. Файл остатков может отличаться от файла топологии.
+Предварительный просмотр требует ранее импортированной топологии, заявленного
+времени снимка, активных целевых ячеек с совпадающими функциональными
+назначениями, известных GUID SKU и совпадающих канонических единиц измерения.
+Подтверждение блокируется при наличии оперативного товара или работы,
+неподдерживаемых количествах и изменившемся состоянии склада. Недостающие SKU
+и ячейки при подтверждении остатков не создаются. По складу можно подтвердить
+только один начальный снимок между очистками операционных данных. Точный
+повтор с исходным ключом команды возвращает сохранённый результат. Новый
+запрос на ту же или другую книгу конфликтует, пока этот снимок существует.
+Очистка операционных данных сбрасывает этап загрузки остатков и его квитанции
+команд, сохраняя топологию. Следующий снимок просматривается и подтверждается
+по сохранённым ячейкам.
 
-## Stock reconciliation
+Принятые строки источника с ненулевым количеством порождают по одному
+проведённому движению положительной величины и одному обороту со знаком на
+строку. Положительное исходное количество имеет только назначение,
+отрицательное — только источник. Предварительный просмотр остатков и
+сохранённый протокол группируют исключённые количества по исходному адресу и
+единице с числом строк и отдельными положительными и отрицательными
+количествами. Остатки накапливаются по складу, ячейке, SKU и допускающей пустое
+значение дате срока годности. Повторяющиеся строки источника образуют один
+остаток с сохранением отдельных движений и оборотов. Указанная прошедшая
+дата сохраняется как есть. Отсутствующий обязательный срок остаётся
+неизвестным. Принятое значение «Да» в источнике включает локальное требование
+учёта срока у SKU, сохраняя все уже включённые требования. Принятые нулевые
+строки движений не создают. Статус импорта, заявленное время, имя и хеш файла
+остатков, сводка источника, изменения товара, признаки SKU, аудит и квитанция
+команды сохраняются совместно. При отклонении подтверждения стадия одной
+топологии сохраняется.
 
-Stock reconciliation compares accounting balances by warehouse and SKU. The
-WMS side sums signed `InventoryBalance` quantities across all cells and
-expiration dates, including stock in Receiving. Reservations and holds
-do not reduce the total. The 1C side sums the [register balances](integration.md#stock-reconciliation-source)
-by the same catalog GUIDs. One row represents each pair with a nonzero total on
-either side. An absent pair in a successfully read source contributes zero.
-The signed difference is WMS minus 1C in the SKU's base unit, with exact decimal
-comparison.
+При первоначальном импорте топологии для следующих ячеек разрешается
+несколько SKU: `1C09A1`, `1G09A1`, `1K09A1`, `1M09A1`, `1O09A1`,
+`1Q09A1`, `1U11A1`, `2O01A1`, `2O02A1`, `2O03A1`, `2O04A1`, `2O05A1`,
+`2O06A1`, `2O07A1`, `2O08A1`.
+При загрузке остатков используются действующие разрешения ячеек для выявления
+нарушений смешения, в том числе если они были изменены после импорта
+топологии. В начальном снимке ячейка комплектации или хранения с запретом
+смешения может сохранять несколько SKU с ненулевыми остатками по срокам.
+Предварительный просмотр предупреждает о каждой такой ячейке для ручного
+исправления после перехода, а подтверждение записывает адреса в сводку и аудит
+импорта. Ячейки приёмки могут содержать несколько SKU в начальном снимке.
+Обычные операции применяют [правила смешения SKU](#cell-holds-and-sku-mixing).
+Текущее нарушение устраняется, когда в ячейке осталось не более одного SKU с
+ненулевым остатком или менеджер разрешил смешение.
+
+<a name="cell-stock-statement"></a>
+## Ведомость по остаткам в ячейках
+
+[Ведомость Web](clients.md#cell-stock-statement) использует проведённые обороты
+со знаком по выбранному складу и физическим адресам. Начальное количество
+суммирует изменения до первого дня периода по локальному календарю. Приход и
+расход суммируют положительные изменения и величины отрицательных изменений
+за включительный диапазон дат. Конечное количество равно начальному плюс
+приход минус расход. За текущий день ведомость включает проведения, видимые
+на момент формирования. Каждая строка объединяет группы сроков одного SKU
+по одному адресу. Строка включается, когда любой из остатков ненулевой либо
+в периоде был приход или расход. Фильтр конечного количества применяется к
+строкам адресов перед итогами по SKU.
+
+Известное начало истории остатков — время проведения начального импорта,
+если оно доступно. Период, заканчивающийся до начала известной истории,
+даёт результат о недоступности данных.
+
+<a name="empty-cells-report"></a>
+## Отчёт по пустым ячейкам
+
+[Отчёт Web](clients.md#empty-cells-report) использует текущую активную физическую
+топологию выбранного склада, адресную область и виды позиций. Для прошедшей
+даты он суммирует проведённые обороты до конца этого дня по локальному
+календарю. Для сегодняшнего дня включает проведения до времени формирования.
+Если дата заканчивается до известного начала истории остатков, отчёт сообщает
+о недоступности данных. Адрес считается пустым, когда каждая группа SKU и
+срока имеет нулевой учётный остаток, включая группы без срока годности.
+Адрес без зарегистрированных оборотов считается пустым после появления
+доступной истории остатков. Удержания и резервы сохраняют учётные количества.
+
+<a name="stock-reconciliation"></a>
+## Сверка остатков с 1С
+
+Сверка сравнивает учётные остатки по складу и SKU. Сторона WMS суммирует
+`InventoryBalance` со знаком по всем ячейкам и срокам, включая товар зоны
+`Receiving`. Резервы и удержания не уменьшают этот итог. Сторона 1С суммирует
+[остатки регистра](integration.md#stock-reconciliation-source) по тем же GUID
+справочников. Одна строка соответствует каждой паре с ненулевым итогом хотя бы
+на одной стороне. Отсутствующая пара в успешно прочитанном источнике даёт
+ноль. Разница со знаком вычисляется как WMS минус 1С в базовой единице SKU
+с точным десятичным сравнением.
