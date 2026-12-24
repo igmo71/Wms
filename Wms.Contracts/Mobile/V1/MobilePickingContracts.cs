@@ -31,6 +31,9 @@ public sealed record MobilePickingListSourceResponse(
     string? StartError, string? SourceCheckError)
 {
     public MobileShippingOrderQueue Queue { get; init; }
+    public string? ReceiverName { get; init; }
+    public string? DeliveryDirection { get; init; }
+    public string? Comment { get; init; }
     public MobileShippingExchangeStage? ExchangeStage { get; init; }
     public string? ExchangeError { get; init; }
 }

@@ -530,6 +530,9 @@ internal static class MobilePickingEndpoints
             x.StartError, x.SourceCheckError)
             {
                 Queue = (MobileShippingOrderQueue)x.Queue,
+                ReceiverName = x.ReceiverName,
+                DeliveryDirection = x.DeliveryDirection,
+                Comment = x.Comment,
                 ExchangeStage = x.ExchangeStage is { } stage
                     ? (MobileShippingExchangeStage)stage : null,
                 ExchangeError = x.ExchangeError

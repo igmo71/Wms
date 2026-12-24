@@ -7,6 +7,9 @@ public sealed record PickingAssemblyListSource(
     Guid SourceRefKey, string? Number, ShippingOrderQueue Queue, bool StartConfirmed,
     string? StartError, string? SourceCheckError)
 {
+    public string? ReceiverName { get; init; }
+    public string? DeliveryDirection { get; init; }
+    public string? Comment { get; init; }
     public ShippingExchangeStage? ExchangeStage { get; init; }
     public string? ExchangeError { get; init; }
 }
