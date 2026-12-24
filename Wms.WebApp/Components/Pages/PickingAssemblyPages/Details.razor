@@ -105,6 +105,31 @@ else
                 {
                     <MudAlert Severity="Severity.Success">Расхождений нет.</MudAlert>
                 }
+                @if (_check.CoverageRows.Count > 0)
+                {
+                    <MudSimpleTable Dense="true">
+                        <thead>
+                            <tr>
+                                <th>SKU</th>
+                                <th class="text-right">Осталось по плану</th>
+                                <th class="text-right">Можно отобрать</th>
+                                <th class="text-right">Недостача</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _check.CoverageRows)
+                            {
+                                var sku = _work?.Skus.FirstOrDefault(x => x.SkuId == row.StockKeepingUnitId);
+                                <tr>
+                                    <td>@(sku?.Name ?? sku?.Code ?? row.StockKeepingUnitId.ToString()) @sku?.Unit</td>
+                                    <td class="text-right">@row.RemainingQuantity.ToString("0.###")</td>
+                                    <td class="text-right">@row.PickableQuantity.ToString("0.###")</td>
+                                    <td class="text-right">@row.ShortageQuantity.ToString("0.###")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
                 @if (_check.CanManagerClose)
                 {
                     <MudTextField T="string" @bind-Value="_closeReason" Label="Причина решения руководителя"

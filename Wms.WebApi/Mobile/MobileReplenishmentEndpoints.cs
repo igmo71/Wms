@@ -26,7 +26,7 @@ internal static class MobileReplenishmentEndpoints
         tasks.MapGet("/{taskId:guid}", GetTaskAsync)
             .WithMobileResponses<MobileReplenishmentTaskResponse>();
         tasks.MapPost("/{taskId:guid}/source", StartSourceAsync)
-            .WithMobileResponses<MobileReplenishmentResourceIdResponse>();
+            .WithMobileResponses<MobileReplenishmentStartSourceResponse>();
         tasks.MapPost("/{taskId:guid}/transfers", TransferAsync)
             .WithMobileResponses<MobileReplenishmentResourceIdResponse>();
         tasks.MapPost("/{taskId:guid}/source-completion", CompleteSourceAsync)
@@ -48,8 +48,11 @@ internal static class MobileReplenishmentEndpoints
         var result = await get.ExecuteAsync(assemblyId, userId, ct);
         if (!result.IsSuccess)
             return MobileEndpointResults.CommandProblem(result.Error!);
-        var view = result.Value!;
-        return TypedResults.Ok(new MobilePickingReplenishmentsResponse(
+        return TypedResults.Ok(MapPickingReplenishments(result.Value!));
+    }
+
+    internal static MobilePickingReplenishmentsResponse MapPickingReplenishments(PickingReplenishmentsView view) =>
+        new MobilePickingReplenishmentsResponse(
             view.PickingAssemblyId, view.Revision,
             view.Deficits.Select(x => new MobileReplenishmentDeficitResponse(
                 x.StockKeepingUnitId, x.Quantity)).ToArray(),
@@ -59,6 +62,8 @@ internal static class MobileReplenishmentEndpoints
             MobilePickingEndpoints.MapWork(view.Work), view.PickableBySku)
         {
             SnapshotAtUtc = view.SnapshotAtUtc,
+            RouteRevision = view.RouteRevision,
+            ShortageBySku = view.ShortageBySku,
             StockBySku = view.StockBySku.ToDictionary(x => x.Key, x =>
                 new MobilePickingSkuStockResponse(MobilePickingEndpoints.MapFreeStock(x.Value.Storage),
                     MobilePickingEndpoints.MapFreeStock(x.Value.Reserve))
@@ -66,8 +71,7 @@ internal static class MobileReplenishmentEndpoints
             ReplenishmentBySku = view.ReplenishmentBySku.ToDictionary(x => x.Key, x =>
                 new MobilePickingSkuReplenishmentResponse(MapReference(x.Value.CurrentTask),
                     MapReference(x.Value.CoveredTask), x.Value.SkuCode, x.Value.SkuName, x.Value.Unit))
-        });
-    }
+        };
 
     private static MobileReplenishmentTaskReferenceResponse? MapReference(ReplenishmentTaskReference? task) =>
         task is null ? null : new(task.Id, task.Number, (MobileReplenishmentTaskStatus)task.Status);
@@ -149,9 +153,13 @@ internal static class MobileReplenishmentEndpoints
             request.WarehouseId, ct);
         if (!warehouse.IsSuccess)
             return MobileEndpointResults.CommandProblem(warehouse.Error!);
-        return ResourceId(await start.ExecuteAsync(new StartReplenishmentSourceRequest(
+        var result = await start.ExecuteAsync(new StartReplenishmentSourceRequest(
             request.ClientRequestId, taskId, request.SourceLocationCode,
-            userId), ct));
+            userId), ct);
+        if (!result.IsSuccess) return MobileEndpointResults.CommandProblem(result.Error!);
+        var started = result.Value != taskId;
+        return TypedResults.Ok(new MobileReplenishmentStartSourceResponse(taskId, started,
+            started ? result.Value : null));
     }
 
     private static async Task<IResult> TransferAsync(

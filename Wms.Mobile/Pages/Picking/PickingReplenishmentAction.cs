@@ -8,7 +8,7 @@ public sealed record PickingReplenishmentAction(PickingReplenishmentState State,
     public static PickingReplenishmentAction Hidden { get; } = new(PickingReplenishmentState.Hidden);
     public bool IsVisible => State != PickingReplenishmentState.Hidden;
     public bool HasNumber => !string.IsNullOrWhiteSpace(Number);
-    public FormattedString FormattedNumber => ReplenishmentNumberText.Format(Number, 12);
+    public FormattedString? FormattedNumber => HasNumber ? ReplenishmentNumberText.Format(Number, 12) : null;
 
     private string StatusText => State switch
     {
@@ -34,9 +34,7 @@ public sealed record PickingReplenishmentAction(PickingReplenishmentState State,
     {
         if (list is null || (remaining <= 0 && !retainCovered)) return Hidden;
         remaining = Math.Max(0, remaining);
-        var free = list.StockBySku.GetValueOrDefault(skuId)?.FreeStorageQuantity;
-        if (remaining > 0 && free is null) return Hidden;
-        var pickable = Math.Min(remaining, list.PickableBySku.GetValueOrDefault(skuId) + (free ?? 0));
+        var pickable = Math.Min(remaining, list.PickableBySku.GetValueOrDefault(skuId));
         var reference = list.ReplenishmentBySku.GetValueOrDefault(skuId);
         var task = pickable < remaining ? reference?.CurrentTask : reference?.CoveredTask;
         var state = pickable >= remaining

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Wms.Application.Inventory.Transfers;
 using Wms.Domain;
 using Wms.Domain.Enums;
+using Wms.Infrastructure.Data;
 
 namespace Wms.Data;
 

@@ -6,6 +6,7 @@ using Wms.Application.Inventory;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 
 namespace Wms.WebApp.Components.Pages.StockCorrectionPages;
 

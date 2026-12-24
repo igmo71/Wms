@@ -37,22 +37,22 @@ public sealed class MobileReplenishmentClient
             response, "Сервер вернул некорректные данные задания Подпитки.", ct).ConfigureAwait(false);
     }
 
-    public Task<MobileReplenishmentResourceIdResponse> StartSourceAsync(
+    public Task<MobileReplenishmentStartSourceResponse> StartSourceAsync(
         Guid taskId, MobileReplenishmentStartSourceRequest request,
         CancellationToken ct = default) =>
-        PostAsync<MobileReplenishmentStartSourceRequest>(
+        PostAsync<MobileReplenishmentStartSourceRequest, MobileReplenishmentStartSourceResponse>(
             $"{TasksRoute}/{taskId:D}/source", request, ct);
 
     public Task<MobileReplenishmentResourceIdResponse> TransferAsync(
         Guid taskId, MobileReplenishmentTransferRequest request,
         CancellationToken ct = default) =>
-        PostAsync<MobileReplenishmentTransferRequest>(
+        PostAsync<MobileReplenishmentTransferRequest, MobileReplenishmentResourceIdResponse>(
             $"{TasksRoute}/{taskId:D}/transfers", request, ct);
 
     public Task<MobileReplenishmentResourceIdResponse> CompleteSourceAsync(
         Guid taskId, MobileReplenishmentCompleteSourceRequest request,
         CancellationToken ct = default) =>
-        PostAsync<MobileReplenishmentCompleteSourceRequest>(
+        PostAsync<MobileReplenishmentCompleteSourceRequest, MobileReplenishmentResourceIdResponse>(
             $"{TasksRoute}/{taskId:D}/source-completion", request, ct);
 
     private async Task<T> GetAsync<T>(string route, CancellationToken ct)
@@ -63,11 +63,11 @@ public sealed class MobileReplenishmentClient
                 "Сервер вернул некорректные данные Подпитки.");
     }
 
-    private async Task<MobileReplenishmentResourceIdResponse> PostAsync<T>(
+    private async Task<TResult> PostAsync<T, TResult>(
         string route, T request, CancellationToken ct)
     {
         using var response = await transport.PostAsync(route, request, ct).ConfigureAwait(false);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileReplenishmentResourceIdResponse>(
+        return await MobileApiTransport.ReadCommandResponseAsync<TResult>(
             response, "Сервер вернул некорректный результат команды Подпитки.", ct).ConfigureAwait(false);
     }
 }

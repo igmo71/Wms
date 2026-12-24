@@ -17,7 +17,9 @@ using Wms.Application.SkuBarcodes;
 using Wms.Application.StorageLocations;
 using Wms.Application.StockKeepingUnits;
 using Wms.Application.WarehouseQueues;
+using Wms.Application.WarehouseEvents;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 
 namespace Wms.Data;
 
@@ -137,6 +139,7 @@ public static class DependencyInjection
         services.AddScoped<ReturnPickingPallet>();
         services.AddScoped<ConfirmPick>();
         services.AddScoped<AdjustPickingRouteStock>();
+        services.AddScoped<SelectPickingSource>();
         services.AddScoped<ReducePick>();
         services.AddScoped<ReportPickingShortage>();
         services.AddScoped<ResolveStockShortage>();
@@ -144,6 +147,7 @@ public static class DependencyInjection
         services.AddScoped<AllocatePickingFact>();
         services.AddScoped<PreviewPickingAllocation>();
         services.AddScoped<CheckPickingClosure>();
+        services.AddScoped<PreparePickingClosure>();
         services.AddScoped<ClosePickingAssembly>();
         services.AddScoped<CancelPickingAssembly>();
         services.AddScoped<IShippingExchangeStore, ShippingExchangeStore>();
@@ -155,7 +159,18 @@ public static class DependencyInjection
         services.AddScoped<IReplenishmentStore>(sp => sp.GetRequiredService<ReplenishmentStore>());
         services.AddScoped<IReplenishmentDispatchStore>(sp => sp.GetRequiredService<ReplenishmentStore>());
         services.AddScoped<ReplenishmentDispatcher>();
-        services.AddScoped<ProcessReplenishmentRecheck>();
+        services.AddScoped<PickingReservationDispatcher>();
+        services.AddScoped<PickingSupplyCoordinator>();
+        services.AddSingleton(new WarehouseEventOptions(
+            configuration.GetValue("WarehouseEvents:IdleDelaySeconds", 1),
+            configuration.GetValue("WarehouseEvents:InitialRetrySeconds", 5),
+            configuration.GetValue("WarehouseEvents:MaxRetrySeconds", 300),
+            configuration.GetValue("WarehouseEvents:RetentionDays", 30),
+            configuration.GetValue("WarehouseEvents:CleanupBatchSize", 500)));
+        services.AddScoped<IWarehouseEventStore, WarehouseEventStore>();
+        services.AddScoped<ProcessWarehouseCalendar>();
+        services.AddScoped<IWarehouseEventHandler, PickingSupplyEventHandler>();
+        services.AddScoped<ProcessWarehouseEvent>();
         services.AddScoped<GetReplenishmentTasks>();
         services.AddScoped<GetReplenishmentTask>();
         services.AddScoped<GetPickingReplenishments>();

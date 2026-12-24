@@ -5,6 +5,14 @@ namespace Wms.Data;
 
 public static class ApplicationPersistence
 {
+    internal static async Task<OperationResult> SaveChangesAndCommitAsync(ApplicationDbContext db, CancellationToken ct)
+    {
+        var saved = await SaveChangesAsync(db, ct);
+        if (saved.IsSuccess && db.Database.CurrentTransaction is { } transaction)
+            await transaction.CommitAsync(ct);
+        return saved;
+    }
+
     public static async Task<OperationResult> SaveChangesAsync(
         ApplicationDbContext dbContext,
         CancellationToken ct)

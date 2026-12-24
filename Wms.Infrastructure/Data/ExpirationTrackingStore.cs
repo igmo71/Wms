@@ -2,24 +2,36 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.CommandExecution;
 using Wms.Application.StockKeepingUnits;
+using Wms.Common;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Data;
 
 public sealed class ExpirationTrackingStore(
     IDbContextFactory<ApplicationDbContext> contextFactory) : IExpirationTrackingStore
 {
-    public async Task<StockKeepingUnit?> LoadForChangeAsync(
+    public async Task<OperationResult<ExpirationTrackingState>> LoadForChangeAsync(
         ICommandExecutionContext session, Guid skuId, CancellationToken ct)
     {
         if (session is not CommandExecutionStore.Session commandSession)
             throw new InvalidOperationException("Изменение признака должно использовать сессию команды.");
 
         var db = commandSession.Db;
+        var scope = await InventoryLocationLock.AcquireScopeAsync(db, location =>
+            !location.IsFolder && location.Zone != null
+            && (location.Zone.Type == ZoneType.Storage || location.Zone.Type == ZoneType.Reserve)
+            && (db.InventoryBalances.Any(x => x.StorageLocationId == location.Id
+                    && x.StockKeepingUnitId == skuId && x.Quantity > 0 && x.ExpirationDate == null)
+                || db.PickingRouteReservations.Any(x => x.StorageLocationId == location.Id
+                    && x.StockKeepingUnitId == skuId && x.ExpirationDate == null)
+                || db.PickingReservations.Any(x => x.StorageLocationId == location.Id
+                    && x.StockKeepingUnitId == skuId && x.CompletedAtUtc == null && x.ExpirationDate == null)), ct);
+        if (!scope.IsSuccess) return scope.Error!;
         var sku = await db.StockKeepingUnits.SingleOrDefaultAsync(x => x.Id == skuId, ct);
-        if (sku is not null)
-            db.Entry(sku).Property(x => x.TracksExpirationDate).IsModified = true;
-        return sku;
+        if (sku is null) return OperationError.NotFound("SKU не найден.");
+        db.Entry(sku).Property(x => x.TracksExpirationDate).IsModified = true;
+        return new ExpirationTrackingState(sku, scope.Value!.Values.Select(x => x.WarehouseId).Distinct().ToArray());
     }
 
     public async Task<IReadOnlyList<ExpirationTrackingChange>> ListHistoryAsync(

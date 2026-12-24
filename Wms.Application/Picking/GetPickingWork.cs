@@ -1,5 +1,6 @@
 using Wms.Application.Authorization;
 using Wms.Application.Inventory;
+using Wms.Application.Replenishment;
 using Wms.Common;
 using Wms.Domain.Enums;
 
@@ -25,42 +26,27 @@ public sealed class GetPickingWork(
 public sealed record PickingRouteView(long Revision,
     IReadOnlyList<PickingRouteStep> Steps,
     IReadOnlyList<PickingRouteGap> Gaps, PickingWorkView Work,
-    IReadOnlyDictionary<(Guid LocationId, Guid SkuId), PickingFreeStock> StockByCell);
+    IReadOnlyDictionary<(Guid LocationId, Guid SkuId), PickingFreeStock> StockByCell,
+    PickingReplenishmentsView Replenishments)
+{
+    public long RouteRevision => Work.RouteRevision;
+}
 
-public sealed class GetPickingRoute(
-    GetPickingWork workQuery, IPickingAssemblyQueryStore assemblies,
-    IStockAvailabilityStore stock, BuildPickingRoute builder,
-    TimeProvider clock)
+public sealed class GetPickingRoute(GetPickingReplenishments replenishments)
 {
     public async Task<OperationResult<PickingRouteView>> ExecuteAsync(
         Guid assemblyId, string userId, Guid? previousLocationId = null,
         Guid? nextLocationId = null, CancellationToken ct = default)
     {
-        var loaded = await workQuery.ExecuteAsync(assemblyId, userId, ct);
+        var loaded = await replenishments.ExecuteAsync(assemblyId, userId, ct, previousLocationId, nextLocationId);
         if (!loaded.IsSuccess) return loaded.Error!;
-        var work = loaded.Value!;
+        var view = loaded.Value!;
+        var work = view.Work;
         if (work.Status != PickingAssemblyStatus.InProgress
             || work.ResponsibleUserId != userId.Trim())
             return OperationError.Conflict("Для маршрута примите начатую сборку на себя.");
-        var remaining = work.Skus.Where(x => x.PlannedQuantity > x.ConfirmedQuantity)
-            .ToDictionary(x => x.SkuId,
-                x => x.PlannedQuantity - x.ConfirmedQuantity);
-        var availability = await stock.ReadSkusAsync(work.WarehouseId,
-            remaining.Keys.ToArray(), ct);
-        var locations = await assemblies.GetRouteLocationsAsync(work.WarehouseId,
-            availability.Select(x => x.Group.StorageLocationId).Distinct().ToArray(), ct);
-        var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        var route = builder.ExecuteReserved(new PickingRouteRequest(assemblyId, work.WarehouseId, today,
-            remaining, availability, locations, previousLocationId, nextLocationId));
-        if (!route.IsSuccess) return route.Error!;
-
-        var workingRoute = route.Value!;
-        var expired = availability.Where(x => x.Group.ExpirationDate < today
-                && x.RouteReservedFor(assemblyId) > 0)
-            .Select(x => (x.Group.StorageLocationId, x.Group.StockKeepingUnitId)).ToHashSet();
-        var stockByCell = workingRoute.Steps.GroupBy(x => (x.StorageLocationId, x.StockKeepingUnitId))
-            .ToDictionary(x => x.Key, x => new PickingFreeStock(
-                x.Sum(step => step.Quantity), expired.Contains(x.Key)));
-        return new PickingRouteView(work.Revision, workingRoute.Steps, workingRoute.Gaps, work, stockByCell);
+        var workingRoute = view.Route!;
+        return new PickingRouteView(work.Revision, workingRoute.Steps, workingRoute.Gaps,
+            work, view.StockByCell!, view);
     }
 }

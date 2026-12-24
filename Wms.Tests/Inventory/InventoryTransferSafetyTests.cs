@@ -12,12 +12,45 @@ using Wms.Domain;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
+using static Wms.Tests.Replenishment.ReplenishmentTestScenario;
 
 namespace Wms.Tests.Inventory;
 
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class InventoryTransferSafetyTests(SqlDatabase database)
 {
+    [Fact]
+    public async Task Removing_second_sku_from_a_pallet_reconciles_the_sku_that_stayed()
+    {
+        var setup = await SeedAsync(reserveSource: true);
+        var (owner, order) = ActiveAssembly(setup.Warehouse, setup.Sku, 2m);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(owner, order);
+            await seed.SaveChangesAsync();
+        }
+
+        var source = await SourceAsync(setup);
+        var request = Command("transfer-worker");
+        var command = new ConfirmDirectTransfer(setup.Warehouse, setup.Source, source.Version,
+            setup.Destination, [new(setup.OtherSku, null, 3m)]);
+        var transfer = Value(await Service(database).ConfirmAsync(command, request));
+        Assert.Equal(transfer, Value(await Service(database).ConfirmAsync(command, request)));
+
+        await using var verify = database.CreateDbContext();
+        var events = await verify.WarehouseEvents.Where(x => x.SourceRequestId == request.RequestId).ToArrayAsync();
+        Assert.Equal(2, events.Length);
+        var stayed = Assert.Single(events, x => x.StockKeepingUnitId == setup.Sku);
+        Assert.Equal(transfer, stayed.ResourceId);
+        var processor = EventProcessor(database);
+        while (!await verify.WarehouseEventProcessings.AnyAsync(x => x.WarehouseEventId == stayed.Id
+                   && x.ProcessedAtUtc != null))
+            Assert.True(Value(await processor.ExecuteAsync(default)));
+        var reservation = await verify.PickingRouteReservations.SingleAsync(x => x.PickingAssemblyId == owner.Id);
+        Assert.Equal(setup.Source, reservation.StorageLocationId);
+        Assert.Equal(2m, reservation.Quantity);
+    }
+
     [Fact]
     public async Task One_confirmation_moves_multiple_groups_and_replays_the_same_operation()
     {
@@ -88,6 +121,7 @@ public sealed class InventoryTransferSafetyTests(SqlDatabase database)
         Assert.False(await verify.InventoryTransfers.AnyAsync(x => x.WarehouseId == setup.Warehouse));
         Assert.False(await verify.InventoryMovements.AnyAsync(x => x.WarehouseId == setup.Warehouse));
         Assert.False(await verify.InventoryTurnovers.AnyAsync(x => x.WarehouseId == setup.Warehouse));
+        Assert.False(await verify.WarehouseEvents.AnyAsync(x => x.WarehouseId == setup.Warehouse));
         Assert.False(await verify.InventoryBalances.AnyAsync(x => x.StorageLocationId == setup.Destination
             && x.StockKeepingUnitId == first));
         Assert.Equal(5m, await verify.InventoryBalances.Where(x => x.StorageLocationId == setup.Source).SumAsync(x => x.Quantity));
@@ -125,17 +159,20 @@ public sealed class InventoryTransferSafetyTests(SqlDatabase database)
         Assert.Equal(5m, await verify.InventoryBalances.Where(x => x.WarehouseId == setup.Warehouse).SumAsync(x => x.Quantity));
     }
 
-    private async Task<(Guid Warehouse, Guid Source, Guid Destination, Guid Sku, Guid OtherSku)> SeedAsync(bool mixing = true)
+    private async Task<(Guid Warehouse, Guid Source, Guid Destination, Guid Sku, Guid OtherSku)> SeedAsync(
+        bool mixing = true, bool reserveSource = false)
     {
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Transfer stock" };
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Unlabelled SKU" };
         var otherSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
         var zone = Zone(warehouse.Id, "TR", ZoneType.Storage);
-        var source = Location(warehouse.Id, zone, 1, allowsMultipleSkus: true);
+        var sourceZone = reserveSource ? Zone(warehouse.Id, "RES", ZoneType.Reserve) : zone;
+        var source = Location(warehouse.Id, sourceZone, 1, allowsMultipleSkus: true);
         var destination = Location(warehouse.Id, zone, 2, allowsMultipleSkus: mixing);
         await using var db = database.CreateDbContext();
         db.AddRange(warehouse, sku, otherSku, zone, source, destination,
             Balance(warehouse.Id, source.Id, sku.Id, 2m), Balance(warehouse.Id, source.Id, otherSku.Id, 3m));
+        if (reserveSource) db.Add(sourceZone);
         await db.SaveChangesAsync();
         return (warehouse.Id, source.Id, destination.Id, sku.Id, otherSku.Id);
     }

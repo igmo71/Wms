@@ -21,6 +21,10 @@ public sealed class ReplenishmentTaskStateTests
 
         Assert.True(transfer.IsSuccess);
         Assert.True(task.Allocate(transfer.Value!, AssemblyId, 10).IsSuccess);
+        var late = Guid.NewGuid();
+        Assert.True(task.AllocateSurplus(transfer.Value!, late, 5).IsSuccess);
+        Assert.Single(task.Contributions);
+        Assert.Equal(15m, transfer.Value!.Allocations.Sum(x => x.Quantity));
         Assert.Equal(0m, task.RemainingQuantity);
         Assert.Equal(10m, task.OrderedQuantity);
         Assert.Equal(15m, task.TransferredQuantity);

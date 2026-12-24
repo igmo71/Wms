@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using MudBlazor;
+using Wms.Common;
 using Wms.Application.Picking;
 using Wms.Application.Replenishment;
 using Wms.Data;
@@ -135,7 +136,7 @@ public partial class Details
 
     private async Task CheckAsync()
     {
-        if (!_isManager || _userId is null || _pendingCancelRequest is not null
+        if (!_isManager || _userId is null || _pendingCancelRequest is not null || _pendingCloseRequest is not null
             || _assembly?.Status != PickingAssemblyStatus.InProgress) return;
         _busy = true;
         _error = null;
@@ -221,24 +222,37 @@ public partial class Details
                     _error = "Укажите причину решения руководителя.";
                     return;
                 }
-                await CheckAsync();
-                if (_check?.CanManagerClose != true) return;
+                if (_check is not { CanManagerClose: true } reviewed) return;
                 _pendingCloseRequest = new ClosePickingAssemblyRequest(Guid.NewGuid(), Id,
-                    _check.Revision, _userId, ManagerOverride: true,
+                    reviewed.Revision, _userId, ManagerOverride: true,
                     DecisionReason: _closeReason.Trim(), ManagerAllocations: _manualAllocations,
-                    ReviewedSourcesById: _check.Sources.ToDictionary(
-                        x => x.ShippingOrderId, x => x.CurrentSourceJson!));
+                    ReviewedSourcesById: reviewed.Sources.ToDictionary(
+                        x => x.ShippingOrderId, x => x.CurrentSourceJson!),
+                    ReviewedCoverageHash: reviewed.CoverageHash);
             }
         }
         _busy = true;
         _error = null;
         try
         {
-            var result = await Closer.ExecuteAsync(_pendingCloseRequest);
+            var request = _pendingCloseRequest!;
+            var result = await Closer.ExecuteAsync(request);
             if (!result.IsSuccess)
             {
                 _pendingCloseRequest = null;
-                _error = result.Error!.Message;
+                var rejection = result.Error!;
+                if (rejection.Type == OperationErrorType.Conflict && _assembly?.Status == PickingAssemblyStatus.InProgress)
+                {
+                    _check = null;
+                    _assembly = await Assemblies.GetAsync(Id, CancellationToken.None);
+                    if (_assembly?.Revision != request.ExpectedRevision) _manualAllocations = null;
+                    if (_assembly?.Status == PickingAssemblyStatus.InProgress)
+                        await CheckAsync();
+                    else
+                        await ReloadViewsAsync();
+                    _error = string.IsNullOrEmpty(_error) ? rejection.Message : $"{rejection.Message} {_error}";
+                }
+                else _error = rejection.Message;
                 return;
             }
             await ReloadViewsAsync();

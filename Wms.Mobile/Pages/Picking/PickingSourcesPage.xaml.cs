@@ -116,6 +116,8 @@ public partial class PickingSourcesPage : ContentPage
         try
         {
             var list = await _replenishments.AssemblyAsync(assembly.Id, _warehouseId);
+            var current = await _client.MatchWorkAsync(assembly, list.Work);
+            if (current != assembly) Apply(current);
             SectionBar.SetShortageCount(PickingStockSummary.CountShortages(list));
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }

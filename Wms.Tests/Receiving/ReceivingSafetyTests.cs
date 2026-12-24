@@ -748,11 +748,20 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
                 new Dictionary<Guid, decimal> { [assembly.Id] = 1 }, null, null, user.Id, DateTimeOffset.UtcNow));
             ReplenishmentTestScenario.AssignTestNumber(task);
             var result = new PickingReplenishmentResult(assembly.Id, sku.Id, task.Id);
+            var selection = Value(PickingSourceSelection.Create(assembly.Id, assembly.ResponsibleUserId,
+                assembly.OperationalRevision, cell.Id, sku.Id, null, 1, 1, now));
+            var warehouseEvent = new WarehouseEvent("test.stock.changed", warehouse.Id, sku.Id,
+                "test.stock.changed", user.Id, Guid.NewGuid(), cell.Id, now, ["picking.supply.reconcile", "test.other"]);
+            warehouseEvent.Processings.First().Complete(now);
 
             await using (var seed = isolated.CreateDbContext())
             {
                 seed.AddRange(warehouse, user, zone, cell, reason, transition, audit,
-                    sku, assembly, shippingOrder, task, result);
+                    sku, assembly, shippingOrder, task, result, warehouseEvent,
+                    new WarehouseEventCalendar(DateOnly.FromDateTime(now.DateTime)));
+                await seed.SaveChangesAsync();
+                seed.Add(selection);
+                Success(assembly.AssignSelection(selection));
                 await seed.SaveChangesAsync();
             }
 
@@ -764,6 +773,10 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             Assert.False(await verify.WarehouseQueueTransitions.AnyAsync());
             Assert.False(await verify.WarehouseAuditEvents.AnyAsync());
             Assert.False(await verify.PickingReplenishmentResults.AnyAsync(x => x.PickingAssemblyId == assembly.Id));
+            Assert.False(await verify.WarehouseEvents.AnyAsync());
+            Assert.False(await verify.WarehouseEventProcessings.AnyAsync());
+            Assert.False(await verify.WarehouseEventCalendars.AnyAsync());
+            Assert.False(await verify.PickingSourceSelections.AnyAsync());
             Assert.False(await verify.ReplenishmentTasks.AnyAsync(x => x.Id == task.Id));
             Assert.False(await verify.PickingAssemblies.AnyAsync(x => x.Id == assembly.Id));
             Assert.Equal(keepsConfiguration, await verify.StockKeepingUnits.AnyAsync(x => x.Id == sku.Id));

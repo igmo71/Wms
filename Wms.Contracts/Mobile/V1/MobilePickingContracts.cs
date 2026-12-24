@@ -43,7 +43,10 @@ public sealed record MobilePickingAssemblyListResponse(
     long Revision, string CreatedBy, string ResponsibleUserId,
     string ResponsibleDisplayName, DateTimeOffset CreatedAtUtc,
     DateTimeOffset? StartedAtUtc, bool HasWarning,
-    IReadOnlyList<MobilePickingListSourceResponse> Sources);
+    IReadOnlyList<MobilePickingListSourceResponse> Sources)
+{
+    public long RouteRevision { get; init; }
+}
 
 public sealed record MobilePickingSourceResponse(
     Guid SourceRefKey, string? Number, string Status,
@@ -67,7 +70,10 @@ public sealed record MobilePickingAssemblyResponse(
     DateTimeOffset? FirstStartAttemptAtUtc, DateTimeOffset? StartedAtUtc,
     DateTimeOffset? ClosedAtUtc,
     IReadOnlyList<MobilePickingSourceResponse> Sources,
-    IReadOnlyList<MobilePickingPlanLineResponse> PlanLines);
+    IReadOnlyList<MobilePickingPlanLineResponse> PlanLines)
+{
+    public long RouteRevision { get; init; }
+}
 
 public sealed record MobilePickingFreeSourceResponse(
     Guid RefKey, string? Number, Guid WarehouseId, string Status);
@@ -124,7 +130,10 @@ public sealed record MobilePickingWorkResponse(
     Guid Id, MobilePickingAssemblyStatus Status, long Revision,
     string ResponsibleUserId,
     IReadOnlyList<MobilePickingWorkSkuResponse> Skus,
-    IReadOnlyList<MobilePickingWorkEntryResponse> Entries);
+    IReadOnlyList<MobilePickingWorkEntryResponse> Entries)
+{
+    public long RouteRevision { get; init; }
+}
 
 public sealed record MobilePickingFreeStockResponse(decimal Quantity, bool HasExpiredStock);
 
@@ -141,7 +150,11 @@ public sealed record MobilePickingRouteGapResponse(
 
 public sealed record MobilePickingRouteResponse(
     long Revision, IReadOnlyList<MobilePickingRouteStepResponse> Steps,
-    IReadOnlyList<MobilePickingRouteGapResponse> Gaps, MobilePickingWorkResponse Work);
+    IReadOnlyList<MobilePickingRouteGapResponse> Gaps, MobilePickingWorkResponse Work)
+{
+    public long RouteRevision { get; init; }
+    public MobilePickingReplenishmentsResponse? Replenishments { get; init; }
+}
 
 public sealed record MobilePickingAvailabilityResponse(
     Guid StorageLocationId, string LocationCode, DateOnly? ExpirationDate,
@@ -158,7 +171,11 @@ public sealed record MobilePickingAvailabilityResponse(
 public sealed record MobilePickingSkuResponse(
     Guid SkuId, decimal PlannedQuantity, decimal ConfirmedQuantity,
     decimal RemainingQuantity,
-    IReadOnlyList<MobilePickingAvailabilityResponse> Locations);
+    IReadOnlyList<MobilePickingAvailabilityResponse> Locations)
+{
+    public long Revision { get; init; }
+    public long RouteRevision { get; init; }
+}
 
 public sealed record MobilePickingScanSourceRequest(
     Guid WarehouseId, Guid SkuId, string LocationCode,
@@ -176,7 +193,16 @@ public sealed record MobilePickingScannedSourceResponse(
     public bool FromReserve { get; init; }
     public bool PalletHeld { get; init; }
     public decimal ExpectedPhysicalQuantity { get; init; }
+    public decimal MaximumQuantity { get; init; }
 }
+
+public sealed record MobilePickingSelectSourceRequest(Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
+    string LocationCode, Guid SkuId, DateOnly? ExpirationDate, decimal? DesiredQuantity = null, Guid? ScannedSkuId = null);
+
+public enum MobilePickingSourceSelectionState { Active, Consumed, Superseded }
+
+public sealed record MobilePickingSourceSelectionResponse(Guid SelectionId, MobilePickingSourceSelectionState State,
+    long Revision, long RouteRevision, MobilePickingScannedSourceResponse Source, decimal SelectedQuantity);
 
 public sealed record MobilePickingHoldPalletRequest(
     Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
@@ -189,7 +215,7 @@ public sealed record MobilePickingReturnPalletRequest(
 public sealed record MobilePickingConfirmRequest(
     Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
     string ScannedLocationCode, Guid SkuId, DateOnly? ExpirationDate,
-    decimal Quantity, Guid? ScannedSkuId = null);
+    decimal Quantity, Guid SelectionId, Guid? ScannedSkuId = null);
 
 public sealed record MobilePickingReduceRequest(
     Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
@@ -199,12 +225,18 @@ public sealed record MobilePickingReduceRequest(
 public sealed record MobilePickingShortageRequest(
     Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
     string ScannedLocationCode, Guid SkuId, DateOnly? ExpirationDate,
-    decimal ExpectedQuantity, decimal FoundQuantity,
+    decimal ExpectedQuantity, decimal FoundQuantity, Guid SelectionId,
     string? Comment = null);
 
+public sealed record MobilePickingClosureCheckRequest(Guid ClientRequestId, Guid WarehouseId);
+
+public sealed record MobilePickingClosureCoverageRow(Guid SkuId,
+    decimal RemainingQuantity, decimal PickableQuantity, decimal ShortageQuantity);
+
 public sealed record MobilePickingClosureCheckResponse(
-    long Revision, bool FactMatchesPlan, bool CanOperatorClose,
+    long Revision, long RouteRevision, bool FactMatchesPlan, bool CanOperatorClose,
+    string? CoverageHash, IReadOnlyList<MobilePickingClosureCoverageRow> CoverageRows,
     IReadOnlyList<string> HardBlocks, IReadOnlyList<string> ManagerIssues);
 
 public sealed record MobilePickingCloseRequest(
-    Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision);
+    Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision, string? ReviewedCoverageHash = null);

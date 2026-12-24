@@ -41,6 +41,7 @@ public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> 
                 .AsSplitQuery()
                 .SingleOrDefaultAsync(x => x.Id == source.Id, ct);
         }
+        var oldQueue = order?.Queue;
         const WarehouseQueueOrderKind queueKind = WarehouseQueueOrderKind.Shipping;
         var queueTab = source.Status switch
         {
@@ -81,6 +82,16 @@ public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> 
             .SingleOrDefaultAsync(ct);
         if (link is not null)
         {
+            if (oldQueue is { } queue && queue != order.Queue)
+            {
+                var affected = await db.PickingAssemblies.AsNoTracking()
+                    .Where(x => x.Id == link.PickingAssemblyId && x.Status == PickingAssemblyStatus.InProgress)
+                    .SelectMany(x => x.PlanLines.Where(line => line.Quantity > 0),
+                        (assembly, line) => new { assembly.WarehouseId, SkuId = line.StockKeepingUnitId })
+                    .Distinct().ToArrayAsync(ct);
+                WarehouseEventStore.StageFacts(db, "picking.source.priority.changed", order.Id,
+                    affected.Select(x => (x.WarehouseId, x.SkuId)), checkedAtUtc, "shipping-source-sync");
+            }
             using var draftActivity = PickingTracing.Source.StartActivity("Check for picking draft refresh");
             draftActivity?.SetTag("AssemblyId", link.PickingAssemblyId);
             var assembly = await db.PickingAssemblies

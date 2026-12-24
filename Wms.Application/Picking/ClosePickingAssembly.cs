@@ -1,3 +1,4 @@
+using Wms.Application.WarehouseEvents;
 using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
@@ -14,15 +15,21 @@ public sealed record ClosePickingAssemblyRequest(
     Guid RequestId, Guid PickingAssemblyId, long ExpectedRevision,
     string UserId, bool ManagerOverride = false, string? DecisionReason = null,
     IReadOnlyCollection<PickingAllocationInput>? ManagerAllocations = null,
-    IReadOnlyDictionary<Guid, string>? ReviewedSourcesById = null);
+    IReadOnlyDictionary<Guid, string>? ReviewedSourcesById = null,
+    string? ReviewedCoverageHash = null)
+{
+    internal bool HasValidCoverageHash => ReviewedCoverageHash is null
+        || ReviewedCoverageHash.Length == 64 && ReviewedCoverageHash.All(Uri.IsHexDigit);
+}
 
 public sealed class ClosePickingAssembly(CommandExecutor executor,
     IPickingAssemblyStore assemblies, CheckPickingClosure checker,
     AllocatePickingFact allocator, PostInventoryMovement.Handler posting,
     IShippingSourceWriter shippingWriter,
-    WarehousePermission permission, TimeProvider clock, GetPickingReplenishments replenishments)
+    WarehousePermission permission, TimeProvider clock, GetPickingReplenishments replenishments,
+    PreparePickingClosure preparation)
 {
-    private const string CommandType = "picking.assembly.close";
+    internal const string CommandType = "picking.assembly.close";
 
     public Task<OperationResult<Guid>> ExecuteAsync(
         ClosePickingAssemblyRequest request, CancellationToken ct = default)
@@ -30,6 +37,7 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
         if (request is null || request.RequestId == Guid.Empty
             || request.PickingAssemblyId == Guid.Empty || request.ExpectedRevision < 0
             || string.IsNullOrWhiteSpace(request.UserId) || request.UserId.Length > 36
+            || !request.HasValidCoverageHash
             || request.ManagerAllocations is { Count: > 0 } && !request.ManagerOverride
             || request.ReviewedSourcesById?.Any(x => x.Key == Guid.Empty
                 || string.IsNullOrWhiteSpace(x.Value)) == true
@@ -38,27 +46,15 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                 || request.ReviewedSourcesById is null))
             return Task.FromResult<OperationResult<Guid>>(
                 OperationError.Invalid("Укажите сборку, ревизию и решение руководителя при расхождении."));
-        var allocationHash = string.Join(";", (request.ManagerAllocations ?? [])
-            .OrderBy(x => x.StockKeepingUnitId).ThenBy(x => x.ShippingOrderId)
-            .Select(x => $"{x.ShippingOrderId:N}/{x.StockKeepingUnitId:N}="
-                + x.Quantity.ToString(CultureInfo.InvariantCulture)));
-        var sourceHash = string.Join(";", (request.ReviewedSourcesById ??
-                new Dictionary<Guid, string>()).OrderBy(x => x.Key)
-            .Select(x => $"{x.Key:N}={CommandExecutor.ComputeHash(x.Value)}"));
-        var hash = CommandExecutor.ComputeHash(
-            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:" +
-            $"{request.ManagerOverride}:{request.DecisionReason?.Trim()}:" +
-            $"{allocationHash}:{sourceHash}");
-        return executor.ExecuteAsync(CommandType, request.RequestId, hash,
+        return executor.ExecuteAsync(CommandType, request.RequestId, RequestHash(request),
             request.UserId, async (session, token) =>
             {
                 var access = request.ManagerOverride
                     ? await permission.RequireManagerAsync(request.UserId, token)
                     : await permission.RequireOperatorAsync(request.UserId, token);
                 if (!access.IsSuccess) return access.Error!;
-                // Fresh 1C reads happen before LoadWorkAsync opens the serializable
-                // warehouse transaction. The receipt lookup already happened.
-                var checkedResult = await checker.ExecuteAsync(request.PickingAssemblyId,
+                // Read 1C before acquiring the warehouse locks. The receipt lookup already happened.
+                var checkedResult = await checker.CheckSourcesAsync(request.PickingAssemblyId,
                     request.UserId, request.ManagerAllocations, token);
                 if (!checkedResult.IsSuccess) return checkedResult.Error!;
                 var review = checkedResult.Value!;
@@ -112,7 +108,10 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                 if (allocation.RequiresManagerDecision.Count > 0)
                     return OperationError.Conflict("Не распределён недобор общего SKU.");
                 var now = clock.GetUtcNow();
-                var snapshot = await replenishments.CaptureClosureSnapshotAsync(session, assembly.Id, now, token);
+                var prepared = await preparation.ReconcileAsync(session, state, request.UserId, now, token);
+                if (!prepared.IsSuccess) return prepared.Error!;
+                var snapshot = await replenishments.CaptureClosureSnapshotAsync(session, assembly.Id,
+                    request.ExpectedRevision, request.ReviewedCoverageHash, now, token);
                 if (!snapshot.IsSuccess) return snapshot.Error!;
                 var closed = assembly.Close(request.UserId,
                     request.ExpectedRevision, now);
@@ -146,9 +145,9 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                             + buildable.Error!.Message);
                     targets.Add(target.Value!);
                 }
-                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId,
+                WarehouseEventPublisher.RecordStockChanged(session, assembly.WarehouseId,
                     assembly.PlanLines.Select(x => x.StockKeepingUnitId),
-                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
+                    CommandType, assembly.Id, now);
                 var movements = new List<Guid>();
                 var picked = state.Entries.Where(x => x.Quantity > 0)
                     .OrderBy(x => x.StorageLocationId)
@@ -200,6 +199,7 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                         DocumentCount = review.Sources.Count,
                         ReleasedRouteReservations = releasedRouteReservations,
                         ManagerOverride = request.ManagerOverride,
+                        ReviewedCoverageHash = request.ReviewedCoverageHash,
                         Reason = request.DecisionReason?.Trim() }),
                     movements, commandUserId: request.UserId,
                     commandType: CommandType, requestId: request.RequestId,
@@ -207,5 +207,21 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                 if (!audit.IsSuccess) return audit.Error!;
                 return new CommandExecutionResult(assembly.Id, [audit.Value!]);
             }, ct);
+    }
+
+    internal static string RequestHash(ClosePickingAssemblyRequest request)
+    {
+        var allocationHash = string.Join(";", (request.ManagerAllocations ?? [])
+            .OrderBy(x => x.StockKeepingUnitId).ThenBy(x => x.ShippingOrderId)
+            .Select(x => $"{x.ShippingOrderId:N}/{x.StockKeepingUnitId:N}="
+                + x.Quantity.ToString(CultureInfo.InvariantCulture)));
+        var sourceHash = string.Join(";", (request.ReviewedSourcesById ??
+                new Dictionary<Guid, string>()).OrderBy(x => x.Key)
+            .Select(x => $"{x.Key:N}={CommandExecutor.ComputeHash(x.Value)}"));
+        var coverage = request.ReviewedCoverageHash is { } reviewed ? $":{reviewed.ToUpperInvariant()}" : "";
+        return CommandExecutor.ComputeHash(
+            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:" +
+            $"{request.ManagerOverride}:{request.DecisionReason?.Trim()}:" +
+            $"{allocationHash}:{sourceHash}{coverage}");
     }
 }

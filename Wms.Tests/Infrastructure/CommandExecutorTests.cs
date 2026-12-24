@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.CommandExecution;
+using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
@@ -123,6 +124,10 @@ public sealed class CommandExecutorTests(SqlDatabase database)
             session.Stage(movement);
             session.Stage(balance);
             session.Stage(turnover);
+            WarehouseEventPublisher.RecordStockChanged(session, warehouse.Id, [sku.Id, sku.Id],
+                commandType, movement.Id, now);
+            WarehouseEventPublisher.RecordStockChanged(session, warehouse.Id, [sku.Id],
+                commandType, movement.Id, now);
             return Task.FromResult<OperationResult<CommandExecutionResult>>(
                 new CommandExecutionResult(movement.Id, [audit]));
         }
@@ -137,6 +142,7 @@ public sealed class CommandExecutorTests(SqlDatabase database)
             Assert.False(await failed.InventoryTurnovers.AnyAsync(x => x.WarehouseId == warehouse.Id));
             Assert.False(await failed.WarehouseAuditEvents.AnyAsync(x => x.StockKeepingUnitId == sku.Id));
             Assert.False(await failed.CommandReceipts.AnyAsync(x => x.RequestId == request.RequestId));
+            Assert.False(await failed.WarehouseEvents.AnyAsync(x => x.SourceRequestId == request.RequestId));
         }
 
         failAudit = false;
@@ -156,6 +162,13 @@ public sealed class CommandExecutorTests(SqlDatabase database)
         Assert.Equal(request.RequestId, savedAudit.RequestId);
         var receipt = await verify.CommandReceipts.SingleAsync(x => x.RequestId == request.RequestId);
         Assert.Equal(postedId, receipt.ResultResourceId);
+        var warehouseEvent = await verify.WarehouseEvents.Include(x => x.Processings)
+            .SingleAsync(x => x.SourceRequestId == request.RequestId);
+        Assert.Equal(postedId, warehouseEvent.ResourceId);
+        Assert.Equal(request.UserId, warehouseEvent.SourceUserId);
+        Assert.Equal(commandType, warehouseEvent.SourceCommandType);
+        Assert.Equal(sku.Id, warehouseEvent.StockKeepingUnitId);
+        Assert.Null(Assert.Single(warehouseEvent.Processings).ProcessedAtUtc);
     }
 
     private static WarehouseAuditEvent Audit(

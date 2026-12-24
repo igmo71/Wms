@@ -18,13 +18,82 @@
             <local:OperationalCameraScannerView x:Name="CameraScannerView" />
         </VerticalStackLayout>
         <RefreshView x:Name="RouteRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
-            <ScrollView>
-                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
-                    <ContentView x:Name="RouteCards" />
+            <CollectionView x:Name="RouteCards" SelectionMode="None" ItemsUpdatingScrollMode="KeepScrollOffset">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="5" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.EmptyView>
                     <Label x:Name="EmptyLabel" Text="Шагов маршрута нет."
                            IsVisible="False" />
-                </VerticalStackLayout>
-            </ScrollView>
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="local:PickingRouteRow">
+                        <Border Padding="10">
+                            <Border.Triggers>
+                                <DataTrigger TargetType="Border" Binding="{Binding IsCurrent}" Value="True">
+                                    <Setter Property="StrokeThickness" Value="3" />
+                                    <Setter Property="BackgroundColor" Value="{AppThemeBinding Light=#F0F0F0, Dark=#353535}" />
+                                    <Setter Property="Stroke" Value="{AppThemeBinding Light=#707070, Dark=#A0A0A0}" />
+                                </DataTrigger>
+                            </Border.Triggers>
+                            <VerticalStackLayout Spacing="5">
+                                <VerticalStackLayout Spacing="2">
+                                    <VerticalStackLayout.GestureRecognizers>
+                                        <TapGestureRecognizer CommandParameter="{Binding .}" Tapped="OnStepTapped" />
+                                    </VerticalStackLayout.GestureRecognizers>
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="5" IsVisible="{Binding HasStep}">
+                                        <Image Source="{Binding ZoneIcon}" WidthRequest="20" HeightRequest="20"
+                                               VerticalOptions="Center" ToolTipProperties.Text="{Binding ZoneName}"
+                                               SemanticProperties.Description="{Binding ZoneName}" />
+                                        <Label Grid.Column="1" Text="{Binding Address}" FontSize="23" FontAttributes="Bold"
+                                               VerticalTextAlignment="Center" />
+                                        <Label Grid.Column="2" Text="{Binding StepQuantity}" FontSize="13" FontAttributes="Bold"
+                                               VerticalTextAlignment="Center" MaxLines="1" LineBreakMode="NoWrap" Margin="3,0,0,0" />
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                        <Label Text="{Binding Heading}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                        <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                            <Label Text="{Binding PlanText}" HorizontalTextAlignment="End"
+                                                   MaxLines="1" LineBreakMode="NoWrap" />
+                                            <HorizontalStackLayout Spacing="3" HorizontalOptions="End">
+                                                <Label Text="{Binding ReservedText}" HorizontalTextAlignment="End"
+                                                       MaxLines="1" LineBreakMode="NoWrap" />
+                                                <Image Source="picking_expiry_warning.png" WidthRequest="16" HeightRequest="16"
+                                                       VerticalOptions="Center" IsVisible="{Binding HasExpiredStock}"
+                                                       ToolTipProperties.Text="Есть товар с истёкшим сроком годности"
+                                                       SemanticProperties.Description="Есть товар с истёкшим сроком годности" />
+                                            </HorizontalStackLayout>
+                                            <Label Text="{Binding FactText}" FontFamily="OpenSansSemibold"
+                                                   TextColor="{Binding FactColor}" HorizontalTextAlignment="End"
+                                                   MaxLines="1" LineBreakMode="NoWrap"
+                                                   SemanticProperties.Description="{Binding FactDescription}" />
+                                        </VerticalStackLayout>
+                                    </Grid>
+                                    <Label Text="{Binding Detail}" FontSize="13" IsVisible="{Binding HasDetail}" />
+                                    <Label Text="{Binding StockSummary.FreeStockText}" FontSize="12"
+                                           HorizontalTextAlignment="End" IsVisible="{Binding StockSummary.HasFreeStock}" />
+                                    <Label Text="{Binding StockSummary.ShortageText}" FontSize="12" HorizontalTextAlignment="End"
+                                           TextColor="{AppThemeBinding Light=#A12622, Dark=#FFB4AB}"
+                                           IsVisible="{Binding StockSummary.HasShortage}" />
+                                </VerticalStackLayout>
+                                <HorizontalStackLayout Spacing="4" VerticalOptions="Start"
+                                                       IsVisible="{Binding Replenishment.IsVisible}">
+                                    <Button WidthRequest="36" HeightRequest="36" MinimumWidthRequest="36" MinimumHeightRequest="36"
+                                            Padding="6" CornerRadius="6" ImageSource="material_move_to_inbox.png"
+                                            HorizontalOptions="Start" BackgroundColor="{Binding Replenishment.BackgroundColor}"
+                                            CommandParameter="{Binding .}" Clicked="OnReplenishmentClicked"
+                                            ToolTipProperties.Text="{Binding Replenishment.Hint}"
+                                            SemanticProperties.Description="{Binding Replenishment.Hint}" />
+                                    <Label FormattedText="{Binding Replenishment.FormattedNumber}"
+                                           IsVisible="{Binding Replenishment.HasNumber}" FontSize="12" VerticalOptions="Center" />
+                                </HorizontalStackLayout>
+                                <Button Text="Выбрать ячейку" HorizontalOptions="Start" FontSize="13" Padding="8,4"
+                                        IsVisible="{Binding CanChooseCell}" CommandParameter="{Binding .}" Clicked="OnChooseCellClicked" />
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
         </RefreshView>
         <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"

@@ -1,3 +1,4 @@
+using Wms.Application.WarehouseEvents;
 using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
@@ -19,7 +20,7 @@ public sealed class ConfirmReplenishmentTransfer(
     CommandExecutor executor, IReplenishmentStore replenishments,
     IStockAvailabilityStore stock, PostInventoryMovement.Handler posting,
     WarehousePermission permission, AdjustPickingRouteStock routeStock, TimeProvider clock,
-    ReplenishmentDispatcher dispatcher)
+    ReplenishmentDispatcher dispatcher, PickingSupplyCoordinator supply)
 {
     private const string CommandType = "replenishment.transfer.confirm";
 
@@ -109,11 +110,12 @@ public sealed class ConfirmReplenishmentTransfer(
                         "Сначала перенесите товар с более ранним сроком годности.");
 
                 var now = clock.GetUtcNow();
-                var reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                var reconciled = await supply.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
                     request.UserId, now, token);
                 if (!reconciled.IsSuccess) return reconciled.Error!;
                 var shortagesBefore = await dispatcher.ReadActualShortagesAsync(session, task, today, token);
                 if (!shortagesBefore.IsSuccess) return shortagesBefore.Error!;
+                available = await stock.ReadSkuAsync(session, task.WarehouseId, task.StockKeepingUnitId, token);
                 var movement = InventoryMovement.Create(Guid.NewGuid(),
                     task.WarehouseId, source.Id, destination.Id,
                     task.StockKeepingUnitId, request.Quantity, now,
@@ -130,15 +132,36 @@ public sealed class ConfirmReplenishmentTransfer(
                     movement.Value!, InventoryPostingKind.Replenishment, now),
                     session, token);
                 if (!posted.IsSuccess) return posted.Error!;
+                var group = new StockGroupKey(task.WarehouseId, destination.Id, task.StockKeepingUnitId,
+                    request.ExpirationDate);
                 var reserved = await routeStock.AllocateReplenishmentAsync(session, task, transfer.Value!,
-                    destination, new StockGroupKey(task.WarehouseId, destination.Id, task.StockKeepingUnitId,
-                        request.ExpirationDate), available, today, token);
+                    destination, group, available, today, token);
                 if (!reserved.IsSuccess) return reserved.Error!;
+                var assigned = await supply.ReserveAsync(session, task.WarehouseId, task.StockKeepingUnitId, token);
+                if (!assigned.IsSuccess) return assigned.Error!;
+                var before = available.SingleOrDefault(x => x.Group == group);
+                var after = (await stock.ReadSkuAsync(session, task.WarehouseId, task.StockKeepingUnitId, token))
+                    .SingleOrDefault(x => x.Group == group);
+                var remainingSurplus = Math.Max(0, request.Quantity - reserved.Value);
+                foreach (var route in after?.RouteReservations ?? [])
+                {
+                    var attributed = transfer.Value!.Allocations.SingleOrDefault(x =>
+                        x.PickingAssemblyId == route.PickingAssemblyId)?.Quantity ?? 0;
+                    var quantity = Math.Min(remainingSurplus, Math.Max(0, route.Quantity
+                        - (before?.RouteReservedFor(route.PickingAssemblyId) ?? 0) - attributed));
+                    if (quantity <= 0) continue;
+                    var allocated = task.AllocateSurplus(transfer.Value, route.PickingAssemblyId, quantity);
+                    if (!allocated.IsSuccess) return allocated.Error!;
+                    remainingSurplus -= quantity;
+                }
                 var covered = await dispatcher.RecordCoveredShortagesAsync(session, task, today,
                     shortagesBefore.Value!, token);
                 if (!covered.IsSuccess) return covered.Error!;
-                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
-                    CommandType, request.UserId, request.RequestId, transfer.Value!.Id, now);
+                reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
+                WarehouseEventPublisher.RecordStockChanged(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, transfer.Value!.Id, now, reconciled: true);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.transfer.confirmed", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null, null,
@@ -147,7 +170,7 @@ public sealed class ConfirmReplenishmentTransfer(
                         SourceLocationId = source.Id,
                         DestinationLocationId = destination.Id,
                         request.ExpirationDate, request.Quantity,
-                        task.TransferredQuantity, RouteReservedQuantity = reserved.Value }),
+                        task.TransferredQuantity, RouteReservedQuantity = transfer.Value!.Allocations.Sum(x => x.Quantity) }),
                     movementIds: [movement.Value!.Id],
                     commandUserId: request.UserId, commandType: CommandType,
                     requestId: request.RequestId);

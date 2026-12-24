@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using static Wms.Tests.Picking.PickingSourceSelectionSafetyTests;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
@@ -6,6 +7,7 @@ using Wms.Application.Picking;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
@@ -67,11 +69,14 @@ public sealed class PickingReturnSafetyTests(SqlDatabase database)
 
         var takeOver = new TakeOverPickingAssembly(executor, assemblyStore,
             permission, TimeProvider.System);
+        var staleShortage = new ReportPickingShortageRequest(Guid.NewGuid(), assembly.Id,
+            assembly.OperationalRevision, location.Code, sku.Id, null, 5, 2, Worker);
+        var staleSelection = await SelectAsync(database, staleShortage);
         Value(await takeOver.ExecuteAsync(new TakeOverPickingAssemblyRequest(
             Guid.NewGuid(), assembly.Id, assembly.OperationalRevision, NewWorker)));
         Error(await pick.ExecuteAsync(new ConfirmPickRequest(Guid.NewGuid(),
             assembly.Id, assembly.OperationalRevision, location.Code,
-            sku.Id, null, 2, Worker)), OperationErrorType.Conflict);
+            sku.Id, null, 5, Worker, SelectionId: staleSelection)), OperationErrorType.Conflict);
         await using (var afterConflict = database.CreateDbContext())
         {
             Assert.False(await afterConflict.PickingEntries.AnyAsync(x =>
@@ -82,17 +87,16 @@ public sealed class PickingReturnSafetyTests(SqlDatabase database)
         var afterTakeOver = (await assemblyStore.ReadAssemblyAsync(assembly.Id,
             CancellationToken.None))!;
 
-        Error(await pick.ExecuteAsync(new ConfirmPickRequest(
-            Guid.NewGuid(), assembly.Id, afterTakeOver.OperationalRevision,
-            location.Code, sku.Id, null, 2, NewWorker)),
-            OperationErrorType.Conflict);
-        Error(await report.ExecuteAsync(new ReportPickingShortageRequest(
-            Guid.NewGuid(), assembly.Id, afterTakeOver.OperationalRevision,
-            location.Code, sku.Id, null, 3, 2, NewWorker)),
-            OperationErrorType.Conflict);
         var shortageRequest = new ReportPickingShortageRequest(Guid.NewGuid(),
             assembly.Id, afterTakeOver.OperationalRevision, location.Code,
             sku.Id, null, 5, 2, NewWorker);
+        shortageRequest = shortageRequest with { SelectionId = await SelectAsync(database, shortageRequest) };
+        Error(await pick.ExecuteAsync(new ConfirmPickRequest(
+            Guid.NewGuid(), assembly.Id, afterTakeOver.OperationalRevision,
+            location.Code, sku.Id, null, 2, NewWorker, SelectionId: shortageRequest.SelectionId)),
+            OperationErrorType.Conflict);
+        Error(await report.ExecuteAsync(shortageRequest with { RequestId = Guid.NewGuid(), ExpectedQuantity = 3 }),
+            OperationErrorType.Conflict);
         var shortageId = Value(await report.ExecuteAsync(shortageRequest));
         Assert.Equal(shortageId, Value(await report.ExecuteAsync(shortageRequest)));
         Guid entryId;
@@ -150,6 +154,7 @@ public sealed class PickingReturnSafetyTests(SqlDatabase database)
         var zeroRequest = new ReportPickingShortageRequest(Guid.NewGuid(),
             assembly.Id, afterReturn.OperationalRevision, location.Code,
             sku.Id, null, 2, 0, NewWorker);
+        zeroRequest = zeroRequest with { SelectionId = await SelectAsync(database, zeroRequest) };
         var zeroShortageId = Value(await report.ExecuteAsync(zeroRequest));
         Assert.Equal(zeroShortageId, Value(await report.ExecuteAsync(zeroRequest)));
         await using var afterZero = database.CreateDbContext();

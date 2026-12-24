@@ -6,12 +6,14 @@ public sealed class PickingAssemblyProcess(
     MobilePickingClient client)
 {
     private PendingCommand? _pending;
+    private (Guid AssemblyId, MobilePickingClosureCheckRequest Request)? _pendingClosureCheck;
     private bool _executing;
 
     public bool HasPendingCommand => _pending is not null;
     public string? PendingLabel => _pending?.Label;
     public MobilePickingStartResponse? LastStartResult { get; private set; }
     public MobilePickingCloseResponse? LastCloseResult { get; private set; }
+    public MobilePickingSourceSelectionResponse? LastSelectionResult { get; private set; }
 
     public Task<MobilePickingAssemblyResponse> CreateAsync(Guid warehouseId, string barcode) =>
         Begin("Создать сборку", warehouseId, async id =>
@@ -59,15 +61,24 @@ public sealed class PickingAssemblyProcess(
             return assemblyId;
         });
 
+    public Task<MobilePickingAssemblyResponse> SelectSourceAsync(Guid assemblyId, Guid warehouseId, long revision,
+        string locationCode, Guid skuId, DateOnly? expirationDate, decimal? quantity) =>
+        Begin("Закрепить количество", warehouseId, async id =>
+        {
+            LastSelectionResult = await client.SelectSourceAsync(assemblyId,
+                new(id, warehouseId, revision, locationCode, skuId, expirationDate, quantity));
+            return assemblyId;
+        });
+
     public Task<MobilePickingAssemblyResponse> ConfirmPickAsync(
         Guid assemblyId, Guid warehouseId, long revision,
         string locationCode, Guid skuId, DateOnly? expirationDate,
-        decimal quantity) =>
+        decimal quantity, Guid selectionId) =>
         Begin("Подтвердить Отбор", warehouseId, async id =>
         {
             await client.ConfirmPickAsync(assemblyId,
                 new(id, warehouseId, revision, locationCode, skuId,
-                    expirationDate, quantity));
+                    expirationDate, quantity, selectionId));
             return assemblyId;
         });
 
@@ -85,22 +96,41 @@ public sealed class PickingAssemblyProcess(
     public Task<MobilePickingAssemblyResponse> ReportShortageAsync(
         Guid assemblyId, Guid warehouseId, long revision,
         string locationCode, Guid skuId, DateOnly? expirationDate,
-        decimal expectedQuantity, decimal foundQuantity, string? comment) =>
+        decimal expectedQuantity, decimal foundQuantity, Guid selectionId, string? comment) =>
         Begin("Сообщить о недостаче", warehouseId, async id =>
         {
             await client.ReportShortageAsync(assemblyId,
                 new(id, warehouseId, revision, locationCode, skuId,
-                    expirationDate, expectedQuantity, foundQuantity,
+                    expirationDate, expectedQuantity, foundQuantity, selectionId,
                     Comment: comment));
             return assemblyId;
         });
 
+    public async Task<MobilePickingClosureCheckResponse> CheckClosureAsync(Guid assemblyId, Guid warehouseId)
+    {
+        var request = _pendingClosureCheck is { } pending && pending.AssemblyId == assemblyId
+            && pending.Request.WarehouseId == warehouseId
+            ? pending.Request : new MobilePickingClosureCheckRequest(Guid.NewGuid(), warehouseId);
+        _pendingClosureCheck = (assemblyId, request);
+        try
+        {
+            var result = await client.CheckClosureAsync(assemblyId, request);
+            _pendingClosureCheck = null;
+            return result;
+        }
+        catch (MobileApiException)
+        {
+            _pendingClosureCheck = null;
+            throw;
+        }
+    }
+
     public Task<MobilePickingAssemblyResponse> CloseAsync(
-        Guid assemblyId, Guid warehouseId, long revision) =>
+        Guid assemblyId, Guid warehouseId, long revision, string? reviewedCoverageHash = null) =>
         Begin("Закрыть и отгрузить", warehouseId, async id =>
         {
             LastCloseResult = await client.CloseAsync(assemblyId,
-                new(id, warehouseId, revision));
+                new(id, warehouseId, revision, reviewedCoverageHash));
             return LastCloseResult.AssemblyId;
         });
 
@@ -111,6 +141,8 @@ public sealed class PickingAssemblyProcess(
             throw new InvalidOperationException("Сначала повторите незавершённую команду.");
         LastStartResult = null;
         LastCloseResult = null;
+        LastSelectionResult = null;
+        _pendingClosureCheck = null;
         _pending = new PendingCommand(Guid.NewGuid(), label, warehouseId, execute);
         return RetryAsync();
     }

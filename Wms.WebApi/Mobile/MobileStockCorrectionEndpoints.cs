@@ -1,7 +1,7 @@
 using System.Security.Claims;
 using Wms.Application.Inventory;
 using Wms.Contracts.Mobile.V1;
-using Wms.Data;
+using Wms.Infrastructure.Data;
 
 namespace Wms.WebApi.Mobile;
 

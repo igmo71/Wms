@@ -26,6 +26,8 @@ public sealed record MobilePickingReplenishmentsResponse(
     MobilePickingWorkResponse Work, IReadOnlyDictionary<Guid, decimal> PickableBySku)
 {
     public DateTimeOffset? SnapshotAtUtc { get; init; }
+    public long RouteRevision { get; init; }
+    public IReadOnlyDictionary<Guid, decimal> ShortageBySku { get; init; } = new Dictionary<Guid, decimal>();
     public IReadOnlyDictionary<Guid, MobilePickingSkuStockResponse> StockBySku { get; init; } =
         new Dictionary<Guid, MobilePickingSkuStockResponse>();
     public IReadOnlyDictionary<Guid, MobilePickingSkuReplenishmentResponse> ReplenishmentBySku { get; init; } =
@@ -85,6 +87,7 @@ public sealed record MobileReplenishmentTaskResponse(
 }
 
 public sealed record MobileReplenishmentResourceIdResponse(Guid Id);
+public sealed record MobileReplenishmentStartSourceResponse(Guid TaskId, bool Started, Guid? SourceCycleId);
 
 public sealed record MobileReplenishmentStartSourceRequest(
     Guid ClientRequestId, Guid WarehouseId, string SourceLocationCode);

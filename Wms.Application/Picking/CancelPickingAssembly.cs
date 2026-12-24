@@ -1,4 +1,4 @@
-using Wms.Application.Replenishment;
+using Wms.Application.WarehouseEvents;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
@@ -62,9 +62,9 @@ public sealed class CancelPickingAssembly(
                     session, assembly.Id, [], token);
                 foreach (var cycle in openCycles)
                     session.Stage(new ReplenishmentCancellationWait(assembly.Id, cycle));
-                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId,
+                WarehouseEventPublisher.RecordStockChanged(session, assembly.WarehouseId,
                     assembly.PlanLines.Select(x => x.StockKeepingUnitId),
-                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
+                    CommandType, assembly.Id, now);
                 if (openCycles.Length == 0 && assembly.ActiveSources.Count == 0)
                 {
                     var completed = assembly.CompleteCancellation(now,

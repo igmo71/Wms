@@ -17,6 +17,8 @@ public sealed class PickingAssembly
     public Warehouse? Warehouse { get; private set; }
     public PickingAssemblyStatus Status { get; private set; }
     public long OperationalRevision { get; private set; }
+    public long RouteRevision { get; private set; }
+    public Guid? ActiveSelectionId { get; private set; }
     public string CreatedBy { get; private set; } = null!;
     public string ResponsibleUserId { get; private set; } = null!;
     public DateTimeOffset CreatedAtUtc { get; private set; }
@@ -83,7 +85,7 @@ public sealed class PickingAssembly
 
         _sourceLinks.Add(link.Value!);
         _planLines.AddRange(lines.Value!);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return link.Value!;
     }
 
@@ -118,7 +120,7 @@ public sealed class PickingAssembly
                 _planLines.Add(PickingAssemblyPlanLine.Create(Id,
                     shippingOrderId, skuId, quantity).Value!);
         }
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -141,7 +143,7 @@ public sealed class PickingAssembly
             CancelledAtUtc = detachedAtUtc;
             CancelledBy = userId.Trim();
         }
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -153,7 +155,7 @@ public sealed class PickingAssembly
             return OperationError.Invalid("Начать сборку может её ответственный исполнитель.");
         Status = PickingAssemblyStatus.Preparing;
         FirstStartAttemptAtUtc = atUtc;
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -173,7 +175,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Успешный ответ на проведение ордера не подтверждён.");
         link.RecordStartAttempt(atUtc, error);
         StartLeaseUntilUtc = atUtc.AddMinutes(10);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -187,7 +189,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Источник отсутствует или уже подтверждён.");
         link.RecordStartPatchIntent(atUtc);
         StartLeaseUntilUtc = atUtc.AddMinutes(10);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -203,7 +205,7 @@ public sealed class PickingAssembly
         if (!recorded.IsSuccess)
             return recorded;
         StartLeaseUntilUtc = atUtc.AddMinutes(10);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -221,7 +223,7 @@ public sealed class PickingAssembly
         StartedAtUtc = atUtc;
         StartLeaseId = null;
         StartLeaseUntilUtc = null;
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -236,7 +238,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Начало Отбора уже выполняется. Повторите после завершения попытки.");
         StartLeaseId = leaseId;
         StartLeaseUntilUtc = untilUtc;
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -248,7 +250,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Попытка начала Отбора уже заменена другой.");
         StartLeaseId = null;
         StartLeaseUntilUtc = null;
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -267,7 +269,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Сборка уже закреплена за вами.");
 
         ResponsibleUserId = userId.Trim();
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -279,7 +281,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Сначала примите сборку на себя.");
         if (OperationalRevision != expectedRevision)
             return OperationError.Conflict("Сборка изменилась. Обновите экран и повторите действие.");
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -291,7 +293,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Сначала примите сборку на себя.");
         if (OperationalRevision != expectedRevision)
             return OperationError.Conflict("Сборка изменилась. Обновите предложения Подпитки.");
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -299,9 +301,33 @@ public sealed class PickingAssembly
     {
         if (Status != PickingAssemblyStatus.InProgress)
             return OperationError.Conflict("Закрепление можно изменить только для начатой сборки.");
-        OperationalRevision++;
+        AdvanceRouteRevision();
         return OperationResult.Success();
     }
+
+    public OperationResult AssignSelection(PickingSourceSelection selection)
+    {
+        if (Status != PickingAssemblyStatus.InProgress || selection.PickingAssemblyId != Id
+            || selection.UserId != ResponsibleUserId || selection.OperationalRevision != OperationalRevision
+            || selection.ConsumedAtUtc is not null)
+            return OperationError.Conflict("Рабочий выбор не соответствует текущему состоянию сборки.");
+
+        ActiveSelectionId = selection.Id;
+        return OperationResult.Success();
+    }
+
+    public bool IsSelectionActive(PickingSourceSelection selection) =>
+        Status == PickingAssemblyStatus.InProgress && ActiveSelectionId == selection.Id
+        && selection.PickingAssemblyId == Id && selection.UserId == ResponsibleUserId
+        && selection.OperationalRevision == OperationalRevision && selection.ConsumedAtUtc is null;
+
+    private void AdvanceOperationalRevision()
+    {
+        OperationalRevision++;
+        ActiveSelectionId = null;
+    }
+
+    public void AdvanceRouteRevision() => RouteRevision++;
 
     public OperationResult ChangePlan(Guid shippingOrderId,
         IReadOnlyDictionary<Guid, decimal> planBySku, long expectedRevision)
@@ -339,7 +365,7 @@ public sealed class PickingAssembly
                 _planLines.Add(PickingAssemblyPlanLine.Create(Id,
                     shippingOrderId, skuId, quantity).Value!);
         }
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -356,7 +382,7 @@ public sealed class PickingAssembly
             return OperationError.Invalid("Исполнитель или время закрытия недопустимы.");
         Status = PickingAssemblyStatus.Closed;
         ClosedAtUtc = closedAtUtc;
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -381,7 +407,7 @@ public sealed class PickingAssembly
         foreach (var link in ActiveSources.Where(x => x.StartConfirmedAtUtc is null
             && x.StartPatchRequestedAtUtc is null))
             link.ReleaseAfterCancellation(userId, requestedAtUtc);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -393,7 +419,7 @@ public sealed class PickingAssembly
         if (checkedLink.Value!.StartPatchRequestedAtUtc is null || checkedLink.Value.ReturnRequiresReview)
             return OperationError.Conflict("WMS не переключала этот РО 1С.");
         checkedLink.Value.RecordReturnPatchIntent(atUtc);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -406,7 +432,7 @@ public sealed class PickingAssembly
             || checkedLink.Value.ReturnPatchConfirmedAtUtc is not null)
             return OperationError.Conflict("Возврат статуса РО 1С ещё не запрошен.");
         checkedLink.Value.ConfirmReturnPatch(atUtc);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -420,7 +446,7 @@ public sealed class PickingAssembly
             || link.ReturnPostRequestedAtUtc is not null)
             return OperationError.Conflict("Проведение уже запрошено или возврат статуса не подтверждён.");
         link.RecordReturnPostRequest(atUtc);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -436,7 +462,7 @@ public sealed class PickingAssembly
         if (rejection is not null && (string.IsNullOrWhiteSpace(rejection) || rejection.Length > 2000))
             return OperationError.Invalid("Укажите причину отказа 1С длиной до 2000 символов.");
         link.RecordReturnPostResponse(atUtc, rejection is null, rejection);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -448,7 +474,7 @@ public sealed class PickingAssembly
         if (string.IsNullOrWhiteSpace(error) || error.Length > 2000)
             return OperationError.Invalid("Укажите причину ошибки возврата РО 1С.");
         checkedLink.Value!.RecordReturnError(atUtc, error.Trim());
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -466,7 +492,7 @@ public sealed class PickingAssembly
             return OperationError.Conflict("Проведение возвращённого РО 1С ещё не подтверждено.");
         link.ConfirmReturnPost(releasedAtUtc);
         link.ReleaseAfterCancellation(userId, releasedAtUtc);
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 
@@ -497,7 +523,7 @@ public sealed class PickingAssembly
             return OperationError.Invalid("Время завершения отмены недопустимо.");
         Status = PickingAssemblyStatus.Cancelled;
         CancelledAtUtc = completedAtUtc;
-        OperationalRevision++;
+        AdvanceOperationalRevision();
         return OperationResult.Success();
     }
 

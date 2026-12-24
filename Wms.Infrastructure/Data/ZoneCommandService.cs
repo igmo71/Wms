@@ -13,7 +13,15 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
         CancellationToken ct = default)
     {
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
-        Zone? zone = await FindForUpdateAsync(dbContext, command.Id, ct);
+        IReadOnlyDictionary<Guid, StorageLocation> locations = new Dictionary<Guid, StorageLocation>();
+        if (command.Id is Guid zoneId)
+        {
+            var scope = await InventoryLocationLock.AcquireScopeAsync(dbContext, x => x.ZoneId == zoneId, ct);
+            if (!scope.IsSuccess) return scope.Error!;
+            locations = scope.Value!;
+        }
+        Zone? zone = command.Id is Guid id
+            ? await dbContext.Zones.SingleOrDefaultAsync(x => x.Id == id, ct) : null;
 
         if (command.Id.HasValue && zone is null)
         {
@@ -49,16 +57,21 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
         if (originalType.HasValue
             && (originalType.Value != zone.Type || originalWarehouseId != zone.WarehouseId))
         {
-            await AdvanceLocationRevisionsAsync(dbContext, zone.Id, ct);
+            foreach (var location in locations.Values) location.AdvanceOperationalRevision();
+            if (IsPickingZone(originalType.Value) || IsPickingZone(zone.Type))
+                await WarehouseEventStore.StageLocationFactsAsync(dbContext, "warehouse-zone.changed", zone.Id,
+                    locations.Keys.ToArray(), ct);
         }
 
-        var saveResult = await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
+        var saveResult = await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
         return saveResult.IsSuccess ? zone : saveResult.Error!;
     }
 
     public async Task<OperationResult> MarkDeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
+        var scope = await InventoryLocationLock.AcquireScopeAsync(dbContext, x => x.ZoneId == id, ct);
+        if (!scope.IsSuccess) return scope.Error!;
         Zone? zone = await dbContext.Zones.FirstOrDefaultAsync(x => x.Id == id, ct);
 
         if (zone is null)
@@ -69,15 +82,20 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
         if (!zone.DeletionMark)
         {
             zone.Deactivate();
-            await AdvanceLocationRevisionsAsync(dbContext, zone.Id, ct);
+            foreach (var location in scope.Value!.Values) location.AdvanceOperationalRevision();
+            if (IsPickingZone(zone.Type))
+                await WarehouseEventStore.StageLocationFactsAsync(dbContext, "warehouse-zone.deactivated", id,
+                    scope.Value.Keys.ToArray(), ct);
         }
 
-        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
+        return await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
     }
 
     public async Task<OperationResult> UnMarkDeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
+        var scope = await InventoryLocationLock.AcquireScopeAsync(dbContext, x => x.ZoneId == id, ct);
+        if (!scope.IsSuccess) return scope.Error!;
         Zone? zone = await dbContext.Zones
             .Include(x => x.Warehouse)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
@@ -95,20 +113,13 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
         if (zone.DeletionMark)
         {
             zone.Activate();
-            await AdvanceLocationRevisionsAsync(dbContext, zone.Id, ct);
+            foreach (var location in scope.Value!.Values) location.AdvanceOperationalRevision();
+            if (IsPickingZone(zone.Type))
+                await WarehouseEventStore.StageLocationFactsAsync(dbContext, "warehouse-zone.activated", id,
+                    scope.Value.Keys.ToArray(), ct);
         }
 
-        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
-    }
-
-    private static Task<Zone?> FindForUpdateAsync(
-        ApplicationDbContext dbContext,
-        Guid? id,
-        CancellationToken ct)
-    {
-        return id.HasValue
-            ? dbContext.Zones.FirstOrDefaultAsync(x => x.Id == id.Value, ct)
-            : Task.FromResult<Zone?>(null);
+        return await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
     }
 
     private static OperationResult<Zone> ApplyCommand(Zone? zone, SaveZoneCommand command)
@@ -176,19 +187,5 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
         return OperationResult.Success();
     }
 
-    private static async Task AdvanceLocationRevisionsAsync(
-        ApplicationDbContext dbContext,
-        Guid zoneId,
-        CancellationToken ct)
-    {
-        var locations = await dbContext.StorageLocations
-            .Where(x => x.ZoneId == zoneId)
-            .ToListAsync(ct);
-
-        foreach (var location in locations)
-        {
-            location.AdvanceOperationalRevision();
-        }
-    }
-
+    private static bool IsPickingZone(ZoneType type) => type is ZoneType.Storage or ZoneType.Reserve;
 }

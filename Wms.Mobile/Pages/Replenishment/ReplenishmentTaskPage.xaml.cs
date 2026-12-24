@@ -291,6 +291,8 @@ public partial class ReplenishmentTaskPage : ContentPage
         {
             _task = await action();
             QuantityEntry.Text = string.Empty;
+            if (_process.SourceNotStarted)
+                await DisplayAlertAsync("Источник не снят", "Потребность и доступные источники пересчитаны. Проверьте обновлённое задание.", "Закрыть");
             await ShowTaskOrReturnAsync();
         }
         catch (MobileApiException exception)
@@ -310,7 +312,8 @@ public partial class ReplenishmentTaskPage : ContentPage
 
     private async Task ShowTaskOrReturnAsync()
     {
-        if (_task?.Status == MobileReplenishmentTaskStatus.Completed && !_process.HasPendingCommand
+        if (_task?.Status is MobileReplenishmentTaskStatus.Completed or MobileReplenishmentTaskStatus.Cancelled
+            && !_process.HasPendingCommand
             && _visible && Navigation.NavigationStack.LastOrDefault() == this)
         {
             await Navigation.PopAsync();

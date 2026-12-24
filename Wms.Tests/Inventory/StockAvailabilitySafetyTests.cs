@@ -4,9 +4,11 @@ using Wms.Application.Inventory;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
+using static Wms.Tests.Replenishment.ReplenishmentTestScenario;
 
 namespace Wms.Tests.Inventory;
 
@@ -171,6 +173,37 @@ public sealed class StockAvailabilitySafetyTests(SqlDatabase database)
                     }
                     return Effect(pickId, skuId, ReserveCommand, commandId);
                 }, default);
+    }
+
+    [Fact]
+    public async Task Manual_unlock_publishes_all_cell_skus_without_a_movement()
+    {
+        var (warehouseId, locationId, skuId) = await SeedAsync();
+        var second = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU on held shelf" };
+        var (owner, order) = ActiveAssembly(warehouseId, skuId, 4);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(second, owner, order, Balance(warehouseId, locationId, second.Id, 3));
+            await seed.SaveChangesAsync();
+        }
+
+        var service = new StorageLocationLockCommandService(database);
+        Success(await service.LockManuallyAsync(locationId, "Проверка ячейки", UserId));
+        Success(await service.UnlockManualAsync(locationId, UserId));
+
+        await using var verify = database.CreateDbContext();
+        var facts = await verify.WarehouseEvents.Where(x => x.ResourceId == locationId
+            && x.EventType == "storage-location.manual-unlock").ToArrayAsync();
+        Assert.Equal(2, facts.Length);
+        var work = Assert.Single(facts, x => x.StockKeepingUnitId == skuId);
+        Assert.Contains(facts, x => x.StockKeepingUnitId == second.Id);
+        Assert.False(await verify.InventoryMovements.AnyAsync(x => x.WarehouseId == warehouseId));
+        var processor = EventProcessor(database);
+        while (!await verify.WarehouseEventProcessings.AnyAsync(x => x.WarehouseEventId == work.Id
+                   && x.ProcessedAtUtc != null))
+            Assert.True(Value(await processor.ExecuteAsync(default)));
+        var reserve = await verify.PickingRouteReservations.SingleAsync(x => x.PickingAssemblyId == owner.Id);
+        Assert.Equal(4m, reserve.Quantity);
     }
 
     [Fact]
