@@ -19,6 +19,7 @@ public partial class PickingEntryPage : ContentPage
     private MobilePickingWorkEntryResponse? _returnEntry;
     private Guid _skuId;
     private string? _recommendedCode;
+    private decimal? _recommendedQuantity;
     private string? _scannedLocationCode;
     private string? _initialScanCode;
     private PickingEntryOrigin _origin;
@@ -45,12 +46,13 @@ public partial class PickingEntryPage : ContentPage
     public void ShowPick(MobilePickingAssemblyResponse assembly,
         PickingAssemblyProcess process, Guid skuId,
         string? recommendedCode, bool directPalletPick, PickingEntryOrigin origin,
-        string? initialScanCode = null)
+        string? initialScanCode = null, decimal? recommendedQuantity = null)
     {
         _assembly = assembly;
         _process = process;
         _skuId = skuId;
         _recommendedCode = recommendedCode;
+        _recommendedQuantity = recommendedQuantity;
         _recommendedPalletPick = directPalletPick;
         _origin = origin;
         _initialScanCode = initialScanCode;
@@ -161,17 +163,26 @@ public partial class PickingEntryPage : ContentPage
         ReturnPalletButton.IsEnabled = canInteract;
         ShortageHintLabel.IsVisible = _returnEntry is null && _source is not null;
         QuantityCaptionLabel.Text = _returnEntry is null ? "Количество" : "Количество к возврату";
-        SourceAddressLabel.IsVisible = _returnEntry is null && _source is not null;
-        SourceCaptionLabel.IsVisible = SourceAddressLabel.IsVisible;
-        AvailableBlock.IsVisible = SourceAddressLabel.IsVisible;
+        SourceAddressRow.IsVisible = _returnEntry is null && _source is not null;
+        SourceCaptionLabel.IsVisible = SourceAddressRow.IsVisible;
+        AvailableBlock.IsVisible = SourceAddressRow.IsVisible;
         AvailableLabel.Text = _source is null ? "—" : $"{_source.AvailableQuantity:0.###}";
         SourceAddressLabel.Text = _source is null ? string.Empty
             : string.IsNullOrWhiteSpace(_source.LocationName) ? _source.LocationCode : _source.LocationName;
+        var takeQuantity = _origin == PickingEntryOrigin.Route
+            ? _source?.SuggestedQuantity ?? _recommendedQuantity : null;
+        var scannedOtherAddress = _source is not null
+            && !string.Equals(_source.LocationCode, _recommendedCode, StringComparison.OrdinalIgnoreCase);
+        var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###} {sku?.Unit}".TrimEnd() : string.Empty;
+        RecommendedTakeLabel.Text = takeText;
+        RecommendedTakeLabel.IsVisible = takeQuantity.HasValue && !scannedOtherAddress;
+        ScannedTakeLabel.Text = takeText;
+        ScannedTakeLabel.IsVisible = takeQuantity.HasValue && scannedOtherAddress;
         if (_returnEntry is { } entry)
         {
             SourceCaptionLabel.Text = "Считанный код ячейки";
             SourceCaptionLabel.IsVisible = _scannedLocationCode is not null;
-            SourceAddressLabel.IsVisible = SourceCaptionLabel.IsVisible;
+            SourceAddressRow.IsVisible = SourceCaptionLabel.IsVisible;
             SourceAddressLabel.Text = _scannedLocationCode;
             DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор › Возврат", _assembly.Number);
             RemainingCaptionLabel.Text = "К возврату";
@@ -266,8 +277,8 @@ public partial class PickingEntryPage : ContentPage
             return;
         }
         using var measurement = MobilePerformanceDiagnostics.Load("Проверка ячейки");
-        SetBusy(true);
         _source = null;
+        SetBusy(true);
         QuantityEntry.Text = string.Empty;
         try
         {
@@ -444,7 +455,9 @@ public partial class PickingEntryPage : ContentPage
             _source = null;
             _scannedLocationCode = null;
             QuantityEntry.Text = string.Empty;
-            if (route.Steps.FirstOrDefault() is { } next)
+            var next = route.Steps.FirstOrDefault();
+            _recommendedQuantity = next?.Quantity;
+            if (next is not null)
             {
                 _skuId = next.SkuId;
                 _recommendedCode = next.LocationCode;

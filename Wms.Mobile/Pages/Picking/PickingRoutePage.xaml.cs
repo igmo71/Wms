@@ -155,7 +155,7 @@ public partial class PickingRoutePage : ContentPage
             return new(skuId, step?.LocationCode, pallet, isCurrent, sku?.Name ?? sku?.Code ?? skuId.ToString(),
                 $"План {plan} {sku?.Unit ?? "—"}", $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
                 factMatches ? $"Факт ✓ {fact}" : $"Факт {fact}",
-                step is null ? string.Empty : $"Взять {step.Quantity:0.###}", detail)
+                step?.Quantity, detail)
             {
                 FactMatches = factMatches,
                 FactDescription = factMatches ? $"Факт {fact}, совпадает с планом" : $"Факт {fact}",
@@ -263,7 +263,7 @@ public partial class PickingRoutePage : ContentPage
             var page = _services.GetRequiredService<PickingEntryPage>();
             page.ShowPick(_assembly, _process, row.SkuId,
                 row.LocationCode, row.DirectPalletPick,
-                row.HasStep ? PickingEntryOrigin.Route : PickingEntryOrigin.Sku, scannedCode);
+                row.HasStep ? PickingEntryOrigin.Route : PickingEntryOrigin.Sku, scannedCode, row.Quantity);
             await Navigation.PushAsync(page);
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
@@ -387,8 +387,9 @@ public partial class PickingRoutePage : ContentPage
 public sealed record PickingRouteRow(Guid SkuId, string? LocationCode,
     bool DirectPalletPick, bool IsCurrent, string Heading,
     string PlanText, string ReservedText, string FactText,
-    string StepQuantity, string Detail)
+    decimal? Quantity, string Detail)
 {
+    public string StepQuantity => Quantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
     public string? Address { get; init; } = LocationCode;
     public bool FactMatches { get; init; }
     public string FactDescription { get; init; } = FactText;
