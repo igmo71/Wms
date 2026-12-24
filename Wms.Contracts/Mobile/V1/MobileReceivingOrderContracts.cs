@@ -87,7 +87,10 @@ public sealed record MobileReceivingWorkOrderResponse(
 public sealed record MobileReceivingSkuCandidateResponse(
     Guid SkuId, string? Name, string? Code,
     bool TracksExpirationDate, bool IsInOrder,
-    decimal? CurrentPlanQuantity, decimal? FactQuantity);
+    decimal? CurrentPlanQuantity, decimal? FactQuantity)
+{
+    public string? ArticleNumber { get; init; }
+}
 
 public sealed record MobileReceivingCreateOrderRequest(
     Guid ClientRequestId, IReadOnlyList<Guid> SourceRefKeys);

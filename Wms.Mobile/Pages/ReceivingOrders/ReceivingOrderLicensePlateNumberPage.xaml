@@ -9,7 +9,7 @@
     </Shell.TitleView>
     <Grid RowDefinitions="*,Auto" Style="{StaticResource WorkflowLayout}" RowSpacing="6">
         <RefreshView x:Name="LpnRefreshView" Refreshing="OnRefreshing">
-            <ScrollView>
+            <ScrollView x:Name="ContentScroll">
                 <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <HorizontalStackLayout Spacing="8">
                         <Label Style="{StaticResource WorkflowHeading}" x:Name="CodeLabel" />
@@ -56,9 +56,13 @@
                         </VerticalStackLayout>
                     </VerticalStackLayout>
                     <VerticalStackLayout x:Name="ChoicePanel" IsVisible="False" Spacing="4">
-                        <SearchBar x:Name="SkuSearch" Placeholder="Наименование, код или штрихкод"
-                                   IsVisible="False" SearchButtonPressed="OnSearchClicked"
+                        <Grid x:Name="SearchInput" IsVisible="False" ColumnDefinitions="*,44" ColumnSpacing="8">
+                            <Entry x:Name="SkuSearch" Placeholder="Название, код, артикул, штрихкод"
                                    TextChanged="OnSkuSearchTextChanged" />
+                            <Button x:Name="ClearSearchButton" Grid.Column="1" Text="✕" FontSize="18" Padding="0"
+                                    Clicked="OnClearSkuSearchClicked" Loaded="OnNonScanControlLoaded"
+                                    SemanticProperties.Description="Очистить поиск" />
+                        </Grid>
                         <Label x:Name="CandidateHintLabel" Style="{StaticResource WorkflowCaption}" IsVisible="False" />
                         <VerticalStackLayout BindableLayout.ItemsSource="{Binding CandidateRows, Source={x:Reference Page}}" Spacing="4">
                             <BindableLayout.ItemTemplate>
@@ -104,7 +108,7 @@
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28" IsVisible="False" />
             <Label x:Name="ErrorLabel" Style="{StaticResource WorkflowError}" />
             <Button x:Name="RetryButton" Text="Повторить команду" Clicked="OnRetryClicked" IsVisible="False" />
-            <Grid x:Name="ActionsGrid" ColumnDefinitions="*,*,*" ColumnSpacing="4">
+            <Grid x:Name="ActionsGrid" ColumnDefinitions="*,*,Auto" ColumnSpacing="4">
                 <Grid x:Name="VisibilityControl" Grid.Column="0" IsVisible="False"
                       WidthRequest="52" HorizontalOptions="Start">
                     <Button x:Name="VisibilityButton" Text="" Clicked="OnVisibilityClicked"
@@ -113,17 +117,18 @@
                     <Path Style="{StaticResource ReceivingSkuVisibilityEye}" />
                     <BoxView x:Name="VisibilityEyeSlash" Style="{StaticResource ReceivingSkuVisibilityEyeSlash}" />
                 </Grid>
-                <Button x:Name="SearchToggleButton" Grid.Column="1" Text="Поиск" FontSize="12"
-                        Style="{StaticResource WorkflowSecondaryButton}"
-                        ImageSource="{AppThemeBinding Light=search.png, Dark=search_dark.png}" ContentLayout="Left,4"
-                        Padding="2,8" Clicked="OnSearchToggleClicked" Loaded="OnNonScanControlLoaded"
-                        SemanticProperties.Description="Поиск SKU во всём справочнике" IsVisible="False" />
+                <Button x:Name="CloseSearchButton" Grid.ColumnSpan="3" Text="Закрыть поиск" FontSize="12"
+                        Padding="2,8" Clicked="OnSearchToggleClicked" Loaded="OnNonScanControlLoaded" IsVisible="False" />
                 <Button x:Name="CloseButton" Grid.ColumnSpan="2" Text="Закрыть" FontSize="12" IsVisible="False"
                         Padding="2,8" Clicked="OnCloseClicked" Loaded="OnNonScanControlLoaded"
                         SemanticProperties.Description="Закрыть LPN и провести приход" />
                 <Button x:Name="CancelButton" Grid.Column="2" Text="Отменить" FontSize="12"
-                        Padding="2,8" Clicked="OnCancelClicked" Loaded="OnNonScanControlLoaded"
+                        Padding="10,8" Clicked="OnCancelClicked" Loaded="OnNonScanControlLoaded"
                         SemanticProperties.Description="Отменить LPN" />
+                <Button x:Name="SearchButton" Grid.Column="2" WidthRequest="44" Padding="8"
+                        ImageSource="{AppThemeBinding Light=search_dark.png, Dark=search.png}"
+                        Clicked="OnSearchToggleClicked" Loaded="OnNonScanControlLoaded"
+                        SemanticProperties.Description="Поиск SKU во всём справочнике" IsVisible="False" />
             </Grid>
         </VerticalStackLayout>
     </Grid>

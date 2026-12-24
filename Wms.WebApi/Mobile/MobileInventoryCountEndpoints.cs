@@ -137,7 +137,10 @@ internal static class MobileInventoryCountEndpoints
                 x.Name,
                 x.UnitOfMeasure,
                 x.IsExactMatch,
-                x.RequiresExpiration)).ToList());
+                x.RequiresExpiration)
+            {
+                ArticleNumber = x.ArticleNumber
+            }).ToList());
     }
 
     private static async Task<IResult> SetSkuQuantityAsync(

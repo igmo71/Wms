@@ -84,6 +84,7 @@ public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> 
                     item.InventoryCountId == inventoryCountId && item.StockKeepingUnitId == x.Id))
                 && ((x.Name != null && x.Name.Contains(term))
                     || (x.Code != null && x.Code.Contains(term))
+                    || (x.ArticleNumber != null && x.ArticleNumber.Contains(term))
                     || dbContext.SkuBarcodes.Any(barcode =>
                         barcode.SkuId == x.Id
                         && barcode.Value != null
@@ -93,6 +94,7 @@ public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> 
                 x.Id,
                 Code = x.Code ?? string.Empty,
                 Name = x.Name ?? string.Empty,
+                x.ArticleNumber,
                 UnitOfMeasure = x.BaseUnitOfMeasure == null
                     ? null
                     : x.BaseUnitOfMeasure.Description,
@@ -101,6 +103,7 @@ public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> 
                     && item.ExpirationDate != null),
                 IsExactMatch = (x.Code != null && x.Code == term)
                     || (x.Name != null && x.Name == term)
+                    || x.ArticleNumber == term
                     || dbContext.SkuBarcodes.Any(barcode =>
                         barcode.SkuId == x.Id && barcode.Value == term)
             })
@@ -114,6 +117,7 @@ public class InventoryCountQueryService(IDbContextFactory<ApplicationDbContext> 
             x.Id,
             x.Code,
             x.Name,
+            x.ArticleNumber,
             x.UnitOfMeasure,
             x.IsExactMatch,
             x.RequiresExpiration)).ToList();

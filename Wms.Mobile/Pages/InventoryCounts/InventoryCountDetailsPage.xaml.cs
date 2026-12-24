@@ -47,7 +47,7 @@ public partial class InventoryCountDetailsPage : ContentPage
         {
             Command = new Command(async () => await CancelPostConfirmationAsync())
         };
-        SearchToolbarItem.Command = _searchCommand;
+        SearchButton.Command = _searchCommand;
         CameraScannerView.Configure(scanner);
         ApplyDetails(details);
     }
@@ -173,6 +173,12 @@ public partial class InventoryCountDetailsPage : ContentPage
             SkuSearchEntry.Focus();
     }
 
+    private void OnClearSkuSearchClicked(object? sender, EventArgs e)
+    {
+        SkuSearchEntry.Text = string.Empty;
+        SkuSearchEntry.Focus();
+    }
+
     private async void OnCancelSkuSearchClicked(object? sender, EventArgs e)
     {
         if (_busy || _mode != InventoryCountPageMode.Searching)
@@ -247,7 +253,14 @@ public partial class InventoryCountDetailsPage : ContentPage
                 Text = sku.Name,
                 FontAttributes = sku.IsExactMatch ? FontAttributes.Bold : FontAttributes.None
             });
-            layout.Children.Add(new Label { Text = $"Код: {sku.Code} · {sku.UnitOfMeasure}", FontSize = 12 });
+            var details = string.Join(" · ", new[]
+            {
+                string.IsNullOrWhiteSpace(sku.Code) ? null : $"Код: {sku.Code}",
+                string.IsNullOrWhiteSpace(sku.ArticleNumber) ? null : $"Артикул: {sku.ArticleNumber}",
+                sku.UnitOfMeasure
+            }.Where(part => !string.IsNullOrWhiteSpace(part)));
+            if (details.Length > 0)
+                layout.Children.Add(new Label { Text = details, FontSize = 12 });
             var border = new Border { Padding = 9, Content = layout };
             var tap = new TapGestureRecognizer();
             tap.Tapped += async (_, _) => await SelectSkuAsync(sku);
@@ -440,7 +453,7 @@ public partial class InventoryCountDetailsPage : ContentPage
         }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = "Ответ сервера не получен. Нажмите «Удалить черновик» повторно.";
+            ErrorLabel.Text = "Ответ сервера не получен. Нажмите «Удалить» повторно.";
         }
         finally
         {
@@ -773,6 +786,9 @@ public partial class InventoryCountDetailsPage : ContentPage
     private void RefreshActionAvailability()
     {
         DocumentActions.IsVisible = IsDraft && _mode == InventoryCountPageMode.Scanning;
+        CloseSearchButton.IsVisible = IsDraft && _mode == InventoryCountPageMode.Searching;
+        CloseSearchButton.IsEnabled = !_busy;
+        ClearSearchButton.IsEnabled = !_busy;
         QuantityActions.IsVisible = IsDraft && _mode == InventoryCountPageMode.Editing;
         var canRunDocumentAction = !_busy && DocumentActions.IsVisible;
         PostButton.IsEnabled = canRunDocumentAction

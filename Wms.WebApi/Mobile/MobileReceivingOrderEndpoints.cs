@@ -321,7 +321,10 @@ internal static class MobileReceivingOrderEndpoints
 
     private static MobileReceivingSkuCandidateResponse MapSku(ReceivingSkuCandidate sku) => new(
         sku.SkuId, sku.Name, sku.Code, sku.TracksExpirationDate,
-        sku.IsInOrder, sku.CurrentPlanQuantity, sku.FactQuantity);
+        sku.IsInOrder, sku.CurrentPlanQuantity, sku.FactQuantity)
+    {
+        ArticleNumber = sku.ArticleNumber
+    };
 
     private static MobileReceivingWorkOrderResponse MapOrder(
         ReceivingWorkOrderView order, ClaimsPrincipal principal,

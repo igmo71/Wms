@@ -65,7 +65,10 @@ public sealed record MobileInventoryCountSkuSearchResponse(
     string Name,
     string? UnitOfMeasure,
     bool IsExactMatch,
-    bool RequiresExpiration);
+    bool RequiresExpiration)
+{
+    public string? ArticleNumber { get; init; }
+}
 
 public sealed record MobileSetInventoryCountItemQuantityRequest(
     Guid ClientRequestId,

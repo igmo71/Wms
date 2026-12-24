@@ -21,6 +21,7 @@ public sealed class ReceivingSkuStore(IDbContextFactory<ApplicationDbContext> co
         var query = context.StockKeepingUnits.AsNoTracking()
             .Where(sku => (sku.Name != null && sku.Name.Contains(term))
                     || (sku.Code != null && sku.Code.Contains(term))
+                    || (sku.ArticleNumber != null && sku.ArticleNumber.Contains(term))
                     || context.SkuBarcodes.Any(barcode =>
                         barcode.SkuId == sku.Id && barcode.Value == term));
         if (scope == ReceivingSkuSearchScope.Order)
@@ -70,7 +71,7 @@ public sealed class ReceivingSkuStore(IDbContextFactory<ApplicationDbContext> co
         return skus.Select(sku =>
         {
             items.TryGetValue(sku.Id, out var item);
-            return new ReceivingSkuCandidate(sku.Id, sku.Name, sku.Code,
+            return new ReceivingSkuCandidate(sku.Id, sku.Name, sku.Code, sku.ArticleNumber,
                 sku.TracksExpirationDate, item is not null,
                 item?.CurrentPlanQuantity, item?.FactQuantity);
         }).ToArray();
