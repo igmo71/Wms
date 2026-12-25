@@ -22,26 +22,41 @@ public sealed partial class ReplenishmentStore : IReplenishmentDispatchStore
 
     public Task<IReadOnlyList<PickingWorkState>> LoadDemandAsync(ICommandExecutionContext context, Guid warehouseId,
         Guid skuId, CancellationToken ct) =>
-        ReadCommandDemandAsync(Session(context).Db, warehouseId, [skuId], ct);
+        ReadCommandDemandAsync(Session(context), warehouseId, [skuId], ct);
 
     public Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(ICommandExecutionContext context, Guid warehouseId,
         IReadOnlyCollection<Guid> skuIds, CancellationToken ct) =>
-        ReadCommandDemandAsync(Session(context).Db, warehouseId, skuIds.ToArray(), ct);
+        ReadCommandDemandAsync(Session(context), warehouseId, skuIds.ToArray(), ct);
 
-    private static async Task<IReadOnlyList<PickingWorkState>> ReadCommandDemandAsync(ApplicationDbContext db,
-        Guid warehouseId, Guid[] skuIds, CancellationToken ct)
+    private static async Task<IReadOnlyList<PickingWorkState>> ReadCommandDemandAsync(
+        CommandExecutionStore.Session session, Guid warehouseId, Guid[] skuIds, CancellationToken ct)
     {
-        var trackedIds = db.PickingAssemblies.Local.Where(x => x.WarehouseId == warehouseId)
-            .Select(x => x.Id).ToArray();
-        await db.PickingAssemblies.Include(x => x.PlanLines)
-            .Where(x => x.WarehouseId == warehouseId && (trackedIds.Contains(x.Id)
-                || x.Status == PickingAssemblyStatus.InProgress
-                && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId))))
-            .LoadAsync(ct);
+        var db = session.Db;
+        if (session.StockScopeLocked && skuIds.All(id => session.LockedStockPairs.Contains((warehouseId, id))))
+        {
+            var missing = skuIds.Where(id => !session.LoadedDemand.Contains((warehouseId, id))).ToArray();
+            if (missing.Length > 0)
+            {
+                await PickingAssemblyStore.LoadPlansAsync(db, session.LockedPickingAssemblies, ct, missing);
+                foreach (var id in missing)
+                    session.LoadedDemand.Add((warehouseId, id));
+            }
+        }
+        else
+        {
+            var trackedIds = db.PickingAssemblies.Local.Where(x => x.WarehouseId == warehouseId)
+                .Select(x => x.Id).ToArray();
+            await db.PickingAssemblies.Include(x => x.PlanLines)
+                .Where(x => x.WarehouseId == warehouseId && (trackedIds.Contains(x.Id)
+                    || x.Status == PickingAssemblyStatus.InProgress
+                    && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId))))
+                .LoadAsync(ct);
+        }
+        // CompleteStart, cancellation and plan changes can change membership without another SQL read.
         var owners = db.PickingAssemblies.Local.Where(x => x.WarehouseId == warehouseId
             && x.Status == PickingAssemblyStatus.InProgress
             && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId))).ToArray();
-        return await PickingAssemblyStore.ReadDemandOwnersAsync(db, owners, skuIds, ct);
+        return await PickingAssemblyStore.ReadDemandOwnersAsync(session, owners, skuIds, ct);
     }
 
     public async Task<ReplenishmentTask?> LoadOpenTaskAsync(ICommandExecutionContext context,

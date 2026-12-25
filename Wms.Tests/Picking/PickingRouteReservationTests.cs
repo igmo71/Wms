@@ -19,6 +19,88 @@ namespace Wms.Tests.Picking;
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class PickingRouteReservationTests(SqlDatabase database)
 {
+    [Fact]
+    public async Task Supply_reads_more_skus_and_recomputes_demand_after_fact_and_status_changes()
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Demand scope" };
+        var first = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "A" };
+        var second = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "B" };
+        var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
+        var cell = Location(warehouse.Id, zone, 1);
+        var (owner, source) = ActiveAssembly(warehouse.Id, first.Id, 5);
+        var (other, otherSource) = ActiveAssembly(warehouse.Id, second.Id, 3);
+        Success(owner.ChangePlan(source.Id, new Dictionary<Guid, decimal>
+            { [first.Id] = 5, [second.Id] = 4 }, owner.OperationalRevision));
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, first, second, zone, cell, owner, source, other, otherSource,
+                Balance(warehouse.Id, cell.Id, second.Id, 3));
+            await seed.SaveChangesAsync();
+        }
+
+        var sql = new PickingReads();
+        var factory = database.WithInterceptor(sql);
+        var sessions = new CommandExecutionStore(factory);
+        var store = new ReplenishmentStore(factory);
+        Guid[] skus = [first.Id, second.Id];
+        await using (var session = await sessions.OpenSessionAsync(default))
+        {
+            Success(await store.LockSkusAsync(session, warehouse.Id, skus, default));
+            var original = Assert.Single(await store.LoadDemandAsync(session, warehouse.Id, first.Id, default));
+            Assert.Equal(ShippingOrderQueue.LiveQueue, original.PriorityQueue);
+            sql.Commands.Clear();
+            Assert.Equal(2, (await store.ReadDemandAsync(session, warehouse.Id, skus, default)).Count);
+            Assert.Contains(sql.Commands, s => s.Contains("JOIN [PickingAssemblyPlanLines]"));
+            var now = DateTimeOffset.UtcNow;
+            session.Stage(Value(PickingEntry.Create(owner.Id, warehouse.Id, cell.Id, second.Id, null, 2, Worker, now)));
+            sql.Commands.Clear();
+            var updated = await store.LoadDemandAsync(session, warehouse.Id, second.Id, default);
+            Assert.Equal(2m, PickingDemand.RemainingQuantity(updated.Single(x => x.Assembly!.Id == owner.Id), second.Id));
+            Success(original.Assembly!.RequestCancellation(Manager, original.Assembly.OperationalRevision, now));
+            var remaining = Assert.Single(await store.ReadDemandAsync(session, warehouse.Id, skus, default));
+            Assert.Equal(other.Id, remaining.Assembly!.Id);
+            Assert.Empty(sql.Commands);
+        }
+
+        await using (var change = database.CreateDbContext())
+            await change.ShippingOrders.Where(x => x.Id == source.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Queue, ShippingOrderQueue.OwnDelivery));
+        await using var next = await sessions.OpenSessionAsync(default);
+        Success(await store.LockSkusAsync(next, warehouse.Id, skus, default));
+        var refreshed = await store.LoadDemandAsync(next, warehouse.Id, second.Id, default);
+        Assert.Equal(other.Id, PickingDemand.InPriorityOrder(refreshed).First().Assembly!.Id);
+        Assert.Equal(4m, PickingDemand.RemainingQuantity(refreshed.Single(x => x.Assembly!.Id == owner.Id), second.Id));
+        Success(await Supply(factory).ReserveAsync(next, warehouse.Id, second.Id, default));
+        var stock = Assert.Single(await new StockAvailabilityStore(factory).ReadSkuAsync(next, warehouse.Id, second.Id, default));
+        Assert.Equal(3m, stock.RouteReservedFor(other.Id));
+        Assert.Equal(0m, stock.RouteReservedFor(owner.Id));
+    }
+
+    [Fact]
+    public async Task Newly_started_owner_receives_replenishment_after_empty_initial_demand()
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Starting demand" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "SKU" };
+        var reserve = Zone(warehouse.Id, "RES", ZoneType.Reserve);
+        var pallet = Location(warehouse.Id, reserve, 1);
+        var (ready, source) = ReadyAssembly(warehouse.Id, sku.Id, 3);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, sku, reserve, pallet, ready, source, Balance(warehouse.Id, pallet.Id, sku.Id, 10));
+            await seed.SaveChangesAsync();
+        }
+
+        var start = new AllocatePickingStart(new CommandExecutor(new CommandExecutionStore(database)),
+            new PickingAssemblyStore(database), new StockAvailabilityStore(database), new BuildPickingRoute(),
+            TimeProvider.System, Supply(database));
+        Success(await start.ExecuteAsync(new(Guid.NewGuid(), ready.Id, Worker), warehouse.Id, default));
+        await using var verify = database.CreateDbContext();
+        var task = await verify.ReplenishmentTasks.Include(x => x.Contributions)
+            .SingleAsync(x => x.WarehouseId == warehouse.Id);
+        Assert.Equal(3m, task.OrderedQuantity);
+        Assert.Equal(ready.Id, Assert.Single(task.Contributions).PickingAssemblyId);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

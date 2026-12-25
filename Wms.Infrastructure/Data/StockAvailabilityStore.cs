@@ -232,12 +232,12 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
     public Task<IReadOnlyList<StockAvailability>> ReadSkuAsync(
         ICommandExecutionContext context, Guid warehouseId,
         Guid stockKeepingUnitId, CancellationToken ct) =>
-        ReadSkuAsync(RequireSession(context).Db, warehouseId, stockKeepingUnitId, ct);
+        ReadSkusAsync(context, warehouseId, [stockKeepingUnitId], ct);
 
     public Task<IReadOnlyList<StockAvailability>> ReadSkusAsync(
         ICommandExecutionContext context, Guid warehouseId,
         IReadOnlyCollection<Guid> stockKeepingUnitIds, CancellationToken ct) =>
-        ReadSkusAsync(RequireSession(context).Db, warehouseId, stockKeepingUnitIds, ct);
+        ReadCommandStockAsync(RequireSession(context), warehouseId, stockKeepingUnitIds, ct);
 
     public async Task<OperationResult> ReserveAsync(
         ICommandExecutionContext context, PickingReservation reservation, CancellationToken ct)
@@ -252,8 +252,8 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
         if (reservation.CompletedAtUtc is not null || !WarehouseQuantity.IsPositive(reservation.Quantity))
             return OperationError.Invalid("Для нового резерва нужно положительное активное количество.");
 
-        var state = await ReadSkuAsync(session.Db, reservation.WarehouseId,
-            reservation.StockKeepingUnitId, ct, reservation.StorageLocationId);
+        var state = await ReadCommandStockAsync(session, reservation.WarehouseId,
+            [reservation.StockKeepingUnitId], ct, reservation.StorageLocationId);
         var group = state.SingleOrDefault(x => x.Group.StorageLocationId == reservation.StorageLocationId
             && x.Group.ExpirationDate == reservation.ExpirationDate);
         if (group is null || group.AvailableForNewPick(reservation.PickingAssemblyId) < reservation.Quantity)
@@ -338,8 +338,8 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             return OperationError.NotFound("Ячейка сообщения о недостаче не найдена.");
         if (!IsOperational(location))
             return OperationError.Conflict("Ячейка недоступна для сообщения о недостаче.");
-        var state = await ReadSkuAsync(session.Db, shortage.WarehouseId,
-            shortage.StockKeepingUnitId, ct, shortage.StorageLocationId);
+        var state = await ReadCommandStockAsync(session, shortage.WarehouseId,
+            [shortage.StockKeepingUnitId], ct, shortage.StorageLocationId);
         var group = state.SingleOrDefault(x => x.Group.StorageLocationId == shortage.StorageLocationId
             && x.Group.ExpirationDate == shortage.ExpirationDate);
         var hold = group?.Hold;
@@ -392,17 +392,31 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             ? location : null;
     }
 
-    private static Task<IReadOnlyList<StockAvailability>> ReadSkuAsync(
-        ApplicationDbContext db, Guid warehouseId, Guid skuId, CancellationToken ct,
-        Guid? locationId = null) =>
-        ReadSkusAsync(db, warehouseId, [skuId], ct, locationId);
+    private static Task<IReadOnlyList<StockAvailability>> ReadCommandStockAsync(
+        CommandExecutionStore.Session session, Guid warehouseId, IReadOnlyCollection<Guid> skuIds,
+        CancellationToken ct, Guid? locationId = null) =>
+        ReadSkusAsync(session.Db, warehouseId, skuIds, ct, locationId, session);
 
     internal static async Task<IReadOnlyList<StockAvailability>> ReadSkusAsync(
         ApplicationDbContext db, Guid warehouseId, IReadOnlyCollection<Guid> stockKeepingUnitIds,
-        CancellationToken ct, Guid? locationId = null)
+        CancellationToken ct, Guid? locationId = null, CommandExecutionStore.Session? session = null)
     {
         var skuIds = stockKeepingUnitIds.ToHashSet();
         if (skuIds.Count == 0) return [];
+        var missing = skuIds.Where(id => session?.LoadedStock.Contains((warehouseId, id)) != true).ToArray();
+        await LoadGroupsAsync(db, warehouseId, missing, locationId, ct);
+        // A cell-only read never establishes coverage of a warehouse/SKU pair.
+        if (locationId is null && session is { StockScopeLocked: true })
+            foreach (var id in missing)
+                if (session.LockedStockPairs.Contains((warehouseId, id)))
+                    session.LoadedStock.Add((warehouseId, id));
+
+        return await ReadTrackedGroupsAsync(db, warehouseId, skuIds, locationId, session?.LockedStockLocations, ct);
+    }
+
+    private static async Task LoadGroupsAsync(ApplicationDbContext db, Guid warehouseId,
+        Guid[] skuIds, Guid? locationId, CancellationToken ct)
+    {
         foreach (var batch in skuIds.Chunk(500))
         {
             await db.InventoryBalances.Where(x => x.WarehouseId == warehouseId
@@ -418,7 +432,12 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
                 && batch.Contains(x.StockKeepingUnitId) && x.ResolvedAtUtc == null
                 && (locationId == null || x.StorageLocationId == locationId)).LoadAsync(ct);
         }
+    }
 
+    private static async Task<IReadOnlyList<StockAvailability>> ReadTrackedGroupsAsync(ApplicationDbContext db,
+        Guid warehouseId, HashSet<Guid> skuIds, Guid? locationId,
+        IReadOnlyDictionary<Guid, StorageLocation>? locked, CancellationToken ct)
+    {
         var balances = db.InventoryBalances.Local.Where(x => x.WarehouseId == warehouseId
             && skuIds.Contains(x.StockKeepingUnitId)
             && (locationId is null || x.StorageLocationId == locationId)).ToArray();
@@ -436,7 +455,12 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             .Concat(routeReservations.Select(x => x.StorageLocationId))
             .Concat(shortages.Select(x => x.StorageLocationId)).Distinct().ToArray();
         var locations = new Dictionary<Guid, LocationRow>();
-        foreach (var batch in locationIds.Chunk(500))
+        // InventoryLocationLock loaded the warehouse, zone and active hold for every locked cell.
+        if (locked is not null)
+            foreach (var id in locationIds)
+                if (locked.TryGetValue(id, out var location))
+                    locations.Add(id, ProjectLocation(location));
+        foreach (var batch in locationIds.Where(id => !locations.ContainsKey(id)).Chunk(500))
         {
             await db.StorageLocations.Include(x => x.Zone).Include(x => x.Warehouse)
                 .Where(x => batch.Contains(x.Id)).LoadAsync(ct);

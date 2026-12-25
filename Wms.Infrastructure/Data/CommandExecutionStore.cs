@@ -4,6 +4,7 @@ using Microsoft.Data.SqlClient;
 using Wms.Application.CommandExecution;
 using Wms.Application.WarehouseEvents;
 using Wms.Domain;
+using Wms.Domain.Enums;
 using Wms.Infrastructure.Data;
 
 namespace Wms.Data;
@@ -38,6 +39,13 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
         internal Dictionary<Guid, StorageLocation> LockedStockLocations { get; } = [];
         internal HashSet<Guid> LockedPickingAssemblies { get; } = [];
         internal bool StockScopeLocked { get; set; }
+
+        // Coverage of complete reads only. Quantities and active owners come from the current EF state.
+        internal HashSet<(Guid WarehouseId, Guid SkuId)> LoadedStock { get; } = [];
+        internal HashSet<(Guid WarehouseId, Guid SkuId)> LoadedDemand { get; } = [];
+        internal HashSet<Guid> LoadedBalanceLocations { get; } = [];
+        internal HashSet<(Guid AssemblyId, Guid SkuId)> LoadedPickingEntries { get; } = [];
+        internal Dictionary<Guid, ShippingOrderQueue> DemandPriorities { get; } = [];
 
         internal async Task BeginSerializableAsync(CancellationToken ct)
         {

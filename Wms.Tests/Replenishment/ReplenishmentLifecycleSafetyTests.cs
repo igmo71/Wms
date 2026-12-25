@@ -19,6 +19,45 @@ namespace Wms.Tests.Replenishment;
 public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
 {
     [Fact]
+    public async Task Supply_reads_current_pallet_contents_before_reassigning_the_earliest_expiration()
+    {
+        var seed = await SeedAsync();
+        var owner = await AddAssemblyAsync(seed, 2);
+        var other = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Mixed pallet" };
+        await using (var db = database.CreateDbContext())
+        {
+            db.AddRange(other, Balance(seed, seed.Source, 2, seed.Date),
+                Balance(seed, seed.Later, 2, seed.Date.AddDays(1)));
+            await db.SaveChangesAsync();
+        }
+
+        var reads = new PickingReads();
+        var factory = database.WithInterceptor(reads);
+        var supply = Supply(factory);
+        var warehouse = seed.Warehouse.Id;
+        var sku = seed.Sku.Id;
+        var now = DateTimeOffset.UtcNow;
+        await using var session = await new CommandExecutionStore(factory).OpenSessionAsync(default);
+        Success(await supply.LockSkusAsync(session, warehouse, [sku, other.Id], default));
+        var mixed = Value(InventoryBalance.Create(Guid.NewGuid(), warehouse, seed.Source.Id, other.Id, 1, now));
+        session.Stage(mixed);
+        Success(await supply.ReconcileAsync(session, warehouse, sku, Worker, now, default));
+        var stock = new StockAvailabilityStore(factory);
+        Assert.All(await stock.ReadSkuAsync(session, warehouse, sku, default), x => Assert.Empty(x.RouteReservations));
+        var task = await new ReplenishmentStore(factory).LoadOpenTaskAsync(session, warehouse, sku, default);
+        Assert.Equal(2m, task!.OrderedQuantity);
+
+        reads.Commands.Clear();
+        Value(mixed.Adjust(-1, now.AddMinutes(1)));
+        Success(await supply.ReconcileAsync(session, warehouse, sku, Worker, now.AddMinutes(1), default));
+        var current = await stock.ReadSkuAsync(session, warehouse, sku, default);
+        Assert.Equal(2m, current.Single(x => x.Group.ExpirationDate == seed.Date).RouteReservedFor(owner.Id));
+        Assert.Empty(current.Single(x => x.Group.ExpirationDate > seed.Date).RouteReservations);
+        Assert.Equal(ReplenishmentTaskStatus.Cancelled, task.Status);
+        Assert.DoesNotContain(reads.Commands, s => s.Contains("FROM [InventoryBalances]") && s.Contains("[ExpirationDate]"));
+    }
+
+    [Fact]
     public async Task Concurrent_start_fact_and_source_scan_allocate_stock_once_and_keep_one_task()
     {
         var seed = await SeedAsync();

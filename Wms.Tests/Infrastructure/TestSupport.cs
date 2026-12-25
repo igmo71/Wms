@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -53,6 +54,21 @@ internal static class TestSupport
 
     public static InventoryBalance Balance(Guid warehouseId, Guid locationId, Guid skuId, decimal quantity) =>
         Value(InventoryBalance.Create(Guid.NewGuid(), warehouseId, locationId, skuId, quantity, DateTimeOffset.UtcNow));
+}
+
+internal sealed class PickingReads(Func<CancellationToken, Task>? afterHeader = null) : DbCommandInterceptor
+{
+    public List<string> Commands { get; } = [];
+
+    public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+        DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        Commands.Add(command.CommandText);
+        if (Commands.Count == 2 && afterHeader is not null)
+            await afterHeader(cancellationToken);
+        return result;
+    }
 }
 
 internal sealed class ReceiptSaveBarrier : SaveChangesInterceptor

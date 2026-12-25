@@ -145,7 +145,7 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
             .AsSplitQuery().SingleOrDefaultAsync(x => x.Id == readyId && x.WarehouseId == warehouseId, ct);
         if (next is not null && next.PlanLines.Any(x => x.Quantity > 0 && !skuIds.Contains(x.StockKeepingUnitId)))
             return OperationError.Conflict("План сборки изменился. Повторите начало сборки.");
-        var locations = await ReadLockedRouteLocationsAsync(db, warehouseId, scope.Value!, ct);
+        var locations = await ReadLockedRouteLocationsAsync(session, warehouseId, scope.Value!, ct);
         return new PickingStartSelection(requested, next, locations);
     }
 
@@ -157,14 +157,15 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         var session = Session(context);
         var scope = await WarehouseScopeLock.AcquireAsync(session, contextFactory, warehouseId, skuIds, [], [], ct);
         if (!scope.IsSuccess) throw ScopeConflict(scope.Error!);
-        return await ReadLockedRouteLocationsAsync(session.Db, warehouseId, scope.Value!, ct);
+        return await ReadLockedRouteLocationsAsync(session, warehouseId, scope.Value!, ct);
     }
 
     private static async Task<IReadOnlyList<PickingRouteStockLocation>> ReadLockedRouteLocationsAsync(
-        ApplicationDbContext db, Guid warehouseId, IReadOnlyDictionary<Guid, StorageLocation> locked,
+        CommandExecutionStore.Session session, Guid warehouseId, IReadOnlyDictionary<Guid, StorageLocation> locked,
         CancellationToken ct)
     {
-        var routes = await PickingAssemblyQueryStore.ReadRouteLocationsAsync(db, warehouseId, locked.Keys.ToArray(), ct);
+        var routes = await PickingAssemblyQueryStore.ReadRouteLocationsAsync(session.Db, warehouseId,
+            locked.Keys.ToArray(), ct, session);
         return routes.Select(x => new PickingRouteStockLocation(locked[x.Id], x)).ToArray();
     }
 
@@ -185,8 +186,10 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
             scanned is Guid locationId ? [locationId] : [], [assemblyId], ct);
         if (!scope.IsSuccess) return scope.Error!;
         var locked = scope.Value!;
-        var locations = await ReadLockedRouteLocationsAsync(db, warehouse, locked, ct);
+        var locations = await ReadLockedRouteLocationsAsync(session, warehouse, locked, ct);
         var work = await ReadWorkCoreAsync(db, assemblyId, locationCode, ct, locked);
+        if (work.Assembly is not null)
+            session.LoadedPickingEntries.Add((assemblyId, skuId));
         var reservations = await db.PickingRouteReservations
             .Where(x => x.WarehouseId == warehouse && x.StockKeepingUnitId == skuId).ToArrayAsync(ct);
         if (reservations.Any(x => !locked.ContainsKey(x.StorageLocationId)))
@@ -201,32 +204,61 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
     {
         if (assemblyIds.Count == 0)
             return [];
-        var db = Session(context).Db;
-        var assemblies = await db.PickingAssemblies.Include(x => x.PlanLines)
-            .Where(x => assemblyIds.Contains(x.Id))
-            .ToArrayAsync(ct);
-        var owners = assemblies.Where(x => x.Status == PickingAssemblyStatus.InProgress).ToArray();
-        return await ReadDemandOwnersAsync(db, owners, [skuId], ct);
+        var session = Session(context);
+        await LoadPlansAsync(session.Db, assemblyIds, ct);
+        var owners = session.Db.PickingAssemblies.Local.Where(x => assemblyIds.Contains(x.Id)
+            && x.Status == PickingAssemblyStatus.InProgress).ToArray();
+        return await ReadDemandOwnersAsync(session, owners, [skuId], ct);
+    }
+
+    internal static async Task LoadPlansAsync(ApplicationDbContext db, IReadOnlyCollection<Guid> ids,
+        CancellationToken ct, Guid[]? demandSkus = null)
+    {
+        var missing = ids.ToHashSet();
+        foreach (var owner in db.PickingAssemblies.Local)
+            if (missing.Contains(owner.Id) && db.Entry(owner).Collection(x => x.PlanLines).IsLoaded)
+                missing.Remove(owner.Id);
+        if (missing.Count == 0) return;
+
+        var query = db.PickingAssemblies.Where(x => missing.Contains(x.Id));
+        if (demandSkus is not null)
+            query = query.Where(x => x.PlanLines.Any(p => demandSkus.Contains(p.StockKeepingUnitId)));
+        await query.Include(x => x.PlanLines).LoadAsync(ct);
     }
 
     internal static async Task<IReadOnlyList<PickingWorkState>> ReadDemandOwnersAsync(
-        ApplicationDbContext db, PickingAssembly[] owners, Guid[] skuIds, CancellationToken ct)
+        CommandExecutionStore.Session session, PickingAssembly[] owners, Guid[] skuIds, CancellationToken ct)
     {
         if (owners.Length == 0) return [];
-        var ids = owners.Select(x => x.Id).ToArray();
-        // Only active orders determine priority. Neither their contents nor the frozen snapshots are needed.
-        var queues = await db.PickingAssemblySourceLinks
-            .Where(x => ids.Contains(x.PickingAssemblyId) && x.DetachedAtUtc == null)
-            .Select(x => new { x.PickingAssemblyId, Queue = x.ShippingOrder!.Queue })
-            .ToArrayAsync(ct);
-        var byOwner = queues.ToLookup(x => x.PickingAssemblyId, x => x.Queue);
-        await db.PickingEntries.Where(x => ids.Contains(x.PickingAssemblyId)
-            && skuIds.Contains(x.StockKeepingUnitId)).LoadAsync(ct);
+        var db = session.Db;
+        var ids = owners.Select(x => x.Id).ToHashSet();
+        var priorities = session.DemandPriorities;
+        var missing = ids.Where(id => !priorities.ContainsKey(id)).ToArray();
+        if (missing.Length > 0)
+        {
+            var queues = await db.PickingAssemblySourceLinks
+                .Where(x => missing.Contains(x.PickingAssemblyId) && x.DetachedAtUtc == null)
+                .Select(x => new { x.PickingAssemblyId, Queue = x.ShippingOrder!.Queue })
+                .ToArrayAsync(ct);
+            var byOwner = queues.ToLookup(x => x.PickingAssemblyId, x => x.Queue);
+            foreach (var id in missing)
+                priorities[id] = byOwner[id].DefaultIfEmpty(ShippingOrderQueue.Unknown).MinBy(ShippingQueuePriority.Rank);
+        }
+
+        var incomplete = ids.Where(id => skuIds.Any(sku => !session.LoadedPickingEntries.Contains((id, sku)))).ToArray();
+        if (incomplete.Length > 0)
+        {
+            await db.PickingEntries.Where(x => incomplete.Contains(x.PickingAssemblyId)
+                && skuIds.Contains(x.StockKeepingUnitId)).LoadAsync(ct);
+            foreach (var id in incomplete)
+                foreach (var sku in skuIds)
+                    session.LoadedPickingEntries.Add((id, sku));
+        }
         var entries = db.PickingEntries.Local.Where(x => ids.Contains(x.PickingAssemblyId)
             && skuIds.Contains(x.StockKeepingUnitId)).ToLookup(x => x.PickingAssemblyId);
         return owners.Select(x => new PickingWorkState(x, entries[x.Id].ToArray(), null, [])
         {
-            PriorityQueue = byOwner[x.Id].DefaultIfEmpty(ShippingOrderQueue.Unknown).MinBy(ShippingQueuePriority.Rank)
+            PriorityQueue = priorities[x.Id]
         }).ToArray();
     }
 
@@ -250,11 +282,13 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
     public async Task<PickingRouteReservation?> FindRouteReservationAsync(
         ICommandExecutionContext context, Guid assemblyId, StockGroupKey group, CancellationToken ct)
     {
-        var db = Session(context).Db;
-        await db.PickingRouteReservations.Where(x => x.PickingAssemblyId == assemblyId
-            && x.WarehouseId == group.WarehouseId && x.StorageLocationId == group.StorageLocationId
-            && x.StockKeepingUnitId == group.StockKeepingUnitId && x.ExpirationDate == group.ExpirationDate)
-            .LoadAsync(ct);
+        var session = Session(context);
+        var db = session.Db;
+        if (!session.LoadedStock.Contains((group.WarehouseId, group.StockKeepingUnitId)))
+            await db.PickingRouteReservations.Where(x => x.PickingAssemblyId == assemblyId
+                && x.WarehouseId == group.WarehouseId && x.StorageLocationId == group.StorageLocationId
+                && x.StockKeepingUnitId == group.StockKeepingUnitId && x.ExpirationDate == group.ExpirationDate)
+                .LoadAsync(ct);
         return db.PickingRouteReservations.Local.SingleOrDefault(x => x.PickingAssemblyId == assemblyId
             && x.WarehouseId == group.WarehouseId && x.StorageLocationId == group.StorageLocationId
             && x.StockKeepingUnitId == group.StockKeepingUnitId && x.ExpirationDate == group.ExpirationDate);
@@ -263,9 +297,12 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
     public async Task<IReadOnlyList<PickingRouteReservation>> LoadOwnRouteReservationsAsync(
         ICommandExecutionContext context, Guid assemblyId, Guid skuId, CancellationToken ct)
     {
-        var db = Session(context).Db;
-        await db.PickingRouteReservations.Where(x => x.PickingAssemblyId == assemblyId
-            && x.StockKeepingUnitId == skuId).LoadAsync(ct);
+        var session = Session(context);
+        var db = session.Db;
+        var owner = db.PickingAssemblies.Local.FindEntry(assemblyId)?.Entity;
+        if (owner is null || !session.LoadedStock.Contains((owner.WarehouseId, skuId)))
+            await db.PickingRouteReservations.Where(x => x.PickingAssemblyId == assemblyId
+                && x.StockKeepingUnitId == skuId).LoadAsync(ct);
         return db.PickingRouteReservations.Local.Where(x => x.PickingAssemblyId == assemblyId
             && x.StockKeepingUnitId == skuId).ToArray();
     }

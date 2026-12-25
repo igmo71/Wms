@@ -38,12 +38,16 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
             await seed.SaveChangesAsync();
         }
 
-        var command = SelectionCommand(database);
+        var reads = new PickingReads();
+        var command = SelectionCommand(database.WithInterceptor(reads));
         var request = new SelectPickingSourceRequest(Guid.NewGuid(), owner.Id, owner.OperationalRevision,
             selected.Code, sku.Id, null, count, Worker);
         var choice = Value(await command.ExecuteAsync(request));
         Assert.Equal(PickingSourceSelectionState.Active, choice.State);
         Assert.Equal((decimal)count, choice.SelectedQuantity);
+        var stockReads = reads.Commands.Count(s => s.Contains("FROM [StockShortages]") && s.Contains("[FoundQuantity]"));
+        var priorities = reads.Commands.Count(s => s.Contains("FROM [PickingAssemblySourceLinks]") && s.Contains("[Queue]"));
+        Assert.Equal((1, 1), (stockReads, priorities));
         Assert.Equal(owner.OperationalRevision, choice.Revision);
         Assert.Equal(choice.SelectionId, Value(await command.ExecuteAsync(request)).SelectionId);
 
@@ -260,7 +264,7 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
         Assert.Fail("Изменение остатков не было обработано.");
     }
 
-    internal static SelectPickingSource SelectionCommand(SqlDatabase database)
+    internal static SelectPickingSource SelectionCommand(IDbContextFactory<ApplicationDbContext> database)
     {
         var assemblies = new PickingAssemblyStore(database);
         var stock = new StockAvailabilityStore(database);

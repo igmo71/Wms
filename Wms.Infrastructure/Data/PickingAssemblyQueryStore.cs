@@ -395,15 +395,16 @@ public sealed class PickingAssemblyQueryStore(
         ReadRouteLocationsAsync(((CommandExecutionStore.Session)session).Db, warehouseId, locationIds, ct);
 
     internal static async Task<IReadOnlyList<PickingRouteLocation>> ReadRouteLocationsAsync(
-        ApplicationDbContext db, Guid warehouseId, IReadOnlyCollection<Guid> locationIds, CancellationToken ct)
+        ApplicationDbContext db, Guid warehouseId, IReadOnlyCollection<Guid> locationIds, CancellationToken ct,
+        CommandExecutionStore.Session? session = null)
     {
         var ids = locationIds.Distinct().ToArray();
         if (ids.Length == 0) return [];
-        var counts = await ReadSkuCountsAsync(db, warehouseId, ids, ct);
-        var locations = await db.StorageLocations.AsNoTracking()
-            .Include(x => x.Zone).Include(x => x.Warehouse)
-            .Where(x => x.WarehouseId == warehouseId && ids.Contains(x.Id))
-            .ToArrayAsync(ct);
+        var counts = await ReadSkuCountsAsync(db, warehouseId, ids, ct, session);
+        var locations = session is null
+            ? await db.StorageLocations.AsNoTracking().Include(x => x.Zone).Include(x => x.Warehouse)
+                .Where(x => x.WarehouseId == warehouseId && ids.Contains(x.Id)).ToArrayAsync(ct)
+            : ids.Select(id => session.LockedStockLocations[id]).Where(x => x.WarehouseId == warehouseId).ToArray();
         return locations.Select(x => new PickingRouteLocation(x.Id, x.Code,
             x.Zone?.Type ?? ZoneType.Receiving,
             !x.IsFolder && !x.DeletionMark && x.Zone is { DeletionMark: false }
@@ -412,18 +413,25 @@ public sealed class PickingAssemblyQueryStore(
     }
 
     internal static async Task<Dictionary<Guid, int>> ReadSkuCountsAsync(ApplicationDbContext db,
-        Guid warehouseId, Guid[] ids, CancellationToken ct)
+        Guid warehouseId, Guid[] ids, CancellationToken ct, CommandExecutionStore.Session? session = null)
     {
+        var missing = session is null ? ids : ids.Except(session.LoadedBalanceLocations).ToArray();
         var query = db.InventoryBalances.Where(x => x.WarehouseId == warehouseId
-            && ids.Contains(x.StorageLocationId));
+            && missing.Contains(x.StorageLocationId));
         if (db.Database.CurrentTransaction is null)
             return await query.AsNoTracking().Where(x => x.Quantity > 0)
                 .GroupBy(x => x.StorageLocationId)
                 .Select(x => new { Id = x.Key, Count = x.Select(y => y.StockKeepingUnitId).Distinct().Count() })
                 .ToDictionaryAsync(x => x.Id, x => x.Count, ct);
-        await query.LoadAsync(ct);
+        if (missing.Length > 0)
+        {
+            await query.LoadAsync(ct);
+            if (session is not null)
+                session.LoadedBalanceLocations.UnionWith(missing.Where(session.LockedStockLocations.ContainsKey));
+        }
+        var requested = ids.ToHashSet();
         return db.InventoryBalances.Local.Where(x => x.WarehouseId == warehouseId
-                && ids.Contains(x.StorageLocationId) && x.Quantity > 0)
+                && requested.Contains(x.StorageLocationId) && x.Quantity > 0)
             .GroupBy(x => x.StorageLocationId)
             .ToDictionary(x => x.Key, x => x.Select(y => y.StockKeepingUnitId).Distinct().Count());
     }

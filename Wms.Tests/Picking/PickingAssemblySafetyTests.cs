@@ -1,9 +1,7 @@
 using System.Collections.Concurrent;
-using System.Data.Common;
 using System.Net;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Picking;
@@ -145,21 +143,6 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         var updated = await new PickingAssemblyStore(database).ReadAssemblyAsync(assembly.Id, default);
         Assert.True(updated!.OperationalRevision > read.OperationalRevision);
         Assert.Equal(4m, Assert.Single(updated.PlanLines).Quantity);
-    }
-
-    private sealed class PickingReads(Func<CancellationToken, Task>? afterHeader = null) : DbCommandInterceptor
-    {
-        public List<string> Commands { get; } = [];
-
-        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
-            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
-            CancellationToken cancellationToken = default)
-        {
-            Commands.Add(command.CommandText);
-            if (Commands.Count == 2 && afterHeader is not null)
-                await afterHeader(cancellationToken);
-            return result;
-        }
     }
 
     [Fact]

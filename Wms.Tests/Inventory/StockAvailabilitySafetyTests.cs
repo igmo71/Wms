@@ -19,6 +19,60 @@ public sealed class StockAvailabilitySafetyTests(SqlDatabase database)
     private const string ReserveCommand = "test.stock.reserve";
 
     [Fact]
+    public async Task Locked_stock_rebuilds_groups_from_current_rows_and_loads_missing_skus()
+    {
+        var (warehouse, cell, sku) = await SeedAsync();
+        var second = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
+        var owner = PickingAssembly(warehouse, UserId);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(owner, second, Balance(warehouse, cell, second.Id, 7));
+            await seed.SaveChangesAsync();
+        }
+
+        var sessions = new CommandExecutionStore(database);
+        var stock = new StockAvailabilityStore(database);
+        var assemblies = new PickingAssemblyStore(database);
+        var supply = Supply(database);
+        var now = DateTimeOffset.UtcNow;
+        await using (var session = await sessions.OpenSessionAsync(default))
+        {
+            Success(await supply.LockSkusAsync(session, warehouse, [sku, second.Id], default));
+            Assert.Equal(10m, Assert.Single(await stock.ReadSkuAsync(session, warehouse, sku, default)).AvailableQuantity);
+            var route = Value(PickingRouteReservation.Create(owner.Id, warehouse, cell, sku, null, 2));
+            var reservation = Reservation(warehouse, cell, sku, owner.Id, Guid.NewGuid(), 3);
+            var shortage = Value(StockShortage.Report(Guid.NewGuid(), warehouse, cell, sku, null,
+                owner.Id, 10, 9, null, UserId, now));
+            session.Stage(route);
+            session.Stage(reservation);
+            session.Stage(shortage);
+            var batch = await stock.ReadSkusAsync(session, warehouse, [sku, second.Id], default);
+            Assert.Equal(7m, batch.Single(x => x.Group.StockKeepingUnitId == second.Id).AvailableQuantity);
+            Assert.Equal(4m, batch.Single(x => x.Group.StockKeepingUnitId == sku).AvailableQuantity);
+            assemblies.RemoveRouteReservation(session, route);
+            Success(reservation.Complete(now.AddMinutes(1)));
+            Success(shortage.Resolve(UserId, now.AddMinutes(1), "Проверено"));
+            var date = new DateOnly(2031, 1, 2);
+            var added = Value(InventoryBalance.Create(Guid.NewGuid(), warehouse, cell, sku, 4, now, date));
+            session.Stage(added);
+            var changed = await stock.ReadSkuAsync(session, warehouse, sku, default);
+            Assert.Equal(10m, changed.Single(x => x.Group.ExpirationDate is null).AvailableQuantity);
+            Assert.Equal(4m, changed.Single(x => x.Group.ExpirationDate == date).AvailableQuantity);
+            Value(added.Adjust(-4, now.AddMinutes(2)));
+            Assert.Equal(0m, (await stock.ReadSkuAsync(session, warehouse, sku, default))
+                .Single(x => x.Group.ExpirationDate == date).AccountingQuantity);
+            Value(added.Adjust(2, now.AddMinutes(3)));
+            session.Stage(Value(StorageLocationLock.CreateForPicking(cell, owner.Id, now, UserId)));
+            var held = await stock.ReadSkuAsync(session, warehouse, sku, default);
+            Assert.All(held, x => Assert.Equal(0m, x.AvailableQuantity));
+            Assert.Equal(2m, held.Single(x => x.Group.ExpirationDate == date).AvailableForNewPick(owner.Id));
+        }
+        await using var next = await sessions.OpenSessionAsync(default);
+        Success(await supply.LockSkusAsync(next, warehouse, [sku], default));
+        Assert.Equal(10m, Assert.Single(await stock.ReadSkuAsync(next, warehouse, sku, default)).AvailableQuantity);
+    }
+
+    [Fact]
     public async Task Dates_shortages_and_own_reservations_are_accounted_separately()
     {
         var (warehouseId, locationId, skuId) = await SeedAsync();

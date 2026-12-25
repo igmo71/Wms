@@ -459,8 +459,7 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
         if (db.Database.CurrentTransaction is null)
             throw new InvalidOperationException("Остатки для пересчёта подпитки читаются в транзакции команды.");
 
-        var locations = session.StockScopeLocked ? session.LockedStockLocations.Keys.ToHashSet() : null;
-        return await ReadLocationsCoreAsync(db, warehouseId, availability, ct, locations);
+        return await ReadLocationsCoreAsync(db, warehouseId, availability, ct, session);
     }
 
     public async Task<IReadOnlyList<ReplenishmentLocation>> ReadLocationsAsync(
@@ -549,22 +548,24 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
 
     private static async Task<IReadOnlyList<ReplenishmentLocation>> ReadLocationsCoreAsync(
         ApplicationDbContext db, Guid warehouseId, IReadOnlyList<StockAvailability> availability,
-        CancellationToken ct, IReadOnlySet<Guid>? lockedLocationIds = null)
+        CancellationToken ct, CommandExecutionStore.Session? session = null)
     {
         var stock = availability.Where(x => x.Group.WarehouseId == warehouseId).ToArray();
         var stockLocationIds = stock.Where(x => x.AccountingQuantity > 0 || x.ReservedQuantity > 0 || x.BlockedQuantity > 0)
             .Select(x => x.Group.StorageLocationId).Distinct();
-        if (lockedLocationIds is not null)
-            stockLocationIds = stockLocationIds.Concat(lockedLocationIds).Distinct();
+        if (session is { StockScopeLocked: true })
+            stockLocationIds = stockLocationIds.Concat(session.LockedStockLocations.Keys).Distinct();
         var locationIds = stockLocationIds.ToArray();
         HashSet<Guid>? heldLocations = null;
         var relevantSkusByLocation = stock.Where(x => x.AccountingQuantity > 0)
             .ToLookup(x => x.Group.StorageLocationId, x => x.Group.StockKeepingUnitId);
-        var counts = await PickingAssemblyQueryStore.ReadSkuCountsAsync(db, warehouseId, locationIds, ct);
+        var counts = await PickingAssemblyQueryStore.ReadSkuCountsAsync(db, warehouseId, locationIds, ct, session);
         HashSet<Guid>? committed = null;
         if (db.Database.CurrentTransaction is not null)
         {
-            await db.StorageLocationLocks.Where(x => locationIds.Contains(x.StorageLocationId)).LoadAsync(ct);
+            var unlocked = locationIds.Where(id => session?.LockedStockLocations.ContainsKey(id) != true).ToArray();
+            if (unlocked.Length > 0)
+                await db.StorageLocationLocks.Where(x => unlocked.Contains(x.StorageLocationId)).LoadAsync(ct);
             heldLocations = db.StorageLocationLocks.Local.Select(x => x.StorageLocationId).ToHashSet();
             await db.PickingReservations.Where(x => x.WarehouseId == warehouseId
                 && locationIds.Contains(x.StorageLocationId) && x.CompletedAtUtc == null).LoadAsync(ct);

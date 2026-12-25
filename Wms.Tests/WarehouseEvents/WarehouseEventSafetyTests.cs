@@ -3,6 +3,8 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Wms.Application.CommandExecution;
+using Wms.Application.Picking;
+using static Wms.Tests.Picking.PickingSourceSelectionSafetyTests;
 using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Data;
@@ -22,6 +24,50 @@ public sealed class WarehouseEventSafetyTests : IAsyncLifetime
 
     public Task InitializeAsync() => _database.InitializeAsync();
     public Task DisposeAsync() => _database.DisposeAsync();
+
+    [Fact]
+    public async Task Last_unit_is_reserved_once_when_two_pickers_race_the_supply_worker()
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Last unit" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "SKU" };
+        var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
+        var shelf = Location(warehouse.Id, zone, 1);
+        var reserve = Zone(warehouse.Id, "RES", ZoneType.Reserve);
+        var pallet = Location(warehouse.Id, reserve, 1);
+        var (first, source) = ActiveAssembly(warehouse.Id, sku.Id, 1);
+        var (second, otherSource) = ReadyAssembly(warehouse.Id, sku.Id, 1, "other-picker");
+        Success(second.CompleteStart(DateTimeOffset.UtcNow.AddMinutes(1)));
+        var fact = new WarehouseEvent("test.stock.changed", warehouse.Id, sku.Id,
+            "test.stock.changed", Worker, Guid.NewGuid(), shelf.Id, _clock.GetUtcNow(),
+            [WarehouseEventPublisher.PickingSupplyHandler]);
+        await using (var seed = _database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, sku, zone, shelf, reserve, pallet, first, source, second, otherSource, fact,
+                Balance(warehouse.Id, shelf.Id, sku.Id, 1), Balance(warehouse.Id, pallet.Id, sku.Id, 10));
+            await seed.SaveChangesAsync();
+        }
+
+        var select = SelectionCommand(_database);
+        SelectPickingSourceRequest Request(PickingAssembly owner) => new(Guid.NewGuid(), owner.Id,
+            owner.OperationalRevision, shelf.Code, sku.Id, null, 1, owner.ResponsibleUserId);
+        var winningRequest = Request(first);
+        var winner = select.ExecuteAsync(winningRequest);
+        var loser = select.ExecuteAsync(Request(second));
+        var background = Processor(new PickingSupplyEventHandler(Supply(_database, _clock))).ExecuteAsync(default);
+        await Task.WhenAll(winner, loser, background);
+        Assert.True(Value(await background));
+        Error(await loser, OperationErrorType.Conflict);
+        Assert.Equal(Value(await winner).SelectionId, Value(await select.ExecuteAsync(winningRequest)).SelectionId);
+        await using var verify = _database.CreateDbContext();
+        var row = await verify.PickingRouteReservations.SingleAsync();
+        Assert.Equal(first.Id, row.PickingAssemblyId);
+        Assert.Equal(1m, row.Quantity);
+        Assert.Equal(first.Id, (await verify.PickingSourceSelections.SingleAsync()).PickingAssemblyId);
+        var task = await verify.ReplenishmentTasks.Include(x => x.Contributions).SingleAsync();
+        Assert.Equal(1m, task.OrderedQuantity);
+        Assert.Equal(second.Id, Assert.Single(task.Contributions).PickingAssemblyId);
+        Assert.NotNull((await ReadProcessingAsync(fact.Id, WarehouseEventPublisher.PickingSupplyHandler)).ProcessedAtUtc);
+    }
 
     [Fact]
     public async Task Failure_after_prepared_reserve_rolls_back_supply_and_retries_with_current_stock()
