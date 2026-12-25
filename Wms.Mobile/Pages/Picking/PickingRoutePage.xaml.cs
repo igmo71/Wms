@@ -145,7 +145,7 @@ public partial class PickingRoutePage : ContentPage
             var pallet = step?.DirectPalletPick == true;
             var detail = pallet ? string.Join(" · ", new[] { expiry, "снять весь поддон" }.Where(x => x.Length > 0)) : expiry;
             return new(skuId, step?.LocationCode, pallet, isCurrent, sku?.Name ?? sku?.Code ?? skuId.ToString(),
-                $"План {plan} {sku?.Unit ?? "—"}", $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
+                PickingQuantityText.Format($"План {plan}", sku?.Unit), $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
                 factMatches ? $"Факт ✓ {fact}" : $"Факт {fact}",
                 step?.Quantity, detail)
             {
@@ -371,7 +371,7 @@ public partial class PickingRoutePage : ContentPage
 
 public sealed record PickingRouteRow(Guid SkuId, string? LocationCode,
     bool DirectPalletPick, bool IsCurrent, string Heading,
-    string PlanText, string ReservedText, string FactText,
+    FormattedString PlanFormattedText, string ReservedText, string FactText,
     decimal? Quantity, string Detail)
 {
     public string StepQuantity => Quantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;

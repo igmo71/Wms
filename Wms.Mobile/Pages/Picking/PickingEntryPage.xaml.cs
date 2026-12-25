@@ -152,7 +152,7 @@ public partial class PickingEntryPage : ContentPage
         SkuLabel.Text = sku?.Name ?? sku?.Code ?? _skuId.ToString();
         SkuCodeLabel.Code = sku?.Code;
         var unit = sku?.Unit ?? "—";
-        PlanLabel.Text = sku is null ? $"— {unit}" : $"{sku.PlannedQuantity:0.###} {unit}";
+        PlanLabel.FormattedText = PickingQuantityText.Format(sku is null ? "—" : $"{sku.PlannedQuantity:0.###}", unit);
         FactLabel.Text = sku is null ? "—" : $"{sku.ConfirmedQuantity:0.###}";
         var receivingQuantity = sku?.ReceivingAccountingQuantity ?? 0;
         ReceivingStockLabel.Text = $"Ожидает размещения {receivingQuantity:0.###}";
@@ -176,7 +176,8 @@ public partial class PickingEntryPage : ContentPage
         ReturnPalletButton.IsEnabled = canInteract;
         ShortageHintLabel.IsVisible = _selection is not null;
         SelectedQuantityLabel.IsVisible = _selection is not null;
-        SelectedQuantityLabel.Text = _selection is { } selected ? $"Закреплено для отбора {selected.SelectedQuantity:0.###} {unit}" : string.Empty;
+        SelectedQuantityLabel.FormattedText = _selection is { } selected
+            ? PickingQuantityText.Format($"Закреплено для отбора {selected.SelectedQuantity:0.###}", unit) : null;
         SelectQuantityButton.IsVisible = _selection is { } accepted && _source is { FromReserve: false } shelf
             && shelf.MaximumQuantity > accepted.SelectedQuantity;
         SelectQuantityButton.IsEnabled = canInteract;
@@ -191,10 +192,10 @@ public partial class PickingEntryPage : ContentPage
             ? _source?.SuggestedQuantity ?? _recommendedQuantity : null;
         var scannedOtherAddress = _source is not null
             && !string.Equals(_source.LocationCode, _recommendedCode, StringComparison.OrdinalIgnoreCase);
-        var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###} {sku?.Unit}".TrimEnd() : string.Empty;
-        RecommendedTakeLabel.Text = takeText;
+        var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
+        RecommendedTakeLabel.FormattedText = takeQuantity.HasValue ? PickingQuantityText.Format(takeText, sku?.Unit) : null;
         RecommendedTakeLabel.IsVisible = takeQuantity.HasValue && !scannedOtherAddress;
-        ScannedTakeLabel.Text = takeText;
+        ScannedTakeLabel.FormattedText = takeQuantity.HasValue ? PickingQuantityText.Format(takeText, sku?.Unit) : null;
         ScannedTakeLabel.IsVisible = takeQuantity.HasValue && scannedOtherAddress;
         if (_returnEntry is { } entry)
         {

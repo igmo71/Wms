@@ -56,7 +56,7 @@
                                             <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
                                         </VerticalStackLayout>
                                         <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                            <Label Text="{Binding PlanText}" HorizontalTextAlignment="End"
+                                            <Label FormattedText="{Binding PlanFormattedText}" HorizontalTextAlignment="End"
                                                    MaxLines="1" LineBreakMode="NoWrap" />
                                             <HorizontalStackLayout Spacing="3" HorizontalOptions="End">
                                                 <Label Text="{Binding ReservedText}" HorizontalTextAlignment="End"

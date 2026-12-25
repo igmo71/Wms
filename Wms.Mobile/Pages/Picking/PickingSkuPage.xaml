@@ -49,7 +49,7 @@
                                         <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" TextColor="#505050" />
                                     </VerticalStackLayout>
                                     <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                        <Label Text="{Binding PlanText}" TextColor="#202124"
+                                        <Label FormattedText="{Binding PlanFormattedText}" TextColor="#202124"
                                                HorizontalTextAlignment="End" />
                                         <HorizontalStackLayout HorizontalOptions="End" Spacing="3">
                                             <Label Text="Резерв" TextColor="#202124" />

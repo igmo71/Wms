@@ -466,7 +466,7 @@ public sealed record PickingSkuPlanRow(Guid SkuId, string Name, string? SkuCode,
     public bool HasActions => CanViewStock || Replenishment.IsVisible;
     public bool HasFooter => HasActions || HasEntries;
     public double FooterColumnSpacing => HasActions && HasEntries ? 6 : 0;
-    public string PlanText => $"План {PlannedQuantity:0.###} {Unit ?? "—"}";
+    public FormattedString PlanFormattedText => PickingQuantityText.Format($"План {PlannedQuantity:0.###}", Unit);
     public bool HasStock => Stock is not null;
     public bool HasReserveStock => Stock is { Reserve.Quantity: > 0 };
     public bool HasExpiredStorageStock => Stock?.Storage.HasExpiredStock == true;
