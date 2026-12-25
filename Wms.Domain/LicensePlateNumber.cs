@@ -64,7 +64,7 @@ public sealed class LicensePlateNumber
         if (string.IsNullOrWhiteSpace(userId) || cancelledAtUtc == default)
             return OperationError.Invalid("Для отмены LPN обязательны пользователь и время.");
         if (!canManage && !string.Equals(ResponsibleUserId, userId, StringComparison.Ordinal))
-            return OperationError.Conflict("Отменить LPN может ответственный сотрудник или менеджер.");
+            return OperationError.Conflict("На ТСД отменить LPN может только ответственный сотрудник.");
 
         Status = LicensePlateNumberStatus.Cancelled;
         CancelledBy = userId.Trim();
@@ -75,9 +75,9 @@ public sealed class LicensePlateNumber
 
     public OperationResult SetReceivingItem(
         Guid stockKeepingUnitId, DateOnly? expirationDate, decimal quantity,
-        string userId, DateTimeOffset occurredAtUtc, bool canManage)
+        string userId, DateTimeOffset occurredAtUtc)
     {
-        var access = ValidateEditing(userId, canManage);
+        var access = ValidateEditing(userId, canManage: false);
         if (!access.IsSuccess)
             return access;
         if (stockKeepingUnitId == Guid.Empty)
@@ -113,9 +113,9 @@ public sealed class LicensePlateNumber
     }
 
     public OperationResult ClearReceivingItem(
-        long expectedRevision, string userId, DateTimeOffset occurredAtUtc, bool canManage)
+        long expectedRevision, string userId, DateTimeOffset occurredAtUtc)
     {
-        var access = ValidateEditing(userId, canManage);
+        var access = ValidateEditing(userId, canManage: false);
         if (!access.IsSuccess)
             return access;
         if (OperationalRevision != expectedRevision)
@@ -263,6 +263,6 @@ public sealed class LicensePlateNumber
             return OperationError.Invalid("Пользователь изменения LPN не определён.");
         return canManage || string.Equals(ResponsibleUserId, userId, StringComparison.Ordinal)
             ? OperationResult.Success()
-            : OperationError.Conflict("Изменять LPN может ответственный сотрудник или менеджер.");
+            : OperationError.Conflict("На ТСД изменять LPN может только ответственный сотрудник.");
     }
 }

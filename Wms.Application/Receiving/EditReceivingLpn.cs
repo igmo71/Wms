@@ -6,7 +6,7 @@ namespace Wms.Application.Receiving;
 
 public sealed record EditReceivingLpnRequest(
     Guid RequestId, Guid OrderId, Guid LpnId, Guid SkuId,
-    decimal Quantity, DateOnly? ExpirationDate, string UserId);
+    decimal Quantity, DateOnly? ExpirationDate, string UserId, long ExpectedRevision);
 
 public sealed class EditReceivingLpn(
     CommandExecutor executor, IReceivingWorkStore store,
@@ -18,12 +18,12 @@ public sealed class EditReceivingLpn(
         EditReceivingLpnRequest request, CancellationToken ct = default)
     {
         if (request is null || request.OrderId == Guid.Empty || request.LpnId == Guid.Empty
-            || request.SkuId == Guid.Empty)
+            || request.SkuId == Guid.Empty || request.ExpectedRevision <= 0)
             return Task.FromResult<OperationResult<Guid>>(
-                OperationError.Invalid("Ордер, LPN и SKU обязательны."));
+                OperationError.Invalid("Ордер, LPN и SKU обязательны. Укажите версию LPN."));
 
         var hash = CommandExecutor.ComputeHash(FormattableString.Invariant(
-            $"{request.OrderId:N}:{request.LpnId:N}:{request.SkuId:N}:{request.Quantity}:{request.ExpirationDate:yyyy-MM-dd}"));
+            $"{request.OrderId:N}:{request.LpnId:N}:{request.SkuId:N}:{request.Quantity}:{request.ExpirationDate:yyyy-MM-dd}:{request.ExpectedRevision}"));
         return executor.ExecuteAsync(CommandType, request.RequestId, hash, request.UserId,
             async (session, operationCt) =>
             {
@@ -31,14 +31,14 @@ public sealed class EditReceivingLpn(
                     request.UserId, operationCt);
                 if (!access.IsSuccess)
                     return access.Error!;
-                var canManage = (await permission.RequireManagerAsync(
-                    request.UserId, operationCt)).IsSuccess;
                 var order = await store.LoadCycleOrderAsync(session, request.OrderId, operationCt, request.SkuId);
                 if (order is null)
                     return OperationError.NotFound("Приходный ордер не найден.");
                 var lpn = await store.LoadLpnAsync(session, request.LpnId, operationCt);
                 if (lpn is null)
                     return OperationError.NotFound("LPN не найден.");
+                if (lpn.OperationalRevision != request.ExpectedRevision)
+                    return OperationError.Conflict("LPN изменился. Обновите его перед сохранением.");
                 var sku = await store.LoadSkuAsync(session, request.SkuId, operationCt);
                 if (sku is null)
                     return OperationError.NotFound("SKU не найден.");
@@ -54,7 +54,7 @@ public sealed class EditReceivingLpn(
                     && expirationDate < DateOnly.FromDateTime(now.UtcDateTime))
                     return OperationError.Invalid("Срок годности не может быть раньше сегодняшней даты.");
                 var changed = order.EditReceivingLpn(lpn, request.SkuId,
-                    request.ExpirationDate, request.Quantity, request.UserId, now, canManage);
+                    request.ExpirationDate, request.Quantity, request.UserId, now);
                 if (!changed.IsSuccess)
                     return changed.Error!;
                 var activeItem = lpn.Items.Single(x => !x.IsDeleted);

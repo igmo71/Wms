@@ -7,7 +7,7 @@ using Wms.Domain;
 namespace Wms.Application.Receiving;
 
 public sealed record CompleteReceivingOrderRequest(
-    Guid RequestId, Guid OrderId, string UserId, bool FromWeb = false);
+    Guid RequestId, Guid OrderId, string UserId);
 
 public sealed class CompleteReceivingOrder(
     CommandExecutor executor, IReceivingWorkStore store,
@@ -16,25 +16,33 @@ public sealed class CompleteReceivingOrder(
 {
     private const string CommandType = "receiving.order.complete-cycle";
 
-    public Task<OperationResult<Guid>> ExecuteAsync(
+    public async Task<OperationResult<Guid>> ExecuteAsync(
         CompleteReceivingOrderRequest request, CancellationToken ct = default)
+    {
+        var access = await permission.RequireOperatorAsync(request?.UserId, ct);
+        if (!access.IsSuccess) return access.Error!;
+        return await ExecuteCoreAsync(request!, canManage: false, ct);
+    }
+
+    public async Task<OperationResult<Guid>> ExecuteFromWebAsync(
+        CompleteReceivingOrderRequest request, CancellationToken ct = default)
+    {
+        var access = await permission.RequireManagerAsync(request?.UserId, ct);
+        if (!access.IsSuccess) return access.Error!;
+        return await ExecuteCoreAsync(request!, canManage: true, ct);
+    }
+
+    private Task<OperationResult<Guid>> ExecuteCoreAsync(
+        CompleteReceivingOrderRequest request, bool canManage, CancellationToken ct)
     {
         if (request is null || request.OrderId == Guid.Empty)
             return Task.FromResult<OperationResult<Guid>>(
                 OperationError.Invalid("Приходный ордер обязателен."));
 
-        var hash = CommandExecutor.ComputeHash(request.OrderId.ToString("N"));
+        var hash = CommandExecutor.ComputeHash($"{request.OrderId:N}:{canManage}");
         return executor.ExecuteAsync(CommandType, request.RequestId, hash, request.UserId,
             async (session, operationCt) =>
             {
-                var access = request.FromWeb
-                    ? await permission.RequireManagerAsync(request.UserId, operationCt)
-                    : await permission.RequireOperatorAsync(request.UserId, operationCt);
-                if (!access.IsSuccess)
-                    return access.Error!;
-                var canManage = (await permission.RequireManagerAsync(
-                    request.UserId, operationCt)).IsSuccess;
-
                 var inputs = await store.LoadCycleInputsAsync(request.OrderId, operationCt);
                 if (inputs is null)
                     return OperationError.NotFound("Приходный ордер не найден.");

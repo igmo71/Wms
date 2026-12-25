@@ -217,7 +217,12 @@ public sealed partial class ReceivingCycleWorkTests
         Error(await series.CloseAsync(excess, "first"), OperationErrorType.Conflict);
         var ordinary = await series.PrepareLpnAsync(2, "first", series.Skus[1], 1);
         Assert.False(Value(await series.CloseAsync(ordinary, "first")).ManagerException);
-        var accepted = Value(await series.CloseAsync(excess, "manager"));
+        Error(await series.CloseAsync(excess, "manager"), OperationErrorType.Conflict);
+        var web = new CloseReceivingLpn(new CommandExecutor(new CommandExecutionStore(database)),
+            new ReceivingWorkStore(database), new PostInventoryMovement.Handler(new InventoryPostingStore()),
+            new WarehousePermission(new SeriesPermissions()), TimeProvider.System);
+        var accepted = Value(await web.ExecuteFromWebAsync(new CloseReceivingLpnCommand(
+            Guid.NewGuid(), series.OrderId, excess, "manager", 2)));
         Assert.True(accepted.ManagerException);
         Assert.Equal(81m, accepted.TotalFact);
         Assert.Single(series.Reader.Calls);
@@ -227,6 +232,69 @@ public sealed partial class ReceivingCycleWorkTests
         await using var verify = database.CreateDbContext();
         Assert.Equal(80m, (await verify.InventoryMovements.SingleAsync(x => x.LicensePlateNumberId == first)).Quantity);
         Assert.Equal(3, await verify.InventoryMovements.CountAsync(x => x.WarehouseId == series.Warehouse));
+    }
+
+    [Fact]
+    public async Task Extra_manager_role_does_not_override_mobile_participation_ownership_or_plan()
+    {
+        var series = await PrepareAsync(labelCount: 2);
+        Value(await series.JoinAsync("first"));
+        Error(await series.CompleteAsync("manager"), OperationErrorType.Conflict);
+        Value(await series.JoinAsync("manager", selectLocation: false));
+        var sku = series.Skus[0];
+        var id = await series.PrepareLpnAsync(0, "first", sku, 1);
+        var executor = new CommandExecutor(new CommandExecutionStore(database));
+        var store = new ReceivingWorkStore(database);
+        var roles = new WarehousePermission(new SeriesPermissions());
+        var edit = new EditReceivingLpn(executor, store, roles, TimeProvider.System);
+        var clear = new ClearReceivingLpnItem(executor, store, roles, TimeProvider.System);
+        var cancel = new CancelReceivingLpn(executor, store, roles, TimeProvider.System);
+
+        Error(await edit.ExecuteAsync(new(Guid.NewGuid(), series.OrderId, id, sku, 2, null, "manager", 2)),
+            OperationErrorType.Conflict);
+        Error(await clear.ExecuteAsync(new(Guid.NewGuid(), series.OrderId, id, 2, "manager")),
+            OperationErrorType.Conflict);
+        Error(await cancel.ExecuteAsync(new(Guid.NewGuid(), series.OrderId, id, "manager", 2)),
+            OperationErrorType.Conflict);
+        Error(await series.CloseAsync(id, "manager"), OperationErrorType.Conflict);
+        var own = await series.PrepareLpnAsync(1, "manager", sku, 2);
+        Error(await series.CloseAsync(own, "manager"), OperationErrorType.Conflict);
+        Assert.Equal(1m, Value(await series.CloseAsync(id, "first")).TotalFact);
+        await using var verify = database.CreateDbContext();
+        Assert.Single(await verify.InventoryMovements.Where(x => x.WarehouseId == series.Warehouse).ToListAsync());
+        Assert.Equal(LicensePlateNumberStatus.Open,
+            (await verify.LicensePlateNumbers.SingleAsync(x => x.Id == own)).Status);
+    }
+
+    [Fact]
+    public async Task Web_cancellation_of_empty_lpn_requires_manager_and_reason_and_replays_once()
+    {
+        var series = await PrepareAsync();
+        Value(await series.JoinAsync("first"));
+        var executor = new CommandExecutor(new CommandExecutionStore(database));
+        var store = new ReceivingWorkStore(database);
+        var roles = new WarehousePermission(new SeriesPermissions());
+        var id = Value(await new OpenReceivingLpn(executor, store, roles, TimeProvider.System)
+            .ExecuteAsync(new(Guid.NewGuid(), series.OrderId, series.Labels[0], "first")));
+        var cancel = new CancelReceivingLpn(executor, store, roles, TimeProvider.System);
+        var request = new CancelReceivingLpnRequest(Guid.NewGuid(), series.OrderId, id, "manager", 1);
+        const string reason = "Смена завершена";
+        Error(await cancel.ExecuteFromWebAsync(request with { UserId = "first" }, reason), OperationErrorType.Conflict);
+        Error(await cancel.ExecuteFromWebAsync(request, "  "), OperationErrorType.Invalid);
+        Error(await cancel.ExecuteFromWebAsync(request with { ExpectedRevision = 2 }, reason), OperationErrorType.Conflict);
+        Assert.Equal(id, Value(await cancel.ExecuteFromWebAsync(request, reason)));
+        Assert.Equal(id, Value(await cancel.ExecuteFromWebAsync(request, reason)));
+        Error(await cancel.ExecuteFromWebAsync(request, "Другая причина"), OperationErrorType.Conflict);
+        Error(await cancel.ExecuteAsync(request), OperationErrorType.Conflict);
+        Value(await series.CompleteAsync());
+        await using var verify = database.CreateDbContext();
+        var lpn = await verify.LicensePlateNumbers.SingleAsync(x => x.Id == id);
+        Assert.Equal(LicensePlateNumberStatus.Cancelled, lpn.Status);
+        Assert.Equal("manager", lpn.CancelledBy);
+        Assert.False(await verify.InventoryMovements.AnyAsync(x => x.LicensePlateNumberId == id));
+        var audit = await verify.WarehouseAuditEvents.SingleAsync(x => x.RequestId == request.RequestId);
+        using var values = JsonDocument.Parse(audit.AfterValuesJson!);
+        Assert.Equal(reason, values.RootElement.GetProperty("Reason").GetString());
     }
 
     private async Task<ReceivingSeries> PrepareAsync(int documentCount = 1, int skuCount = 1,
@@ -282,7 +350,7 @@ public sealed partial class ReceivingCycleWorkTests
             var id = Value(await new OpenReceivingLpn(Executor, Store, Permission, TimeProvider.System)
                 .ExecuteAsync(new OpenReceivingLpnRequest(Guid.NewGuid(), OrderId, Labels[index], user)));
             Value(await new EditReceivingLpn(Executor, Store, Permission, TimeProvider.System)
-                .ExecuteAsync(new EditReceivingLpnRequest(Guid.NewGuid(), OrderId, id, sku, quantity, null, user)));
+                .ExecuteAsync(new EditReceivingLpnRequest(Guid.NewGuid(), OrderId, id, sku, quantity, null, user, 1)));
             return id;
         }
 
@@ -292,7 +360,7 @@ public sealed partial class ReceivingCycleWorkTests
             var executor = reads is null ? Executor
                 : new CommandExecutor(new CommandExecutionStore(Database.WithInterceptor(reads)));
             return new CloseReceivingLpn(executor, Store, new PostInventoryMovement.Handler(new InventoryPostingStore()),
-                Permission, TimeProvider.System).ExecuteAsync(new CloseReceivingLpnCommand(Guid.NewGuid(), OrderId, id, user));
+                Permission, TimeProvider.System).ExecuteAsync(new CloseReceivingLpnCommand(Guid.NewGuid(), OrderId, id, user, 2));
         }
     }
 

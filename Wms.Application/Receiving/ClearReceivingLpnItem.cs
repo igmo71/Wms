@@ -30,8 +30,6 @@ public sealed class ClearReceivingLpnItem(
                     request.UserId, operationCt);
                 if (!access.IsSuccess)
                     return access.Error!;
-                var canManage = (await permission.RequireManagerAsync(
-                    request.UserId, operationCt)).IsSuccess;
                 var order = await store.LoadCycleOrderAsync(session, request.OrderId, operationCt);
                 if (order is null)
                     return OperationError.NotFound("Приходный ордер не найден.");
@@ -45,7 +43,7 @@ public sealed class ClearReceivingLpnItem(
                 };
                 var now = clock.GetUtcNow();
                 var changed = order.ClearReceivingLpnItem(lpn, request.ExpectedRevision,
-                    request.UserId, now, canManage);
+                    request.UserId, now);
                 if (!changed.IsSuccess)
                     return changed.Error!;
                 var audit = ReceivingWorkAudit.Create("receiving.lpn.item.cleared", now,

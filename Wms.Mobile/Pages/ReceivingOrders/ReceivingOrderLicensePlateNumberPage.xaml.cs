@@ -13,6 +13,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private readonly MobileReceivingOrderClient _orders;
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly IServiceProvider _services;
+    private readonly MobileWarehouseSelection _selection;
     private ReceivingOrderReceivingProcess _process = null!;
     private MobileReceivingWorkOrderResponse? _order;
     private MobileReceivingWorkOrderResponse? _suppliedOrder;
@@ -25,15 +26,16 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private bool _visible;
     private bool _busy;
     private bool _searchBusy;
-    private bool _closeAfterSave;
+    private long? _closeAfterSaveRevision;
     private int _searchVersion;
     private long _scanGeneration;
 
     public ReceivingOrderLicensePlateNumberPage(MobileReceivingOrderClient orders,
-        IOperationalBarcodeScanner scanner, IServiceProvider services)
+        IOperationalBarcodeScanner scanner, IServiceProvider services, MobileWarehouseSelection selection)
     {
         InitializeComponent();
         _orders = orders;
+        _selection = selection;
         _scanner = scanner;
         _services = services;
         BindingContext = this;
@@ -43,6 +45,10 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     public IReadOnlyList<ReceivingSkuChoiceRow> CandidateRows { get; private set; } = [];
     private MobileReceivingWorkLpnResponse? Lpn =>
         _order?.Lpns.SingleOrDefault(x => x.Id == _lpnId);
+
+    private bool CanEdit => _order?.IsParticipant == true
+        && Lpn is { Status: MobileLicensePlateNumberStatus.Open, ResponsibleUserId: { } owner }
+        && owner == _selection.CurrentUserId;
 
     public void Show(Guid orderId, Guid lpnId, ReceivingOrderReceivingProcess process,
         Guid? selectedSkuId = null, MobileReceivingWorkOrderResponse? suppliedOrder = null)
@@ -56,7 +62,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         _catalogSearch = false;
         _showMatchedSkus = false;
         SkuSearch.Text = string.Empty;
-        _closeAfterSave = false;
+        _closeAfterSaveRevision = null;
         ChoicePanel.IsVisible = false;
     }
 
@@ -147,8 +153,12 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             _selectedSkuId = item.SkuId;
         else if (_selectedSkuId is Guid selected && order.Items.All(x => x.SkuId != selected))
             _selectedSkuId = null;
-        var editable = lpn.Status == MobileLicensePlateNumberStatus.Open
-            && order.IsParticipant;
+        var editable = CanEdit;
+        if (!editable && lpn.Items.Count == 0) _selectedSkuId = null;
+        OwnerHintLabel.IsVisible = !editable && lpn.Status == MobileLicensePlateNumberStatus.Open;
+        OwnerHintLabel.Text = string.IsNullOrWhiteSpace(lpn.ResponsibleUserName)
+            ? "LPN доступен только для просмотра."
+            : $"Только просмотр. Ответственный — {lpn.ResponsibleUserName}.";
         ScanHintLabel.IsVisible = editable && _selectedSkuId is null;
         ActionsGrid.IsVisible = editable;
         ChoicePanel.IsVisible = editable && _selectedSkuId is null;
@@ -161,9 +171,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         var sku = _order?.Items.FirstOrDefault(x => x.SkuId == _selectedSkuId);
         EditorPanel.IsVisible = sku is not null;
-        var canEditSku = sku is not null
-            && Lpn?.Status == MobileLicensePlateNumberStatus.Open
-            && _order?.IsParticipant == true;
+        var canEditSku = sku is not null && CanEdit;
         ClearSkuButton.IsVisible = canEditSku;
         CloseButton.IsVisible = canEditSku;
         var isOrderSkuList = ChoicePanel.IsVisible && !_catalogSearch;
@@ -193,6 +201,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         UnitLabel.Text = sku.UnitOfMeasure ?? "—";
         QuantityEntry.Text = item?.Quantity.ToString("0.###", CultureInfo.CurrentCulture);
         ExpirationPanel.IsVisible = sku.TracksExpirationDate || item?.ExpirationDate is not null;
+        ExpirationHintLabel.IsVisible = canEditSku;
         ExpirationHintLabel.Text = sku.TracksExpirationDate
             ? "Укажите срок годности перед сохранением LPN."
             : "Сохранённый срок годности не удаляется при выключении его учёта.";
@@ -223,9 +232,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             ErrorLabel.Text = "LPN сканируется в списке LPN ордера.";
             return;
         }
-        if (Lpn.Status != MobileLicensePlateNumberStatus.Open)
+        if (!CanEdit)
         {
-            ErrorLabel.Text = "Закрытый LPN нельзя изменить.";
+            ErrorLabel.Text = "Изменять можно только свой открытый LPN.";
             return;
         }
         if (_selectedSkuId is not null)
@@ -251,7 +260,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         if (_busy || _process.HasPendingAction || _selectedSkuId is null
             || Lpn is not { Status: MobileLicensePlateNumberStatus.Open } lpn
-            || _order?.IsParticipant != true) return;
+            || !CanEdit) return;
 
         if (lpn.Items.SingleOrDefault() is null)
         {
@@ -402,8 +411,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     }
 
     private bool CanSearchSkus => _visible && _catalogSearch && ChoicePanel.IsVisible
-        && !_process.HasPendingAction && _order?.IsParticipant == true
-        && Lpn?.Status == MobileLicensePlateNumberStatus.Open;
+        && !_process.HasPendingAction && CanEdit;
 
     private bool IsCurrentSearch(int searchVersion) => searchVersion == _searchVersion && CanSearchSkus;
 
@@ -461,8 +469,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
 
     private async Task SelectSkuAsync(Guid skuId, bool inOrder, string? skuName = null)
     {
-        if (_busy || _process.HasPendingAction || _order?.IsParticipant != true
-            || Lpn?.Status != MobileLicensePlateNumberStatus.Open) return;
+        if (_busy || _process.HasPendingAction || !CanEdit) return;
         if (_selectedSkuId is Guid currentSku && currentSku != skuId
             && Lpn is { } currentLpn && HasUnsavedChanges(currentLpn)
             && !await DisplayAlertAsync("Несохранённое количество",
@@ -495,7 +502,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         if (_busy || _process.HasPendingAction
             || Lpn is not { Status: MobileLicensePlateNumberStatus.Open } lpn
-            || _order?.IsParticipant != true) return;
+            || !CanEdit) return;
         if (!TryReadEditedValues(out var skuId, out var quantity, out var expiration)) return;
         if (!HasUnsavedChanges(lpn))
         {
@@ -503,39 +510,52 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             return;
         }
         if (await ExecuteAsync(async () => Apply(await _process.EditLpnAsync(
-            _order!, _lpnId, skuId, quantity, expiration))))
+            _order!, _lpnId, skuId, quantity, expiration, lpn.Revision))))
             await ReturnToLpnListAsync();
     }
 
     private async void OnCloseClicked(object? sender, EventArgs e)
     {
         if (Lpn is not { Status: MobileLicensePlateNumberStatus.Open } lpn
-            || _busy || _process.HasPendingAction || _order?.IsParticipant != true) return;
+            || _busy || _process.HasPendingAction || !CanEdit) return;
         if (!TryReadEditedValues(out var skuId, out var quantity, out var expiration)) return;
+        var needsSave = HasUnsavedChanges(lpn);
         if (!await DisplayAlertAsync("Провести приход",
                 $"Закрыть {lpn.Code} и провести {quantity:0.###}?", "Да", "Нет")) return;
-        if (_busy || _process.HasPendingAction || Lpn?.Status != MobileLicensePlateNumberStatus.Open)
-            return;
-
-        if (HasUnsavedChanges(lpn))
+        if (_busy || _process.HasPendingAction) return;
+        if (!CanEdit || Lpn?.Revision != lpn.Revision)
         {
-            _closeAfterSave = true;
+            ErrorLabel.Text = "LPN изменился. Проверьте данные перед закрытием.";
+            return;
+        }
+
+        var revision = lpn.Revision;
+        if (needsSave)
+        {
+            // One successful edit advances this LPN exactly once, even when its response was lost.
+            revision++;
+            _closeAfterSaveRevision = revision;
             var saved = await ExecuteAsync(async () => Apply(await _process.EditLpnAsync(
-                _order!, _lpnId, skuId, quantity, expiration)));
+                _order!, _lpnId, skuId, quantity, expiration, lpn.Revision)));
             if (!saved)
             {
-                if (!_process.HasPendingAction) _closeAfterSave = false;
+                if (!_process.HasPendingAction) _closeAfterSaveRevision = null;
                 return;
             }
-            _closeAfterSave = false;
+            _closeAfterSaveRevision = null;
         }
-        await CloseSavedLpnAsync();
+        await CloseSavedLpnAsync(revision);
     }
 
-    private async Task CloseSavedLpnAsync()
+    private async Task CloseSavedLpnAsync(long expectedRevision)
     {
+        if (!CanEdit || Lpn?.Revision != expectedRevision)
+        {
+            ErrorLabel.Text = "LPN изменился после сохранения. Проверьте данные перед закрытием.";
+            return;
+        }
         if (!await ExecuteAsync(async () => Apply(await _process.CloseLpnAsync(
-                _order!, _lpnId, null)), refreshOnConflict: true))
+                _order!, _lpnId, expectedRevision))))
             return;
         await FinishCloseAsync();
     }
@@ -552,35 +572,40 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private async void OnCancelClicked(object? sender, EventArgs e)
     {
         if (Lpn is not { Status: MobileLicensePlateNumberStatus.Open } lpn
-            || _busy || _process.HasPendingAction) return;
+            || _busy || _process.HasPendingAction || !CanEdit) return;
         if (!await DisplayAlertAsync("Отменить LPN", $"Отменить {lpn.Code} без прихода?", "Отменить", "Назад")) return;
-        if (await ExecuteAsync(async () => Apply(await _process.CancelLpnAsync(_order!, _lpnId)))
+        if (await ExecuteAsync(async () => Apply(await _process.CancelLpnAsync(_order!, _lpnId, lpn.Revision)))
             && Lpn?.Status == MobileLicensePlateNumberStatus.Cancelled)
             await ReturnAfterCancelAsync();
     }
 
-    private async Task<bool> ExecuteAsync(Func<Task> action, bool refreshOnConflict = false)
+    private async Task<bool> ExecuteAsync(Func<Task> action)
     {
         if (_busy || _process.HasPendingAction) return false;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         try { await action(); return true; }
-        catch (MobileApiException ex)
-        {
-            if (!_process.NeedsRefresh) _pendingSkuId = null;
-            if (!_process.NeedsRefresh && refreshOnConflict && ex.Code == "request_conflict")
-            {
-                try { Apply(await _orders.GetAsync(_orderId)); }
-                catch (MobileApiException) { }
-                catch (HttpRequestException) { }
-                ErrorLabel.Text = ex.Message;
-            }
-            else ErrorLabel.Text = ex.Message;
-        }
+        catch (MobileApiException ex) { await HandleFailureAsync(ex); }
         catch (HttpRequestException) { ErrorLabel.Text = _process.RecoveryMessage; }
         catch (InvalidOperationException ex) { ErrorLabel.Text = ex.Message; }
         finally { SetBusy(false); UpdateRecovery(); await UpdateCameraAsync(); }
         return false;
+    }
+
+    private async Task HandleFailureAsync(MobileApiException ex)
+    {
+        if (!_process.NeedsRefresh)
+        {
+            _pendingSkuId = null;
+            _closeAfterSaveRevision = null;
+            if (ex.Code == "request_conflict")
+            {
+                try { Apply(await _orders.GetAsync(_orderId)); }
+                catch (MobileApiException) { }
+                catch (HttpRequestException) { }
+            }
+        }
+        ErrorLabel.Text = ex.Message;
     }
 
     private async void OnRetryClicked(object? sender, EventArgs e)
@@ -597,11 +622,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             ErrorLabel.Text = string.Empty;
             succeeded = true;
         }
-        catch (MobileApiException ex)
-        {
-            ErrorLabel.Text = ex.Message;
-            if (!_process.NeedsRefresh) { _pendingSkuId = null; _closeAfterSave = false; }
-        }
+        catch (MobileApiException ex) { await HandleFailureAsync(ex); }
         catch (HttpRequestException) { ErrorLabel.Text = _process.RecoveryMessage; }
         finally { SetBusy(false); UpdateRecovery(); await UpdateCameraAsync(); }
         if (!succeeded) return;
@@ -612,10 +633,10 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         }
         else if (action == "Сохранить LPN")
         {
-            if (_closeAfterSave)
+            if (_closeAfterSaveRevision is long revision)
             {
-                _closeAfterSave = false;
-                await CloseSavedLpnAsync();
+                _closeAfterSaveRevision = null;
+                await CloseSavedLpnAsync(revision);
             }
             else await ReturnToLpnListAsync();
         }
@@ -689,8 +710,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         RetryButton.IsVisible = _process.HasPendingAction;
         RetryButton.Text = _process.RecoveryButtonText;
         var canEdit = !_busy && !_process.HasPendingAction
-            && Lpn?.Status == MobileLicensePlateNumberStatus.Open
-            && _order?.IsParticipant == true;
+            && CanEdit;
         ClearSkuButton.IsEnabled = canEdit;
         CloseButton.IsEnabled = canEdit;
         CancelButton.IsEnabled = canEdit;
@@ -699,7 +719,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         CloseSearchButton.IsEnabled = canEdit;
         ClearSearchButton.IsEnabled = canEdit;
         SkuSearch.IsEnabled = canEdit;
-        QuantityEntry.IsEnabled = canEdit;
+        QuantityPanel.IsEnabled = canEdit;
         ExpirationPicker.IsEnabled = canEdit;
         NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingAction);
     }
@@ -734,8 +754,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private async Task UpdateCameraAsync()
     {
         if (_visible && !_busy && !_process.HasPendingAction
-            && Lpn?.Status == MobileLicensePlateNumberStatus.Open
-            && _order?.IsParticipant == true
+            && CanEdit
             && _selectedSkuId is null
             && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();

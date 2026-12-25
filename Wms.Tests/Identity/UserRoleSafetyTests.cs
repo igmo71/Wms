@@ -41,20 +41,21 @@ public sealed class UserRoleSafetyTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task Mobile_login_accounts_require_a_warehouse_role()
+    public async Task Mobile_login_accounts_require_operator_even_for_managers()
     {
         await CreateAsync("administrator", ApplicationRoles.Administrator);
         await CreateAsync("operator", ApplicationRoles.Operator);
         await CreateAsync("manager", ApplicationRoles.Manager);
         await CreateAsync("combined", ApplicationRoles.Administrator, ApplicationRoles.Manager);
 
+        await CreateAsync("both", ApplicationRoles.Operator, ApplicationRoles.Manager);
         var users = new ApplicationUserQueryService(_database);
         var webAccounts = await users.GetLoginAccountsAsync();
-        Assert.Equal(4, webAccounts.Length);
+        Assert.Equal(5, webAccounts.Length);
         var mobileAccounts = await users.GetLoginAccountsAsync(warehouseWorkOnly: true);
-        Assert.Equal(3, mobileAccounts.Length);
-        Assert.DoesNotContain(mobileAccounts, x => x.Email == "administrator@example.test");
-        Assert.Contains(mobileAccounts, x => x.Email == "combined@example.test");
+        Assert.Equal(2, mobileAccounts.Length);
+        Assert.Contains(mobileAccounts, x => x.Email == "operator@example.test");
+        Assert.Contains(mobileAccounts, x => x.Email == "both@example.test");
     }
 
     [Fact]

@@ -24,7 +24,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
     {
         var state = await SeedAsync(5m, 3m);
         var command = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2);
         var close = Handler();
         var first = Value(await close.ExecuteAsync(command));
         Assert.Equal(state.LpnId, first.LpnId);
@@ -58,6 +58,36 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
     }
 
     [Fact]
+    public async Task Stale_mobile_commands_cannot_change_or_post_another_sessions_edit()
+    {
+        var state = await SeedAsync(10m, 3m);
+        var executor = new CommandExecutor(new CommandExecutionStore(database));
+        var store = new ReceivingWorkStore(database);
+        var roles = new WarehousePermission(new ReceivingPermission());
+        var edit = new EditReceivingLpn(executor, store, roles, TimeProvider.System);
+        var cancel = new CancelReceivingLpn(executor, store, roles, TimeProvider.System);
+        var saved = new EditReceivingLpnRequest(Guid.NewGuid(), state.OrderId, state.LpnId,
+            state.SkuId, 4m, null, "operator-test", 2);
+        Error(await edit.ExecuteAsync(saved with { ExpectedRevision = 0 }), OperationErrorType.Invalid);
+        Value(await edit.ExecuteAsync(saved));
+        Value(await edit.ExecuteAsync(saved));
+        Error(await edit.ExecuteAsync(saved with { ExpectedRevision = 3 }), OperationErrorType.Conflict);
+        Error(await edit.ExecuteAsync(saved with { RequestId = Guid.NewGuid(), Quantity = 5m }),
+            OperationErrorType.Conflict);
+        Error(await cancel.ExecuteAsync(new(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2)),
+            OperationErrorType.Conflict);
+        Error(await Handler().ExecuteAsync(new(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 0)),
+            OperationErrorType.Invalid);
+        Error(await Handler().ExecuteAsync(new(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2)),
+            OperationErrorType.Conflict);
+        await using var verify = database.CreateDbContext();
+        var lpn = await verify.LicensePlateNumbers.Include(x => x.Items).SingleAsync(x => x.Id == state.LpnId);
+        Assert.Equal(LicensePlateNumberStatus.Open, lpn.Status);
+        Assert.Equal(4m, Assert.Single(lpn.Items).Quantity);
+        Assert.False(await verify.InventoryMovements.AnyAsync(x => x.LicensePlateNumberId == state.LpnId));
+    }
+
+    [Fact]
     public async Task Stale_web_lpn_revision_rejects_close_without_posting()
     {
         var state = await SeedAsync(5m, 3m);
@@ -66,10 +96,9 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
             revision = (await read.LicensePlateNumbers.SingleAsync(x => x.Id == state.LpnId))
                 .OperationalRevision;
         var command = new CloseReceivingLpnCommand(Guid.NewGuid(), state.OrderId,
-            state.LpnId, "manager-test", ExpectedLpnRevision: revision + 1,
-            FromWeb: true);
+            state.LpnId, "manager-test", ExpectedLpnRevision: revision + 1);
 
-        Error(await Handler().ExecuteAsync(command), OperationErrorType.Conflict);
+        Error(await Handler().ExecuteFromWebAsync(command), OperationErrorType.Conflict);
 
         await using var verify = database.CreateDbContext();
         Assert.Equal(LicensePlateNumberStatus.Open,
@@ -87,7 +116,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         var close = Handler();
         var mobileRequestId = Guid.NewGuid();
         Error(await close.ExecuteAsync(new CloseReceivingLpnCommand(
-            mobileRequestId, state.OrderId, state.LpnId, "manager-only-test")),
+            mobileRequestId, state.OrderId, state.LpnId, "manager-only-test", 2)),
             OperationErrorType.Conflict);
 
         long revision;
@@ -101,13 +130,13 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
                 x.Id == state.LpnId)).OperationalRevision;
         }
 
-        Error(await close.ExecuteAsync(new CloseReceivingLpnCommand(
+        Error(await close.ExecuteFromWebAsync(new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test",
-            ExpectedLpnRevision: revision, FromWeb: true)),
+            ExpectedLpnRevision: revision)),
             OperationErrorType.Conflict);
-        var webResult = Value(await close.ExecuteAsync(new CloseReceivingLpnCommand(
+        var webResult = Value(await close.ExecuteFromWebAsync(new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "manager-only-test",
-            ExpectedLpnRevision: revision, FromWeb: true)));
+            ExpectedLpnRevision: revision)));
         Assert.Equal(state.LpnId, webResult.LpnId);
         await using var verify = database.CreateDbContext();
         Assert.Single(await verify.InventoryMovements.Where(x =>
@@ -122,11 +151,11 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         Assert.False((await Synchronize(state.Reader).ExecuteAsync(state.SourceKey)).IsSuccess);
         var close = Handler();
         var operatorCommand = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2);
         Error(await close.ExecuteAsync(operatorCommand), OperationErrorType.Conflict);
         var managerCommand = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "manager-test");
-        var result = Value(await close.ExecuteAsync(managerCommand));
+            Guid.NewGuid(), state.OrderId, state.LpnId, "manager-test", 2);
+        var result = Value(await close.ExecuteFromWebAsync(managerCommand));
         Assert.Equal(state.LpnId, result.LpnId);
         Assert.Equal(2m, result.UsedPlan);
         Assert.False(result.SourceCheckSucceeded);
@@ -152,9 +181,9 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         state.Reader.WarehouseId = Guid.NewGuid();
         Assert.True((await Synchronize(state.Reader).ExecuteAsync(state.SourceKey)).IsSuccess);
         var command = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "manager-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "manager-test", 2);
 
-        var result = Value(await Handler().ExecuteAsync(command));
+        var result = Value(await Handler().ExecuteFromWebAsync(command));
 
         Assert.True(result.SourceCheckSucceeded);
         Assert.Equal(0m, result.UsedPlan);
@@ -193,11 +222,11 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
 
         var close = Handler();
         var operatorCommand = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2);
         Error(await close.ExecuteAsync(operatorCommand), OperationErrorType.Conflict);
         var managerCommand = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "manager-test");
-        var result = Value(await close.ExecuteAsync(managerCommand));
+            Guid.NewGuid(), state.OrderId, state.LpnId, "manager-test", 2);
+        var result = Value(await close.ExecuteFromWebAsync(managerCommand));
 
         Assert.Equal(0m, result.UsedPlan);
         Assert.Equal(3m, result.TotalFact);
@@ -225,7 +254,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
 
         var close = Handler(clock: clock);
         var missingDate = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2);
         var missing = await close.ExecuteAsync(missingDate);
         Error(missing, OperationErrorType.Conflict);
         Assert.Contains("укажите дату", missing.Error!.Message, StringComparison.OrdinalIgnoreCase);
@@ -236,25 +265,25 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
             new WarehousePermission(new ReceivingPermission()), clock);
         var missingEdit = new EditReceivingLpnRequest(
             Guid.NewGuid(), state.OrderId, state.LpnId,
-            state.SkuId, 3m, null, "operator-test");
+            state.SkuId, 3m, null, "operator-test", 2);
         Error(await edit.ExecuteAsync(missingEdit), OperationErrorType.Invalid);
         var expiredEdit = new EditReceivingLpnRequest(
             Guid.NewGuid(), state.OrderId, state.LpnId,
-            state.SkuId, 3m, today.AddDays(-1), "operator-test");
+            state.SkuId, 3m, today.AddDays(-1), "operator-test", 2);
         Error(await edit.ExecuteAsync(expiredEdit), OperationErrorType.Invalid);
         Value(await edit.ExecuteAsync(new EditReceivingLpnRequest(
             Guid.NewGuid(), state.OrderId, state.LpnId,
-            state.SkuId, 3m, today, "operator-test")));
+            state.SkuId, 3m, today, "operator-test", 2)));
 
         var expiredClose = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 3);
         Error(await Handler(clock: new FixedTimeProvider(now.AddDays(1)))
             .ExecuteAsync(expiredClose), OperationErrorType.Conflict);
         await using (var beforeClose = database.CreateDbContext())
             Assert.False(await beforeClose.InventoryMovements.AnyAsync(x =>
                 x.LicensePlateNumberId == state.LpnId));
         var validClose = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 3);
         Value(await close.ExecuteAsync(validClose));
 
         await using var verify = database.CreateDbContext();
@@ -274,7 +303,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         var barrier = new ReceiptBarrier();
         var close = Handler(database.WithInterceptor(barrier));
         var command = new CloseReceivingLpnCommand(
-            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+            Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2);
         var pending = close.ExecuteAsync(command);
         await WaitForGateAsync(barrier.Entered.Task, pending);
         try
@@ -315,9 +344,9 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         var state = await SeedAsync(5m, 1m);
         state.Reader.UnknownPlan = true;
         Value(await Synchronize(state.Reader).ExecuteAsync(state.SourceKey));
-        var request = new CloseReceivingLpnCommand(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+        var request = new CloseReceivingLpnCommand(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2);
         Error(await Handler().ExecuteAsync(request), OperationErrorType.Conflict);
-        var closed = Value(await Handler().ExecuteAsync(request with
+        var closed = Value(await Handler().ExecuteFromWebAsync(request with
         {
             RequestId = Guid.NewGuid(), UserId = "manager-test"
         }));
@@ -350,10 +379,10 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
                     batch.Labels.Single().Code, "operator-test")));
             Value(await new EditReceivingLpn(executor, store, rights, TimeProvider.System)
                 .ExecuteAsync(new EditReceivingLpnRequest(Guid.NewGuid(), state.OrderId,
-                    secondId, state.SkuId, 3m, null, "operator-test")));
+                    secondId, state.SkuId, 3m, null, "operator-test", 1)));
         }
 
-        var first = new CloseReceivingLpnCommand(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+        var first = new CloseReceivingLpnCommand(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test", 2);
         var second = first with { RequestId = Guid.NewGuid(), LpnId = secondId };
         var firstGate = new ReceiptBarrier();
         var secondGate = new BeforeLocationLock();
@@ -368,10 +397,8 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         finally { firstGate.Release.TrySetResult(); }
         Assert.Equal(3m, Value(await posting).TotalFact);
         Error(await competing, OperationErrorType.Conflict);
-        // The rejected request has no receipt. On retry it sees either a closed LPN
-        // or a different open LPN whose quantity now exceeds the remaining plan.
-        Error(await Handler().ExecuteAsync(second),
-            sameLpn ? OperationErrorType.Invalid : OperationErrorType.Conflict);
+        // A retry now sees either a stale LPN revision or insufficient remaining plan.
+        Error(await Handler().ExecuteAsync(second), OperationErrorType.Conflict);
 
         await using var db = database.CreateDbContext();
         var movement = await db.InventoryMovements.SingleAsync(x =>
@@ -466,7 +493,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
             prepare.ReceivingOrderParticipants.Add(Assert.Single(order.Participants));
             Assert.True(Value(order.OpenReceivingLpn(lpn, "operator-test", joinedAt)));
             Success(order.EditReceivingLpn(
-                lpn, sku.Id, null, quantity, "operator-test", joinedAt, false));
+                lpn, sku.Id, null, quantity, "operator-test", joinedAt));
             prepare.LicensePlateNumberItems.Add(Assert.Single(lpn.Items));
             await prepare.SaveChangesAsync();
         }

@@ -19,7 +19,7 @@ public sealed class ApplicationUserQueryService(IDbContextFactory<ApplicationDbC
             query = query.Where(user => (from membership in dbContext.UserRoles
                 join role in dbContext.Roles on membership.RoleId equals role.Id
                 where membership.UserId == user.Id
-                    && (role.Name == ApplicationRoles.Operator || role.Name == ApplicationRoles.Manager)
+                    && role.Name == ApplicationRoles.Operator
                 select membership).Any());
         }
 

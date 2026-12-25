@@ -18,6 +18,7 @@ public partial class Details
     [Inject] private IDialogService DialogService { get; set; } = null!;
     [Inject] private ResynchronizeReceivingOrder RefreshSources { get; set; } = null!;
     [Inject] private CompleteReceivingOrder CompleteOrder { get; set; } = null!;
+    [Inject] private CancelReceivingLpn CancelLpn { get; set; } = null!;
     [Inject] private CloseReceivingLpn CloseLpn { get; set; } = null!;
     [Inject] private ReopenReceivingOrder ReopenOrder { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
@@ -38,6 +39,7 @@ public partial class Details
     private Guid? _pendingCompleteRequestId;
     private Guid? _pendingReopenRequestId;
     private (Guid LpnId, long Revision, Guid RequestId)? _pendingClose;
+    private (Guid LpnId, long Revision, string Reason, Guid RequestId)? _pendingCancel;
     private Guid? _expandedLpnId;
     private bool _canManage;
     private bool _loading = true;
@@ -48,6 +50,7 @@ public partial class Details
         _sourceChangeMessage = null;
         _pendingCompleteRequestId = null;
         _pendingReopenRequestId = null;
+        _pendingCancel = null;
         _lifecycleMessage = null;
         _refreshResult = null;
         _expandedLpnId = null;
@@ -102,8 +105,8 @@ public partial class Details
         try
         {
             _pendingCompleteRequestId ??= Guid.NewGuid();
-            var result = await CompleteOrder.ExecuteAsync(new CompleteReceivingOrderRequest(
-                _pendingCompleteRequestId.Value, Id, _userId, FromWeb: true));
+            var result = await CompleteOrder.ExecuteFromWebAsync(new CompleteReceivingOrderRequest(
+                _pendingCompleteRequestId.Value, Id, _userId));
             if (!result.IsSuccess)
             {
                 _pendingCompleteRequestId = null;
@@ -207,6 +210,7 @@ public partial class Details
                 ? new Dictionary<string, string>()
                 : await UserNames.GetDisplayNamesAsync(_order.Cycles.Select(x => x.CompletedBy)
                     .Append(_order.DeletedBy)
+                    .Concat(_order.Lpns.Select(x => x.ResponsibleUserId))
                     .Concat(_order.Lpns.Select(x => x.ClosedBy))
                     .Concat(_order.Lpns.Select(x => x.DeletedBy))
                     .Concat(_order.Lpns.SelectMany(lpn => lpn.Putaways.Select(x => x.CreatedBy)))
@@ -260,6 +264,45 @@ public partial class Details
         finally { _busy = false; }
     }
 
+    private async Task CancelLpnAsync(ReceivingWorkLpnView lpn)
+    {
+        if (!_canManage || _busy || _userId is null || _order?.Status != ReceivingOrderStatus.InReceiving
+            || lpn.Status != LicensePlateNumberStatus.Open) return;
+
+        _busy = true;
+        _error = null;
+        try
+        {
+            var pending = _pendingCancel;
+            if (pending?.LpnId != lpn.Id || pending?.Revision != lpn.Revision) pending = null;
+            var parameters = new DialogParameters<ReceivingLpnCancellationDialog>
+            {
+                { x => x.Lpn, lpn },
+                { x => x.OwnerName, UserName(lpn.ResponsibleUserId) },
+                { x => x.InitialReason, pending?.Reason }
+            };
+            var dialog = await DialogService.ShowAsync<ReceivingLpnCancellationDialog>(
+                $"Отменить LPN {lpn.Code}", parameters,
+                new DialogOptions { BackdropClick = false });
+            if (await dialog.Result is not { Canceled: false, Data: string reason }) return;
+
+            var requestId = pending is { } previous && previous.Reason == reason
+                ? previous.RequestId : Guid.NewGuid();
+            _pendingCancel = (lpn.Id, lpn.Revision, reason, requestId);
+            var result = await CancelLpn.ExecuteFromWebAsync(new CancelReceivingLpnRequest(
+                requestId, lpn.OrderId, lpn.Id, _userId, lpn.Revision), reason);
+            _pendingCancel = null;
+            await ReloadAsync();
+            if (!result.IsSuccess) _error = result.Error!.Message;
+            else if (_error is null) _lifecycleMessage = $"LPN {lpn.Code} отменён без проведения прихода.";
+        }
+        catch (Exception exception)
+        {
+            _error = $"Отмена не подтверждена. Обновите ордер перед повтором. {exception.Message}";
+        }
+        finally { _busy = false; }
+    }
+
     private async Task CloseLpnAsync(ReceivingWorkLpnView lpn)
     {
         if (!_canManage || _busy || _userId is null
@@ -299,10 +342,9 @@ public partial class Details
             if (_pendingClose is null || _pendingClose.Value.LpnId != lpn.Id
                 || _pendingClose.Value.Revision != lpn.Revision)
                 _pendingClose = (lpn.Id, lpn.Revision, Guid.NewGuid());
-            var result = await CloseLpn.ExecuteAsync(new CloseReceivingLpnCommand(
+            var result = await CloseLpn.ExecuteFromWebAsync(new CloseReceivingLpnCommand(
                 _pendingClose.Value.RequestId, Id, lpn.Id, _userId,
-                ExpectedLpnRevision: lpn.Revision,
-                FromWeb: true));
+                ExpectedLpnRevision: lpn.Revision));
             if (!result.IsSuccess)
             {
                 _pendingClose = null;

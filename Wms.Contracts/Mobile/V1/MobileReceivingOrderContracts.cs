@@ -125,10 +125,8 @@ public sealed record MobileReceivingJoinCycleRequest(
 public sealed record MobileReceivingOpenLpnRequest(
     Guid ClientRequestId, string LpnCode);
 public sealed record MobileReceivingEditLpnRequest(
-    Guid ClientRequestId, Guid SkuId, decimal Quantity, DateOnly? ExpirationDate);
-public sealed record MobileReceivingClearLpnItemRequest(Guid ClientRequestId, long ExpectedRevision);
-public sealed record MobileReceivingCloseLpnRequest(
-    Guid ClientRequestId, string? ManagerReason);
+    Guid ClientRequestId, Guid SkuId, decimal Quantity, DateOnly? ExpirationDate, long ExpectedRevision);
+public sealed record MobileReceivingLpnRevisionRequest(Guid ClientRequestId, long ExpectedRevision);
 public sealed record MobileReceivingPutawayRequest(
     Guid ClientRequestId, Guid LpnItemId,
     Guid DestinationStorageLocationId, decimal Quantity);
@@ -150,5 +148,4 @@ public sealed record MobileReceivingCommandIdResponse(Guid ResourceId);
 public sealed record MobileReceivingCloseResultResponse(
     Guid LpnId, decimal? UsedPlan, decimal TotalFact,
     bool SourceCheckSucceeded, string? SourceCheckError,
-    DateTimeOffset? LastSuccessfulCheckAtUtc,
-    bool ManagerException);
+    DateTimeOffset? LastSuccessfulCheckAtUtc);

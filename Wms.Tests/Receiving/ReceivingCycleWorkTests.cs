@@ -47,7 +47,7 @@ public sealed partial class ReceivingCycleWorkTests(SqlDatabase database)
         var lpnId = Value(await open.ExecuteAsync(new OpenReceivingLpnRequest(
             Guid.NewGuid(), order.Id, batch.Labels.Single().Code, "operator-test")));
         Value(await edit.ExecuteAsync(new EditReceivingLpnRequest(
-            Guid.NewGuid(), order.Id, lpnId, skuId, 2m, null, "operator-test")));
+            Guid.NewGuid(), order.Id, lpnId, skuId, 2m, null, "operator-test", 1)));
 
         long revision;
         await using (var read = database.CreateDbContext())
@@ -59,7 +59,7 @@ public sealed partial class ReceivingCycleWorkTests(SqlDatabase database)
         Assert.Equal(lpnId, Value(await clear.ExecuteAsync(request)));
         Assert.Equal(lpnId, Value(await clear.ExecuteAsync(request)));
         Value(await edit.ExecuteAsync(new EditReceivingLpnRequest(
-            Guid.NewGuid(), order.Id, lpnId, skuId, 3m, null, "operator-test")));
+            Guid.NewGuid(), order.Id, lpnId, skuId, 3m, null, "operator-test", revision + 1)));
         Assert.False((await clear.ExecuteAsync(request with { RequestId = Guid.NewGuid() })).IsSuccess);
 
         await using var verify = database.CreateDbContext();
@@ -118,13 +118,13 @@ public sealed partial class ReceivingCycleWorkTests(SqlDatabase database)
         var lpnId = Value(await open.ExecuteAsync(openRequest));
         Assert.Equal(lpnId, Value(await open.ExecuteAsync(openRequest)));
         var editRequest = new EditReceivingLpnRequest(
-            Guid.NewGuid(), order.Id, lpnId, skuId, 2m, null, "operator-test");
+            Guid.NewGuid(), order.Id, lpnId, skuId, 2m, null, "operator-test", 1);
         Assert.Equal(lpnId, Value(await edit.ExecuteAsync(editRequest)));
         Assert.Equal(lpnId, Value(await edit.ExecuteAsync(editRequest)));
         Assert.False((await zero.ExecuteAsync(new ConfirmZeroReceivedRequest(
             Guid.NewGuid(), order.Id, skuId, "operator-test"))).IsSuccess);
         var cancelRequest = new CancelReceivingLpnRequest(
-            Guid.NewGuid(), order.Id, lpnId, "operator-test");
+            Guid.NewGuid(), order.Id, lpnId, "operator-test", 2);
         Assert.Equal(lpnId, Value(await cancel.ExecuteAsync(cancelRequest)));
         var zeroRequest = new ConfirmZeroReceivedRequest(
             Guid.NewGuid(), order.Id, skuId, "operator-test");

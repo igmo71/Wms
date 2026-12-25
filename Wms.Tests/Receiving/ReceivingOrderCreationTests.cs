@@ -415,7 +415,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
             Value(order.JoinCurrentCycle(location.Id, "manager", now));
             prepare.ReceivingOrderParticipants.Add(Assert.Single(order.Participants));
             Assert.True(Value(order.OpenReceivingLpn(lpn, "manager", now)));
-            Success(order.EditReceivingLpn(lpn, skuId, null, 1m, "manager", now, false));
+            Success(order.EditReceivingLpn(lpn, skuId, null, 1m, "manager", now));
             prepare.LicensePlateNumberItems.Add(Assert.Single(lpn.Items));
             await prepare.SaveChangesAsync();
         }
@@ -430,9 +430,9 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         await using (var read = database.CreateDbContext())
             lpnRevision = (await read.LicensePlateNumbers.SingleAsync(x => x.Id == lpnId))
                 .OperationalRevision;
-        Assert.Equal(2m, Value(await close.ExecuteAsync(new CloseReceivingLpnCommand(
+        Assert.Equal(2m, Value(await close.ExecuteFromWebAsync(new CloseReceivingLpnCommand(
             Guid.NewGuid(), orderId, lpnId, "manager",
-            ExpectedLpnRevision: lpnRevision, FromWeb: true))).UsedPlan);
+            ExpectedLpnRevision: lpnRevision))).UsedPlan);
 
         var store = new ReceivingOrderSourceChangeStore(database);
         var preview = new PreviewReceivingOrderSourceChange(store, parser, synchronize,
@@ -451,9 +451,8 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
 
         var complete = new CompleteReceivingOrder(executor, workStore, synchronize,
             permission, TimeProvider.System);
-        Assert.Equal(orderId, Value(await complete.ExecuteAsync(
-            new CompleteReceivingOrderRequest(Guid.NewGuid(), orderId, "manager",
-                FromWeb: true))));
+        Assert.Equal(orderId, Value(await complete.ExecuteFromWebAsync(
+            new CompleteReceivingOrderRequest(Guid.NewGuid(), orderId, "manager"))));
         var detachToken = Value(await preview.ExecuteAsync(
             new PreviewReceivingOrderSourceChangeRequest(orderId, firstKey,
                 ReceivingSourceChangeKind.Detach, "manager"))).StateToken;

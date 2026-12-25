@@ -90,7 +90,7 @@ internal static class MobileReceivingOrderEndpoints
             var names = await userNames.GetDisplayNamesAsync(
                 linked.Lpns.Select(x => x.ResponsibleUserId), ct);
             return TypedResults.Ok(new MobileReceivingDocumentResolutionResponse(
-                null, MapOrder(linked, principal, names)));
+                null, MapOrder(linked, names)));
         }
         var source = (await sources.GetByRefKeysAsync([decoded.Value], ct))
             .SingleOrDefault(x => x.RefKey == decoded.Value);
@@ -150,7 +150,7 @@ internal static class MobileReceivingOrderEndpoints
             return MobileEndpointResults.CommandProblem(OperationError.NotFound("Приходный ордер не найден."));
         var names = await userNames.GetDisplayNamesAsync(
             order.Lpns.Select(x => x.ResponsibleUserId), ct);
-        return TypedResults.Ok(MapOrder(order, principal, names));
+        return TypedResults.Ok(MapOrder(order, names));
     }
 
     private static async Task<IResult> GetProgressAsync(Guid orderId, MobileReceivingProgressRequest request,
@@ -169,7 +169,7 @@ internal static class MobileReceivingOrderEndpoints
             order.OrderId, order.WarehouseId, (MobileReceivingOrderStatus)order.Status,
             order.CycleNumber, order.LocationId, order.IsParticipant,
             order.Status == ReceivingOrderStatus.InReceiving
-                && (order.IsParticipant || principal.IsInRole(ApplicationRoles.Manager)),
+                && order.IsParticipant,
             order.Revision, order.SourceRefKeys,
             order.Items.Select(x => new MobileReceivingProgressItem(x.SkuId, x.Plan, x.Fact,
                 x.IsCurrent, x.HasBarcode, x.TracksExpirationDate)).ToArray(),
@@ -284,23 +284,25 @@ internal static class MobileReceivingOrderEndpoints
         ClaimsPrincipal principal, EditReceivingLpn edit, CancellationToken ct) =>
         await ExecuteForUserAsync(principal, userId => edit.ExecuteAsync(
             new EditReceivingLpnRequest(request.ClientRequestId, orderId,
-                lpnId, request.SkuId, request.Quantity, request.ExpirationDate, userId), ct));
+                lpnId, request.SkuId, request.Quantity, request.ExpirationDate, userId,
+                request.ExpectedRevision), ct));
 
     private static async Task<IResult> ClearLpnItemAsync(
-        Guid orderId, Guid lpnId, MobileReceivingClearLpnItemRequest request,
+        Guid orderId, Guid lpnId, MobileReceivingLpnRevisionRequest request,
         ClaimsPrincipal principal, ClearReceivingLpnItem clear, CancellationToken ct) =>
         await ExecuteForUserAsync(principal, userId => clear.ExecuteAsync(
             new ClearReceivingLpnItemRequest(request.ClientRequestId, orderId,
                 lpnId, request.ExpectedRevision, userId), ct));
 
     private static async Task<IResult> CancelLpnAsync(
-        Guid orderId, Guid lpnId, MobileReceivingCommandRequest request,
+        Guid orderId, Guid lpnId, MobileReceivingLpnRevisionRequest request,
         ClaimsPrincipal principal, CancelReceivingLpn cancel, CancellationToken ct) =>
         await ExecuteForUserAsync(principal, userId => cancel.ExecuteAsync(
-            new CancelReceivingLpnRequest(request.ClientRequestId, orderId, lpnId, userId), ct));
+            new CancelReceivingLpnRequest(request.ClientRequestId, orderId, lpnId, userId,
+                request.ExpectedRevision), ct));
 
     private static async Task<IResult> CloseLpnAsync(
-        Guid orderId, Guid lpnId, MobileReceivingCloseLpnRequest request,
+        Guid orderId, Guid lpnId, MobileReceivingLpnRevisionRequest request,
         ClaimsPrincipal principal, CloseReceivingLpn close, CancellationToken ct)
     {
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
@@ -308,14 +310,14 @@ internal static class MobileReceivingOrderEndpoints
             return TypedResults.Unauthorized();
         var result = await close.ExecuteAsync(new CloseReceivingLpnCommand(
             request.ClientRequestId, orderId, lpnId, userId,
-            request.ManagerReason), ct);
+            request.ExpectedRevision), ct);
         if (!result.IsSuccess)
             return MobileEndpointResults.CommandProblem(result.Error!);
         var value = result.Value!;
         return TypedResults.Ok(new MobileReceivingCloseResultResponse(
             value.LpnId, value.UsedPlan, value.TotalFact,
             value.SourceCheckSucceeded, value.SourceCheckError,
-            value.LastSuccessfulCheckAtUtc, value.ManagerException));
+            value.LastSuccessfulCheckAtUtc));
     }
 
     private static async Task<IResult> ExecuteForUserAsync(
@@ -352,7 +354,7 @@ internal static class MobileReceivingOrderEndpoints
     };
 
     private static MobileReceivingWorkOrderResponse MapOrder(
-        ReceivingWorkOrderView order, ClaimsPrincipal principal,
+        ReceivingWorkOrderView order,
         IReadOnlyDictionary<string, string> responsibleUserNames) => new(
         order.Id, order.Number, order.CreatedAtUtc,
         order.WarehouseId, (MobileReceivingOrderStatus)order.Status,
@@ -367,7 +369,7 @@ internal static class MobileReceivingOrderEndpoints
         WarehouseName = order.WarehouseName,
         ReceivingLocationAddress = order.ReceivingLocationAddress,
         MayCompleteOrder = order.Status == ReceivingOrderStatus.InReceiving
-            && (order.IsParticipant || principal.IsInRole(ApplicationRoles.Manager))
+            && order.IsParticipant
     };
 
     private static MobileReceivingWorkLpnResponse MapOrderLpn(ReceivingWorkLpnView lpn,

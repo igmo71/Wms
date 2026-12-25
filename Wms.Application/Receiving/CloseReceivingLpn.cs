@@ -11,8 +11,7 @@ namespace Wms.Application.Receiving;
 
 public sealed record CloseReceivingLpnCommand(
     Guid RequestId, Guid OrderId, Guid LpnId, string UserId,
-    string? ManagerReason = null,
-    long? ExpectedLpnRevision = null, bool FromWeb = false);
+    long ExpectedLpnRevision);
 
 public sealed record CloseReceivingLpnResult(
     Guid LpnId, decimal? UsedPlan, decimal TotalFact, bool SourceCheckSucceeded,
@@ -29,41 +28,36 @@ public sealed class CloseReceivingLpn(
     public async Task<OperationResult<CloseReceivingLpnResult>> ExecuteAsync(
         CloseReceivingLpnCommand command, CancellationToken ct = default)
     {
+        var access = await permission.RequireOperatorAsync(command?.UserId, ct);
+        if (!access.IsSuccess) return access.Error!;
+        return await ExecuteCoreAsync(command!, canManage: false, ct);
+    }
+
+    public async Task<OperationResult<CloseReceivingLpnResult>> ExecuteFromWebAsync(
+        CloseReceivingLpnCommand command, CancellationToken ct = default)
+    {
+        var access = await permission.RequireManagerAsync(command?.UserId, ct);
+        if (!access.IsSuccess) return access.Error!;
+        return await ExecuteCoreAsync(command!, canManage: true, ct);
+    }
+
+    private async Task<OperationResult<CloseReceivingLpnResult>> ExecuteCoreAsync(
+        CloseReceivingLpnCommand command, bool canManage, CancellationToken ct)
+    {
         if (command is null || command.OrderId == Guid.Empty || command.LpnId == Guid.Empty)
             return OperationError.Invalid("Ордер и LPN обязательны.");
-        if (command.FromWeb && command.ExpectedLpnRevision is null)
-            return OperationError.Invalid("Для закрытия в Web нужна текущая версия LPN.");
-        if (command.ManagerReason is { Length: > 500 })
-            return OperationError.Invalid("Причина менеджера слишком длинная.");
+        if (command.ExpectedLpnRevision <= 0)
+            return OperationError.Invalid("Для закрытия нужна текущая версия LPN.");
 
-        // Keep the hash of existing Mobile requests unchanged for pending retries.
-        var hash = CommandExecutor.ComputeHash(command.ExpectedLpnRevision is long revision
-            ? JsonSerializer.Serialize(new
-            {
-                command.OrderId, command.LpnId, ConfirmExpiredDate = false,
-                command.ManagerReason, ExpectedLpnRevision = revision
-            })
-            : JsonSerializer.Serialize(new
-            {
-                command.OrderId, command.LpnId, ConfirmExpiredDate = false,
-                command.ManagerReason
-            }));
+        var hash = CommandExecutor.ComputeHash(
+            $"{command.OrderId:N}:{command.LpnId:N}:{command.ExpectedLpnRevision}:{canManage}");
         var executed = await executor.ExecuteAsync(CommandType, command.RequestId, hash, command.UserId,
             async (session, operationCt) =>
             {
-                var access = command.FromWeb
-                    ? await permission.RequireManagerAsync(command.UserId, operationCt)
-                    : await permission.RequireOperatorAsync(command.UserId, operationCt);
-                if (!access.IsSuccess)
-                    return access.Error!;
-                var canManage = (await permission.RequireManagerAsync(
-                    command.UserId, operationCt)).IsSuccess;
-
                 var lpn = await store.LoadLpnAsync(session, command.LpnId, operationCt);
                 if (lpn is null || lpn.ReceivingOrderId != command.OrderId)
                     return OperationError.NotFound("LPN не найден в ордере.");
-                if (command.ExpectedLpnRevision is long expectedRevision
-                    && lpn.OperationalRevision != expectedRevision)
+                if (lpn.OperationalRevision != command.ExpectedLpnRevision)
                     return OperationError.Conflict("LPN изменился. Обновите его перед закрытием.");
                 var item = lpn.Items.SingleOrDefault(x => !x.IsDeleted);
                 if (item is null)
@@ -106,8 +100,8 @@ public sealed class CloseReceivingLpn(
                 {
                     var factText = totalFact.ToString("0.###", CultureInfo.GetCultureInfo("ru-RU"));
                     return OperationError.Conflict(usedPlan is null
-                        ? $"Суммарный факт {factText}, план неизвестен. Требуется решение Менеджера."
-                        : $"Суммарный факт {factText} превышает план. Требуется решение Менеджера.");
+                        ? $"Суммарный факт {factText}, план неизвестен. Обратитесь к менеджеру для закрытия в Web."
+                        : $"Суммарный факт {factText} превышает план. Обратитесь к менеджеру для закрытия в Web.");
                 }
 
                 store.GuardClosingInputs(session, orderItem, sku);
@@ -140,7 +134,6 @@ public sealed class CloseReceivingLpn(
                         LastSuccessfulCheckAtUtc = sources.Select(x =>
                             x.LastSuccessfulCheckAtUtc).Min(),
                         ManagerException = managerException,
-                        command.ManagerReason,
                         ClosedBy = command.UserId
                     }),
                     [movement.Value!.Id], versionIds, command.UserId,

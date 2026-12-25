@@ -66,9 +66,7 @@ internal static class MobileIdentityEndpoints
         }
 
         var user = await userManager.FindByEmailAsync(request.Email.Trim());
-        if (user is null
-            || (!await userManager.IsInRoleAsync(user, ApplicationRoles.Operator)
-                && !await userManager.IsInRoleAsync(user, ApplicationRoles.Manager)))
+        if (user is null || !await userManager.IsInRoleAsync(user, ApplicationRoles.Operator))
         {
             return AuthenticationFailed();
         }
@@ -121,9 +119,8 @@ internal static class MobileIdentityEndpoints
         }
 
         var principal = await signInManager.CreateUserPrincipalAsync(user);
-        if (!principal.IsInRole(ApplicationRoles.Operator) && !principal.IsInRole(ApplicationRoles.Manager))
+        if (!principal.IsInRole(ApplicationRoles.Operator))
             return TypedResults.Unauthorized();
-
 
         return TypedResults.SignIn(
             principal,

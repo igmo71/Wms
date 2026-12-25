@@ -156,11 +156,15 @@ else if (_order is not null)
                         <MudTd DataLabel="Действия">
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="0">
                                 @if (_canManage && _order.Status == ReceivingOrderStatus.InReceiving
-                                    && context.Status == LicensePlateNumberStatus.Open
-                                    && context.Items.Count == 1 && context.Items[0].Quantity > 0)
+                                    && context.Status == LicensePlateNumberStatus.Open)
                                 {
-                                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.CheckCircle"
-                                               Disabled="_busy" OnClick="() => CloseLpnAsync(context)">Закрыть</MudButton>
+                                    @if (context.Items.Count == 1 && context.Items[0].Quantity > 0)
+                                    {
+                                        <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.CheckCircle"
+                                                   Disabled="_busy" OnClick="() => CloseLpnAsync(context)">Закрыть</MudButton>
+                                    }
+                                    <MudButton Color="Color.Error" Size="Size.Small" Disabled="_busy"
+                                               OnClick="() => CancelLpnAsync(context)">Отменить LPN</MudButton>
                                 }
                                 @if (_canManage && _order.Status != ReceivingOrderStatus.Deleted
                                     && context.Status == LicensePlateNumberStatus.Closed)

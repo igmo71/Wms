@@ -263,15 +263,15 @@ public class ReceivingOrder
 
     public OperationResult EditReceivingLpn(
         LicensePlateNumber lpn, Guid skuId, DateOnly? expirationDate, decimal quantity,
-        string userId, DateTimeOffset occurredAtUtc, bool canManage)
+        string userId, DateTimeOffset occurredAtUtc)
     {
-        var access = ValidateCurrentLpn(lpn, userId, canManage);
+        var access = ValidateCurrentLpn(lpn, userId, canManage: false);
         if (!access.IsSuccess)
             return access;
         if (_items.All(x => x.StockKeepingUnitId != skuId))
             return OperationError.NotFound("SKU отсутствует в составе ордера.");
         var changed = lpn.SetReceivingItem(
-            skuId, expirationDate, quantity, userId, occurredAtUtc, canManage);
+            skuId, expirationDate, quantity, userId, occurredAtUtc);
         if (changed.IsSuccess)
             AdvanceOperationalRevision();
         return changed;
@@ -279,12 +279,12 @@ public class ReceivingOrder
 
     public OperationResult ClearReceivingLpnItem(
         LicensePlateNumber lpn, long expectedRevision, string userId,
-        DateTimeOffset occurredAtUtc, bool canManage)
+        DateTimeOffset occurredAtUtc)
     {
-        var access = ValidateCurrentLpn(lpn, userId, canManage);
+        var access = ValidateCurrentLpn(lpn, userId, canManage: false);
         if (!access.IsSuccess)
             return access;
-        var changed = lpn.ClearReceivingItem(expectedRevision, userId, occurredAtUtc, canManage);
+        var changed = lpn.ClearReceivingItem(expectedRevision, userId, occurredAtUtc);
         if (changed.IsSuccess)
             AdvanceOperationalRevision();
         return changed;

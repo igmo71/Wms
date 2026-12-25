@@ -50,13 +50,15 @@ public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient cl
             (await client.DetachSourceAsync(orderId, sourceRefKey, id)).ResourceId);
 
     public Task<MobileReceivingWorkOrderResponse> EditLpnAsync(
-        MobileReceivingWorkOrderResponse order, Guid lpnId, Guid skuId, decimal quantity, DateOnly? expirationDate) =>
+        MobileReceivingWorkOrderResponse order, Guid lpnId, Guid skuId, decimal quantity, DateOnly? expirationDate,
+        long expectedRevision) =>
         StartAsync("Сохранить LPN", order.Id, async id =>
-            (await client.EditLpnAsync(order.Id, lpnId, skuId, quantity, expirationDate, id)).ResourceId, order);
+            (await client.EditLpnAsync(order.Id, lpnId, skuId, quantity, expirationDate, expectedRevision, id)).ResourceId, order);
 
-    public Task<MobileReceivingWorkOrderResponse> CancelLpnAsync(MobileReceivingWorkOrderResponse order, Guid lpnId) =>
+    public Task<MobileReceivingWorkOrderResponse> CancelLpnAsync(
+        MobileReceivingWorkOrderResponse order, Guid lpnId, long expectedRevision) =>
         StartAsync("Отменить LPN", order.Id, async id =>
-            (await client.CancelLpnAsync(order.Id, lpnId, id)).ResourceId, order);
+            (await client.CancelLpnAsync(order.Id, lpnId, expectedRevision, id)).ResourceId, order);
 
     public Task<MobileReceivingWorkOrderResponse> ClearLpnItemAsync(
         MobileReceivingWorkOrderResponse order, Guid lpnId, long expectedRevision) =>
@@ -64,11 +66,11 @@ public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient cl
             (await client.ClearLpnItemAsync(order.Id, lpnId, expectedRevision, id)).ResourceId, order);
 
     public Task<MobileReceivingWorkOrderResponse> CloseLpnAsync(
-        MobileReceivingWorkOrderResponse order, Guid lpnId, string? managerReason) =>
+        MobileReceivingWorkOrderResponse order, Guid lpnId, long expectedRevision) =>
         StartAsync("Закрыть LPN", order.Id, async id =>
         {
             LastCloseResult = await client.CloseLpnAsync(
-                order.Id, lpnId, managerReason, id);
+                order.Id, lpnId, expectedRevision, id);
             return LastCloseResult.LpnId;
         }, order);
 

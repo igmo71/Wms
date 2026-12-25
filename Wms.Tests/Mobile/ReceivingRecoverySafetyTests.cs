@@ -10,6 +10,7 @@ public sealed class ReceivingRecoverySafetyTests
     [Theory]
     [InlineData("close")]
     [InlineData("edit")]
+    [InlineData("cancel")]
     public async Task Lost_response_retries_original_receiving_command_and_blocks_replacement(string kind)
     {
         using var handler = new LostResponseHandler();
@@ -39,10 +40,11 @@ public sealed class ReceivingRecoverySafetyTests
     private static Task<MobileReceivingWorkOrderResponse> ExecuteAsync(
         ReceivingOrderReceivingProcess process, string kind, MobileReceivingWorkOrderResponse order, Guid lpnId) => kind switch
         {
-            "close" => process.CloseLpnAsync(order, lpnId, null),
+            "cancel" => process.CancelLpnAsync(order, lpnId, 1),
+            "close" => process.CloseLpnAsync(order, lpnId, 1),
             "edit" => process.EditLpnAsync(order, lpnId,
                 Guid.Parse("22d96f33-94af-4f27-81cf-49caa448a93d"),
-                1.25m, new DateOnly(2027, 1, 1)),
+                1.25m, new DateOnly(2027, 1, 1), 1),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))
         };
 
@@ -81,10 +83,10 @@ public sealed class ReceivingRecoverySafetyTests
         var result = command switch
         {
             "open" => await process.OpenLpnAsync(order, "LPN"),
-            "edit" => await process.EditLpnAsync(order, lpnId, skuId, 1, null),
+            "edit" => await process.EditLpnAsync(order, lpnId, skuId, 1, null, 1),
             "clear" => await process.ClearLpnItemAsync(order, lpnId, 1),
-            "cancel" => await process.CancelLpnAsync(order, lpnId),
-            _ => await process.CloseLpnAsync(order, lpnId, null)
+            "cancel" => await process.CancelLpnAsync(order, lpnId, 1),
+            _ => await process.CloseLpnAsync(order, lpnId, 1)
         };
         Assert.Equal(1, handler.Writes);
         Assert.Equal(1, handler.ProgressReads);
@@ -157,7 +159,7 @@ public sealed class ReceivingRecoverySafetyTests
             return new(HttpStatusCode.OK)
             {
                 Content = path.EndsWith("/close", StringComparison.Ordinal)
-                    ? JsonContent.Create(new MobileReceivingCloseResultResponse(lpnId, 1, 1, true, null, null, false))
+                    ? JsonContent.Create(new MobileReceivingCloseResultResponse(lpnId, 1, 1, true, null, null))
                     : JsonContent.Create(new MobileReceivingCommandIdResponse(lpnId))
             };
         }
@@ -182,6 +184,7 @@ public sealed class ReceivingRecoverySafetyTests
             var body = await request.Content!.ReadAsStringAsync(cancellationToken);
             Requests.Add((request.RequestUri!.AbsolutePath, body));
             using var payload = System.Text.Json.JsonDocument.Parse(body);
+            Assert.Equal(1L, payload.RootElement.GetProperty("expectedRevision").GetInt64());
             var requestId = payload.RootElement.GetProperty("clientRequestId").GetGuid();
             AppliedRequestIds.Add(requestId);
             if (Requests.Count == 1)
@@ -192,7 +195,7 @@ public sealed class ReceivingRecoverySafetyTests
             {
                 Content = request.RequestUri.AbsolutePath.EndsWith("/close")
                     ? JsonContent.Create(new MobileReceivingCloseResultResponse(
-                        Guid.Empty, 1m, 1m, true, null, null, false))
+                        Guid.Empty, 1m, 1m, true, null, null))
                     : JsonContent.Create(new MobileReceivingCommandIdResponse(Guid.Empty))
             };
         }

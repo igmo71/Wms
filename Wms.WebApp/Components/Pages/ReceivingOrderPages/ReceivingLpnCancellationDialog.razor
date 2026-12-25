@@ -1,0 +1,42 @@
+@using Wms.Application.Receiving
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="2">
+            <MudText>Ответственный сотрудник — @OwnerName</MudText>
+            @if (Lpn.Items.FirstOrDefault() is { } item)
+            {
+                <MudText>@(item.SkuName ?? item.SkuCode ?? item.SkuId.ToString()) · @item.Quantity.ToString("0.###") @item.UnitOfMeasure</MudText>
+            }
+            else
+            {
+                <MudText>В LPN нет товара.</MudText>
+            }
+            <MudText>Приход не будет проведён. Повторно использовать этикетку нельзя.</MudText>
+            <MudTextField T="string" Label="Причина отмены" @bind-Value="_reason" Lines="2"
+                          Immediate="true" Required="true" MaxLength="500" />
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="Back">Назад</MudButton>
+        <MudButton Color="Color.Error" Variant="Variant.Filled" Disabled="@(string.IsNullOrWhiteSpace(_reason))"
+                   OnClick="Confirm">Отменить LPN</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
+    [Parameter, EditorRequired] public ReceivingWorkLpnView Lpn { get; set; } = null!;
+    [Parameter, EditorRequired] public string OwnerName { get; set; } = null!;
+    [Parameter] public string? InitialReason { get; set; }
+
+    private string? _reason;
+    protected override void OnInitialized() => _reason = InitialReason;
+    private void Back() => MudDialog.Cancel();
+
+    private void Confirm()
+    {
+        if (!string.IsNullOrWhiteSpace(_reason))
+            MudDialog.Close(DialogResult.Ok(_reason.Trim()));
+    }
+}

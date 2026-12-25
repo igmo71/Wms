@@ -16,6 +16,7 @@
                         <Label x:Name="StatusIcon" FontSize="21" VerticalTextAlignment="Center" />
                     </HorizontalStackLayout>
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
+                    <Label x:Name="OwnerHintLabel" Style="{StaticResource WorkflowCaption}" IsVisible="False" />
                     <Label x:Name="ScanHintLabel" Text="Сканируйте SKU или выберите его из списка." Style="{StaticResource WorkflowCaption}" />
                     <VerticalStackLayout x:Name="EditorPanel" IsVisible="False" Spacing="6">
                         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -42,7 +43,7 @@
                             <Label x:Name="UnitLabel" Grid.Row="3" Grid.Column="1" FontAttributes="Bold" />
                         </Grid>
                         <Label Margin="0,6,0,0" Text="Количество в LPN" />
-                        <local:QuantityInput>
+                        <local:QuantityInput x:Name="QuantityPanel">
                             <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric" Placeholder="0"
                                    Completed="OnQuantityCompleted" />
                         </local:QuantityInput>

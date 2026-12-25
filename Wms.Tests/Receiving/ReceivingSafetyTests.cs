@@ -50,7 +50,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
                 if (id != labels[0])
                     continue;
                 Success(order.EditReceivingLpn(lpn, state.SkuId, null, 2m,
-                    "close-test", DateTimeOffset.UtcNow, false));
+                    "close-test", DateTimeOffset.UtcNow));
                 prepare.LicensePlateNumberItems.Add(Assert.Single(lpn.Items));
             }
             await prepare.SaveChangesAsync();
@@ -443,7 +443,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
                     .SingleAsync(x => x.Id == datedLpnIds[index]);
                 Assert.True(Value(order.OpenReceivingLpn(lpn, "close-test", DateTimeOffset.UtcNow)));
                 Success(order.EditReceivingLpn(lpn, state.SkuId, dates[index], 1m,
-                    "close-test", DateTimeOffset.UtcNow, false));
+                    "close-test", DateTimeOffset.UtcNow));
                 prepare.LicensePlateNumberItems.Add(Assert.Single(lpn.Items));
             }
             await prepare.SaveChangesAsync();
@@ -944,7 +944,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             prepare.ReceivingOrderParticipants.Add(Assert.Single(loadedOrder.Participants));
             Assert.True(Value(loadedOrder.OpenReceivingLpn(lpn, "close-test", now)));
             Success(loadedOrder.EditReceivingLpn(
-                lpn, sku.Id, date, 3m, "close-test", now, false));
+                lpn, sku.Id, date, 3m, "close-test", now));
             prepare.LicensePlateNumberItems.Add(Assert.Single(lpn.Items));
             await prepare.SaveChangesAsync();
         }

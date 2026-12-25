@@ -38,7 +38,7 @@ public sealed class MobileCommandRecoveryTests
         else
         {
             var process = new ReceivingOrderReceivingProcess(new MobileReceivingOrderClient(api));
-            await Check(process, () => process.CloseLpnAsync(Order(), Guid.NewGuid(), null));
+            await Check(process, () => process.CloseLpnAsync(Order(), Guid.NewGuid(), 1));
             Assert.Equal(_id, process.LastCloseResult!.LpnId);
         }
 
@@ -336,7 +336,7 @@ public sealed class MobileCommandRecoveryTests
                     "create" => JsonContent.Create(new MobileReceivingCommandIdResponse(test._id)),
                     "pick" => JsonContent.Create(new MobilePickingResourceIdResponse(test._id)),
                     "transfer" => JsonContent.Create(new MobileReplenishmentResourceIdResponse(test._id)),
-                    _ => JsonContent.Create(new MobileReceivingCloseResultResponse(test._id, 2, 2, true, null, null, false))
+                    _ => JsonContent.Create(new MobileReceivingCloseResultResponse(test._id, 2, 2, true, null, null))
                 }
             };
         }

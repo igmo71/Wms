@@ -84,7 +84,7 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
             Value(order.JoinCurrentCycle(location.Id, "manager", now));
             prepare.ReceivingOrderParticipants.Add(Assert.Single(order.Participants));
             Assert.True(Value(order.OpenReceivingLpn(lpn, "manager", now)));
-            Success(order.EditReceivingLpn(lpn, skuId, null, 1m, "manager", now, false));
+            Success(order.EditReceivingLpn(lpn, skuId, null, 1m, "manager", now));
             prepare.LicensePlateNumberItems.Add(Assert.Single(lpn.Items));
             await prepare.SaveChangesAsync();
         }
@@ -95,7 +95,7 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
         var close = new CloseReceivingLpn(executor, workStore,
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             permission, TimeProvider.System);
-        var closeRequest = new CloseReceivingLpnCommand(Guid.NewGuid(), orderId, lpnId, "manager");
+        var closeRequest = new CloseReceivingLpnCommand(Guid.NewGuid(), orderId, lpnId, "manager", 2);
         Assert.Equal(5m, Value(await close.ExecuteAsync(closeRequest)).UsedPlan);
         var complete = new CompleteReceivingOrder(executor, workStore, synchronize,
             permission, TimeProvider.System);

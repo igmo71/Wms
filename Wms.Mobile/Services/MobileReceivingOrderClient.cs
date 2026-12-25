@@ -119,28 +119,30 @@ public sealed class MobileReceivingOrderClient
 
     public Task<MobileReceivingCommandIdResponse> EditLpnAsync(
         Guid orderId, Guid lpnId, Guid skuId, decimal quantity,
-        DateOnly? expirationDate, Guid requestId, CancellationToken ct = default) =>
+        DateOnly? expirationDate, long expectedRevision, Guid requestId, CancellationToken ct = default) =>
         PutAsync<MobileReceivingEditLpnRequest, MobileReceivingCommandIdResponse>(
             $"{Route}/{orderId:D}/lpns/{lpnId:D}",
-            new MobileReceivingEditLpnRequest(requestId, skuId, quantity, expirationDate), ct);
+            new MobileReceivingEditLpnRequest(requestId, skuId, quantity, expirationDate, expectedRevision), ct);
 
     public Task<MobileReceivingCommandIdResponse> ClearLpnItemAsync(
         Guid orderId, Guid lpnId, long expectedRevision,
         Guid requestId, CancellationToken ct = default) =>
-        PostAsync<MobileReceivingClearLpnItemRequest, MobileReceivingCommandIdResponse>(
+        PostAsync<MobileReceivingLpnRevisionRequest, MobileReceivingCommandIdResponse>(
             $"{Route}/{orderId:D}/lpns/{lpnId:D}/clear",
-            new MobileReceivingClearLpnItemRequest(requestId, expectedRevision), ct);
+            new MobileReceivingLpnRevisionRequest(requestId, expectedRevision), ct);
 
     public Task<MobileReceivingCommandIdResponse> CancelLpnAsync(
-        Guid orderId, Guid lpnId, Guid requestId, CancellationToken ct = default) =>
-        PostIdAsync($"{Route}/{orderId:D}/lpns/{lpnId:D}/cancel", requestId, ct);
+        Guid orderId, Guid lpnId, long expectedRevision, Guid requestId, CancellationToken ct = default) =>
+        PostAsync<MobileReceivingLpnRevisionRequest, MobileReceivingCommandIdResponse>(
+            $"{Route}/{orderId:D}/lpns/{lpnId:D}/cancel",
+            new MobileReceivingLpnRevisionRequest(requestId, expectedRevision), ct);
 
     public Task<MobileReceivingCloseResultResponse> CloseLpnAsync(
-        Guid orderId, Guid lpnId, string? managerReason,
+        Guid orderId, Guid lpnId, long expectedRevision,
         Guid requestId, CancellationToken ct = default) =>
-        PostAsync<MobileReceivingCloseLpnRequest, MobileReceivingCloseResultResponse>(
+        PostAsync<MobileReceivingLpnRevisionRequest, MobileReceivingCloseResultResponse>(
             $"{Route}/{orderId:D}/lpns/{lpnId:D}/close",
-            new MobileReceivingCloseLpnRequest(requestId, managerReason), ct);
+            new MobileReceivingLpnRevisionRequest(requestId, expectedRevision), ct);
 
     private Task<MobileReceivingCommandIdResponse> PostIdAsync(
         string route, Guid requestId, CancellationToken ct) =>
