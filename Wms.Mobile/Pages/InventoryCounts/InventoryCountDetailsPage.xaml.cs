@@ -8,8 +8,6 @@ namespace Wms.Mobile;
 
 public partial class InventoryCountDetailsPage : ContentPage
 {
-    private const int VisibleSearchResultCount = 10;
-
     private readonly MobileInventoryCountClient _inventoryCountClient;
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly Command _searchCommand;
@@ -242,10 +240,10 @@ public partial class InventoryCountDetailsPage : ContentPage
     private void ShowSearchResults(IReadOnlyList<MobileInventoryCountSkuSearchResponse> results)
     {
         SkuSearchResults.Children.Clear();
-        SkuSearchStatusLabel.Text = results.Count > VisibleSearchResultCount
-            ? $"Найдено: более {VisibleSearchResultCount}. Уточните запрос."
+        SkuSearchStatusLabel.Text = results.Count > MobileSkuSearchLimits.VisibleResultCount
+            ? $"Найдено более {MobileSkuSearchLimits.VisibleResultCount} товаров. Уточните запрос"
             : $"Найдено: {results.Count}.";
-        foreach (var sku in results.Take(VisibleSearchResultCount))
+        foreach (var sku in results.Take(MobileSkuSearchLimits.VisibleResultCount))
         {
             var layout = new VerticalStackLayout { Spacing = 3 };
             layout.Children.Add(new Label

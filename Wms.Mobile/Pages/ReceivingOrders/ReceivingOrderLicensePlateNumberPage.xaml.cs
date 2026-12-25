@@ -331,9 +331,10 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             .Select(x => CreateChoiceRow(x.SkuId, x.SkuName, x.SkuCode,
                 x.UnitOfMeasure, x.PlanQuantity, x.FactQuantity, true))
             .ToArray();
-        SetCandidateRows(SortCandidates(rows), current.Length == 0
-            ? "В ордере пока нет SKU."
-            : "Все SKU приняты. Нажмите значок глаза, чтобы показать их.");
+        var message = rows.Length > 0 ? string.Empty
+            : current.Length == 0 ? "В ордере пока нет SKU."
+            : "Все SKU приняты. Нажмите значок глаза, чтобы показать их.";
+        SetCandidateRows(SortCandidates(rows), message);
     }
 
     private async Task SearchAsync()
@@ -359,14 +360,21 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             if (!IsCurrentSearch(searchVersion))
                 return;
 
-            var rows = results.Select(x =>
+            var rows = results.Take(MobileSkuSearchLimits.VisibleResultCount).Select(x =>
             {
                 var orderItem = _order?.Items.FirstOrDefault(item => item.SkuId == x.SkuId);
                 return CreateChoiceRow(x.SkuId, x.Name, x.Code,
                     orderItem?.UnitOfMeasure, x.CurrentPlanQuantity, x.FactQuantity, x.IsInOrder,
                     x.ArticleNumber);
             });
-            SetCandidateRows(SortCandidates(rows), "SKU не найдены.");
+            var message = results.Count switch
+            {
+                0 => "SKU не найдены.",
+                > MobileSkuSearchLimits.VisibleResultCount =>
+                    $"Найдено более {MobileSkuSearchLimits.VisibleResultCount} товаров. Уточните запрос",
+                _ => string.Empty
+            };
+            SetCandidateRows(SortCandidates(rows), message);
         }
         catch (MobileApiException ex)
         {
@@ -397,12 +405,12 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         SetSearchBusy(false);
     }
 
-    private void SetCandidateRows(IReadOnlyList<ReceivingSkuChoiceRow> rows, string emptyMessage)
+    private void SetCandidateRows(IReadOnlyList<ReceivingSkuChoiceRow> rows, string message)
     {
         CandidateRows = rows;
         OnPropertyChanged(nameof(CandidateRows));
-        CandidateHintLabel.Text = rows.Count == 0 ? emptyMessage : string.Empty;
-        CandidateHintLabel.IsVisible = rows.Count == 0 && emptyMessage.Length > 0;
+        CandidateHintLabel.Text = message;
+        CandidateHintLabel.IsVisible = message.Length > 0;
     }
 
     private static ReceivingSkuChoiceRow[] SortCandidates(IEnumerable<ReceivingSkuChoiceRow> rows) =>

@@ -11,8 +11,6 @@ namespace Wms.WebApi.Mobile;
 
 internal static class MobileInventoryCountEndpoints
 {
-    private const int SkuSearchResultLimit = 10;
-
     public static IEndpointRouteBuilder MapMobileInventoryCountEndpoints(this IEndpointRouteBuilder endpoints)
     {
         var group = endpoints.MapGroup(MobileApiRoutes.Base + "/inventory-counts")
@@ -126,7 +124,7 @@ internal static class MobileInventoryCountEndpoints
         var result = await queryService.SearchSkusAsync(
             inventoryCountId,
             query,
-            SkuSearchResultLimit + 1,
+            MobileSkuSearchLimits.FetchCount,
             ct);
         if (!result.IsSuccess)
             return MobileEndpointResults.CommandProblem(result.Error!);
