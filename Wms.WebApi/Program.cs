@@ -121,6 +121,7 @@ public class Program
         app.MapMobileLicensePlateNumberPutawayEndpoints();
         app.MapMobileInventoryTransferEndpoints();
         app.MapMobileInventoryCountEndpoints();
+        app.MapMobileQueueEndpoints();
         app.MapMobilePickingEndpoints();
         app.MapMobileReplenishmentEndpoints();
         app.MapMobileStockAvailabilityEndpoints();

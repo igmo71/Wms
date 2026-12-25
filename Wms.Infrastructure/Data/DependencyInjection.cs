@@ -10,6 +10,7 @@ using Wms.Application.Inventory.Transfers;
 using Wms.Application.LicensePlateNumbers;
 using Wms.Application.OpeningImports;
 using Wms.Application.Picking;
+using Wms.Application.Queries;
 using Wms.Application.Receiving;
 using Wms.Application.Replenishment;
 using Wms.Application.Reports;
@@ -127,6 +128,8 @@ public static class DependencyInjection
         services.AddScoped<DetachPickingSource>();
         services.AddScoped<StartPickingAssembly>();
         services.AddScoped<AllocatePickingStart>();
+        services.AddScoped<IOperatorQueueStore, OperatorQueueStore>();
+        services.AddScoped<GetOperatorQueueCounts>();
         services.AddScoped<GetPickingAssemblies>();
         services.AddScoped<GetPickingAssembly>();
         services.AddScoped<GetPickingWork>();

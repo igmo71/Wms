@@ -50,6 +50,13 @@ public sealed class MobileReferenceDataClient
             response, "Сервер вернул некорректные сведения о товаре.", ct).ConfigureAwait(false);
     }
 
+    public async Task<MobileQueueCountsResponse> GetQueueCountsAsync(Guid warehouseId, CancellationToken ct = default)
+    {
+        using var response = await _transport.GetAsync($"{MobileApiRoutes.QueueCounts}?warehouseId={warehouseId:D}", ct);
+        return await MobileApiTransport.ReadResponseAsync<MobileQueueCountsResponse>(
+            response, "Сервер вернул некорректные счётчики очередей.", ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<MobileWarehouseResponse>> GetWarehousesAsync(
         CancellationToken ct = default)
     {

@@ -32,6 +32,8 @@
     <Compile Include="..\Wms.Mobile\Services\MobileCommandProcess.cs" Link="Mobile\MobileCommandProcess.cs" />
     <Compile Include="..\Wms.Mobile\Services\MobileIdentityClient.cs" Link="Mobile\MobileIdentityClient.cs" />
     <Compile Include="..\Wms.Mobile\Services\MobileAuthenticationHandler.cs" Link="Mobile\MobileAuthenticationHandler.cs" />
+    <Compile Include="..\Wms.Mobile\Services\MobileWarehouseSelection.cs" Link="Mobile\MobileWarehouseSelection.cs" />
+    <Compile Include="..\Wms.Mobile\Services\MobileMenuCounts.cs" Link="Mobile\MobileMenuCounts.cs" />
     <Compile Include="..\Wms.Mobile\Services\MobileReferenceDataClient.cs" Link="Mobile\MobileReferenceDataClient.cs" />
     <Compile Include="..\Wms.Mobile\Services\MobileInventoryCountClient.cs" Link="Mobile\MobileInventoryCountClient.cs" />
     <Compile Include="..\Wms.Mobile\Services\MobilePickingClient.cs" Link="Mobile\MobilePickingClient.cs" />

@@ -89,10 +89,7 @@ public sealed class ReceivingWorkQueryStore(
         Guid warehouseId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await db.ReceivingOrders.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouseId
-                && x.Status != ReceivingOrderStatus.Received
-                && x.Status != ReceivingOrderStatus.Deleted)
+        return await OperatorQueueStore.Receiving(db, warehouseId).AsNoTracking()
             .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new ReceivingWorkOrderQueueView(
                 x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId, x.Status,

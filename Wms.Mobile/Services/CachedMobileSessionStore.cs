@@ -7,6 +7,13 @@ internal sealed class CachedMobileSessionStore(IMobileSessionStore persistentSto
     private MobileSession? _session;
     private bool _loaded;
     private long _clearRevision;
+    private long _sessionRevision;
+
+    // A token refresh belongs to the same login. Logout and a new login invalidate outstanding reads.
+    internal long? SessionRevision
+    {
+        get { lock (_sync) return _session is null ? null : _sessionRevision; }
+    }
 
     public Task<MobileSession?> GetAsync()
     {
@@ -65,6 +72,7 @@ internal sealed class CachedMobileSessionStore(IMobileSessionStore persistentSto
             lock (_sync)
             {
                 if (clearRevision != _clearRevision) return false;
+                if (expected is null) _sessionRevision++;
                 _session = session;
                 _loaded = true;
             }

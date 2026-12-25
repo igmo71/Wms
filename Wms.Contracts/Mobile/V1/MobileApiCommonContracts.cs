@@ -11,6 +11,7 @@ public static class MobileApiRoutes
     public const string ReceivingStorageLocations = Base + "/storage-locations/receiving";
     public const string ResolveSku = Base + "/barcodes/sku/resolve";
     public const string Warehouses = Base + "/warehouses";
+    public const string QueueCounts = Base + "/queue-counts";
     public const string InventoryTransfers = Base + "/inventory-transfers";
     public const string InventoryCounts = Base + "/inventory-counts";
     public const string StockInformation = Base + "/stock-information";

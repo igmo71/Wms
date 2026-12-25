@@ -386,10 +386,8 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
         Guid warehouseId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        var tasks = await db.ReplenishmentTasks.AsNoTracking().Include(x => x.Contributions)
-            .Where(x => x.WarehouseId == warehouseId
-                && (x.Status == ReplenishmentTaskStatus.Ordered
-                    || x.Status == ReplenishmentTaskStatus.InProgress))
+        var tasks = await OperatorQueueStore.Replenishment(db, warehouseId).AsNoTracking()
+            .Include(x => x.Contributions)
             .ToArrayAsync(ct);
         if (tasks.Length == 0) return [];
 

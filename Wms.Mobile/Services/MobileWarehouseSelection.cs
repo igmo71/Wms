@@ -4,6 +4,7 @@ namespace Wms.Mobile.Services;
 
 public sealed class MobileWarehouseSelection
 {
+    internal long Revision { get; private set; }
     public string? CurrentUserId { get; private set; }
     private Guid? _defaultWarehouseId;
     private Guid? _selectedWarehouseId;
@@ -11,6 +12,7 @@ public sealed class MobileWarehouseSelection
 
     public void Initialize(MobileCurrentUserResponse user)
     {
+        Revision++;
         CurrentUserId = user.Id;
         _defaultWarehouseId = user.DefaultWarehouseId;
         _selectedWarehouseId = user.DefaultWarehouseId;
@@ -19,6 +21,7 @@ public sealed class MobileWarehouseSelection
 
     public void Clear()
     {
+        Revision++;
         CurrentUserId = null;
         _defaultWarehouseId = null;
         _selectedWarehouseId = null;
@@ -27,6 +30,7 @@ public sealed class MobileWarehouseSelection
 
     public void Select(Guid warehouseId)
     {
+        if (_selectedWarehouseId != warehouseId) Revision++;
         _selectedWarehouseId = warehouseId;
         _unavailableWarning = null;
     }
@@ -44,6 +48,7 @@ public sealed class MobileWarehouseSelection
                 }
             }
 
+            Revision++;
             _selectedWarehouseId = null;
             _unavailableWarning = selectedWarehouseId == _defaultWarehouseId
                 ? "Склад по умолчанию недоступен. Выберите другой склад."
@@ -59,7 +64,7 @@ public sealed class MobileWarehouseSelection
 
         if (warehouses.Count == 1)
         {
-            _selectedWarehouseId = warehouses[0].Id;
+            Select(warehouses[0].Id);
             return (0, null);
         }
 

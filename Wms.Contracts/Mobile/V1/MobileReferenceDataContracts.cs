@@ -40,3 +40,4 @@ public sealed record MobileSkuResponse(
 
 public sealed record MobileWarehouseResponse(Guid Id, string Name);
 
+public sealed record MobileQueueCountsResponse(int Receiving, int Picking, int Replenishment);

@@ -9,6 +9,7 @@ public partial class MainPage : ContentPage
     private readonly MobileIdentityClient _identityClient;
     private readonly IMobileSessionStore _sessionStore;
     private readonly MobileWarehouseSelection _warehouseSelection;
+    private readonly MobileMenuCounts _menuCounts;
     private readonly MobileConnectionDiagnostics _connectionDiagnostics;
     private readonly IServiceProvider _services;
     private string? _connectionDiagnosticsReport;
@@ -25,6 +26,8 @@ public partial class MainPage : ContentPage
         _identityClient = identityClient;
         _sessionStore = services.GetRequiredService<IMobileSessionStore>();
         _warehouseSelection = services.GetRequiredService<MobileWarehouseSelection>();
+        _menuCounts = new MobileMenuCounts(services.GetRequiredService<MobileReferenceDataClient>(),
+            _warehouseSelection, services.GetRequiredService<CachedMobileSessionStore>());
         _connectionDiagnostics = services.GetRequiredService<MobileConnectionDiagnostics>();
         _services = services;
 
@@ -303,46 +306,22 @@ public partial class MainPage : ContentPage
         var ct = refresh.Token;
         try
         {
-            var warehouses = await _services.GetRequiredService<MobileReferenceDataClient>()
-                .GetWarehousesAsync(ct);
-            ct.ThrowIfCancellationRequested();
-            var (index, _) = _warehouseSelection.Resolve(warehouses);
-            if (index < 0)
-                return;
-
-            var warehouseId = warehouses[index].Id;
-            await Task.WhenAll(
-                ShowQueueCountAsync(ReceivingButton, ReceivingCountLabel,
-                    _services.GetRequiredService<MobileReceivingOrderClient>().GetOrdersAsync(warehouseId, ct), ct),
-                ShowQueueCountAsync(PickingButton, PickingCountLabel,
-                    _services.GetRequiredService<MobilePickingClient>().ListAsync(warehouseId, ct), ct),
-                ShowQueueCountAsync(ReplenishmentButton, ReplenishmentCountLabel,
-                    _services.GetRequiredService<MobileReplenishmentClient>().QueueAsync(warehouseId, ct), ct));
+            await _menuCounts.RefreshAsync(counts =>
+            {
+                SetMenuCount(ReceivingButton, ReceivingCountLabel, counts.Receiving);
+                SetMenuCount(PickingButton, PickingCountLabel, counts.Picking);
+                SetMenuCount(ReplenishmentButton, ReplenishmentCountLabel, counts.Replenishment);
+            }, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception exception) when (exception is MobileApiException or HttpRequestException or JsonException or IOException)
         {
-            // Warehouse information is optional for navigating from the home screen.
+            // Keep the menu usable without counts when either read fails.
         }
         finally
         {
             if (_menuCountsRefresh == refresh)
                 _menuCountsRefresh = null;
-        }
-    }
-
-    private static async Task ShowQueueCountAsync<T>(
-        Button button, Label label, Task<IReadOnlyList<T>> request, CancellationToken ct)
-    {
-        try
-        {
-            var items = await request;
-            ct.ThrowIfCancellationRequested();
-            SetMenuCount(button, label, items.Count);
-        }
-        catch (Exception exception) when (exception is MobileApiException or HttpRequestException or JsonException or IOException)
-        {
-            // Keep this counter hidden when its queue cannot be read.
         }
     }
 
