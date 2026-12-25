@@ -498,7 +498,10 @@ public partial class Index : IDisposable
     }
 
     private static string SkuLabel(CellStockSku? sku) =>
-        sku is null ? string.Empty : $"{sku.Name ?? "Без наименования"} · {sku.Code ?? "—"}";
+        sku is null ? string.Empty : sku.Name ?? "Без наименования";
+
+    private string? SelectedSkuCode => _sku?.Code is { Length: > 0 } code ? $"Код: {code}" : null;
+
     private bool IsCurrent(int version) => !_disposed && _version == version;
     private string DetailsUrl(Guid id) => _applied is { } filter
         ? InventoryCountReportNavigation.DetailUrl(id, filter) : $"{InventoryCountReportNavigation.Path}/{id}";

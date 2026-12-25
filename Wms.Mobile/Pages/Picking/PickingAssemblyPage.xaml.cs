@@ -97,7 +97,7 @@ public partial class PickingAssemblyPage : ContentPage
                 x.Id, x.Number, x.Status,
                 x.Sources.Select(source => new PickingAssemblyQueueSourceRow(
                     string.IsNullOrWhiteSpace(source.Number) ? "без номера" : source.Number,
-                    source.Queue)).ToArray(),
+                    source.Queue, source.ReceiverName, source.DeliveryDirection, source.Comment)).ToArray(),
                 x.HasWarning ? "Требуется внимание к документам 1С" : null)).ToArray();
             OnPropertyChanged(nameof(AssemblyRows));
             ErrorLabel.Text = string.Empty;
@@ -250,8 +250,15 @@ public sealed record PickingAssemblyQueueRow(
     public bool HasWarning => WarningText is not null;
 }
 
-public sealed record PickingAssemblyQueueSourceRow(string Number, MobileShippingOrderQueue Queue)
+public sealed record PickingAssemblyQueueSourceRow(
+    string Number, MobileShippingOrderQueue Queue, string? ReceiverName,
+    string? DeliveryDirection, string? Comment)
 {
     public string QueueIcon => Queue.GetIcon();
     public string QueueText => Queue.GetDisplayText();
+
+    public string DocumentLine => string.IsNullOrWhiteSpace(DeliveryDirection)
+        ? Number : $"{Number} · {DeliveryDirection}";
+    public bool HasReceiver => !string.IsNullOrWhiteSpace(ReceiverName);
+    public bool HasWarehouseTask => !string.IsNullOrWhiteSpace(Comment);
 }

@@ -4,9 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Picking;
+using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
@@ -17,6 +19,47 @@ namespace Wms.Tests.Picking;
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 {
+    [Fact]
+    public async Task Starting_before_stock_fact_delivery_first_reserves_for_active_assembly()
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Pending stock fact at start" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
+        var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
+        var cell = Location(warehouse.Id, zone, 1);
+        var (active, activeSource) = ActiveAssembly(warehouse.Id, sku.Id, 8);
+        var (ready, readySource) = ReadyAssembly(warehouse.Id, sku.Id, 8, "next-picker");
+        var fact = new WarehouseEvent("test.stock.changed", warehouse.Id, sku.Id,
+            "test.stock.changed", "stock-worker", Guid.NewGuid(), cell.Id, DateTimeOffset.UtcNow,
+            [WarehouseEventPublisher.PickingSupplyHandler]);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, sku, zone, cell, active, activeSource, ready, readySource, fact,
+                Balance(warehouse.Id, cell.Id, sku.Id, 10));
+            await seed.SaveChangesAsync();
+        }
+
+        var reader = new MutableReader([]);
+        var writer = new MutableWriter(reader, Guid.Empty);
+        var request = new StartPickingAssemblyRequest(Guid.NewGuid(), ready.Id, ready.ResponsibleUserId);
+        Assert.Equal(PickingAssemblyStatus.InProgress, Value(await Start(reader, writer).ExecuteAsync(request)).Status);
+        Assert.Empty(writer.PatchCalls);
+
+        await using var verify = database.CreateDbContext();
+        Assert.False(await verify.WarehouseEventProcessings.AnyAsync(x => x.WarehouseEventId == fact.Id
+            && x.ProcessedAtUtc != null));
+        var reserves = await verify.PickingRouteReservations.AsNoTracking().Where(x => x.WarehouseId == warehouse.Id)
+            .ToDictionaryAsync(x => x.PickingAssemblyId, x => x.Quantity);
+        Assert.Equal(8m, reserves[active.Id]);
+        Assert.Equal(2m, reserves[ready.Id]);
+        var processor = EventProcessor(database);
+        while (!await verify.WarehouseEventProcessings.AnyAsync(x => x.WarehouseEventId == fact.Id
+                   && x.ProcessedAtUtc != null))
+            Assert.True(Value(await processor.ExecuteAsync(default)));
+        var after = await verify.PickingRouteReservations.AsNoTracking().Where(x => x.WarehouseId == warehouse.Id)
+            .ToDictionaryAsync(x => x.PickingAssemblyId, x => x.Quantity);
+        Assert.Equal(reserves.OrderBy(x => x.Key), after.OrderBy(x => x.Key));
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
@@ -355,7 +398,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         return new StartPickingAssembly(executor, commandStore, store, new ShippingExchangeStore(database),
             new SynchronizeShippingSource(reader, new ShippingSourceStore(database), TimeProvider.System),
             new FrozenSourceParser(), writer, Permission(), new AllocatePickingStart(executor, store, new StockAvailabilityStore(database),
-                new BuildPickingRoute(), TimeProvider.System, Dispatcher(database)), TimeProvider.System);
+                new BuildPickingRoute(), TimeProvider.System, Supply(database)), TimeProvider.System);
     }
 
     private static ShippingOrder ShippingOrder(Guid id, Guid warehouseId,

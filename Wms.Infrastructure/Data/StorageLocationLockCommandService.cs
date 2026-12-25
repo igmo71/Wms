@@ -16,11 +16,8 @@ public sealed class StorageLocationLockCommandService(
         CancellationToken ct = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
-        var location = await dbContext.StorageLocations
-            .Include(x => x.ActiveLock)
-            .Include(x => x.Warehouse)
-            .Include(x => x.Zone)
-            .SingleOrDefaultAsync(x => x.Id == storageLocationId, ct);
+        var location = (await InventoryLocationLock.AcquireAsync(dbContext, [storageLocationId], ct))
+            .GetValueOrDefault(storageLocationId);
 
         if (location is null)
         {
@@ -55,7 +52,9 @@ public sealed class StorageLocationLockCommandService(
 
         location.AdvanceOperationalRevision();
         dbContext.StorageLocationLocks.Add(lockResult.Value!);
-        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
+        await WarehouseEventStore.StageLocationFactsAsync(dbContext, "storage-location.manual-lock",
+            location.Id, [location.Id], ct, userId.Trim());
+        return await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
     }
 
     public async Task<OperationResult> UnlockManualAsync(
@@ -63,16 +62,14 @@ public sealed class StorageLocationLockCommandService(
         string userId,
         CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(userId))
+        if (string.IsNullOrWhiteSpace(userId) || userId.Trim().Length > 36)
         {
             return OperationError.Invalid("Не удалось определить текущего пользователя.");
         }
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
-        var location = await dbContext.StorageLocations
-            .Include(x => x.ActiveLock)
-            .Include(x => x.Zone)
-            .SingleOrDefaultAsync(x => x.Id == storageLocationId, ct);
+        var location = (await InventoryLocationLock.AcquireAsync(dbContext, [storageLocationId], ct))
+            .GetValueOrDefault(storageLocationId);
 
         if (location is null)
         {
@@ -93,6 +90,8 @@ public sealed class StorageLocationLockCommandService(
 
         location.AdvanceOperationalRevision();
         dbContext.StorageLocationLocks.Remove(location.ActiveLock);
-        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
+        await WarehouseEventStore.StageLocationFactsAsync(dbContext, "storage-location.manual-unlock",
+            location.Id, [location.Id], ct, userId.Trim());
+        return await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
     }
 }

@@ -26,6 +26,8 @@ public sealed record MobilePickingReplenishmentsResponse(
     MobilePickingWorkResponse Work, IReadOnlyDictionary<Guid, decimal> PickableBySku)
 {
     public DateTimeOffset? SnapshotAtUtc { get; init; }
+    public long RouteRevision { get; init; }
+    public IReadOnlyDictionary<Guid, decimal> ShortageBySku { get; init; } = new Dictionary<Guid, decimal>();
     public IReadOnlyDictionary<Guid, MobilePickingSkuStockResponse> StockBySku { get; init; } =
         new Dictionary<Guid, MobilePickingSkuStockResponse>();
     public IReadOnlyDictionary<Guid, MobilePickingSkuReplenishmentResponse> ReplenishmentBySku { get; init; } =
@@ -68,7 +70,10 @@ public sealed record MobileReplenishmentSourceCycleResponse(
 }
 
 public sealed record MobileReplenishmentSourceStockResponse(
-    Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity);
+    Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record MobileReplenishmentTaskResponse(
     Guid Id, string Number, Guid WarehouseId,
@@ -80,11 +85,13 @@ public sealed record MobileReplenishmentTaskResponse(
     IReadOnlyList<MobileReplenishmentSourceCycleResponse> Cycles,
     IReadOnlyList<MobileReplenishmentSourceStockResponse> ActiveSourceStock)
 {
+    public string? SkuCode { get; init; }
     public string? RecommendedSourceName { get; init; }
     public string? RecommendedDestinationName { get; init; }
 }
 
 public sealed record MobileReplenishmentResourceIdResponse(Guid Id);
+public sealed record MobileReplenishmentStartSourceResponse(Guid TaskId, bool Started, Guid? SourceCycleId);
 
 public sealed record MobileReplenishmentStartSourceRequest(
     Guid ClientRequestId, Guid WarehouseId, string SourceLocationCode);

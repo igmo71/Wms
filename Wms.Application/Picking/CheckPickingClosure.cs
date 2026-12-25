@@ -1,4 +1,5 @@
 using Wms.Application.Authorization;
+using Wms.Application.Replenishment;
 using Wms.Common;
 using Wms.Domain.Enums;
 
@@ -19,7 +20,15 @@ public sealed record PickingClosureCheck(
     PickingAllocationPreview? Allocation,
     bool FactMatchesPlan,
     bool CanOperatorClose,
-    bool CanManagerClose);
+    bool CanManagerClose)
+{
+    public long RouteRevision { get; init; }
+    public string? CoverageHash { get; init; }
+    public IReadOnlyList<PickingClosureCoverageRow> CoverageRows { get; init; } = [];
+}
+
+public sealed record PickingClosureCoverageRow(Guid StockKeepingUnitId,
+    decimal RemainingQuantity, decimal PickableQuantity, decimal ShortageQuantity);
 
 public sealed class CheckPickingClosure(
     IPickingAssemblyStore assemblies,
@@ -27,12 +36,37 @@ public sealed class CheckPickingClosure(
     IShippingStoredSnapshotParser parser,
     AllocatePickingFact allocator,
     WarehousePermission permission,
-    TimeProvider clock)
+    TimeProvider clock,
+    PreparePickingClosure preparation,
+    GetPickingReplenishments replenishments)
 {
     public async Task<OperationResult<PickingClosureCheck>> ExecuteAsync(
         Guid assemblyId, string userId,
         IReadOnlyCollection<PickingAllocationInput>? managerAllocations = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default, Guid? clientRequestId = null)
+    {
+        if (clientRequestId == Guid.Empty)
+            return OperationError.Invalid("Укажите идентификатор проверки закрытия.");
+        var checkedResult = await CheckSourcesAsync(assemblyId, userId, managerAllocations, ct);
+        if (!checkedResult.IsSuccess) return checkedResult.Error!;
+        var review = checkedResult.Value!;
+        if (review.FactMatchesPlan || review.HardBlocks.Count > 0) return review;
+
+        var prepared = await preparation.ExecuteAsync(clientRequestId ?? Guid.NewGuid(), assemblyId, review.Revision,
+            userId.Trim(), ct);
+        if (!prepared.IsSuccess) return prepared.Error!;
+        var coverage = await replenishments.ReadClosureCoverageAsync(assemblyId, review.Revision, ct);
+        if (!coverage.IsSuccess) return coverage.Error!;
+        return review with
+        {
+            RouteRevision = coverage.Value!.RouteRevision,
+            CoverageHash = coverage.Value.Hash,
+            CoverageRows = coverage.Value.Rows
+        };
+    }
+
+    internal async Task<OperationResult<PickingClosureCheck>> CheckSourcesAsync(Guid assemblyId, string userId,
+        IReadOnlyCollection<PickingAllocationInput>? managerAllocations, CancellationToken ct)
     {
         if (assemblyId == Guid.Empty || string.IsNullOrWhiteSpace(userId))
             return OperationError.Invalid("Укажите сборку и сотрудника.");
@@ -150,6 +184,7 @@ public sealed class CheckPickingClosure(
         var canOperator = canManager && manager.Count == 0;
         return new PickingClosureCheck(assemblyId, assembly.OperationalRevision,
             sourceChecks, hard, manager, allocation, factMatchesPlan,
-            canOperator, canManager);
+            canOperator, canManager)
+        { RouteRevision = currentWork.Assembly?.RouteRevision ?? assembly.RouteRevision };
     }
 }

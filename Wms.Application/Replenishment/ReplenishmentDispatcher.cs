@@ -1,6 +1,7 @@
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Application.Picking;
+using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
@@ -13,17 +14,12 @@ public interface IReplenishmentDispatchStore
         IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
     Task<IReadOnlyList<PickingWorkState>> LoadDemandAsync(ICommandExecutionContext session, Guid warehouseId,
         Guid skuId, CancellationToken ct);
-    Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(Guid warehouseId,
-        IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
     Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(ICommandExecutionContext session, Guid warehouseId,
         IReadOnlyCollection<Guid> skuIds, CancellationToken ct);
     Task<ReplenishmentTask?> LoadOpenTaskAsync(ICommandExecutionContext session, Guid warehouseId,
         Guid skuId, CancellationToken ct);
     Task<OperationResult> AssignNumberAsync(ICommandExecutionContext session, ReplenishmentTask task,
         CancellationToken ct);
-    Task<ReplenishmentRecheck?> FindNextAsync(DateTimeOffset now, CancellationToken ct);
-    Task<ReplenishmentRecheck?> LoadEventAsync(ICommandExecutionContext session, Guid id, CancellationToken ct);
-    Task DeferEventAsync(Guid id, DateTimeOffset retryAt, CancellationToken ct);
 }
 
 public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch, IReplenishmentStore tasks,
@@ -33,44 +29,42 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         IReadOnlyCollection<Guid> skuIds, CancellationToken ct) =>
         dispatch.LockSkusAsync(session, warehouseId, skuIds, ct);
 
-    public static void RecheckAfter(ICommandExecutionContext session, Guid warehouseId,
-        IEnumerable<Guid> skuIds, string fact, string userId, Guid requestId, Guid resourceId, DateTimeOffset now)
-    {
-        foreach (var skuId in skuIds.Distinct())
-            session.Stage(new ReplenishmentRecheck(warehouseId, skuId, fact, userId, requestId, resourceId, now));
-    }
-
     public async Task<OperationResult> ReconcileAsync(ICommandExecutionContext session, Guid warehouseId,
-        Guid skuId, string actor, DateTimeOffset now, CancellationToken ct,
-        PickingAssembly? starting = null, IReadOnlyList<PickingRouteStep>? startRoute = null)
+        Guid skuId, string actor, DateTimeOffset now, CancellationToken ct)
     {
         var availability = await stock.ReadSkuAsync(session, warehouseId, skuId, ct);
         var locationList = await tasks.LoadLocationsAsync(session, warehouseId, availability, ct);
         var openTask = await dispatch.LoadOpenTaskAsync(session, warehouseId, skuId, ct);
         var work = (await dispatch.LoadDemandAsync(session, warehouseId, skuId, ct)).ToList();
-        if (starting is not null && work.All(x => x.Assembly?.Id != starting.Id))
-            work.Add(new PickingWorkState(starting, [], null, []));
+        if (openTask is { Status: ReplenishmentTaskStatus.Completed or ReplenishmentTaskStatus.Cancelled })
+        {
+            WarehouseEventPublisher.RecordStockChanged(session, warehouseId, [skuId],
+                "replenishment.task.completed", openTask.Id, now);
+            return OperationResult.Success();
+        }
 
         var date = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        var coverage = CalculateCoverage(warehouseId, skuId, date, work, availability, locationList, starting, startRoute);
+        var coverage = CalculateCoverage(skuId, date, work, availability, locationList);
         if (!coverage.IsSuccess) return coverage.Error!;
-        var (reserve, needs, _) = coverage.Value!;
+        var (reserve, needs) = coverage.Value!;
+        // The expiry calendar also reconciles after the server clock moves backwards.
+        var taskNow = openTask is not null && openTask.UpdatedAtUtc > now ? openTask.UpdatedAtUtc : now;
 
         if (openTask is { Status: ReplenishmentTaskStatus.InProgress })
         {
             var contribution = openTask.Contributions.ToDictionary(x => x.PickingAssemblyId,
                 x => Math.Min(x.RemainingQuantity, needs.GetValueOrDefault(x.PickingAssemblyId)));
-            openTask.ReduceStartedDemand(contribution, now);
+            openTask.ReduceStartedDemand(contribution, taskNow);
             if (openTask.Status == ReplenishmentTaskStatus.Completed)
             {
                 // Issue a successor only after this task's completion is committed.
-                RecheckAfter(session, warehouseId, [skuId], "replenishment.task.completed",
-                    actor, openTask.Id, openTask.Id, now);
+                WarehouseEventPublisher.RecordStockChanged(session, warehouseId, [skuId],
+                    "replenishment.task.completed", openTask.Id, now);
                 return OperationResult.Success();
             }
             return openTask.SourceCycles.Any(x => x.CompletedAtUtc is null)
                 ? OperationResult.Success()
-                : openTask.UpdateRecommendedSource(RecommendSource(reserve, openTask), now);
+                : openTask.UpdateRecommendedSource(RecommendSource(reserve, openTask), taskNow);
         }
 
         var source = RecommendSource(reserve, openTask);
@@ -84,13 +78,13 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         }
 
         if (desired.Count == 0)
-            return openTask is null ? OperationResult.Success() : openTask.Cancel(actor, now);
+            return openTask is null ? OperationResult.Success() : openTask.Cancel(actor, taskNow);
 
         var target = locationList.Where(x => x.IsActive && !x.IsHeld && x.ZoneType == ZoneType.Storage
                 && x.RelevantSkuIds.Contains(skuId) && (x.AllowsMultipleSkus || x.DistinctSkuCount == 1))
             .OrderBy(x => x.Code, StringComparer.Ordinal).ThenBy(x => x.Id).FirstOrDefault()?.Id;
         if (openTask is not null)
-            return openTask.UpdateOrder(desired, source, target, now);
+            return openTask.UpdateOrder(desired, source, target, taskNow);
 
         var created = ReplenishmentTask.Order(Guid.NewGuid(), warehouseId, skuId, desired, source, target, actor, now);
         if (!created.IsSuccess) return created.Error!;
@@ -101,25 +95,22 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
         return OperationResult.Success();
     }
 
-    internal async Task<OperationResult> RefreshSourceRecommendationAsync(ICommandExecutionContext session,
-        ReplenishmentTask task, DateTimeOffset now, CancellationToken ct)
-    {
-        var availability = await stock.ReadSkuAsync(session, task.WarehouseId, task.StockKeepingUnitId, ct);
-        var locations = await tasks.LoadLocationsAsync(session, task.WarehouseId, availability, ct);
-        var date = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        var supply = BuildEligibleSupply(task.StockKeepingUnitId, date, availability, locations.ToDictionary(x => x.Id));
-        return task.UpdateRecommendedSource(RecommendSource(supply, task), now);
-    }
-
     internal async Task<OperationResult<IReadOnlyDictionary<Guid, decimal>>> ReadActualShortagesAsync(
         ICommandExecutionContext session, ReplenishmentTask task, DateOnly date, CancellationToken ct)
     {
         var availability = await stock.ReadSkuAsync(session, task.WarehouseId, task.StockKeepingUnitId, ct);
         var locations = await tasks.LoadLocationsAsync(session, task.WarehouseId, availability, ct);
         var demand = await dispatch.LoadDemandAsync(session, task.WarehouseId, task.StockKeepingUnitId, ct);
-        var coverage = CalculateCoverage(task.WarehouseId, task.StockKeepingUnitId, date, demand, availability, locations);
-        if (!coverage.IsSuccess) return coverage.Error!;
-        return OperationResult<IReadOnlyDictionary<Guid, decimal>>.Success(coverage.Value!.Needs);
+        var routeLocations = locations.Select(x => new PickingRouteLocation(x.Id, x.Code,
+            x.ZoneType, x.IsActive, x.DistinctSkuCount)).ToArray();
+        var shortages = new Dictionary<Guid, decimal>();
+        foreach (var owner in demand)
+        {
+            var actual = PickingDemand.Calculate(owner, task.StockKeepingUnitId, date, availability, routeLocations, routes);
+            if (!actual.IsSuccess) return actual.Error!;
+            if (actual.Value!.Shortage > 0) shortages.Add(owner.Assembly!.Id, actual.Value.Shortage);
+        }
+        return OperationResult<IReadOnlyDictionary<Guid, decimal>>.Success(shortages);
     }
 
     internal async Task<OperationResult> RecordCoveredShortagesAsync(ICommandExecutionContext session,
@@ -133,62 +124,41 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
             : await tasks.RecordCoveredShortagesAsync(session, task, covered, ct);
     }
 
-    internal async Task<OperationResult<IReadOnlyDictionary<Guid, decimal>>> ReadShelfCoverageAsync(Guid assemblyId,
-        Guid warehouseId, DateOnly date, IReadOnlyCollection<Guid> skuIds, IReadOnlyList<StockAvailability> availability,
-        IReadOnlyList<ReplenishmentLocation> locations, CancellationToken ct, ICommandExecutionContext? session = null)
+    internal async Task<OperationResult<IReadOnlyDictionary<Guid, decimal>>> ReadPlanningNeedsAsync(
+        ICommandExecutionContext session, Guid assemblyId, Guid warehouseId, DateOnly date,
+        IReadOnlyCollection<Guid> skuIds, IReadOnlyList<StockAvailability> availability,
+        IReadOnlyList<ReplenishmentLocation> locations, CancellationToken ct)
     {
-        if (skuIds.Count == 0) return new Dictionary<Guid, decimal>();
-        var demand = session is null
-            ? await dispatch.ReadDemandAsync(warehouseId, skuIds, ct)
-            : await dispatch.ReadDemandAsync(session, warehouseId, skuIds, ct);
-        var result = new Dictionary<Guid, decimal>();
+        var demand = await dispatch.ReadDemandAsync(session, warehouseId, skuIds, ct);
         var groups = availability.ToLookup(x => x.Group.StockKeepingUnitId);
+        var result = new Dictionary<Guid, decimal>();
         foreach (var skuId in skuIds)
         {
-            var coverage = CalculateCoverage(warehouseId, skuId, date, demand, groups[skuId].ToArray(), locations);
+            var coverage = CalculateCoverage(skuId, date, demand, groups[skuId].ToArray(), locations);
             if (!coverage.IsSuccess) return coverage.Error!;
-            result[skuId] = coverage.Value!.Shelf.GetValueOrDefault(assemblyId);
+            result[skuId] = coverage.Value!.Needs.GetValueOrDefault(assemblyId);
         }
-
         return result;
     }
 
-    private OperationResult<(Supply[] Reserve, Dictionary<Guid, decimal> Needs, Dictionary<Guid, decimal> Shelf)>
-        CalculateCoverage(Guid warehouseId, Guid skuId, DateOnly date, IReadOnlyList<PickingWorkState> work,
-            IReadOnlyList<StockAvailability> availability, IReadOnlyList<ReplenishmentLocation> locationList,
-            PickingAssembly? starting = null, IReadOnlyList<PickingRouteStep>? startRoute = null)
+    private OperationResult<(Supply[] Reserve, Dictionary<Guid, decimal> Needs)>
+        CalculateCoverage(Guid skuId, DateOnly date, IReadOnlyList<PickingWorkState> work,
+            IReadOnlyList<StockAvailability> availability, IReadOnlyList<ReplenishmentLocation> locationList)
     {
         var locations = locationList.ToDictionary(x => x.Id);
         var routeLocations = locationList.Select(x => new PickingRouteLocation(x.Id, x.Code,
             x.ZoneType, x.IsActive, x.DistinctSkuCount)).ToArray();
-        var groups = BuildEligibleSupply(skuId, date, availability, locations, starting, startRoute);
+        var groups = BuildEligibleSupply(skuId, date, availability, locations);
 
         var reserve = groups.Where(x => x.Location.ZoneType == ZoneType.Reserve)
             .Select(x => new Supply(x.Group, x.Location, x.Quantity)).ToArray();
         var needs = new Dictionary<Guid, decimal>();
-        var shelf = new Dictionary<Guid, decimal>();
-        foreach (var entry in work.OrderBy(x => Priority(x.Assembly!))
-            .ThenBy(x => x.Assembly!.StartedAtUtc).ThenBy(x => x.Assembly!.Id))
+        foreach (var entry in PickingDemand.InPriorityOrder(work))
         {
             var owner = entry.Assembly!;
-            var remaining = Math.Max(0, owner.PlanLines.Where(x => x.StockKeepingUnitId == skuId).Sum(x => x.Quantity)
-                - entry.Entries.Where(x => x.StockKeepingUnitId == skuId).Sum(x => x.Quantity));
-            if (remaining == 0) continue;
-
-            IReadOnlyList<PickingRouteStep> steps;
-            if (owner.Id == starting?.Id && startRoute is not null)
-                steps = startRoute;
-            else
-            {
-                var route = routes.ExecuteReserved(new PickingRouteRequest(owner.Id, warehouseId, date,
-                    new Dictionary<Guid, decimal> { [skuId] = remaining }, availability, routeLocations));
-                if (!route.IsSuccess)
-                    return route.Error!;
-                steps = route.Value!.Steps;
-            }
-
-            var toCover = Math.Max(0, remaining - steps.Where(x => x.StockKeepingUnitId == skuId).Sum(x => x.Quantity));
-            var requested = toCover;
+            var actual = PickingDemand.Calculate(entry, skuId, date, availability, routeLocations, routes);
+            if (!actual.IsSuccess) return actual.Error!;
+            var toCover = actual.Value!.Uncommitted;
             var shortage = toCover;
             foreach (var group in groups)
             {
@@ -200,33 +170,22 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
                     shortage -= quantity;
             }
 
-            shelf[owner.Id] = requested - shortage;
             if (shortage > 0)
                 needs[owner.Id] = shortage;
         }
 
-        return (reserve, needs, shelf);
+        return (reserve, needs);
     }
 
     private static Supply[] BuildEligibleSupply(Guid skuId, DateOnly date,
-        IReadOnlyList<StockAvailability> availability, IReadOnlyDictionary<Guid, ReplenishmentLocation> locations,
-        PickingAssembly? starting = null, IReadOnlyList<PickingRouteStep>? startRoute = null)
+        IReadOnlyList<StockAvailability> availability, IReadOnlyDictionary<Guid, ReplenishmentLocation> locations)
     {
-        var staged = startRoute?.Where(x => x.StockKeepingUnitId == skuId)
-            .ToDictionary(x => (x.StorageLocationId, x.ExpirationDate), x => x.Quantity)
-            ?? new Dictionary<(Guid, DateOnly?), decimal>();
-        var palletLocations = startRoute?.Where(x => x.DirectPalletPick).Select(x => x.StorageLocationId)
-            .ToHashSet() ?? [];
         return availability.Where(x => x.Group.StockKeepingUnitId == skuId
                 && (x.Group.ExpirationDate is null || x.Group.ExpirationDate >= date)
                 && x.Hold is null && locations.TryGetValue(x.Group.StorageLocationId, out var location)
                 && location.IsActive && !location.IsHeld && !location.HasPickingCommitment
-                && (location.ZoneType is ZoneType.Storage or ZoneType.Reserve)
-                && !palletLocations.Contains(location.Id))
-            .Select(x => new Supply(x.Group, locations[x.Group.StorageLocationId],
-                Math.Max(0, x.AvailableQuantity
-                    - Math.Max(0, staged.GetValueOrDefault((x.Group.StorageLocationId, x.Group.ExpirationDate))
-                        - (starting is null ? 0 : x.RouteReservedFor(starting.Id))))))
+                && (location.ZoneType is ZoneType.Storage or ZoneType.Reserve))
+            .Select(x => new Supply(x.Group, locations[x.Group.StorageLocationId], x.AvailableQuantity))
             .Where(x => x.Quantity > 0)
             .OrderBy(x => x.Group.ExpirationDate is null).ThenBy(x => x.Group.ExpirationDate)
             .ThenBy(x => x.Location.ZoneType == ZoneType.Storage ? 0 : 1)
@@ -253,10 +212,6 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
             .ThenBy(cell => cell.Location.Id)
             .Select(cell => (Guid?)cell.Location.Id).FirstOrDefault();
     }
-
-    internal static int Priority(PickingAssembly assembly) => assembly.ActiveSources
-        .Select(x => ShippingQueuePriority.Rank(x.ShippingOrder?.Queue ?? ShippingOrderQueue.Unknown))
-        .DefaultIfEmpty(ShippingQueuePriority.Rank(ShippingOrderQueue.Unknown)).Min();
 
     private static decimal Take(IEnumerable<Supply> groups, decimal requested)
     {

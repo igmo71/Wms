@@ -68,8 +68,11 @@
                             <Border>
                                 <VerticalStackLayout Spacing="5">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                        <Label Text="{Binding SkuName}" FontSize="16" FontFamily="OpenSansSemibold"
-                                               LineBreakMode="WordWrap" />
+                                        <VerticalStackLayout Spacing="2">
+                                            <Label Text="{Binding SkuName}" FontSize="16" FontFamily="OpenSansSemibold"
+                                                   LineBreakMode="WordWrap" />
+                                            <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
+                                        </VerticalStackLayout>
                                         <Label Grid.Column="1" Text="{Binding Unit}" Style="{StaticResource WorkflowCaption}"
                                                MaximumWidthRequest="90" LineBreakMode="WordWrap" HorizontalTextAlignment="End"
                                                VerticalTextAlignment="Center" />

@@ -17,21 +17,23 @@
                 <MudText>Удаление LPN @LpnCode создаст обратные движения и пересчитает факт ордера.</MudText>
                 <MudText Typo="Typo.subtitle2">Обратные движения по исходным адресам</MudText>
                 <MudTable T="ReceivingLpnReversalPreview" Items="preview.Reversals" Dense="true" Hover="true" Elevation="0">
-                    <HeaderContent><MudTh>Откуда</MudTh><MudTh>Куда</MudTh><MudTh>SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Количество</MudTh></HeaderContent>
+                    <HeaderContent><MudTh>Откуда</MudTh><MudTh>Куда</MudTh><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Количество</MudTh></HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="Откуда">@(context.SourceAddress ?? "—")</MudTd>
                         <MudTd DataLabel="Куда">@(context.DestinationAddress ?? "—")</MudTd>
                         <MudTd DataLabel="SKU"><span class="sku-name">@SkuName(context.StockKeepingUnitId)</span></MudTd>
+                        <MudTd DataLabel="Код SKU">@(SkuCodes.GetValueOrDefault(context.StockKeepingUnitId) ?? "—")</MudTd>
                         <MudTd DataLabel="Срок годности">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                         <MudTd DataLabel="Количество">@Format(context.Quantity)</MudTd>
                     </RowTemplate>
                 </MudTable>
                 <MudText Typo="Typo.subtitle2">Прогноз остатков после удаления</MudText>
                 <MudTable T="ReceivingLpnBalancePreview" Items="SortedBalances" Dense="true" Hover="true" Elevation="0">
-                    <HeaderContent><MudTh>Ячейка</MudTh><MudTh>SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Сейчас</MudTh><MudTh>После</MudTh></HeaderContent>
+                    <HeaderContent><MudTh>Ячейка</MudTh><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Сейчас</MudTh><MudTh>После</MudTh></HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="Ячейка">@context.Address</MudTd>
                         <MudTd DataLabel="SKU"><span class="sku-name">@SkuName(context.StockKeepingUnitId)</span></MudTd>
+                        <MudTd DataLabel="Код SKU">@(SkuCodes.GetValueOrDefault(context.StockKeepingUnitId) ?? "—")</MudTd>
                         <MudTd DataLabel="Срок годности">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                         <MudTd DataLabel="Сейчас">@Format(context.Before)</MudTd>
                         <MudTd DataLabel="После">
@@ -68,6 +70,7 @@
     [Parameter, EditorRequired] public Guid LpnId { get; set; }
     [Parameter, EditorRequired] public string LpnCode { get; set; } = null!;
     [Parameter, EditorRequired] public string UserId { get; set; } = null!;
+    [Parameter] public IReadOnlyDictionary<Guid, string?> SkuCodes { get; set; } = new Dictionary<Guid, string?>();
     [Parameter, EditorRequired] public IReadOnlyDictionary<Guid, string> SkuNames { get; set; } = new Dictionary<Guid, string>();
 
     [Inject] private PreviewReceivingLpnDeletion PreviewDeletion { get; set; } = null!;

@@ -45,11 +45,14 @@ public sealed class ReplenishmentTransfer
     internal OperationResult Allocate(Guid assemblyId, decimal quantity)
     {
         if (!WarehouseQuantity.IsPositive(quantity) || assemblyId == Guid.Empty
-            || _allocations.Any(x => x.PickingAssemblyId == assemblyId)
             || _allocations.Sum(x => x.Quantity) + quantity > Quantity)
             return OperationError.Invalid("Резерв сборок превышает факт шага Подпитки.");
 
-        _allocations.Add(new ReplenishmentTransferAllocation(Id, assemblyId, quantity));
+        var existing = _allocations.SingleOrDefault(x => x.PickingAssemblyId == assemblyId);
+        if (existing is null)
+            _allocations.Add(new ReplenishmentTransferAllocation(Id, assemblyId, quantity));
+        else
+            existing.Increase(quantity);
         return OperationResult.Success();
     }
 }

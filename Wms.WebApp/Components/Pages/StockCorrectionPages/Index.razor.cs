@@ -6,6 +6,7 @@ using Wms.Application.Inventory;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 
 namespace Wms.WebApp.Components.Pages.StockCorrectionPages;
 
@@ -209,6 +210,8 @@ public partial class Index
 
     private static string GetLocationText(StorageLocation? location) => location is null ? string.Empty
         : $"{StorageLocationDisplay.Format(location)} · {location.Zone?.Name}";
+
+    private string? SelectedSkuCode => _sku?.Code is { Length: > 0 } code ? $"Код: {code}" : null;
 
     private static string GetSkuText(StockKeepingUnit? sku) => sku is null ? string.Empty
         : string.Join(" · ", new[] { sku.Name, sku.Code }.Where(x => !string.IsNullOrWhiteSpace(x)));

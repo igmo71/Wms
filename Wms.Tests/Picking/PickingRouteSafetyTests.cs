@@ -85,6 +85,27 @@ public sealed class PickingRouteSafetyTests
         Assert.Empty(route.Gaps);
     }
 
+    [Fact]
+    public void Remaining_need_after_a_manual_replacement_cannot_reallocate_part_of_the_old_pallet()
+    {
+        var warehouse = Guid.NewGuid();
+        var assembly = Guid.NewGuid();
+        var sku = Guid.NewGuid();
+        var pallet = Location("1A01A1", ZoneType.Reserve);
+        var storage = Location("1A02A1", ZoneType.Storage);
+        var date = new DateOnly(2026, 5, 3);
+        var route = Value(new BuildPickingRoute().Execute(new PickingRouteRequest(
+            assembly, warehouse, new DateOnly(2026, 5, 1),
+            new Dictionary<Guid, decimal> { [sku] = 4 },
+            [Stock(warehouse, pallet, sku, date, 5), Stock(warehouse, storage, sku, date, 2)],
+            [pallet, storage])));
+
+        var step = Assert.Single(route.Steps);
+        Assert.Equal(storage.Id, step.StorageLocationId);
+        Assert.Equal(2m, step.Quantity);
+        Assert.Equal(2m, Assert.Single(route.Gaps).Quantity);
+    }
+
     private static PickingRouteLocation Location(string code, ZoneType zone) =>
         new(Guid.NewGuid(), code, zone, true, 1);
 

@@ -186,7 +186,9 @@ public partial class StockCorrectionPage : ContentPage
         foreach (var group in cell?.Groups ?? [])
         {
             var row = new VerticalStackLayout { Spacing = 4 };
-            row.Children.Add(new Label { Text = GroupTitle(group), FontSize = 16, FontAttributes = FontAttributes.Bold });
+            row.Children.Add(new Label { Text = GroupSkuName(group), FontSize = 16, FontAttributes = FontAttributes.Bold });
+            row.Children.Add(new SkuCodeText { Code = group.SkuCode });
+            row.Children.Add(new Label { Text = GroupDetails(group), FontSize = 12 });
             row.Children.Add(new Label
             {
                 Text = $"По учёту: {group.AccountingQuantity:0.###} · Свободно: {group.AvailableQuantity:0.###}\n"
@@ -215,20 +217,22 @@ public partial class StockCorrectionPage : ContentPage
     private void SetGroup(MobileStockCorrectionGroup? group)
     {
         _selected = group;
-        SelectedGroupLabel.Text = group is null ? string.Empty : GroupTitle(group);
+        SelectedGroupLabel.Text = group is null ? string.Empty : GroupSkuName(group);
+        SelectedSkuCodeLabel.Code = group?.SkuCode;
+        SelectedGroupDetailsLabel.Text = group is null ? string.Empty : GroupDetails(group);
         QuantityEntry.Text = string.Empty;
         QuantityErrorLabel.IsVisible = false;
         Render();
     }
 
-    private static string GroupTitle(MobileStockCorrectionGroup group)
+    private static string GroupSkuName(MobileStockCorrectionGroup group) =>
+        string.IsNullOrWhiteSpace(group.SkuName) ? group.SkuId.ToString() : group.SkuName;
+
+    private static string GroupDetails(MobileStockCorrectionGroup group)
     {
-        var sku = string.IsNullOrWhiteSpace(group.SkuName) ? group.SkuCode : group.SkuName;
-        if (!string.IsNullOrWhiteSpace(group.SkuCode) && sku != group.SkuCode)
-            sku = $"{sku} ({group.SkuCode})";
         var date = group.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Без даты";
         var unit = string.IsNullOrWhiteSpace(group.Unit) ? "ед. неизвестна" : group.Unit;
-        return $"{sku} · {date} · {unit}";
+        return $"{date} · {unit}";
     }
 
     private async void OnAddClicked(object? sender, EventArgs e) => await ConfirmAsync(adding: true);
@@ -259,8 +263,10 @@ public partial class StockCorrectionPage : ContentPage
         try
         {
             var action = adding ? "Добавить" : "Списать";
+            var codeLine = string.IsNullOrWhiteSpace(group.SkuCode) ? "" : $"\nКод: {group.SkuCode}";
             var confirm = await DisplayAlertAsync("Подтвердить корректировку",
-                $"{cell.Address}\n{GroupTitle(group)}\n{action}: {quantity:0.###}", action, "Отмена");
+                $"{cell.Address}\n{GroupSkuName(group)}{codeLine}\n{GroupDetails(group)}\n{action}: {quantity:0.###}",
+                action, "Отмена");
             if (confirm)
                 _pending = new MobileCorrectCellStockRequest(Guid.NewGuid(), cell.WarehouseId, cell.LocationId,
                     group.SkuId, group.ExpirationDate, adding ? quantity : -quantity);

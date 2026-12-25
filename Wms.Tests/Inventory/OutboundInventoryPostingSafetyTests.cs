@@ -4,6 +4,7 @@ using Wms.Application.Inventory;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;

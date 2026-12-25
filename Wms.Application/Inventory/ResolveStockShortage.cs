@@ -64,6 +64,7 @@ public sealed class ResolveStockShortage(CommandExecutor executor,
                     state.Location.AdvanceOperationalRevision();
                 var resolved = shortage.Resolve(request.UserId, now, reason, movementId);
                 if (!resolved.IsSuccess) return resolved.Error!;
+                session.RegisterWarehouseLocationChange(state.Location.Id);
                 var audit = WarehouseAuditEvent.Create("inventory.shortage.resolved",
                     now, request.UserId, null, null, null,
                     shortage.StockKeepingUnitId, null,

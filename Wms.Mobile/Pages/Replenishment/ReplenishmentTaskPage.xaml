@@ -27,6 +27,7 @@
             <ScrollView>
                 <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Label Style="{StaticResource WorkflowHeading}" x:Name="SkuLabel" />
+                    <local:SkuCodeText x:Name="SkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
                     <Label x:Name="ProgressLabel" FontSize="15" />
                     <ProgressBar x:Name="TaskProgressBar" HeightRequest="6" IsVisible="False"
                                  AutomationProperties.ExcludedWithChildren="True" />
@@ -51,7 +52,11 @@
                                                  Spacing="2">
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="local:ReplenishmentStockRow">
-                                        <Label Text="{Binding Text}" FontSize="12" />
+                                        <VerticalStackLayout Spacing="2">
+                                            <Label Text="{Binding SkuName}" FontSize="12" />
+                                            <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
+                                            <Label Text="{Binding Text}" FontSize="12" />
+                                        </VerticalStackLayout>
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>
                             </VerticalStackLayout>

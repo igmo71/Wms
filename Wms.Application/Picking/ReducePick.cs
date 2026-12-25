@@ -1,4 +1,4 @@
-using Wms.Application.Replenishment;
+using Wms.Application.WarehouseEvents;
 using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
@@ -71,8 +71,8 @@ public sealed class ReducePick(CommandExecutor executor, IPickingAssemblyStore a
                 var assigned = await routeStock.AllocateReturnedAsync(session, stockChange, entry,
                     request.Quantity, DateOnly.FromDateTime(clock.GetLocalNow().DateTime), token);
                 if (!assigned.IsSuccess) return assigned.Error!;
-                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId, [entry.StockKeepingUnitId],
-                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
+                WarehouseEventPublisher.RecordStockChanged(session, assembly.WarehouseId, [entry.StockKeepingUnitId],
+                    CommandType, assembly.Id, now);
                 var audit = WarehouseAuditEvent.Create("picking.pick.reduced",
                     now, request.UserId, null, null, null,
                     entry.StockKeepingUnitId, null,

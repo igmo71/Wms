@@ -15,6 +15,10 @@ internal sealed class PickingAssemblyConfiguration : IEntityTypeConfiguration<Pi
         builder.Property(x => x.ResponsibleUserId).HasMaxLength(DefaultConfiguration.Guid).IsRequired();
         builder.Property(x => x.CancelledBy).HasMaxLength(DefaultConfiguration.Guid);
         builder.Property(x => x.OperationalRevision).IsConcurrencyToken();
+        builder.Property(x => x.RouteRevision).IsConcurrencyToken();
+        builder.Property(x => x.ActiveSelectionId).IsConcurrencyToken();
+        builder.HasOne<PickingSourceSelection>().WithMany().HasForeignKey(x => x.ActiveSelectionId)
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.ResponsibleUserId, x.Status });
         builder.HasOne(x => x.Warehouse).WithMany().HasForeignKey(x => x.WarehouseId)
             .OnDelete(DeleteBehavior.Restrict);

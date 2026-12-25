@@ -42,6 +42,7 @@ public sealed record WarehouseQueueOrderLine(
     int LineNumber, Guid? SkuRefKey, Guid? PackageRefKey, string? ArticleNumber, string? SkuName,
     decimal? PlanQuantity, decimal? FactQuantity, string? Unit, double? WeightKg, string? Error)
 {
+    public string? SkuCode { get; init; }
     public bool HasSourceLineNumber { get; init; }
     public double? PlanWeightKg { get; init; }
     public string? ReasonName { get; init; }

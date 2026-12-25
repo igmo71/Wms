@@ -25,6 +25,7 @@ public partial class Index
     private Warehouse? _warehouse;
     private StorageLocation? _storageLocation;
     private StockKeepingUnit? _stockKeepingUnit;
+    private string? SkuCodeHint => _stockKeepingUnit?.Code is { Length: > 0 } code ? $"Код: {code}" : null;
 
     protected override async Task OnInitializedAsync()
     {

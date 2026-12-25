@@ -15,7 +15,10 @@
         <ScrollView x:Name="PageScroll">
             <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                    <Label Style="{StaticResource WorkflowHeading}" x:Name="SelectedSkuLabel" />
+                    <VerticalStackLayout Spacing="2">
+                        <Label Style="{StaticResource WorkflowHeading}" x:Name="SelectedSkuLabel" />
+                        <local:SkuCodeText x:Name="SelectedSkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
+                    </VerticalStackLayout>
                     <Button x:Name="InfoButton" Style="{StaticResource WorkflowInfoButton}" Grid.Column="1"
                             Clicked="OnInfoClicked"
                             Loaded="OnNonScanControlLoaded"

@@ -157,6 +157,9 @@ public partial class Sources
         SelectedSources.SelectMany(x => x.SkuNames)
             .FirstOrDefault(x => x.Key == skuId).Value ?? skuId.ToString();
 
+    private string? SkuCode(Guid skuId) =>
+        SelectedSources.Select(x => x.SkuCodes.GetValueOrDefault(skuId)).FirstOrDefault(code => code is not null);
+
     private static string SourceSkuName(ReceivingSourceView source, ReceivingSourceLineView line) =>
         line.StockKeepingUnitId is Guid skuId
             ? source.SkuNames.GetValueOrDefault(skuId) ?? skuId.ToString()

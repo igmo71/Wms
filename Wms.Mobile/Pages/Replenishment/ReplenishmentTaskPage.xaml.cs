@@ -97,6 +97,7 @@ public partial class ReplenishmentTaskPage : ContentPage
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Подпитка", _task.Number, highlightReplenishmentNumber: true);
         var cycle = ActiveCycle;
         SkuLabel.Text = _task.SkuName ?? _task.SkuId.ToString();
+        SkuCodeLabel.Code = _task.SkuCode;
         var progress = $"Заказано {_task.OrderedQuantity:0.###} · Перенесено {_task.TransferredQuantity:0.###}"
             + $" · Осталось {Remaining:0.###}";
         var match = _task.Status == MobileReplenishmentTaskStatus.Completed;
@@ -145,7 +146,7 @@ public partial class ReplenishmentTaskPage : ContentPage
             QuantityInputView.Maximum = SelectedGroup?.Available ?? 0;
             StockRows = _task.ActiveSourceStock
                 .Where(x => x.SkuId != _task.SkuId && x.AvailableQuantity > 0)
-                .Select(x => new ReplenishmentStockRow(x.SkuName ?? x.SkuId.ToString(),
+                .Select(x => new ReplenishmentStockRow(x.SkuName ?? x.SkuId.ToString(), x.SkuCode,
                     x.ExpirationDate, x.AvailableQuantity)).ToArray();
             OnPropertyChanged(nameof(StockRows));
             OtherStockPanel.IsVisible = StockRows.Count > 0;
@@ -291,6 +292,8 @@ public partial class ReplenishmentTaskPage : ContentPage
         {
             _task = await action();
             QuantityEntry.Text = string.Empty;
+            if (_process.SourceNotStarted)
+                await DisplayAlertAsync("Источник не снят", "Потребность и доступные источники пересчитаны. Проверьте обновлённое задание.", "Закрыть");
             await ShowTaskOrReturnAsync();
         }
         catch (MobileApiException exception)
@@ -310,7 +313,8 @@ public partial class ReplenishmentTaskPage : ContentPage
 
     private async Task ShowTaskOrReturnAsync()
     {
-        if (_task?.Status == MobileReplenishmentTaskStatus.Completed && !_process.HasPendingCommand
+        if (_task?.Status is MobileReplenishmentTaskStatus.Completed or MobileReplenishmentTaskStatus.Cancelled
+            && !_process.HasPendingCommand
             && _visible && Navigation.NavigationStack.LastOrDefault() == this)
         {
             await Navigation.PopAsync();
@@ -355,11 +359,10 @@ public sealed record ReplenishmentGroupRow(DateOnly? ExpirationDate, decimal Ava
         + $" · доступно {Available.ToString("0.###", CultureInfo.CurrentCulture)}";
 }
 
-public sealed record ReplenishmentStockRow(string SkuName,
+public sealed record ReplenishmentStockRow(string SkuName, string? SkuCode,
     DateOnly? ExpirationDate, decimal AvailableQuantity)
 {
-    public string Text => $"{SkuName} · "
-        + (ExpirationDate is DateOnly date ? $"до {date:dd.MM.yyyy}" : "без срока")
+    public string Text => (ExpirationDate is DateOnly date ? $"до {date:dd.MM.yyyy}" : "без срока")
         + $" · {AvailableQuantity:0.###}";
 }
 

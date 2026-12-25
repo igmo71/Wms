@@ -48,7 +48,8 @@ public sealed class WarehouseAuditEvent
         Guid? pickingAssemblyId = null,
         Guid? storageLocationId = null,
         Guid? warehouseQueueTransitionId = null,
-        Guid? inventoryTransferId = null)
+        Guid? inventoryTransferId = null,
+        Guid? warehouseEventId = null)
     {
         if (string.IsNullOrWhiteSpace(eventType) || eventType.Length > 100
             || occurredAtUtc == default)
@@ -60,11 +61,11 @@ public sealed class WarehouseAuditEvent
 
         Guid?[] affectedIds = [receivingOrderId, licensePlateNumberId,
             stockKeepingUnitId, receivingSourceDocumentId, warehouseOpeningImportId,
-            pickingAssemblyId, storageLocationId, warehouseQueueTransitionId, inventoryTransferId];
+            pickingAssemblyId, storageLocationId, warehouseQueueTransitionId, inventoryTransferId, warehouseEventId];
         if (affectedIds.All(x => x is null) || affectedIds.Any(x => x == Guid.Empty))
             return OperationError.Invalid("Событие должно ссылаться на затронутый объект.");
 
-        if (!IsCompactObject(beforeValuesJson) || !IsCompactObject(afterValuesJson, inventoryTransferId))
+        if (!IsCompactObject(beforeValuesJson) || !IsCompactObject(afterValuesJson, inventoryTransferId, warehouseEventId))
             return OperationError.Invalid("Измененные значения должны быть компактными JSON-объектами.");
 
         var movements = movementIds?.ToArray() ?? [];
@@ -108,10 +109,10 @@ public sealed class WarehouseAuditEvent
     private static bool HasDistinctIds(Guid[] ids) =>
         ids.All(x => x != Guid.Empty) && ids.Distinct().Count() == ids.Length;
 
-    private static bool IsCompactObject(string? json, Guid? inventoryTransferId = null)
+    private static bool IsCompactObject(string? json, Guid? inventoryTransferId = null, Guid? warehouseEventId = null)
     {
         if (json is null)
-            return inventoryTransferId is null;
+            return inventoryTransferId is null && warehouseEventId is null;
         if (json.Length is 0 or > 4000)
             return false;
 
@@ -120,13 +121,16 @@ public sealed class WarehouseAuditEvent
             using var document = JsonDocument.Parse(json);
             var root = document.RootElement;
             return root.ValueKind == JsonValueKind.Object
-                && (inventoryTransferId is null || root.TryGetProperty("InventoryTransferId", out var transferId)
-                    && transferId.ValueKind == JsonValueKind.String && transferId.TryGetGuid(out var id)
-                    && id == inventoryTransferId);
+                && HasExpectedId(root, "InventoryTransferId", inventoryTransferId)
+                && HasExpectedId(root, "WarehouseEventId", warehouseEventId);
         }
         catch (JsonException)
         {
             return false;
         }
     }
+
+    private static bool HasExpectedId(JsonElement root, string propertyName, Guid? expectedId) =>
+        expectedId is null || root.TryGetProperty(propertyName, out var value)
+            && value.ValueKind == JsonValueKind.String && value.TryGetGuid(out var id) && id == expectedId;
 }

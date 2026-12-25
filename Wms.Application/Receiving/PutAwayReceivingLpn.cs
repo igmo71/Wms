@@ -1,4 +1,4 @@
-using Wms.Application.Replenishment;
+using Wms.Application.WarehouseEvents;
 using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
@@ -88,8 +88,8 @@ public sealed class PutAwayReceivingLpn(
                     return posted.Error!;
 
                 session.Stage(putaway.Value!);
-                ReplenishmentDispatcher.RecheckAfter(session, order.WarehouseId, [item.StockKeepingUnitId],
-                    CommandType, command.UserId, command.RequestId, putaway.Value!.Id, now);
+                WarehouseEventPublisher.RecordStockChanged(session, order.WarehouseId, [item.StockKeepingUnitId],
+                    CommandType, putaway.Value!.Id, now);
                 var audit = WarehouseAuditEvent.Create("receiving.lpn.putaway", now,
                     command.UserId, null, order.Id, lpn.Id, item.StockKeepingUnitId,
                     null,

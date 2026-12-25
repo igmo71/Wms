@@ -14,8 +14,11 @@
             <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                 <Border x:Name="SkuCard" BackgroundColor="White">
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
-                        <Label x:Name="SkuLabel" FontSize="14" FontAttributes="Bold"
-                               TextColor="#202124" LineBreakMode="WordWrap" />
+                        <VerticalStackLayout Spacing="2">
+                            <Label x:Name="SkuLabel" FontSize="14" FontAttributes="Bold"
+                                   TextColor="#202124" LineBreakMode="WordWrap" />
+                            <local:SkuCodeText x:Name="SkuCodeLabel" Style="{StaticResource WorkflowCaption}" TextColor="#505050" />
+                        </VerticalStackLayout>
                         <VerticalStackLayout Grid.Column="1" Spacing="3" HorizontalOptions="End">
                             <Grid ColumnDefinitions="Auto,Auto" ColumnSpacing="5" HorizontalOptions="End">
                                 <Label Text="План" FontSize="12" TextColor="#505050" />
@@ -49,7 +52,11 @@
                 <Border x:Name="RecommendationCard">
                     <VerticalStackLayout Spacing="3">
                         <Label x:Name="RecommendationCaptionLabel" FontSize="12" />
-                        <Label Style="{StaticResource WorkflowHeading}" x:Name="RecommendationLabel" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <Label Style="{StaticResource WorkflowHeading}" x:Name="RecommendationLabel" />
+                            <Label x:Name="RecommendedTakeLabel" Grid.Column="1" IsVisible="False"
+                                   FontSize="14" FontAttributes="Bold" VerticalOptions="Center" />
+                        </Grid>
                     </VerticalStackLayout>
                 </Border>
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
@@ -85,7 +92,11 @@
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
                 <Label x:Name="SourceCaptionLabel" Text="Считанная ячейка" FontSize="12" IsVisible="False" />
-                <Label Style="{StaticResource WorkflowHeading}" x:Name="SourceAddressLabel" IsVisible="False" />
+                <Grid x:Name="SourceAddressRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+                    <Label Style="{StaticResource WorkflowHeading}" x:Name="SourceAddressLabel" />
+                    <Label x:Name="ScannedTakeLabel" Grid.Column="1" IsVisible="False"
+                           FontSize="14" FontAttributes="Bold" VerticalOptions="Center" />
+                </Grid>
                 <HorizontalStackLayout x:Name="AvailableBlock" Spacing="8" IsVisible="False">
                     <Label Text="Доступно" FontSize="12" VerticalTextAlignment="Center" />
                     <Label x:Name="AvailableLabel" FontSize="14" FontFamily="OpenSansSemibold" />
@@ -97,7 +108,8 @@
                     <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
                            Placeholder="Количество" />
                 </local:QuantityInput>
-                <Label x:Name="ShortageHintLabel" Text="Если найдено меньше предложенного, укажите весь фактический остаток этого SKU и срока в ячейке, включая ноль."
+                <Label x:Name="SelectedQuantityLabel" Style="{StaticResource WorkflowCaption}" IsVisible="False" />
+                <Label x:Name="ShortageHintLabel" Text="Если найдено меньше закреплённого, укажите весь фактический остаток этого SKU и срока в ячейке, включая ноль."
                        Style="{StaticResource WorkflowCaption}" />
             </VerticalStackLayout>
         </ScrollView>
@@ -109,6 +121,8 @@
                     Clicked="OnRetryClicked" IsVisible="False" />
             <Button x:Name="HoldPalletButton" Text="Снять весь поддон"
                     Clicked="OnHoldPalletClicked" IsVisible="False" />
+            <Button x:Name="SelectQuantityButton" Text="Закрепить больше"
+                    Clicked="OnSelectQuantityClicked" IsVisible="False" />
             <Button x:Name="ConfirmButton" Text="Подтвердить Отбор"
                     Clicked="OnConfirmClicked" IsEnabled="False" />
             <Button x:Name="ReturnPalletButton" Text="Вернуть поддон в исходную ячейку"

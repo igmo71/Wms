@@ -9,12 +9,41 @@ using Wms.Domain;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
+using static Wms.Tests.Replenishment.ReplenishmentTestScenario;
 
 namespace Wms.Tests.Inventory;
 
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class InventorySafetyTests(SqlDatabase database)
 {
+    [Fact]
+    public async Task Posting_positive_count_reconciles_counted_stock_after_releasing_the_cell()
+    {
+        var setup = await CreateCountSetup(3m);
+        var (owner, order) = ActiveAssembly(setup.WarehouseId, setup.ExpectedSkuId, 5m);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(owner, order);
+            await seed.SaveChangesAsync();
+        }
+
+        var service = CountService(database);
+        var countId = Value(await service.StartAsync(new(setup.WarehouseId, setup.LocationId), Command("counter")));
+        var count = await LoadCount(countId);
+        Value(await service.SetCountedQuantityAsync(new(countId, count.Items.Single().Id, 5m), Command("counter")));
+        var request = Command("counter");
+        Value(await service.PostAsync(countId, request));
+
+        await using var verify = database.CreateDbContext();
+        var fact = await verify.WarehouseEvents.SingleAsync(x => x.SourceRequestId == request.RequestId);
+        var processor = EventProcessor(database);
+        while (!await verify.WarehouseEventProcessings.AnyAsync(x => x.WarehouseEventId == fact.Id
+                   && x.ProcessedAtUtc != null))
+            Assert.True(Value(await processor.ExecuteAsync(default)));
+        var reserve = await verify.PickingRouteReservations.SingleAsync(x => x.PickingAssemblyId == owner.Id);
+        Assert.Equal(5m, reserve.Quantity);
+    }
+
     [Fact]
     public async Task Inventory_count_reports_open_shortage_in_another_date_group()
     {
@@ -191,6 +220,8 @@ public sealed class InventorySafetyTests(SqlDatabase database)
         Assert.Equal(3, await verify.InventoryMovements.CountAsync(x => x.RecorderId == countId && x.PostedAtUtc != null));
         Assert.Equal(3, await verify.InventoryTurnovers.CountAsync(x => x.InventoryMovement!.RecorderId == countId));
         Assert.False(await verify.StorageLocationLocks.AnyAsync(x => x.StorageLocationId == setup.LocationId));
+        var fact = await verify.WarehouseEvents.SingleAsync(x => x.SourceRequestId == postContext.RequestId);
+        Assert.Equal(setup.ExpectedSkuId, fact.StockKeepingUnitId);
     }
 
     [Fact]
@@ -315,6 +346,8 @@ public sealed class InventorySafetyTests(SqlDatabase database)
             Assert.False(await verifyDeleted.StorageLocationLocks.AnyAsync(x => x.StorageLocationId == setup.LocationId));
             Assert.Equal(10m, (await verifyDeleted.InventoryBalances.SingleAsync(x => x.Id == setup.ExpectedBalanceId)).Quantity);
             Assert.False(await verifyDeleted.InventoryMovements.AnyAsync(x => x.RecorderId == countId));
+            var fact = await verifyDeleted.WarehouseEvents.SingleAsync(x => x.SourceRequestId == manager.RequestId);
+            Assert.Equal(setup.ExpectedSkuId, fact.StockKeepingUnitId);
         }
 
         var newId = Value(await service.StartAsync(start, Command("counter")));

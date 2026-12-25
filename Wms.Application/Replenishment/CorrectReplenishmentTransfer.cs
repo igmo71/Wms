@@ -1,8 +1,10 @@
+using Wms.Application.WarehouseEvents;
 using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
+using Wms.Application.Picking;
 using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
@@ -16,7 +18,7 @@ public sealed record CorrectReplenishmentTransferRequest(
 public sealed class CorrectReplenishmentTransfer(
     CommandExecutor executor, IReplenishmentStore replenishments,
     PostInventoryMovement.Handler posting, WarehousePermission permission,
-    TimeProvider clock, ReplenishmentDispatcher dispatcher)
+    TimeProvider clock, ReplenishmentDispatcher dispatcher, PickingSupplyCoordinator supply)
 {
     private const string CommandType = "replenishment.transfer.correct";
 
@@ -63,6 +65,9 @@ public sealed class CorrectReplenishmentTransfer(
                     ? transfer.DestinationStorageLocationId
                     : state.Cycle.SourceStorageLocationId;
                 var now = clock.GetUtcNow();
+                var reconciled = await supply.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
                 IReadOnlyDictionary<Guid, decimal>? shortagesBefore = null;
                 if (change > 0)
@@ -87,6 +92,10 @@ public sealed class CorrectReplenishmentTransfer(
                 var corrected = task.CorrectTransfer(transfer.Id, change, now);
                 if (!corrected.IsSuccess) return corrected.Error!;
 
+                reconciled = await supply.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
+
                 if (shortagesBefore is not null)
                 {
                     var covered = await dispatcher.RecordCoveredShortagesAsync(session, task, today,
@@ -94,8 +103,8 @@ public sealed class CorrectReplenishmentTransfer(
                     if (!covered.IsSuccess) return covered.Error!;
                 }
 
-                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
-                    CommandType, request.UserId, request.RequestId, transfer.Id, now);
+                WarehouseEventPublisher.RecordStockChanged(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, transfer.Id, now, reconciled: true);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.transfer.corrected", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null,

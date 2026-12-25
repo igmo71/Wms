@@ -81,7 +81,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
         if (_order is null || _skuId == Guid.Empty || _busy
             || _process.HasPendingCommand) return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_order.WarehouseId, _skuId, SkuNameLabel.Text,
+        page.Show(_order.WarehouseId, _skuId, SkuNameLabel.Text, SkuCodeLabel.Code,
             _order.Items.FirstOrDefault(x => x.SkuId == _skuId)?.UnitOfMeasure);
         await Navigation.PushAsync(page);
     }
@@ -93,7 +93,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
         _order = order;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         SkuNameLabel.Text = item.SkuName ?? item.SkuId.ToString();
-        SkuCodeLabel.Text = item.SkuCode;
+        SkuCodeLabel.Code = item.SkuCode;
         PlanLabel.Text = item.PlanQuantity?.ToString("0.###") ?? "?";
         FactLabel.Text = DocumentStatusSymbols.FactText(item.PlanQuantity, item.FactQuantity);
         FactLabel.TextColor = DocumentStatusSymbols.FactColor(item.PlanQuantity, item.FactQuantity);

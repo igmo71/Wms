@@ -47,6 +47,7 @@
                                         <Label Text="{Binding AssemblyNumbersText}" IsVisible="{Binding HasAssemblyNumbers}"
                                                FontSize="11" LineBreakMode="WordWrap" />
                                         <Label Text="{Binding SkuName}" FontSize="16" FontAttributes="Bold" />
+                                        <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
                                         <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="6">
                                             <Path Style="{StaticResource LocationIcon}"
                                                   Data="M3,14 H7 L9,17 H15 L17,14 H21 V21 H3 Z M12,13 V3 M8,7 L12,3 L16,7"

@@ -102,6 +102,7 @@
         <MudTh>Ордер WMS</MudTh>
         <MudTh>Склад</MudTh>
         <MudTh>SKU</MudTh>
+        <MudTh>Код SKU</MudTh>
         <MudTh>Количество</MudTh>
         <MudTh>Срок годности</MudTh>
         <MudTh>Размещение</MudTh>
@@ -157,17 +158,13 @@
             @if (label.Item is { } item)
             {
                 <span class="sku-name">@SkuName(item)</span>
-                @if (!string.IsNullOrWhiteSpace(item.SkuName) && !string.IsNullOrWhiteSpace(item.SkuCode)
-                    && item.SkuCode != item.SkuName)
-                {
-                    <MudText Typo="Typo.caption" Class="d-block">@item.SkuCode</MudText>
-                }
             }
             else
             {
                 <text>—</text>
             }
         </MudTd>
+        <MudTd DataLabel="Код SKU">@(label.Item?.SkuCode ?? "—")</MudTd>
         <MudTd Style="white-space:nowrap">@(label.Item is { } quantityItem
             ? $"{quantityItem.Quantity:0.###} {quantityItem.UnitOfMeasure ?? "—"}" : "—")</MudTd>
         <MudTd Style="white-space:nowrap">@(label.Item is { } dateItem

@@ -6,6 +6,7 @@ using Wms.Application.Replenishment;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
@@ -62,7 +63,7 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
             new CommandExecutor(new CommandExecutionStore(database)),
             new ReplenishmentStore(database), stock,
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
-            Permission(), routeStock, TimeProvider.System, Dispatcher(database));
+            Permission(), routeStock, TimeProvider.System, Dispatcher(database), Supply(database));
         var rejectedId = Guid.NewGuid();
         var rejected = await transfer.ExecuteAsync(new ConfirmReplenishmentTransferRequest(
             rejectedId, task.Id, cycle.Id, fullDestination.Code, sku.Id,

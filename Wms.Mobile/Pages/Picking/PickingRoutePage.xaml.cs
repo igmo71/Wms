@@ -10,7 +10,6 @@ namespace Wms.Mobile;
 public partial class PickingRoutePage : ContentPage
 {
     private readonly MobilePickingClient _client;
-    private readonly MobileReplenishmentClient _replenishments;
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly MobileWarehouseSelection _selection;
     private readonly IServiceProvider _services;
@@ -21,7 +20,7 @@ public partial class PickingRoutePage : ContentPage
     private bool _visible;
     private long _scanGeneration;
 
-    public PickingRoutePage(MobilePickingClient client, MobileReplenishmentClient replenishments,
+    public PickingRoutePage(MobilePickingClient client,
         IOperationalBarcodeScanner scanner,
         MobileWarehouseSelection selection,
         PickingAssemblyProcess process,
@@ -29,7 +28,6 @@ public partial class PickingRoutePage : ContentPage
     {
         InitializeComponent();
         _client = client;
-        _replenishments = replenishments;
         _scanner = scanner;
         _selection = selection;
         _process = process;
@@ -84,10 +82,7 @@ public partial class PickingRoutePage : ContentPage
         {
             var assembly = updatedAssembly ?? await _client.GetAsync(_assembly.Id, _assembly.WarehouseId);
             ApplyAssembly(assembly);
-            var routeTask = LoadRouteAsync(assembly);
-            var replenishmentTask = LoadReplenishmentsAsync(assembly);
-            await Task.WhenAll(routeTask, replenishmentTask);
-            var route = await routeTask;
+            var route = await LoadRouteAsync(assembly);
             if (route is null)
             {
                 ClearRoute();
@@ -98,12 +93,9 @@ public partial class PickingRoutePage : ContentPage
                 }
                 return;
             }
-            var (replenishmentList, replenishmentError) = await replenishmentTask;
-            _replenishmentList = replenishmentList?.Revision == route.Revision ? replenishmentList : null;
+            _replenishmentList = route.Replenishments;
+            ApplyAssembly(await _client.MatchWorkAsync(assembly, route.Work));
             SectionBar.SetShortageCount(PickingStockSummary.CountShortages(_replenishmentList));
-            if (replenishmentList is not null && _replenishmentList is null)
-                replenishmentError = "Сборка изменилась. Потяните вниз, чтобы обновить подпитки.";
-            ErrorLabel.Text = replenishmentError ?? string.Empty;
             ApplyRoute(route);
         }
         catch (MobileApiException exception)
@@ -134,7 +126,7 @@ public partial class PickingRoutePage : ContentPage
             rows.Add(CreateRow(sku.SkuId, null, false, true));
 
         Rows = rows;
-        RouteCards.Content = PickingCardViews.BuildList(Rows, CreateRouteCard);
+        RouteCards.ItemsSource = Rows;
         RouteHint.IsVisible = route.Steps.Count > 0;
         EmptyLabel.Text = route.Work.Skus.All(x => x.ConfirmedQuantity >= x.PlannedQuantity)
             ? "Отбор по маршруту завершён." : "Шагов маршрута нет.";
@@ -155,27 +147,20 @@ public partial class PickingRoutePage : ContentPage
             return new(skuId, step?.LocationCode, pallet, isCurrent, sku?.Name ?? sku?.Code ?? skuId.ToString(),
                 $"План {plan} {sku?.Unit ?? "—"}", $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
                 factMatches ? $"Факт ✓ {fact}" : $"Факт {fact}",
-                step is null ? string.Empty : $"Взять {step.Quantity:0.###}", detail)
+                step?.Quantity, detail)
             {
                 FactMatches = factMatches,
+                SkuCode = sku?.Code,
                 FactDescription = factMatches ? $"Факт {fact}, совпадает с планом" : $"Факт {fact}",
                 Address = string.IsNullOrWhiteSpace(locationName) ? step?.LocationCode : locationName,
                 HasExpiredStock = step?.CellAvailability?.HasExpiredStock == true,
-                StockSummary = new(showSummary ? uncoveredBySku.GetValueOrDefault(skuId) : 0,
+                StockSummary = new(showSummary ? _replenishmentList?.ShortageBySku.GetValueOrDefault(skuId)
+                    ?? uncoveredBySku.GetValueOrDefault(skuId) : 0,
                     _replenishmentList?.StockBySku.GetValueOrDefault(skuId)?.FreeStorageQuantity),
                 Replenishment = showSummary ? PickingReplenishmentAction.ForSku(_replenishmentList, skuId, remaining)
                     : PickingReplenishmentAction.Hidden
             };
         }
-    }
-
-    private async Task<(MobilePickingReplenishmentsResponse? List, string? Error)> LoadReplenishmentsAsync(
-        MobilePickingAssemblyResponse assembly)
-    {
-        if (!CanWork) return (null, null);
-        try { return (await _replenishments.AssemblyAsync(assembly.Id, assembly.WarehouseId), null); }
-        catch (MobileApiException exception) { return (null, exception.Message); }
-        catch (HttpRequestException) { return (null, "Не удалось обновить подпитки."); }
     }
 
     private async Task<MobilePickingRouteResponse?> LoadRouteAsync(MobilePickingAssemblyResponse assembly)
@@ -201,7 +186,7 @@ public partial class PickingRoutePage : ContentPage
         Rows = [];
         _replenishmentList = null;
         SectionBar.SetShortageCount(null);
-        RouteCards.Content = null;
+        RouteCards.ItemsSource = null;
         RouteHint.IsVisible = false;
         EmptyLabel.IsVisible = false;
     }
@@ -263,7 +248,7 @@ public partial class PickingRoutePage : ContentPage
             var page = _services.GetRequiredService<PickingEntryPage>();
             page.ShowPick(_assembly, _process, row.SkuId,
                 row.LocationCode, row.DirectPalletPick,
-                row.HasStep ? PickingEntryOrigin.Route : PickingEntryOrigin.Sku, scannedCode);
+                row.HasStep ? PickingEntryOrigin.Route : PickingEntryOrigin.Sku, scannedCode, row.Quantity);
             await Navigation.PushAsync(page);
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
@@ -297,7 +282,7 @@ public partial class PickingRoutePage : ContentPage
         SetBusy(true);
         try
         {
-            var check = await _client.CheckClosureAsync(_assembly.Id, _assembly.WarehouseId);
+            var check = await _process.CheckClosureAsync(_assembly.Id, _assembly.WarehouseId);
             if (!check.CanOperatorClose)
             {
                 ErrorLabel.Text = string.Join("\n", check.HardBlocks.Concat(check.ManagerIssues));
@@ -313,7 +298,7 @@ public partial class PickingRoutePage : ContentPage
             if (!await DisplayAlertAsync("Закрыть и отгрузить",
                 "Складской факт будет проведён. Продолжить?", "Закрыть", "Отмена")) return;
             await RunWorkAsync(() => _process.CloseAsync(_assembly.Id,
-                _assembly.WarehouseId, check.Revision));
+                _assembly.WarehouseId, check.Revision, check.CoverageHash));
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException) { ErrorLabel.Text = "Не удалось сверить документы 1С."; }
@@ -387,10 +372,12 @@ public partial class PickingRoutePage : ContentPage
 public sealed record PickingRouteRow(Guid SkuId, string? LocationCode,
     bool DirectPalletPick, bool IsCurrent, string Heading,
     string PlanText, string ReservedText, string FactText,
-    string StepQuantity, string Detail)
+    decimal? Quantity, string Detail)
 {
+    public string StepQuantity => Quantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
     public string? Address { get; init; } = LocationCode;
     public bool FactMatches { get; init; }
+    public string? SkuCode { get; init; }
     public string FactDescription { get; init; } = FactText;
     public Color FactColor => DocumentStatusSymbols.ColorFor(
         FactMatches ? DocumentStatusTone.Success : DocumentStatusTone.Neutral);

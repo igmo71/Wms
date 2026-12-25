@@ -59,10 +59,7 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
         CancellationToken ct = default)
     {
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
-        StorageLocation? location = await dbContext.StorageLocations
-            .Include(x => x.ActiveLock)
-            .Include(x => x.Zone)
-            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        var location = (await InventoryLocationLock.AcquireAsync(dbContext, [id], ct)).GetValueOrDefault(id);
         if (location is null)
         {
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
@@ -84,22 +81,22 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.Invalid("Группу с дочерними позициями нельзя преобразовать в место хранения.");
         }
 
+        var wasFolder = location.IsFolder;
         OperationResult updateResult = location.UpdateDetails(details);
         if (!updateResult.IsSuccess)
         {
             return updateResult;
         }
 
-        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
+        if (wasFolder != location.IsFolder)
+            await WarehouseEventStore.StageLocationFactsAsync(dbContext, "storage-location.kind.changed", id, [id], ct);
+        return await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
     }
 
     public async Task<OperationResult> MarkDeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
-        StorageLocation? location = await dbContext.StorageLocations
-            .Include(x => x.ActiveLock)
-            .Include(x => x.Zone)
-            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        var location = (await InventoryLocationLock.AcquireAsync(dbContext, [id], ct)).GetValueOrDefault(id);
         if (location is null)
         {
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
@@ -120,17 +117,19 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.Invalid("Нельзя деактивировать позицию с положительным остатком.");
         }
 
-        location.Deactivate();
-        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
+        if (!location.DeletionMark)
+        {
+            location.Deactivate();
+            if (!location.IsFolder && location.Zone?.Type is ZoneType.Storage or ZoneType.Reserve)
+                await WarehouseEventStore.StageLocationFactsAsync(dbContext, "storage-location.deactivated", id, [id], ct);
+        }
+        return await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
     }
 
     public async Task<OperationResult> UnMarkDeleteAsync(Guid id, CancellationToken ct = default)
     {
         await using ApplicationDbContext dbContext = await dbContextFactory.CreateDbContextAsync(ct);
-        StorageLocation? location = await dbContext.StorageLocations
-            .Include(x => x.Warehouse)
-            .Include(x => x.Zone)
-            .FirstOrDefaultAsync(x => x.Id == id, ct);
+        var location = (await InventoryLocationLock.AcquireAsync(dbContext, [id], ct)).GetValueOrDefault(id);
         if (location is null)
         {
             return OperationError.NotFound($"Складская позиция '{id}' не найдена.");
@@ -151,8 +150,13 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
             return OperationError.Invalid("Сначала активируйте родительскую позицию.");
         }
 
-        location.Activate();
-        return await ApplicationPersistence.SaveChangesAsync(dbContext, ct);
+        if (location.DeletionMark)
+        {
+            location.Activate();
+            if (!location.IsFolder && location.Zone?.Type is ZoneType.Storage or ZoneType.Reserve)
+                await WarehouseEventStore.StageLocationFactsAsync(dbContext, "storage-location.activated", id, [id], ct);
+        }
+        return await ApplicationPersistence.SaveChangesAndCommitAsync(dbContext, ct);
     }
 
     private static async Task<OperationResult<StorageLocation?>> ValidateContextAsync(

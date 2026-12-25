@@ -61,7 +61,7 @@ internal static class PickingSourceRules
     public static OperationResult<PickingSourceView> Check(
         PickingWorkState state, Guid skuId, string scannedCode, Guid? scannedSkuId,
         DateOnly? selectedExpirationDate, bool dateGroupSelected,
-        IReadOnlyList<StockAvailability> availability, DateOnly today)
+        IReadOnlyList<StockAvailability> availability, DateOnly today, bool useSelectedReserve = false)
     {
         var assembly = state.Assembly!;
         var location = state.Location;
@@ -109,21 +109,18 @@ internal static class PickingSourceRules
         }
         var eligible = availability.Where(x => x.Group.StockKeepingUnitId == skuId
             && (x.Group.ExpirationDate is null || x.Group.ExpirationDate >= today)
-            && x.AvailableForAssemblyPick(assembly.Id) > 0)
+            && (useSelectedReserve ? x.AvailableForRoute(assembly.Id) : x.AvailableForAssemblyPick(assembly.Id)) > 0)
             .OrderBy(x => x.Group.ExpirationDate is null)
             .ThenBy(x => x.Group.ExpirationDate).ToArray();
         if (eligible.Length == 0)
             return OperationError.Conflict("Свободного товара для Отбора нет.");
         var group = eligible.Where(x => x.Group.StorageLocationId == location.Id
                 && (!dateGroupSelected || x.Group.ExpirationDate == selectedExpirationDate))
-            .OrderByDescending(x => x.AvailableForRoute(assembly.Id) > 0)
             .FirstOrDefault();
         if (group is null)
             return OperationError.Conflict("В выбранной ячейке нет доступного товара.");
         var assigned = group.AvailableForRoute(assembly.Id);
-        var firstDate = eligible.First(x => assigned == 0 || x.AvailableForRoute(assembly.Id) > 0)
-            .Group.ExpirationDate;
-        if (group.Group.ExpirationDate != firstDate)
+        if (!useSelectedReserve && group.Group.ExpirationDate != eligible[0].Group.ExpirationDate)
             return OperationError.Conflict("Сначала требуется отобрать товар с более ранним сроком годности.");
         var available = assigned > 0 ? assigned : group.AvailableForNewPick(assembly.Id);
         var remainingOutsideOtherPallets = remaining - HeldElsewhere(availability, assembly.Id, location.Id);
@@ -132,7 +129,7 @@ internal static class PickingSourceRules
 
         var suggested = Math.Min(remainingOutsideOtherPallets, available);
         // Additional free units follow the same expiration order as an off-route pick.
-        var maximum = !fromReserve && group.Group.ExpirationDate == eligible[0].Group.ExpirationDate
+        var maximum = !fromReserve && !useSelectedReserve
             ? Math.Min(remainingOutsideOtherPallets, group.AvailableForAssemblyPick(assembly.Id))
             : suggested;
         return new PickingSourceView(assembly.Id, location.Id, scannedCode, skuId,
@@ -145,6 +142,27 @@ internal static class PickingSourceRules
             ExpectedPhysicalQuantity = Math.Max(0, group.AccountingQuantity - group.ConfirmedReservedQuantity),
             MaximumQuantity = maximum
         };
+    }
+
+    public static OperationResult<PickingSourceView> CheckSelection(PickingWorkState state,
+        PickingSourceSelection? selection, string userId, long expectedRevision, Guid skuId,
+        string code, Guid? scannedSkuId, DateOnly? expirationDate,
+        IReadOnlyList<StockAvailability> availability, DateOnly today)
+    {
+        var assembly = state.Assembly!;
+        if (selection is null || !assembly.IsSelectionActive(selection)
+            || selection.UserId != userId.Trim() || selection.OperationalRevision != expectedRevision
+            || selection.StorageLocationId != state.Location?.Id || selection.StockKeepingUnitId != skuId
+            || selection.ExpirationDate != expirationDate)
+            return OperationError.Conflict("Рабочий выбор изменился. Выберите источник Отбора заново.");
+
+        var checkedSource = Check(state, skuId, code, scannedSkuId, expirationDate, true,
+            availability, today, useSelectedReserve: true);
+        if (!checkedSource.IsSuccess) return checkedSource.Error!;
+        var source = checkedSource.Value!;
+        if ((source.FromReserve && !source.PalletHeld) || source.MaximumQuantity < selection.SelectedQuantity)
+            return OperationError.Conflict("Выбранное количество или удержание изменились. Выберите источник заново.");
+        return source with { SuggestedQuantity = selection.SelectedQuantity, MaximumQuantity = selection.SelectedQuantity };
     }
 
     internal static decimal HeldElsewhere(IEnumerable<StockAvailability> availability, Guid assemblyId, Guid locationId) =>

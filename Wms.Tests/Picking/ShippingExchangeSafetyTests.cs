@@ -8,6 +8,7 @@ using Wms.Application.Replenishment;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
@@ -110,11 +111,19 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         Assert.DoesNotContain(before.Work.Skus, x => x.SkuId == coveredSku.Id);
         Assert.Equal(coveredTask.Id, before.ReplenishmentBySku[coveredSku.Id].CoveredTask!.Id);
 
-        Value(await scenario.Close.ExecuteAsync(scenario.Request with
+        var reviewed = Value(await scenario.Check.ExecuteAsync(scenario.AssemblyId, Manager));
+        var closeRequest = scenario.Request with
         {
             UserId = Manager, ManagerOverride = true, DecisionReason = "Утверждён недобор",
+            ExpectedRevision = reviewed.Revision, ReviewedCoverageHash = reviewed.CoverageHash,
             ReviewedSourcesById = new Dictionary<Guid, string> { [scenario.SourceIds[0]] = "{\"source\":1}" }
-        }));
+        };
+        Assert.True(Value(await scenario.Command.ExecuteAsync(closeRequest)).AllConfirmed);
+        Assert.True(Value(await scenario.Command.ExecuteAsync(closeRequest)).AllConfirmed);
+        Error(await scenario.Command.ExecuteAsync(closeRequest with { ReviewedCoverageHash = new string('A', 64) }),
+            OperationErrorType.Conflict);
+        Assert.Equal(1, scenario.Transport.Patches[scenario.SourceIds[0]]);
+        Assert.Equal(1, scenario.Transport.Posts[scenario.SourceIds[0]]);
         var closed = Value(await query.ExecuteAsync(scenario.AssemblyId, Worker));
         Error(await query.ExecuteAsync(scenario.AssemblyId, Manager), OperationErrorType.Conflict);
         Assert.NotNull(closed.SnapshotAtUtc);
@@ -132,11 +141,11 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         var routeStock = new AdjustPickingRouteStock(new PickingAssemblyStore(database), stock, new BuildPickingRoute());
         var transfer = new ConfirmReplenishmentTransfer(scenario.Executor, replenishmentStore, stock,
             new PostInventoryMovement.Handler(new InventoryPostingStore()), scenario.Permission, routeStock,
-            TimeProvider.System, dispatcher);
+            TimeProvider.System, dispatcher, Supply(database));
         Value(await transfer.ExecuteAsync(new(Guid.NewGuid(), sharedTask.Id, cycleId, destination.Code,
             skuId, null, 5, Worker)));
         var complete = new CompleteReplenishmentSource(scenario.Executor, replenishmentStore,
-            scenario.Permission, TimeProvider.System, dispatcher);
+            scenario.Permission, TimeProvider.System, Supply(database));
         Value(await complete.ExecuteAsync(new(Guid.NewGuid(), sharedTask.Id, cycleId, source.Code, Worker)));
 
         await using (var db = database.CreateDbContext())
@@ -448,16 +457,18 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         var receipts = new CommandExecutionStore(database);
         var executor = new CommandExecutor(receipts);
         var assemblyStore = new PickingAssemblyStore(database);
+        var preparation = new PreparePickingClosure(executor, assemblyStore, Supply(database), TimeProvider.System);
+        var replenishments = PickingReplenishments(database, permission);
         var checker = new CheckPickingClosure(assemblyStore,
             new SynchronizeShippingSource(transport,
                 new ShippingSourceStore(database), TimeProvider.System),
             new FixedParser(sources), new AllocatePickingFact(), permission,
-            TimeProvider.System);
+            TimeProvider.System, preparation, replenishments);
         var close = new ClosePickingAssembly(executor, assemblyStore, checker,
             new AllocatePickingFact(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             transport, permission,
-            TimeProvider.System, PickingReplenishments(database, permission));
+            TimeProvider.System, replenishments, preparation);
         var exchangeStore = new ShippingExchangeStore(database);
         var exchange = new ExchangeShippingDocument(exchangeStore, transport,
             transport, executor, permission, TimeProvider.System);
@@ -465,7 +476,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             assemblyStore, exchangeStore, receipts, executor, permission,
             TimeProvider.System);
         return new Scenario(assembly.Id, sources.Select(x => x.RefKey).Order().ToArray(),
-            transport, close, combined, exchangeStore, receipts, executor, permission,
+            transport, checker, close, combined, exchangeStore, receipts, executor, permission,
             new ClosePickingAssemblyRequest(Guid.NewGuid(), assembly.Id,
                 assembly.OperationalRevision, Operator));
     }
@@ -489,7 +500,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
             ShippingOrderAction.PickUp)], []);
 
     private sealed record Scenario(Guid AssemblyId, Guid[] SourceIds,
-        MutableTransport Transport, ClosePickingAssembly Close, CloseAndShipPickingAssembly Command,
+        MutableTransport Transport, CheckPickingClosure Check, ClosePickingAssembly Close, CloseAndShipPickingAssembly Command,
         ShippingExchangeStore ExchangeStore, CommandExecutionStore Receipts,
         CommandExecutor Executor, WarehousePermission Permission,
         ClosePickingAssemblyRequest Request);

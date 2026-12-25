@@ -1,4 +1,4 @@
-using Wms.Application.Replenishment;
+using Wms.Application.WarehouseEvents;
 using System.Globalization;
 using System.Text.Json;
 using Wms.Application.Authorization;
@@ -6,7 +6,6 @@ using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Common;
 using Wms.Domain;
-using Wms.Domain.Enums;
 
 namespace Wms.Application.Picking;
 
@@ -14,7 +13,7 @@ public sealed record ReportPickingShortageRequest(
     Guid RequestId, Guid PickingAssemblyId, long ExpectedRevision,
     string ScannedLocationCode, Guid StockKeepingUnitId, DateOnly? ExpirationDate,
     decimal ExpectedQuantity, decimal FoundQuantity, string UserId,
-    string? Comment = null);
+    string? Comment = null, Guid SelectionId = default);
 
 public sealed class ReportPickingShortage(CommandExecutor executor,
     IPickingAssemblyStore assemblies, IStockAvailabilityStore stock,
@@ -28,7 +27,7 @@ public sealed class ReportPickingShortage(CommandExecutor executor,
     {
         if (request is null || request.RequestId == Guid.Empty
             || request.PickingAssemblyId == Guid.Empty || request.StockKeepingUnitId == Guid.Empty
-            || request.ExpectedRevision < 0
+            || request.ExpectedRevision < 0 || request.SelectionId == Guid.Empty
             || !WarehouseQuantity.IsPositive(request.ExpectedQuantity)
             || !WarehouseQuantity.IsNonNegative(request.FoundQuantity)
             || request.FoundQuantity >= request.ExpectedQuantity
@@ -48,7 +47,8 @@ public sealed class ReportPickingShortage(CommandExecutor executor,
             request.ExpirationDate?.ToString("yyyy-MM-dd") ?? "",
             request.ExpectedQuantity.ToString(CultureInfo.InvariantCulture),
             request.FoundQuantity.ToString(CultureInfo.InvariantCulture),
-            request.Comment?.Trim() ?? ""
+            request.Comment?.Trim() ?? "",
+            request.SelectionId.ToString("N")
         }));
         return executor.ExecuteAsync(CommandType, request.RequestId, hash, request.UserId,
             async (session, token) =>
@@ -62,27 +62,26 @@ public sealed class ReportPickingShortage(CommandExecutor executor,
                 var state = stockChange.Work;
                 var assembly = state.Assembly;
                 if (assembly is null) return OperationError.NotFound("Сборка WMS не найдена.");
-                var changed = assembly.RecordPhysicalWork(request.UserId,
-                    request.ExpectedRevision);
-                if (!changed.IsSuccess) return changed.Error!;
+                var selection = await assemblies.LoadSelectionAsync(session, request.SelectionId, assembly.Id, token);
                 var availability = await stock.ReadPickingSkuAsync(session, assembly.WarehouseId,
                     request.StockKeepingUnitId, token);
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-                var checkedSource = PickingSourceRules.Check(state,
-                    request.StockKeepingUnitId, code, null,
-                    request.ExpirationDate, true, availability, today);
+                var checkedSource = PickingSourceRules.CheckSelection(state, selection, request.UserId,
+                    request.ExpectedRevision, request.StockKeepingUnitId, code, null,
+                    request.ExpirationDate, availability, today);
                 if (!checkedSource.IsSuccess) return checkedSource.Error!;
                 var source = checkedSource.Value!;
-                if (state.Location!.Zone!.Type == ZoneType.Reserve
-                    && (state.Location.ActiveLock?.OwnerType != StorageLocationLockOwnerType.PickingAssembly
-                        || state.Location.ActiveLock.OwnerId != assembly.Id))
-                    return OperationError.Conflict("Перед сообщением о недостаче на поддоне удержите ячейку.");
                 if (request.ExpectedQuantity != source.ExpectedPhysicalQuantity
-                    || request.FoundQuantity >= source.SuggestedQuantity)
+                    || request.ExpectedQuantity != selection!.ExpectedPhysicalQuantity
+                    || request.FoundQuantity >= selection.SelectedQuantity)
                     return OperationError.Conflict(
                         "Остаток или потребность изменились. Повторно сканируйте ячейку перед подтверждением недостачи.");
 
+                var changed = assembly.RecordPhysicalWork(request.UserId, request.ExpectedRevision);
+                if (!changed.IsSuccess) return changed.Error!;
                 var now = clock.GetUtcNow();
+                var finished = selection.Consume(now);
+                if (!finished.IsSuccess) return finished.Error!;
                 var released = routeStock.ReleaseShortGroup(session, stockChange, source, request.FoundQuantity);
                 if (!released.IsSuccess) return released.Error!;
                 PickingEntry? newEntry = null;
@@ -116,28 +115,20 @@ public sealed class ReportPickingShortage(CommandExecutor executor,
                 var affected = await assemblies.LoadRouteOwnersAsync(session, quantities.Keys.ToArray(),
                     request.StockKeepingUnitId, token);
                 var reportingWork = newEntry is null ? state : state with { Entries = [.. state.Entries, newEntry] };
-                foreach (var work in affected.Select(x => x.Assembly!.Id == assembly.Id ? reportingWork : x)
-                    .OrderBy(x => x.Assembly!.ActiveSources.Select(link =>
-                        ShippingQueuePriority.Rank(link.ShippingOrder?.Queue ?? ShippingOrderQueue.Unknown))
-                        .DefaultIfEmpty(ShippingQueuePriority.Rank(ShippingOrderQueue.Unknown)).Min())
-                    .ThenBy(x => x.Assembly!.StartedAtUtc).ThenBy(x => x.Assembly!.Id))
+                foreach (var work in PickingDemand.InPriorityOrder(
+                    affected.Select(x => x.Assembly!.Id == assembly.Id ? reportingWork : x)))
                 {
                     var owner = work.Assembly!;
-                    if (owner.Id != assembly.Id)
-                    {
-                        var adjustment = owner.RecordRouteAdjustment();
-                        if (!adjustment.IsSuccess) return adjustment.Error!;
-                    }
                     var replacement = await routeStock.ReplaceAsync(session, work, stockChange.Locations,
                         request.StockKeepingUnitId, quantities[owner.Id], today, token);
                     if (!replacement.IsSuccess) return replacement.Error!;
                 }
-                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId, [request.StockKeepingUnitId],
-                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
+                WarehouseEventPublisher.RecordStockChanged(session, assembly.WarehouseId, [request.StockKeepingUnitId],
+                    CommandType, assembly.Id, now);
                 var audit = WarehouseAuditEvent.Create("picking.shortage.reported",
                     now, request.UserId, null, null, null,
                     request.StockKeepingUnitId, null, null,
-                    JsonSerializer.Serialize(new { ShortageId = shortage.Value!.Id,
+                    JsonSerializer.Serialize(new { ShortageId = shortage.Value!.Id, request.SelectionId,
                         source.StorageLocationId, request.ExpirationDate,
                         request.ExpectedQuantity, request.FoundQuantity,
                         PickingEntryId = newEntry?.Id,

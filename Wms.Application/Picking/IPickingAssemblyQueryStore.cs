@@ -7,6 +7,9 @@ public sealed record PickingAssemblyListSource(
     Guid SourceRefKey, string? Number, ShippingOrderQueue Queue, bool StartConfirmed,
     string? StartError, string? SourceCheckError)
 {
+    public string? ReceiverName { get; init; }
+    public string? DeliveryDirection { get; init; }
+    public string? Comment { get; init; }
     public ShippingExchangeStage? ExchangeStage { get; init; }
     public string? ExchangeError { get; init; }
 }
@@ -24,6 +27,7 @@ public sealed record PickingAssemblyListItem(
             || Status == PickingAssemblyStatus.Closed
                 && x.ExchangeStage != ShippingExchangeStage.PostConfirmed);
     public string? WarehouseName { get; init; }
+    public long RouteRevision { get; init; }
 }
 
 public sealed record PickingAssemblySourceView(
@@ -55,7 +59,10 @@ public sealed record PickingShortageView(Guid Id, Guid SkuId, string? SkuName,
     decimal FoundQuantity, decimal HeldFactQuantity, decimal BlockedQuantity,
     string? Comment, string ReportedBy, DateTimeOffset ReportedAtUtc,
     DateTimeOffset? ResolvedAtUtc, string? ResolvedBy,
-    string? ResolutionReason, Guid? CorrectionMovementId);
+    string? ResolutionReason, Guid? CorrectionMovementId)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record PickingAssemblyPlanLineView(
     Guid SourceRefKey, Guid SkuId, string? SkuCode, string? SkuName,
@@ -71,6 +78,7 @@ public sealed record PickingAssemblyView(
     IReadOnlyList<PickingAssemblyPlanLineView> PlanLines)
 {
     public string? WarehouseName { get; init; }
+    public long RouteRevision { get; init; }
 }
 
 public sealed record PickingAssemblySourceOverview(
@@ -87,7 +95,10 @@ public sealed record PickingAssemblyOverview(
     DateTimeOffset? FirstStartAttemptAtUtc, DateTimeOffset? StartedAtUtc,
     DateTimeOffset? ClosedAtUtc,
     IReadOnlyList<PickingAssemblySourceOverview> Sources,
-    IReadOnlyList<PickingAssemblyPlanLineView> PlanLines);
+    IReadOnlyList<PickingAssemblyPlanLineView> PlanLines)
+{
+    public long RouteRevision { get; init; }
+}
 
 public sealed record PickingWorkSkuView(Guid SkuId, string? Code,
     string? Name, string? Unit, bool TracksExpirationDate,
@@ -107,19 +118,28 @@ public sealed record PickingWorkEntryView(Guid Id, Guid StorageLocationId,
 public sealed record PickingWorkView(Guid Id, Guid WarehouseId,
     PickingAssemblyStatus Status, long Revision, string ResponsibleUserId,
     IReadOnlyList<PickingWorkSkuView> Skus,
-    IReadOnlyList<PickingWorkEntryView> Entries);
+    IReadOnlyList<PickingWorkEntryView> Entries)
+{
+    public long RouteRevision { get; init; }
+}
 
 public sealed record PickingReplenishmentReadState(Guid WarehouseId, PickingAssemblyStatus Status,
-    long Revision, string ResponsibleUserId, DateTimeOffset? ClosedAtUtc, string? ShortagesSnapshotJson);
+    long Revision, string ResponsibleUserId, DateTimeOffset? ClosedAtUtc, string? ShortagesSnapshotJson)
+{
+    public long RouteRevision { get; init; }
+}
 
 public interface IPickingAssemblyQueryStore
 {
+    Task<ICommandExecutionSession> OpenReadSessionAsync(CancellationToken ct);
     Task<IReadOnlyList<PickingAssemblyListItem>> ListForManagerAsync(CancellationToken ct);
     Task<IReadOnlyList<PickingAssemblyListItem>> ListForOperatorAsync(
         Guid warehouseId, string userId, CancellationToken ct);
     Task<PickingAssemblyView?> GetAsync(Guid assemblyId, CancellationToken ct);
     Task<PickingAssemblyOverview?> GetOverviewAsync(Guid assemblyId, CancellationToken ct);
     Task<PickingReplenishmentReadState?> GetReplenishmentReadStateAsync(Guid assemblyId, CancellationToken ct);
+    Task<PickingReplenishmentReadState?> GetReplenishmentReadStateAsync(ICommandExecutionContext session,
+        Guid assemblyId, CancellationToken ct);
     Task<PickingWorkView?> GetWorkAsync(Guid assemblyId, CancellationToken ct, DateOnly? today = null);
     Task<PickingWorkView?> GetWorkAsync(ICommandExecutionContext session, Guid assemblyId,
         DateOnly today, CancellationToken ct);
@@ -128,5 +148,7 @@ public interface IPickingAssemblyQueryStore
     Task<IReadOnlyList<PickingShortageView>> GetShortagesAsync(
         Guid assemblyId, CancellationToken ct);
     Task<IReadOnlyList<PickingRouteLocation>> GetRouteLocationsAsync(
+        Guid warehouseId, IReadOnlyCollection<Guid> locationIds, CancellationToken ct);
+    Task<IReadOnlyList<PickingRouteLocation>> GetRouteLocationsAsync(ICommandExecutionContext session,
         Guid warehouseId, IReadOnlyCollection<Guid> locationIds, CancellationToken ct);
 }

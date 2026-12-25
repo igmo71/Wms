@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
+using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Domain;
 
@@ -12,9 +13,11 @@ public sealed record SetExpirationTrackingRequest(
 public sealed record ExpirationTrackingChange(
     DateTimeOffset OccurredAtUtc, string ActorName, bool Before, bool After);
 
+public sealed record ExpirationTrackingState(StockKeepingUnit Sku, IReadOnlyCollection<Guid> WarehouseIds);
+
 public interface IExpirationTrackingStore
 {
-    Task<StockKeepingUnit?> LoadForChangeAsync(
+    Task<OperationResult<ExpirationTrackingState>> LoadForChangeAsync(
         ICommandExecutionContext session, Guid skuId, CancellationToken ct);
 
     Task<IReadOnlyList<ExpirationTrackingChange>> ListHistoryAsync(
@@ -42,16 +45,22 @@ public sealed class SetExpirationTracking(
                 var access = await permission.RequireManagerAsync(request.UserId, operationCt);
                 if (!access.IsSuccess)
                     return access.Error!;
-                var sku = await store.LoadForChangeAsync(session, request.SkuId, operationCt);
-                if (sku is null)
-                    return OperationError.NotFound("SKU не найден.");
+                var loaded = await store.LoadForChangeAsync(session, request.SkuId, operationCt);
+                if (!loaded.IsSuccess) return loaded.Error!;
+                var state = loaded.Value!;
+                var sku = state.Sku;
 
                 var before = sku.TracksExpirationDate;
                 sku.SetExpirationTracking(request.Enabled);
+                var now = clock.GetUtcNow();
+                if (before != request.Enabled)
+                    foreach (var warehouseId in state.WarehouseIds)
+                        WarehouseEventPublisher.RecordStockChanged(session, warehouseId, [sku.Id],
+                            ChangedEventType, sku.Id, now);
                 var audit = WarehouseAuditEvent.Create(
                     before == request.Enabled
                         ? "sku.expiration-tracking.unchanged" : ChangedEventType,
-                    clock.GetUtcNow(), request.UserId, null,
+                    now, request.UserId, null,
                     null, null, sku.Id, null,
                     JsonSerializer.Serialize(new { TracksExpirationDate = before }),
                     JsonSerializer.Serialize(new { TracksExpirationDate = request.Enabled }),

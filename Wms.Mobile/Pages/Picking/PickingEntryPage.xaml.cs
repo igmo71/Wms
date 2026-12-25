@@ -16,9 +16,11 @@ public partial class PickingEntryPage : ContentPage
     private MobilePickingWorkResponse? _work;
     private MobilePickingSkuResponse? _sku;
     private MobilePickingScannedSourceResponse? _source;
+    private MobilePickingSourceSelectionResponse? _selection;
     private MobilePickingWorkEntryResponse? _returnEntry;
     private Guid _skuId;
     private string? _recommendedCode;
+    private decimal? _recommendedQuantity;
     private string? _scannedLocationCode;
     private string? _initialScanCode;
     private PickingEntryOrigin _origin;
@@ -45,12 +47,13 @@ public partial class PickingEntryPage : ContentPage
     public void ShowPick(MobilePickingAssemblyResponse assembly,
         PickingAssemblyProcess process, Guid skuId,
         string? recommendedCode, bool directPalletPick, PickingEntryOrigin origin,
-        string? initialScanCode = null)
+        string? initialScanCode = null, decimal? recommendedQuantity = null)
     {
         _assembly = assembly;
         _process = process;
         _skuId = skuId;
         _recommendedCode = recommendedCode;
+        _recommendedQuantity = recommendedQuantity;
         _recommendedPalletPick = directPalletPick;
         _origin = origin;
         _initialScanCode = initialScanCode;
@@ -58,6 +61,7 @@ public partial class PickingEntryPage : ContentPage
         _work = null;
         _returnEntry = null;
         _source = null;
+        _selection = null;
         _returnLocationChecked = false;
         _needsPalletReturn = false;
         _scannedLocationCode = null;
@@ -103,15 +107,26 @@ public partial class PickingEntryPage : ContentPage
         SetBusy(true);
         try
         {
-            _assembly = await _client.GetAsync(_assembly.Id, _assembly.WarehouseId);
-            _work = await _client.WorkAsync(_assembly.Id, _assembly.WarehouseId);
+            var assembly = await _client.GetAsync(_assembly.Id, _assembly.WarehouseId);
+            var work = await _client.WorkAsync(_assembly.Id, _assembly.WarehouseId);
+            if (_selection is null || assembly.Revision != work.Revision)
+                assembly = await _client.MatchWorkAsync(assembly, work);
+            _assembly = assembly;
+            if (_selection is { } choice && (assembly.Revision != choice.Revision
+                    || assembly.Status != MobilePickingAssemblyStatus.InProgress))
+                ClearSelection();
             if (_returnEntry is null)
             {
-                _sku = await _client.SkuAsync(_assembly.Id,
+                var sku = await _client.SkuAsync(_assembly.Id,
                     _assembly.WarehouseId, _skuId);
+                if (sku.Revision != work.Revision || _selection is null && sku.RouteRevision != work.RouteRevision)
+                    throw new MobileApiException(System.Net.HttpStatusCode.Conflict, "picking-state-changed",
+                        "Маршрут изменился. Обновите карточку отбора.");
+                _sku = sku;
                 if (_origin == PickingEntryOrigin.Sku)
                     SetLocationChoices(_sku);
             }
+            _work = work;
             Apply();
             ErrorLabel.Text = string.Empty;
         }
@@ -125,7 +140,7 @@ public partial class PickingEntryPage : ContentPage
         if (_busy || _assembly is null || _skuId == Guid.Empty || _process.HasPendingCommand)
             return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_assembly.WarehouseId, _skuId, SkuLabel.Text,
+        page.Show(_assembly.WarehouseId, _skuId, SkuLabel.Text, SkuCodeLabel.Code,
             _work?.Skus.FirstOrDefault(x => x.SkuId == _skuId)?.Unit, fromPicking: true);
         await Navigation.PushAsync(page);
     }
@@ -135,6 +150,7 @@ public partial class PickingEntryPage : ContentPage
         if (_assembly is null) return;
         var sku = _work?.Skus.FirstOrDefault(x => x.SkuId == _skuId);
         SkuLabel.Text = sku?.Name ?? sku?.Code ?? _skuId.ToString();
+        SkuCodeLabel.Code = sku?.Code;
         var unit = sku?.Unit ?? "—";
         PlanLabel.Text = sku is null ? $"— {unit}" : $"{sku.PlannedQuantity:0.###} {unit}";
         FactLabel.Text = sku is null ? "—" : $"{sku.ConfirmedQuantity:0.###}";
@@ -155,23 +171,36 @@ public partial class PickingEntryPage : ContentPage
         InfoButton.IsEnabled = canInteract;
         QuantityEntry.IsEnabled = canInteract && !_needsPalletReturn
             && (_returnEntry is not null || _source is not null);
-        QuantityInputView.Maximum = _returnEntry?.Quantity
-            ?? (_source is { FromReserve: true } palletSource ? palletSource.SuggestedQuantity : decimal.MaxValue);
+        QuantityInputView.Maximum = _returnEntry?.Quantity ?? _source?.MaximumQuantity ?? decimal.MaxValue;
         HoldPalletButton.IsEnabled = canInteract;
         ReturnPalletButton.IsEnabled = canInteract;
-        ShortageHintLabel.IsVisible = _returnEntry is null && _source is not null;
+        ShortageHintLabel.IsVisible = _selection is not null;
+        SelectedQuantityLabel.IsVisible = _selection is not null;
+        SelectedQuantityLabel.Text = _selection is { } selected ? $"Закреплено для отбора {selected.SelectedQuantity:0.###} {unit}" : string.Empty;
+        SelectQuantityButton.IsVisible = _selection is { } accepted && _source is { FromReserve: false } shelf
+            && shelf.MaximumQuantity > accepted.SelectedQuantity;
+        SelectQuantityButton.IsEnabled = canInteract;
         QuantityCaptionLabel.Text = _returnEntry is null ? "Количество" : "Количество к возврату";
-        SourceAddressLabel.IsVisible = _returnEntry is null && _source is not null;
-        SourceCaptionLabel.IsVisible = SourceAddressLabel.IsVisible;
-        AvailableBlock.IsVisible = SourceAddressLabel.IsVisible;
+        SourceAddressRow.IsVisible = _returnEntry is null && _source is not null;
+        SourceCaptionLabel.IsVisible = SourceAddressRow.IsVisible;
+        AvailableBlock.IsVisible = SourceAddressRow.IsVisible;
         AvailableLabel.Text = _source is null ? "—" : $"{_source.AvailableQuantity:0.###}";
         SourceAddressLabel.Text = _source is null ? string.Empty
             : string.IsNullOrWhiteSpace(_source.LocationName) ? _source.LocationCode : _source.LocationName;
+        var takeQuantity = _origin == PickingEntryOrigin.Route
+            ? _source?.SuggestedQuantity ?? _recommendedQuantity : null;
+        var scannedOtherAddress = _source is not null
+            && !string.Equals(_source.LocationCode, _recommendedCode, StringComparison.OrdinalIgnoreCase);
+        var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###} {sku?.Unit}".TrimEnd() : string.Empty;
+        RecommendedTakeLabel.Text = takeText;
+        RecommendedTakeLabel.IsVisible = takeQuantity.HasValue && !scannedOtherAddress;
+        ScannedTakeLabel.Text = takeText;
+        ScannedTakeLabel.IsVisible = takeQuantity.HasValue && scannedOtherAddress;
         if (_returnEntry is { } entry)
         {
             SourceCaptionLabel.Text = "Считанный код ячейки";
             SourceCaptionLabel.IsVisible = _scannedLocationCode is not null;
-            SourceAddressLabel.IsVisible = SourceCaptionLabel.IsVisible;
+            SourceAddressRow.IsVisible = SourceCaptionLabel.IsVisible;
             SourceAddressLabel.Text = _scannedLocationCode;
             DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор › Возврат", _assembly.Number);
             RemainingCaptionLabel.Text = "К возврату";
@@ -220,8 +249,7 @@ public partial class PickingEntryPage : ContentPage
                     ? "Срок не указан: проверьте его визуально до подтверждения."
                     : _source is null ? string.Empty : "Срок не указан";
             ConfirmButton.Text = "Подтвердить Отбор";
-            ConfirmButton.IsEnabled = canInteract && _source is { } source
-                && (!source.FromReserve || source.PalletHeld);
+            ConfirmButton.IsEnabled = canInteract && _selection is { State: MobilePickingSourceSelectionState.Active };
             HoldPalletButton.IsVisible = _source is { FromReserve: true, PalletHeld: false };
             ReturnPalletButton.IsVisible = _source is { FromReserve: true, PalletHeld: true } pallet
                 && _work?.Entries.Any(x => x.StorageLocationId == pallet.StorageLocationId) != true;
@@ -266,9 +294,8 @@ public partial class PickingEntryPage : ContentPage
             return;
         }
         using var measurement = MobilePerformanceDiagnostics.Load("Проверка ячейки");
+        ClearSelection();
         SetBusy(true);
-        _source = null;
-        QuantityEntry.Text = string.Empty;
         try
         {
             _source = await _client.ScanSourceAsync(_assembly.Id,
@@ -283,7 +310,26 @@ public partial class PickingEntryPage : ContentPage
             Apply();
         }
         catch (HttpRequestException) { ErrorLabel.Text = "Не удалось проверить ячейку."; }
-        finally { SetBusy(false); await UpdateCameraAsync(); }
+        finally { SetBusy(false); }
+        if (_source is { } source && (!source.FromReserve || source.PalletHeld))
+            await SelectSourceAsync(source);
+        else await UpdateCameraAsync();
+    }
+
+    private Task SelectSourceAsync(MobilePickingScannedSourceResponse source, decimal? quantity = null) =>
+        RunActionAsync(PendingAction.Select, () => _process.SelectSourceAsync(_assembly!.Id, _assembly.WarehouseId,
+            _assembly.Revision, source.LocationCode, source.SkuId, source.ExpirationDate, quantity));
+
+    private async void OnSelectQuantityClicked(object? sender, EventArgs e)
+    {
+        if (_busy || _process.HasPendingCommand || _selection is not { } choice
+            || _source is not { FromReserve: false } source || !TryQuantity(out var quantity)) return;
+        if (quantity <= choice.SelectedQuantity || quantity > source.MaximumQuantity)
+        {
+            ErrorLabel.Text = $"Укажите больше закреплённого количества, до {source.MaximumQuantity:0.###}.";
+            return;
+        }
+        await SelectSourceAsync(source, quantity);
     }
 
     private async void OnConfirmClicked(object? sender, EventArgs e)
@@ -305,11 +351,12 @@ public partial class PickingEntryPage : ContentPage
                     _assembly.WarehouseId, entry.Id, _assembly.Revision,
                     _scannedLocationCode ?? "", quantity, null));
         }
-        else if (_source is { } source)
+        else if (_source is { } source && _selection is { State: MobilePickingSourceSelectionState.Active } choice)
         {
-            if (source.FromReserve && quantity > source.SuggestedQuantity)
+            if (quantity > choice.SelectedQuantity)
             {
-                ErrorLabel.Text = "Количество превышает предложенное для этой ячейки.";
+                ErrorLabel.Text = source.FromReserve ? "Подтвердите закреплённую группу срока."
+                    : "Перед отбором большего количества нажмите «Закрепить больше».";
                 return;
             }
             if (source.FromReserve && !source.PalletHeld)
@@ -317,28 +364,28 @@ public partial class PickingEntryPage : ContentPage
                 ErrorLabel.Text = "Сначала снимите весь поддон и подтвердите удержание.";
                 return;
             }
-            if (quantity < source.SuggestedQuantity)
+            if (quantity < choice.SelectedQuantity)
             {
                 var address = string.IsNullOrWhiteSpace(source.LocationName)
                     ? source.LocationCode : source.LocationName;
                 var missing = source.ExpectedPhysicalQuantity - quantity;
                 var unit = _work?.Skus.FirstOrDefault(x => x.SkuId == _skuId)?.Unit ?? "ед.";
                 if (!await DisplayAlertAsync("Недостача в ячейке",
-                    $"В ячейке {address} предложено отобрать {source.SuggestedQuantity:0.###} {unit}. "
+                    $"В ячейке {address} закреплено для отбора {choice.SelectedQuantity:0.###} {unit}. "
                     + $"Ожидается в ячейке {source.ExpectedPhysicalQuantity:0.###} {unit}; найдено {quantity:0.###} {unit}. "
                     + $"Отобрать найденное и заблокировать недостачу {missing:0.###} {unit} до решения руководителя?",
                     "Подтвердить недостачу", "Отмена")) return;
                 await RunActionAsync(PendingAction.Shortage,
                     () => _process.ReportShortageAsync(_assembly.Id,
-                        _assembly.WarehouseId, _assembly.Revision,
+                        _assembly.WarehouseId, choice.Revision,
                         source.LocationCode, _skuId, source.ExpirationDate,
-                        source.ExpectedPhysicalQuantity, quantity, null));
+                        source.ExpectedPhysicalQuantity, quantity, choice.SelectionId, null));
             }
             else
                 await RunActionAsync(PendingAction.Pick,
                     () => _process.ConfirmPickAsync(_assembly.Id,
-                        _assembly.WarehouseId, _assembly.Revision,
-                        source.LocationCode, _skuId, source.ExpirationDate, quantity));
+                        _assembly.WarehouseId, choice.Revision,
+                        source.LocationCode, _skuId, source.ExpirationDate, quantity, choice.SelectionId));
         }
     }
 
@@ -385,6 +432,7 @@ public partial class PickingEntryPage : ContentPage
             PendingAction.Pick => "Подтверждение отбора",
             PendingAction.Return => "Возврат товара",
             PendingAction.Hold => "Снятие поддона",
+            PendingAction.Select => "Выбор источника",
             PendingAction.PalletReturn => "Возврат поддона",
             PendingAction.Shortage => "Сообщение о нехватке",
             _ => "Команда отбора"
@@ -392,15 +440,24 @@ public partial class PickingEntryPage : ContentPage
         _pendingAction = action;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
+        string? conflict = null;
+        var completed = false;
         try
         {
             _assembly = await execute();
             _pendingAction = null;
             await AfterActionAsync(action);
+            completed = true;
         }
         catch (MobileApiException exception)
         {
             _pendingAction = null;
+            if (action is PendingAction.Select or PendingAction.Pick or PendingAction.Shortage or PendingAction.Hold
+                && exception.StatusCode == System.Net.HttpStatusCode.Conflict)
+            {
+                ClearSelection();
+                conflict = exception.Message;
+            }
             ErrorLabel.Text = exception.Message;
         }
         catch (HttpRequestException)
@@ -409,12 +466,39 @@ public partial class PickingEntryPage : ContentPage
                 ? "Ответ не подтверждён. Повторите ту же команду."
                 : "Действие выполнено, но экран не обновился. Вернитесь к списку и обновите его.";
         }
-        finally { SetBusy(false); await UpdateCameraAsync(); }
+        finally { SetBusy(false); }
+        if (conflict is not null)
+        {
+            await RefreshAsync();
+            ErrorLabel.Text = conflict;
+        }
+        if (completed && action == PendingAction.Hold && _source is { FromReserve: true, PalletHeld: true } source
+            && !_process.HasPendingCommand && !_needsPalletReturn)
+            await SelectSourceAsync(source);
+        else await UpdateCameraAsync();
     }
 
     private async Task AfterActionAsync(PendingAction action)
     {
         if (_assembly is null) return;
+        if (action == PendingAction.Select)
+        {
+            if (_process.LastSelectionResult is not { State: MobilePickingSourceSelectionState.Active } accepted
+                || _assembly.Revision != accepted.Revision
+                || _assembly.Status != MobilePickingAssemblyStatus.InProgress)
+            {
+                ClearSelection();
+                ErrorLabel.Text = "Рабочий выбор завершён или изменился. Сканируйте ячейку заново.";
+            }
+            else
+            {
+                _selection = accepted;
+                _source = accepted.Source;
+                QuantityEntry.Text = accepted.SelectedQuantity.ToString("0.###", CultureInfo.CurrentCulture);
+            }
+            Apply();
+            return;
+        }
         if (_origin == PickingEntryOrigin.Sku
             && action is (PendingAction.Pick or PendingAction.Shortage))
         {
@@ -424,8 +508,7 @@ public partial class PickingEntryPage : ContentPage
         if (action == PendingAction.Hold)
         {
             var source = _source;
-            _source = null;
-            QuantityEntry.Text = string.Empty;
+            ClearSelection();
             _work = await _client.WorkAsync(_assembly.Id, _assembly.WarehouseId);
             _sku = await _client.SkuAsync(_assembly.Id, _assembly.WarehouseId, _skuId);
             if (_origin == PickingEntryOrigin.Sku)
@@ -441,10 +524,11 @@ public partial class PickingEntryPage : ContentPage
         {
             var route = await _client.RouteAsync(_assembly.Id, _assembly.WarehouseId);
             _work = route.Work;
-            _source = null;
+            ClearSelection();
             _scannedLocationCode = null;
-            QuantityEntry.Text = string.Empty;
-            if (route.Steps.FirstOrDefault() is { } next)
+            var next = route.Steps.FirstOrDefault();
+            _recommendedQuantity = next?.Quantity;
+            if (next is not null)
             {
                 _skuId = next.SkuId;
                 _recommendedCode = next.LocationCode;
@@ -527,7 +611,14 @@ public partial class PickingEntryPage : ContentPage
         return true;
     }
 
-    private enum PendingAction { Pick, Return, Hold, PalletReturn, Shortage }
+    private void ClearSelection()
+    {
+        _source = null;
+        _selection = null;
+        QuantityEntry.Text = string.Empty;
+    }
+
+    private enum PendingAction { Pick, Return, Hold, PalletReturn, Shortage, Select }
 }
 
 public enum PickingEntryOrigin { Sku, Route }

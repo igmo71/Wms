@@ -91,7 +91,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
             || sender is not Button { CommandParameter: Guid skuId }) return;
         var row = ItemRows.FirstOrDefault(x => x.SkuId == skuId);
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_order.WarehouseId, skuId, row?.Name,
+        page.Show(_order.WarehouseId, skuId, row?.Name, row?.SkuCode,
             _order.Items.FirstOrDefault(x => x.SkuId == skuId)?.UnitOfMeasure);
         await Navigation.PushAsync(page);
     }
@@ -129,7 +129,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
                     (x.Status is MobileLicensePlateNumberStatus.Open or MobileLicensePlateNumberStatus.Closed)
                     && x.Items.Any(y => y.SkuId == item.SkuId));
                 var unit = string.IsNullOrWhiteSpace(item.UnitOfMeasure) ? "—" : item.UnitOfMeasure;
-                return new ReceivingWorkItemRow(item.SkuId, DisplayName(item),
+                return new ReceivingWorkItemRow(item.SkuId, DisplayName(item), item.SkuCode,
                     $"{Format(item.PlanQuantity)} {unit}",
                     DocumentStatusSymbols.FactText(item.PlanQuantity, item.FactQuantity),
                     DocumentStatusSymbols.FactDescription(item.PlanQuantity, item.FactQuantity),
@@ -306,6 +306,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
         _barcodeValue = null;
         _barcodePanelOpen = true;
         BarcodeSkuLabel.Text = row.Name;
+        BarcodeSkuCodeLabel.Code = row.SkuCode;
         BarcodeValueLabel.Text = "Штрихкод ещё не считан";
         BarcodeRescanButton.IsVisible = false;
         BarcodePanel.IsVisible = true;
@@ -523,7 +524,7 @@ public partial class ReceivingOrderSkuPage : ContentPage
         order.Lpns.Any(x => x.Status == MobileLicensePlateNumberStatus.Open);
 }
 
-public sealed record ReceivingWorkItemRow(Guid SkuId, string Name,
+public sealed record ReceivingWorkItemRow(Guid SkuId, string Name, string? SkuCode,
     string PlanText, string FactText, string FactDescription, Color FactColor, bool CanConfirmZero,
     bool IsUnchecked, bool IsMatched, bool IsDifferent, bool CanAddBarcode,
     double BarcodeOpacity, string BarcodeDescription);

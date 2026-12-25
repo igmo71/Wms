@@ -2,7 +2,9 @@ using System.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Data.SqlClient;
 using Wms.Application.CommandExecution;
+using Wms.Application.WarehouseEvents;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 
 namespace Wms.Data;
 
@@ -23,24 +25,79 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
     public async Task<ICommandExecutionSession> OpenSessionAsync(CancellationToken ct) =>
         new Session(await dbContextFactory.CreateDbContextAsync(ct));
 
+    public bool IsConcurrencyConflict(Exception exception) => Session.IsKnownConflict(exception);
+
     internal sealed class Session(ApplicationDbContext db) : ICommandExecutionSession
     {
+        private readonly Dictionary<WarehouseEventScope, RegisteredWarehouseEvent> _warehouseEvents = [];
+        private readonly HashSet<(Guid WarehouseId, Guid SkuId)> _warehouseStockChanges = [];
+        private readonly HashSet<(Guid LocationId, Guid? ExcludingSkuId)> _warehouseLocationChanges = [];
+
         internal ApplicationDbContext Db => db;
+        internal HashSet<(Guid WarehouseId, Guid SkuId)> LockedStockPairs { get; } = [];
+        internal Dictionary<Guid, StorageLocation> LockedStockLocations { get; } = [];
+        internal HashSet<Guid> LockedPickingAssemblies { get; } = [];
+        internal bool StockScopeLocked { get; set; }
 
         internal async Task BeginSerializableAsync(CancellationToken ct)
         {
-            if (db.Database.CurrentTransaction is not null)
-                throw new InvalidOperationException("Транзакция команды уже открыта.");
-            await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            if (db.Database.CurrentTransaction is null)
+                await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         }
 
         public void Stage<TEntity>(TEntity entity) where TEntity : class => db.Add(entity);
+
+        public void RegisterWarehouseEvent(WarehouseEventFact fact) =>
+            _warehouseEvents[fact.Scope] = new RegisteredWarehouseEvent(fact);
+
+        public void RegisterWarehouseStockChange(Guid warehouseId, Guid skuId) =>
+            _warehouseStockChanges.Add((warehouseId, skuId));
+
+        public void RegisterWarehouseLocationChange(Guid locationId, Guid? excludingSkuId = null) =>
+            _warehouseLocationChanges.Add((locationId, excludingSkuId));
+
+        public void CompleteWarehouseEventProcessing(WarehouseEventScope scope, string handlerKey, DateTimeOffset now)
+        {
+            if (!_warehouseEvents.TryGetValue(scope, out var registered))
+                throw new InvalidOperationException("Складское событие не было зарегистрировано в команде.");
+
+            registered.Completed[handlerKey] = now;
+        }
 
         public async Task CommitAsync(
             CommandReceiptSnapshot receipt,
             IReadOnlyCollection<WarehouseAuditEvent> auditEvents,
             CancellationToken ct)
         {
+            if (_warehouseLocationChanges.Count > 0)
+            {
+                var locationIds = _warehouseLocationChanges.Select(x => x.LocationId).Distinct().ToArray();
+                var affected = await StockAvailabilityStore.ReadAffectedLocationSkusAsync(db, locationIds, ct);
+                var changesByLocation = _warehouseLocationChanges.ToLookup(x => x.LocationId);
+                _warehouseStockChanges.UnionWith(affected.Where(x =>
+                        changesByLocation[x.LocationId].Any(change => change.ExcludingSkuId != x.SkuId))
+                    .Select(x => (x.WarehouseId, x.SkuId)));
+            }
+            if (_warehouseStockChanges.Count > 0)
+            {
+                var now = auditEvents.First().OccurredAtUtc;
+                foreach (var pair in _warehouseStockChanges)
+                {
+                    var scope = new WarehouseEventScope(receipt.CommandType, pair.WarehouseId, pair.SkuId);
+                    // A synchronous reconciliation may already have completed this command's fact.
+                    _warehouseEvents.TryAdd(scope, new RegisteredWarehouseEvent(
+                        new WarehouseEventFact(scope, receipt.ResultResourceId, now)));
+                }
+            }
+            foreach (var registered in _warehouseEvents.Values)
+            {
+                var entry = WarehouseEventPublisher.Create(registered.Fact, receipt.CommandType,
+                    receipt.UserId, receipt.RequestId);
+                foreach (var (handlerKey, completedAt) in registered.Completed)
+                    entry.Processings.Single(x => x.HandlerKey == handlerKey).Complete(completedAt);
+                db.WarehouseEvents.Add(entry);
+            }
+
             db.CommandReceipts.Add(new CommandReceipt
             {
                 UserId = receipt.UserId,
@@ -71,7 +128,12 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
 
         public ValueTask DisposeAsync() => db.DisposeAsync();
 
-        private static bool IsKnownConflict(Exception exception)
+        private sealed record RegisteredWarehouseEvent(WarehouseEventFact Fact)
+        {
+            public Dictionary<string, DateTimeOffset> Completed { get; } = new(StringComparer.Ordinal);
+        }
+
+        internal static bool IsKnownConflict(Exception exception)
         {
             for (Exception? current = exception; current is not null; current = current.InnerException)
             {
@@ -116,7 +178,9 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.ReplenishmentNumberIndex,
                             StringComparison.Ordinal)
-                        || sql.Message.Contains(DatabaseObjectNames.ReplenishmentRecheckFactIndex,
+                        || sql.Message.Contains(DatabaseObjectNames.WarehouseEventFactIndex,
+                            StringComparison.Ordinal)
+                        || sql.Message.Contains(DatabaseObjectNames.WarehouseEventProcessingPrimaryKey,
                             StringComparison.Ordinal)
                         || sql.Message.Contains(DatabaseObjectNames.ReplenishmentActiveSourceIndex,
                             StringComparison.Ordinal)

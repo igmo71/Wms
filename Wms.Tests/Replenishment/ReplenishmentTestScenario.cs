@@ -1,10 +1,14 @@
 using System.Globalization;
+using Microsoft.EntityFrameworkCore;
 using Wms.Application.Authorization;
+using Wms.Application.CommandExecution;
 using Wms.Application.Picking;
 using Wms.Application.Replenishment;
+using Wms.Application.WarehouseEvents;
 using Wms.Data;
 using Wms.Tests.Infrastructure;
 using Wms.Domain;
+using Wms.Infrastructure.Data;
 using Wms.Domain.Enums;
 using static Wms.Tests.Infrastructure.TestSupport;
 
@@ -19,6 +23,14 @@ internal static class ReplenishmentTestScenario
     public static (PickingAssembly Assembly, ShippingOrder Source) ActiveAssembly(
         Guid warehouseId, Guid skuId, decimal quantity)
     {
+        var state = ReadyAssembly(warehouseId, skuId, quantity);
+        Success(state.Assembly.CompleteStart(DateTimeOffset.UtcNow));
+        return state;
+    }
+
+    public static (PickingAssembly Assembly, ShippingOrder Source) ReadyAssembly(
+        Guid warehouseId, Guid skuId, decimal quantity, string picker = Worker)
+    {
         var sourceId = Guid.NewGuid();
         var source = Value(ShippingOrder.Create(new ShippingOrderImportSnapshot(
             sourceId, false, true, "РО Подпитки", DateTime.UtcNow,
@@ -29,25 +41,38 @@ internal static class ReplenishmentTestScenario
             [new ShippingOrderItemImportSnapshot(1, skuId, quantity,
                 quantity, ShippingOrderAction.PickUp)], []),
             DateTimeOffset.UtcNow));
-        var assembly = PickingAssembly(warehouseId, Worker);
+        var assembly = PickingAssembly(warehouseId, picker);
         Value(assembly.AttachSource(sourceId, "{}",
-            new Dictionary<Guid, decimal> { [skuId] = quantity }, Worker,
+            new Dictionary<Guid, decimal> { [skuId] = quantity }, picker,
             DateTimeOffset.UtcNow));
         var now = DateTimeOffset.UtcNow;
         var leaseId = Guid.NewGuid();
-        Success(assembly.FreezeForStart(Worker, now));
+        Success(assembly.FreezeForStart(picker, now));
         Success(assembly.ClaimStart(leaseId, now, now.AddMinutes(10)));
         Success(assembly.RecordSourceStartResult(leaseId, sourceId, now, null));
-        Success(assembly.CompleteStart(now));
         return (assembly, source);
     }
 
-    public static ReplenishmentDispatcher Dispatcher(SqlDatabase database)
+    public static ReplenishmentDispatcher Dispatcher(IDbContextFactory<ApplicationDbContext> database, TimeProvider? clock = null)
     {
         var store = new ReplenishmentStore(database);
         return new ReplenishmentDispatcher(store, store, new StockAvailabilityStore(database),
-            new BuildPickingRoute(), TimeProvider.System);
+            new BuildPickingRoute(), clock ?? TimeProvider.System);
     }
+
+    public static PickingSupplyCoordinator Supply(IDbContextFactory<ApplicationDbContext> database, TimeProvider? clock = null)
+    {
+        var store = new ReplenishmentStore(database);
+        var assemblies = new PickingAssemblyStore(database);
+        var stock = new StockAvailabilityStore(database);
+        var routes = new AdjustPickingRouteStock(assemblies, stock, new BuildPickingRoute());
+        return new PickingSupplyCoordinator(new PickingReservationDispatcher(store, assemblies, stock, routes,
+            clock ?? TimeProvider.System), Dispatcher(database, clock));
+    }
+
+    public static ProcessWarehouseEvent EventProcessor(SqlDatabase database, TimeProvider? clock = null) =>
+        new(new CommandExecutor(new CommandExecutionStore(database)), new WarehouseEventStore(database),
+            [new PickingSupplyEventHandler(Supply(database, clock))], new WarehouseEventOptions(), clock ?? TimeProvider.System);
 
     public static GetPickingReplenishments PickingReplenishments(SqlDatabase database, WarehousePermission permission) =>
         new(new PickingAssemblyQueryStore(database), permission, new BuildPickingRoute(),

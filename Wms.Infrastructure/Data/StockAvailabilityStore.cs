@@ -1,12 +1,13 @@
-using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using System.Linq.Expressions;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Common;
+using Wms.Data;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
-namespace Wms.Data;
+namespace Wms.Infrastructure.Data;
 
 public sealed record CellStockAvailability(StorageLocation Location, IReadOnlyList<CellStockGroup> Groups);
 
@@ -15,6 +16,56 @@ public sealed record CellStockGroup(StockKeepingUnit Sku, StockAvailability Stoc
 public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContext> factory)
     : IStockAvailabilityStore, IStockReservationStore, IStockShortageStore, ICellStockCorrectionStore
 {
+    internal readonly record struct LocationSku(Guid LocationId, Guid WarehouseId, Guid SkuId);
+
+    internal static async Task<IReadOnlySet<LocationSku>> ReadAffectedLocationSkusAsync(
+        ApplicationDbContext db, Guid[] locationIds, CancellationToken ct)
+    {
+        var result = new HashSet<LocationSku>();
+        foreach (var batch in locationIds.Distinct().Chunk(500))
+        {
+            // The database still contains the original state. Local includes prepared additions and updates.
+            var before = db.InventoryBalances.AsNoTracking().Where(x => batch.Contains(x.StorageLocationId) && x.Quantity != 0)
+                .Select(x => new { LocationId = x.StorageLocationId, x.WarehouseId, SkuId = x.StockKeepingUnitId })
+                .Union(db.PickingReservations.AsNoTracking().Where(x => batch.Contains(x.StorageLocationId) && x.CompletedAtUtc == null)
+                    .Select(x => new { LocationId = x.StorageLocationId, x.WarehouseId, SkuId = x.StockKeepingUnitId }))
+                .Union(db.PickingRouteReservations.AsNoTracking().Where(x => batch.Contains(x.StorageLocationId))
+                    .Select(x => new { LocationId = x.StorageLocationId, x.WarehouseId, SkuId = x.StockKeepingUnitId }))
+                .Union(db.StockShortages.AsNoTracking().Where(x => batch.Contains(x.StorageLocationId) && x.ResolvedAtUtc == null)
+                    .Select(x => new { LocationId = x.StorageLocationId, x.WarehouseId, SkuId = x.StockKeepingUnitId }));
+            result.UnionWith((await before.ToArrayAsync(ct)).Select(x => new LocationSku(x.LocationId, x.WarehouseId, x.SkuId)));
+
+            var open = db.ReplenishmentTasks.AsNoTracking()
+                .Where(x => x.Status == ReplenishmentTaskStatus.Ordered || x.Status == ReplenishmentTaskStatus.InProgress);
+            var recommended = open.Where(x => x.RecommendedSourceStorageLocationId.HasValue
+                    && batch.Contains(x.RecommendedSourceStorageLocationId.Value))
+                .Select(x => new { LocationId = x.RecommendedSourceStorageLocationId!.Value, x.WarehouseId, SkuId = x.StockKeepingUnitId })
+                .Union(open.Where(x => x.RecommendedDestinationStorageLocationId.HasValue
+                        && batch.Contains(x.RecommendedDestinationStorageLocationId.Value))
+                    .Select(x => new { LocationId = x.RecommendedDestinationStorageLocationId!.Value, x.WarehouseId, SkuId = x.StockKeepingUnitId }));
+            result.UnionWith((await recommended.ToArrayAsync(ct)).Select(x => new LocationSku(x.LocationId, x.WarehouseId, x.SkuId)));
+        }
+
+        var ids = locationIds.ToHashSet();
+        result.UnionWith(db.InventoryBalances.Local.Where(x => ids.Contains(x.StorageLocationId) && x.Quantity != 0)
+            .Select(x => new LocationSku(x.StorageLocationId, x.WarehouseId, x.StockKeepingUnitId)));
+        result.UnionWith(db.PickingReservations.Local.Where(x => ids.Contains(x.StorageLocationId) && x.CompletedAtUtc == null)
+            .Select(x => new LocationSku(x.StorageLocationId, x.WarehouseId, x.StockKeepingUnitId)));
+        result.UnionWith(db.PickingRouteReservations.Local.Where(x => ids.Contains(x.StorageLocationId))
+            .Select(x => new LocationSku(x.StorageLocationId, x.WarehouseId, x.StockKeepingUnitId)));
+        result.UnionWith(db.StockShortages.Local.Where(x => ids.Contains(x.StorageLocationId) && x.ResolvedAtUtc == null)
+            .Select(x => new LocationSku(x.StorageLocationId, x.WarehouseId, x.StockKeepingUnitId)));
+        foreach (var task in db.ReplenishmentTasks.Local.Where(x =>
+                     x.Status is ReplenishmentTaskStatus.Ordered or ReplenishmentTaskStatus.InProgress))
+        {
+            if (task.RecommendedSourceStorageLocationId is Guid source && ids.Contains(source))
+                result.Add(new LocationSku(source, task.WarehouseId, task.StockKeepingUnitId));
+            if (task.RecommendedDestinationStorageLocationId is Guid destination && ids.Contains(destination))
+                result.Add(new LocationSku(destination, task.WarehouseId, task.StockKeepingUnitId));
+        }
+        return result;
+    }
+
     public async Task<IReadOnlyList<StorageLocation>> SearchStorageCellsAsync(Guid warehouseId,
         string? searchText, CancellationToken ct)
     {
@@ -41,12 +92,12 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
 
         await using var db = await factory.CreateDbContextAsync(ct);
         return await db.StockKeepingUnits.AsNoTracking().Include(x => x.BaseUnitOfMeasure)
-            .Where(x => !x.DeletionMark && ((x.Name != null && x.Name.Contains(term))
-                || (x.Code != null && x.Code.Contains(term))
-                || db.SkuBarcodes.Any(barcode => barcode.SkuId == x.Id && barcode.Value == term)))
-            .OrderByDescending(x => x.Code == term
-                || db.SkuBarcodes.Any(barcode => barcode.SkuId == x.Id && barcode.Value == term))
-            .ThenBy(x => x.Name).ThenBy(x => x.Code).ThenBy(x => x.Id).Take(10).ToListAsync(ct);
+              .Where(x => !x.DeletionMark && ((x.Name != null && x.Name.Contains(term))
+                  || (x.Code != null && x.Code.Contains(term))
+                  || db.SkuBarcodes.Any(barcode => barcode.SkuId == x.Id && barcode.Value == term)))
+              .OrderByDescending(x => x.Code == term
+                  || db.SkuBarcodes.Any(barcode => barcode.SkuId == x.Id && barcode.Value == term))
+              .ThenBy(x => x.Name).ThenBy(x => x.Code).ThenBy(x => x.Id).Take(10).ToListAsync(ct);
     }
 
     public async Task<OperationResult<CellStockAvailability>> ReadCorrectionCellAsync(
@@ -214,6 +265,8 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
 
         location.AdvanceOperationalRevision();
         context.Stage(reservation);
+        if (location.Zone?.Type == ZoneType.Reserve)
+            context.RegisterWarehouseLocationChange(location.Id, reservation.StockKeepingUnitId);
         return OperationResult.Success();
     }
 
@@ -247,6 +300,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
 
         location.AdvanceOperationalRevision();
         context.Stage(hold);
+        context.RegisterWarehouseLocationChange(location.Id);
         return OperationResult.Success();
     }
 
@@ -269,6 +323,8 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
         if (!reduced.IsSuccess)
             return reduced;
         location.AdvanceOperationalRevision();
+        if (location.Zone?.Type == ZoneType.Reserve)
+            context.RegisterWarehouseLocationChange(location.Id, reservation.StockKeepingUnitId);
         return OperationResult.Success();
     }
 
@@ -296,6 +352,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             return OperationError.Conflict("Спорная группа уже заблокирована или свободного остатка недостаточно.");
         location.AdvanceOperationalRevision();
         context.Stage(shortage);
+        context.RegisterWarehouseLocationChange(location.Id);
         return OperationResult.Success();
     }
 
@@ -381,10 +438,10 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
         var locations = new Dictionary<Guid, LocationRow>();
         foreach (var batch in locationIds.Chunk(500))
         {
-            foreach (var location in await db.StorageLocations.AsNoTracking()
-                .Where(x => batch.Contains(x.Id))
-                .Select(LocationProjection).ToArrayAsync(ct))
-                locations.Add(location.Id, location);
+            await db.StorageLocations.Include(x => x.Zone).Include(x => x.Warehouse)
+                .Where(x => batch.Contains(x.Id)).LoadAsync(ct);
+            foreach (var location in db.StorageLocations.Local.Where(x => batch.Contains(x.Id)))
+                locations.Add(location.Id, ProjectLocation(location));
             await db.StorageLocationLocks.Where(x => batch.Contains(x.StorageLocationId)).LoadAsync(ct);
         }
 
@@ -455,6 +512,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             !x.IsFolder && !x.DeletionMark && !x.Warehouse!.DeletionMark
                 && x.Zone != null && !x.Zone.DeletionMark && x.Zone.WarehouseId == x.WarehouseId
                 && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve));
+    private static readonly Func<StorageLocation, LocationRow> ProjectLocation = LocationProjection.Compile();
 
     private readonly record struct LocationRow(Guid Id, string Code, string? Name,
         ZoneType? ZoneType, bool IsActivePickingLocation);

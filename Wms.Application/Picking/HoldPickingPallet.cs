@@ -2,6 +2,7 @@ using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
+using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
@@ -13,7 +14,7 @@ public sealed record HoldPickingPalletRequest(Guid RequestId, Guid PickingAssemb
 
 public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssemblyStore assemblies,
     IStockAvailabilityStore stock, IStockReservationStore reservations,
-    WarehousePermission permission, TimeProvider clock)
+    WarehousePermission permission, AdjustPickingRouteStock routeStock, PickingSupplyCoordinator supply, TimeProvider clock)
 {
     private const string CommandType = "picking.pallet.hold";
 
@@ -36,8 +37,11 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
             {
                 var access = await permission.RequireOperatorAsync(request.UserId, token);
                 if (!access.IsSuccess) return access.Error!;
-                var state = await assemblies.LoadWorkAsync(session, request.PickingAssemblyId,
-                    code, token);
+                var loaded = await assemblies.LoadStockChangeAsync(session, request.PickingAssemblyId,
+                    code, request.StockKeepingUnitId, token);
+                if (!loaded.IsSuccess) return loaded.Error!;
+                var stockChange = loaded.Value!;
+                var state = stockChange.Work;
                 var assembly = state.Assembly;
                 if (assembly is null) return OperationError.NotFound("Сборка WMS не найдена.");
                 var changed = assembly.RecordPhysicalWork(request.UserId,
@@ -52,6 +56,9 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
                     return OperationError.Conflict("Для прямого палетного Отбора нужна активная ячейка Хранения.");
                 if (state.CellSkus.Count != 1 || state.CellSkus[0].Id != request.StockKeepingUnitId)
                     return OperationError.Conflict("Прямой палетный Отбор допускает ровно один SKU в ячейке.");
+                var reconciled = await supply.ReserveAsync(session, assembly.WarehouseId,
+                    request.StockKeepingUnitId, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
                 var available = await stock.ReadPickingSkuAsync(session, assembly.WarehouseId,
                     request.StockKeepingUnitId, token);
                 var cell = available.Where(x => x.Group.StorageLocationId == location.Id
@@ -64,14 +71,24 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
                 var palletError = CheckWholePallet(cell, available, location.Id,
                     assembly.Id, remaining, today);
                 if (palletError is not null) return palletError;
+                var quantities = cell.ToDictionary(x => x.Group, x => x.AccountingQuantity - x.RouteReservedFor(assembly.Id));
+                var reserved = await routeStock.ReserveSelectionAsync(session, state, stockChange.Locations,
+                    request.StockKeepingUnitId, location.Id, quantities, token);
+                if (!reserved.IsSuccess) return reserved.Error!;
+                var now = clock.GetUtcNow();
                 var hold = StorageLocationLock.CreateForPicking(location.Id,
-                    assembly.Id, clock.GetUtcNow(), request.UserId);
+                    assembly.Id, now, request.UserId);
                 if (!hold.IsSuccess) return hold.Error!;
                 var held = await reservations.HoldAsync(session, assembly.WarehouseId,
                     hold.Value!, token);
                 if (!held.IsSuccess) return held.Error!;
+                reconciled = await supply.ReconcileAsync(session, assembly.WarehouseId,
+                    request.StockKeepingUnitId, request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
+                WarehouseEventPublisher.RecordStockChanged(session, assembly.WarehouseId, [request.StockKeepingUnitId],
+                    CommandType, location.Id, now, reconciled: true);
                 var audit = WarehouseAuditEvent.Create("picking.pallet.held",
-                    clock.GetUtcNow(), request.UserId, null, null, null,
+                    now, request.UserId, null, null, null,
                     request.StockKeepingUnitId, null, null,
                     JsonSerializer.Serialize(new { LocationId = location.Id,
                         Quantity = cell.Sum(x => x.AccountingQuantity) }),
@@ -86,9 +103,7 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
         IReadOnlyList<StockAvailability> availability, Guid locationId, Guid assemblyId,
         decimal remaining, DateOnly today)
     {
-        var assigned = cell.Any(x => x.RouteReservedFor(assemblyId) > 0);
-        decimal Available(StockAvailability row) => assigned
-            ? row.AvailableForRoute(assemblyId) : row.AvailableForAssemblyPick(assemblyId);
+        decimal Available(StockAvailability row) => row.AvailableForAssemblyPick(assemblyId);
         if (cell.Count == 0 || cell.Any(x => x.Group.ExpirationDate < today
             || x.AccountingQuantity != Available(x)))
             return OperationError.Conflict("Поддон нельзя полностью отобрать: срок, резерв или блокировка.");

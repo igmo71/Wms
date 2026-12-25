@@ -16,6 +16,9 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<InventoryTurnover> InventoryTurnovers => Set<InventoryTurnover>();
     public DbSet<CommandReceipt> CommandReceipts => Set<CommandReceipt>();
     public DbSet<WarehouseAuditEvent> WarehouseAuditEvents => Set<WarehouseAuditEvent>();
+    public DbSet<WarehouseEvent> WarehouseEvents => Set<WarehouseEvent>();
+    public DbSet<WarehouseEventProcessing> WarehouseEventProcessings => Set<WarehouseEventProcessing>();
+    public DbSet<WarehouseEventCalendar> WarehouseEventCalendars => Set<WarehouseEventCalendar>();
     public DbSet<WarehouseOpeningImport> WarehouseOpeningImports => Set<WarehouseOpeningImport>();
     public DbSet<LicensePlateNumber> LicensePlateNumbers => Set<LicensePlateNumber>();
     public DbSet<LicensePlateNumberItem> LicensePlateNumberItems => Set<LicensePlateNumberItem>();
@@ -36,6 +39,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<ShippingOrderBaseItem> ShippingOrderBaseItems => Set<ShippingOrderBaseItem>();
     public DbSet<ShippingOrderItem> ShippingOrderItems => Set<ShippingOrderItem>();
     public DbSet<PickingAssembly> PickingAssemblies => Set<PickingAssembly>();
+    public DbSet<PickingSourceSelection> PickingSourceSelections => Set<PickingSourceSelection>();
     public DbSet<PickingAssemblySourceLink> PickingAssemblySourceLinks => Set<PickingAssemblySourceLink>();
     public DbSet<PickingAssemblyPlanLine> PickingAssemblyPlanLines => Set<PickingAssemblyPlanLine>();
     public DbSet<PickingEntry> PickingEntries => Set<PickingEntry>();

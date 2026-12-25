@@ -2,6 +2,7 @@ using System.Text.Json;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
 using Wms.Application.Replenishment;
+using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
@@ -10,7 +11,7 @@ namespace Wms.Application.Picking;
 
 public sealed class AllocatePickingStart(
     CommandExecutor executor, IPickingAssemblyStore assemblies, IStockAvailabilityStore stock,
-    BuildPickingRoute routeBuilder, TimeProvider clock, ReplenishmentDispatcher replenishment)
+    BuildPickingRoute routeBuilder, TimeProvider clock, PickingSupplyCoordinator supply)
 {
     private const string CommandType = "picking.assembly.start.allocate";
 
@@ -58,16 +59,12 @@ public sealed class AllocatePickingStart(
         var remaining = assembly.PlanLines.GroupBy(x => x.StockKeepingUnitId)
             .ToDictionary(x => x.Key, x => x.Sum(line => line.Quantity));
         var skuIds = remaining.Where(x => x.Value > 0).Select(x => x.Key).ToArray();
-        var synchronized = await replenishment.LockSkusAsync(session, warehouseId, skuIds, ct);
-        if (!synchronized.IsSuccess)
-            return synchronized.Error!;
-        IReadOnlyList<PickingRouteStockLocation> locations;
-        using (var activity = PickingTracing.Source.StartActivity("Lock picking route locations"))
+        foreach (var sku in skuIds.Order())
         {
-            activity?.SetTag("SkuCount", skuIds.Length);
-            locations = await assemblies.LockRouteLocationsAsync(session, warehouseId, skuIds, ct);
-            activity?.SetTag("LocationCount", locations.Count);
+            var reserved = await supply.ReserveAsync(session, warehouseId, sku, ct);
+            if (!reserved.IsSuccess) return reserved.Error!;
         }
+        var locations = selection.Locations;
         var byId = locations.ToDictionary(x => x.Location.Id);
         IReadOnlyList<StockAvailability> availability;
         using (var activity = PickingTracing.Source.StartActivity("Read picking stock availability"))
@@ -97,9 +94,12 @@ public sealed class AllocatePickingStart(
             if (!reservation.IsSuccess)
                 return reservation.Error!;
             session.Stage(reservation.Value!);
+            if (step.DirectPalletPick)
+                session.RegisterWarehouseLocationChange(step.StorageLocationId, step.StockKeepingUnitId);
         }
         foreach (var locationId in route.Steps.Select(x => x.StorageLocationId).Distinct())
             byId[locationId].Location.AdvanceOperationalRevision();
+        if (route.Steps.Count > 0) assembly.AdvanceRouteRevision();
 
         var now = clock.GetUtcNow();
         var started = assembly.CompleteStart(now);
@@ -107,11 +107,13 @@ public sealed class AllocatePickingStart(
             return started.Error!;
         foreach (var sku in skuIds.Order())
         {
-            var reconciled = await replenishment.ReconcileAsync(session, warehouseId, sku,
-                request.UserId, now, ct, assembly, route.Steps);
+            var reconciled = await supply.ReconcileAsync(session, warehouseId, sku,
+                request.UserId, now, ct);
             if (!reconciled.IsSuccess)
                 return reconciled.Error!;
         }
+        WarehouseEventPublisher.RecordStockChanged(session, warehouseId, skuIds, CommandType,
+            assembly.Id, now, reconciled: true);
         var audit = WarehouseAuditEvent.Create("picking.assembly.start-stock-allocated", now,
             actorUserId: null, actionSource: "picking-start-queue", receivingOrderId: null,
             licensePlateNumberId: null, stockKeepingUnitId: null, receivingSourceDocumentId: null,

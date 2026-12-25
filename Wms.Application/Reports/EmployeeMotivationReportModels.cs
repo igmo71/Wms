@@ -77,7 +77,10 @@ public sealed record EmployeeMotivationDocument(EmployeeMotivationDocumentKind K
 public sealed record EmployeeMotivationShippingOrder(Guid Id, string? Number);
 
 public sealed record EmployeeMotivationFactDetail(string? Sku, string? SourceLocation, string? DestinationLocation,
-    DateOnly? ExpirationDate, decimal? Quantity, DateTimeOffset OccurredAtUtc, string? UserName);
+    DateOnly? ExpirationDate, decimal? Quantity, DateTimeOffset OccurredAtUtc, string? UserName)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record EmployeeMotivationDetailRow(DateTimeOffset OccurredAtUtc, string Warehouse,
     string? Reference, EmployeeMotivationDocument? Document, string? StartedBy, string? CompletedBy,

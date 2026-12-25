@@ -51,8 +51,9 @@ else if (_importSucceeded)
     <Columns>
         <PropertyColumn Property="x => x.Value" Title="Штрихкод" Sortable="true" />
         <PropertyColumn Property="x => x.SkuName" Title="SKU" Sortable="true">
-            <CellTemplate>@SkuDisplay(context.Item)</CellTemplate>
+            <CellTemplate>@(context.Item.SkuName ?? context.Item.SkuId.ToString())</CellTemplate>
         </PropertyColumn>
+        <PropertyColumn Property="x => x.SkuCode" Title="Код SKU" Sortable="false" />
         <TemplateColumn Title="Источник" Sortable="false">
             <CellTemplate>@(context.Item.Source == SkuBarcodeSource.Wms ? "WMS" : "1С")</CellTemplate>
         </TemplateColumn>

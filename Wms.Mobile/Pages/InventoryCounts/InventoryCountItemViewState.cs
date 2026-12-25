@@ -14,6 +14,7 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
     public DateOnly? ExpirationDate { get; private set; }
     public bool RequiresExpiration { get; private set; }
     public bool ExpirationConfirmed { get; private set; }
+    public string? SkuCode { get; private set; }
     public string SkuName { get; private set; } = string.Empty;
     public string? UnitOfMeasure { get; private set; }
     public decimal AccountingQuantity { get; private set; }
@@ -92,6 +93,7 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
             ExpirationDate = expirationDate,
             RequiresExpiration = requiresExpiration,
             SkuName = sku.Name,
+            SkuCode = sku.Code,
             UnitOfMeasure = sku.UnitOfMeasure,
             RouteReservedQuantity = 0,
             CountedQuantity = null,
@@ -111,6 +113,7 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
             || RequiresExpiration != item.RequiresExpiration
             || ExpirationConfirmed != item.ExpirationConfirmed
             || SkuName != item.SkuName
+            || SkuCode != item.SkuCode
             || UnitOfMeasure != item.UnitOfMeasure
             || AccountingQuantity != item.ExpectedQuantity
             || RouteReservedQuantity != item.RouteReservedQuantity
@@ -128,6 +131,7 @@ public sealed class InventoryCountItemViewState : INotifyPropertyChanged
         RequiresExpiration = item.RequiresExpiration;
         ExpirationConfirmed = item.ExpirationConfirmed;
         SkuName = item.SkuName;
+        SkuCode = item.SkuCode;
         UnitOfMeasure = item.UnitOfMeasure;
         AccountingQuantity = item.ExpectedQuantity;
         RouteReservedQuantity = item.RouteReservedQuantity;

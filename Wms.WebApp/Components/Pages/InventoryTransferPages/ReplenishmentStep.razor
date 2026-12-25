@@ -47,6 +47,10 @@ else
         <MudText>@movement.Warehouse?.Name · @step.OperatorName · @(movement.PostedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm"))</MudText>
         <MudText>@StorageLocationDisplay.FormatOrDash(movement.SourceStorageLocation) → @StorageLocationDisplay.FormatOrDash(movement.DestinationStorageLocation)</MudText>
         <MudText>@movement.StockKeepingUnit?.Name · срок @(movement.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан")</MudText>
+        @if (movement.StockKeepingUnit?.Code is { Length: > 0 } skuCode)
+        {
+            <MudText Typo="Typo.caption">Код: @skuCode</MudText>
+        }
         <MudText>Проведено @movement.Quantity.ToString("0.###") @(movement.StockKeepingUnit?.BaseUnitOfMeasure?.Description)</MudText>
         @if (step.Corrections.Count > 0)
         {

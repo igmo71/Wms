@@ -54,7 +54,7 @@ public partial class PickingSkuPage : ContentPage
         _replenishmentList = null;
         _hasDisplayedRows = false;
         SkuRows = [];
-        SkuCards.Content = null;
+        SkuCards.ItemsSource = null;
         ApplyHeader(assembly);
         EmptyShortagesLabel.IsVisible = false;
         SectionBar.SetShortageCount(null);
@@ -115,6 +115,7 @@ public partial class PickingSkuPage : ContentPage
                     }
                     else
                     {
+                        assembly = await _client.MatchWorkAsync(assembly, list.Work);
                         _work = list.Work;
                         _replenishmentList = list;
                     }
@@ -132,7 +133,11 @@ public partial class PickingSkuPage : ContentPage
                     assembly = await _client.GetAsync(assembly.Id, assembly.WarehouseId);
                     replenishmentError = "Сборка закрыта. Потяните вниз, чтобы обновить снимок.";
                 }
-                else _work = work;
+                else
+                {
+                    assembly = await _client.MatchWorkAsync(assembly, work);
+                    _work = work;
+                }
             }
             Apply(assembly, openShortagesAfterStart);
             if (!_process.HasPendingCommand)
@@ -187,7 +192,7 @@ public partial class PickingSkuPage : ContentPage
         {
             var sku = row.Sku;
             var stock = _replenishmentList?.StockBySku.GetValueOrDefault(sku.SkuId);
-            return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(),
+            return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(), sku.Code,
                 sku.PlannedQuantity, sku.ConfirmedQuantity, sku.Unit)
             {
                 HasRecordedFact = entriesBySku?.Contains(sku.SkuId) == true,
@@ -206,7 +211,7 @@ public partial class PickingSkuPage : ContentPage
         }).ToList()
             ?? (shortagesOnly || IsClosed ? [] : assembly.PlanLines.GroupBy(x => x.SkuId)
                 .Select(group => new PickingSkuPlanRow(group.Key,
-                    group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(),
+                    group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(), group.First().SkuCode,
                     group.Sum(x => x.Quantity), 0, null))
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.SkuId).ToList());
@@ -215,7 +220,7 @@ public partial class PickingSkuPage : ContentPage
             var workSkuIds = work.Skus.Select(x => x.SkuId).ToHashSet();
             rows.AddRange(replenishments.ReplenishmentBySku
                 .Where(x => x.Value.CoveredTask is not null && !workSkuIds.Contains(x.Key))
-                .Select(x => new PickingSkuPlanRow(x.Key, x.Value.SkuName ?? x.Value.SkuCode ?? x.Key.ToString(),
+                .Select(x => new PickingSkuPlanRow(x.Key, x.Value.SkuName ?? x.Value.SkuCode ?? x.Key.ToString(), x.Value.SkuCode,
                     0, 0, x.Value.Unit)
                 {
                     CanViewStock = !IsClosed,
@@ -227,7 +232,7 @@ public partial class PickingSkuPage : ContentPage
         _hasDisplayedRows = true;
         EmptyShortagesLabel.IsVisible = shortagesOnly && shortageCount == 0 && SkuRows.Count == 0;
         SectionBar.SetShortageCount(shortageCount);
-        SkuCards.Content = PickingCardViews.BuildList(SkuRows, CreateSkuCard);
+        SkuCards.ItemsSource = SkuRows;
         UpdateActions();
     }
 
@@ -250,7 +255,7 @@ public partial class PickingSkuPage : ContentPage
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
         if (row is null) return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_assembly.WarehouseId, skuId, row.Name, row.Unit, fromPicking: true);
+        page.Show(_assembly.WarehouseId, skuId, row.Name, row.SkuCode, row.Unit, fromPicking: true);
         await Navigation.PushAsync(page);
     }
 
@@ -294,7 +299,7 @@ public partial class PickingSkuPage : ContentPage
                     warehouseId, revision), operation: "Закрытие и отгрузка");
                 return;
             }
-            var check = await _client.CheckClosureAsync(_assembly.Id, _assembly.WarehouseId);
+            var check = await _process.CheckClosureAsync(_assembly.Id, _assembly.WarehouseId);
             if (!check.CanOperatorClose)
             {
                 ErrorLabel.Text = string.Join("\n", check.HardBlocks.Concat(check.ManagerIssues));
@@ -311,7 +316,7 @@ public partial class PickingSkuPage : ContentPage
                 "Складской факт будет проведён. Продолжить?", "Закрыть", "Отмена")) return;
             SetBusy(false);
             await RunCommandAsync(() => _process.CloseAsync(_assembly.Id,
-                _assembly.WarehouseId, check.Revision), operation: "Закрытие и отгрузка");
+                _assembly.WarehouseId, check.Revision, check.CoverageHash), operation: "Закрытие и отгрузка");
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException) { ErrorLabel.Text = "Не удалось сверить документы 1С."; }
@@ -448,7 +453,7 @@ public partial class PickingSkuPage : ContentPage
     }
 }
 
-public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
+public sealed record PickingSkuPlanRow(Guid SkuId, string Name, string? SkuCode,
     decimal PlannedQuantity, decimal ConfirmedQuantity, string? Unit)
 {
     public IReadOnlyList<PickingEntryListRow> Entries { get; init; } = [];
@@ -457,11 +462,15 @@ public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
     public decimal ReceivingAccountingQuantity { get; init; }
     public PickingStockSummary StockSummary { get; init; }
     public PickingReplenishmentAction Replenishment { get; init; } = PickingReplenishmentAction.Hidden;
+    public bool HasEntries => Entries.Count > 0;
+    public bool HasActions => CanViewStock || Replenishment.IsVisible;
+    public bool HasFooter => HasActions || HasEntries;
+    public double FooterColumnSpacing => HasActions && HasEntries ? 6 : 0;
     public string PlanText => $"План {PlannedQuantity:0.###} {Unit ?? "—"}";
     public bool HasStock => Stock is not null;
     public bool HasReserveStock => Stock is { Reserve.Quantity: > 0 };
     public bool HasExpiredStorageStock => Stock?.Storage.HasExpiredStock == true;
-    public bool HasExpiredReserveStock => Stock?.Reserve.HasExpiredStock == true;
+    public bool ShowExpiredReserveStock => HasReserveStock && Stock?.Reserve.HasExpiredStock == true;
     public string StorageText => Stock is { } stock ? $"{stock.Storage.Quantity:0.###}" : "—";
     public string ReserveText => Stock is { } stock ? $"{stock.Reserve.Quantity:0.###}" : string.Empty;
     public bool HasRecordedFact { get; init; }

@@ -58,7 +58,13 @@ else if (_details is { } details)
                         }
                         @foreach (var fact in row.Facts)
                         {
-                            <div>@FactLabel(fact)</div>
+                            <div>
+                                @FactLabel(fact)
+                                @if (!string.IsNullOrWhiteSpace(fact.SkuCode))
+                                {
+                                    <MudText Typo="Typo.caption" Class="d-block">Код: @fact.SkuCode</MudText>
+                                }
+                            </div>
                         }
                     </td>
                     <td>@ValueLabel(row.Count, row.KnownWeightKg, row.IsWeightComplete)</td>

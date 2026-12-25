@@ -10,19 +10,37 @@ namespace Wms.Application.Picking;
 public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
     IStockAvailabilityStore stock, BuildPickingRoute routeBuilder)
 {
-    public OperationResult<decimal> Consume(ICommandExecutionContext session,
+    public OperationResult Consume(ICommandExecutionContext session,
         PickingStockChangeState state, PickingSourceView source, decimal quantity)
     {
         var own = state.Reservations.Where(x => x.PickingAssemblyId == source.PickingAssemblyId).ToArray();
         var current = own.SingleOrDefault(x => IsSourceGroup(x, source));
-        var used = Math.Min(quantity, current?.Quantity ?? 0);
-        if (current is not null && used > 0)
+        if (current is null || current.Quantity < quantity)
+            return OperationError.Conflict("Закрепление выбранного количества изменилось. Выберите источник заново.");
+        return Release(session, state.Locations.Single(x => x.Location.Id == current.StorageLocationId),
+            current, quantity);
+    }
+
+    public async Task<OperationResult> ReserveSelectionAsync(ICommandExecutionContext session, PickingWorkState work,
+        IReadOnlyList<PickingRouteStockLocation> locations, Guid skuId, Guid locationId,
+        IReadOnlyDictionary<StockGroupKey, decimal> additions, CancellationToken ct)
+    {
+        if (additions.Values.All(x => x == 0)) return OperationResult.Success();
+        var owner = work.Assembly!;
+        var target = locations.Single(x => x.Location.Id == locationId);
+        var own = await assemblies.LoadOwnRouteReservationsAsync(session, owner.Id, skuId, ct);
+        var excess = own.Sum(x => x.Quantity) + additions.Values.Sum() - Remaining(work, skuId);
+        var alternatives = own.Where(x => x.StorageLocationId != locationId
+            || (target.Route.ZoneType != ZoneType.Reserve
+                && !additions.Keys.Any(group => group.ExpirationDate == x.ExpirationDate)));
+        var released = ReleaseAlternatives(session, locations, alternatives, excess, requireFull: true);
+        if (!released.IsSuccess) return released.Error!;
+        foreach (var (group, quantity) in additions.Where(x => x.Value > 0))
         {
-            var released = Release(session, state.Locations.Single(x => x.Location.Id == current.StorageLocationId),
-                current, used);
-            if (!released.IsSuccess) return released.Error!;
+            var added = await AddToGroupAsync(session, owner.Id, group, target.Location, quantity, ct);
+            if (!added.IsSuccess) return added;
         }
-        return ReleaseAlternatives(session, state.Locations, own.Where(x => x != current), quantity - used);
+        return OperationResult.Success();
     }
 
     public OperationResult<IReadOnlyDictionary<Guid, decimal>> ReleaseShortGroup(ICommandExecutionContext session,
@@ -37,12 +55,7 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
             if (!released.IsSuccess) return released.Error!;
         }
 
-        var lost = uncovered.GetValueOrDefault(source.PickingAssemblyId);
-        var alternatives = state.Reservations.Where(x => x.PickingAssemblyId == source.PickingAssemblyId
-            && !IsSourceGroup(x, source));
-        var excess = ReleaseAlternatives(session, state.Locations, alternatives, Math.Max(0, found - lost));
-        if (!excess.IsSuccess) return excess.Error!;
-        uncovered[source.PickingAssemblyId] = Math.Max(0, lost - found) + excess.Value;
+        uncovered[source.PickingAssemblyId] = Math.Max(0, uncovered.GetValueOrDefault(source.PickingAssemblyId) - found);
         return OperationResult<IReadOnlyDictionary<Guid, decimal>>.Success(uncovered);
     }
 
@@ -85,19 +98,15 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
         var free = Math.Min(transfer.Quantity, (before?.AccountingQuantity ?? 0) + transfer.Quantity
             - (before?.ReservedQuantity ?? 0) - (before?.BlockedQuantity ?? 0));
         var reserved = 0m;
-        foreach (var owner in owners.OrderBy(x => ReplenishmentDispatcher.Priority(x.Assembly!))
-            .ThenBy(x => x.Assembly!.StartedAtUtc).ThenBy(x => x.Assembly!.Id))
+        foreach (var owner in PickingDemand.InPriorityOrder(owners))
         {
             if (free <= 0) break;
             var assembly = owner.Assembly!;
-            var usable = beforeTransfer.Where(x => x.Group.ExpirationDate is null || x.Group.ExpirationDate >= today)
-                .Sum(x => x.AvailableForRoute(assembly.Id));
+            var usable = beforeTransfer.Sum(x => x.RouteReservedFor(assembly.Id));
             var need = Remaining(owner, group.StockKeepingUnitId) - usable;
             var quantity = Math.Min(free, Math.Min(contributions[assembly.Id], need));
             if (quantity <= 0) continue;
 
-            var changed = assembly.RecordRouteAdjustment();
-            if (!changed.IsSuccess) return changed.Error!;
             var added = await AddToGroupAsync(session, assembly.Id, group, destination, quantity, ct);
             if (!added.IsSuccess) return added.Error!;
             var allocated = task.Allocate(transfer, assembly.Id, quantity);
@@ -125,6 +134,39 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
         var released = ReleaseAlternatives(session, locations, reservations, excess, releaseHeldPallets: true);
         if (!released.IsSuccess) return released.Error!;
         return await ReplaceAsync(session, work, locations, skuId, released.Value, today, ct);
+    }
+
+    public async Task<OperationResult> ReleaseInvalidAsync(ICommandExecutionContext session,
+        PickingWorkState work, Guid skuId, DateOnly today, IReadOnlyList<PickingRouteStockLocation> locations,
+        IReadOnlyList<StockAvailability> availability, CancellationToken ct)
+    {
+        var owner = work.Assembly!;
+        var rows = await assemblies.LoadOwnRouteReservationsAsync(session, owner.Id, skuId, ct);
+        var byId = locations.ToDictionary(x => x.Location.Id);
+        foreach (var cell in rows.GroupBy(x => x.StorageLocationId))
+        {
+            var location = byId[cell.Key];
+            var stockRows = availability.Where(x => x.Group.StorageLocationId == cell.Key).ToArray();
+            if (stockRows.Any(x => x.Hold is not null || x.BlockedQuantity > 0)
+                || location.Route.ZoneType == ZoneType.Reserve && stockRows.Any(x => x.ConfirmedReservedQuantity > 0))
+                continue;
+            bool Invalid(PickingRouteReservation row) => !location.Route.IsActive
+                || location.Route.ZoneType is not (ZoneType.Storage or ZoneType.Reserve)
+                || row.ExpirationDate < today
+                || (stockRows.SingleOrDefault(x => x.Group.ExpirationDate == row.ExpirationDate)
+                    ?.AvailableForRoute(owner.Id) ?? 0) < row.Quantity;
+            var invalid = cell.Where(Invalid).ToArray();
+            if (location.Route.ZoneType == ZoneType.Reserve
+                && (invalid.Length > 0 || location.Route.DistinctSkuCount != 1
+                    || stockRows.Any(x => x.AccountingQuantity != x.RouteReservedFor(owner.Id))))
+                invalid = cell.ToArray();
+            foreach (var row in invalid)
+            {
+                var released = Release(session, location, row, row.Quantity);
+                if (!released.IsSuccess) return released;
+            }
+        }
+        return OperationResult.Success();
     }
 
     public async Task<OperationResult> AllocateReturnedAsync(ICommandExecutionContext session,
@@ -164,6 +206,9 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
             if (!changed.IsSuccess) return changed;
         }
         location.AdvanceOperationalRevision();
+        assemblies.AdvanceRouteRevision(session, assemblyId);
+        if (location.Zone?.Type == ZoneType.Reserve)
+            session.RegisterWarehouseLocationChange(location.Id, group.StockKeepingUnitId);
         return OperationResult.Success();
     }
 
@@ -171,12 +216,12 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
         => Remaining(work, skuId) - availability.Sum(x => x.RouteReservedFor(work.Assembly!.Id));
 
     private static decimal Remaining(PickingWorkState work, Guid skuId) =>
-        work.Assembly!.PlanLines.Where(x => x.StockKeepingUnitId == skuId).Sum(x => x.Quantity)
-        - work.Entries.Where(x => x.StockKeepingUnitId == skuId).Sum(x => x.Quantity);
+        PickingDemand.RemainingQuantity(work, skuId);
 
     private OperationResult<decimal> ReleaseAlternatives(ICommandExecutionContext session,
         IReadOnlyList<PickingRouteStockLocation> locations,
-        IEnumerable<PickingRouteReservation> reservations, decimal quantity, bool releaseHeldPallets = false)
+        IEnumerable<PickingRouteReservation> reservations, decimal quantity, bool releaseHeldPallets = false,
+        bool requireFull = false)
     {
         if (quantity <= 0)
             return 0m;
@@ -206,7 +251,9 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
             }
             if (quantity <= 0) return -quantity;
         }
-        return 0m;
+        return requireFull
+            ? OperationError.Conflict("Не хватает маршрутного резерва, который можно перенести без нарушения удержаний.")
+            : 0m;
     }
 
     private OperationResult Release(ICommandExecutionContext session, PickingRouteStockLocation location,
@@ -220,6 +267,9 @@ public sealed class AdjustPickingRouteStock(IPickingAssemblyStore assemblies,
             if (!changed.IsSuccess) return changed;
         }
         location.Location.AdvanceOperationalRevision();
+        assemblies.AdvanceRouteRevision(session, reservation.PickingAssemblyId);
+        if (location.Route.ZoneType == ZoneType.Reserve)
+            session.RegisterWarehouseLocationChange(location.Location.Id, reservation.StockKeepingUnitId);
         return OperationResult.Success();
     }
 

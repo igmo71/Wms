@@ -4,7 +4,7 @@ namespace Wms.Mobile;
 
 public readonly record struct PickingStockSummary(decimal RouteGap, decimal? FreeQuantity)
 {
-    private decimal Shortage => FreeQuantity is decimal free ? Math.Max(0, RouteGap - free) : 0;
+    private decimal Shortage => RouteGap;
 
     public bool HasFreeStock => RouteGap > 0 && FreeQuantity is > 0;
     public string FreeStockText => $"Свободный остаток {FreeQuantity:0.###}";
@@ -15,9 +15,8 @@ public readonly record struct PickingStockSummary(decimal RouteGap, decimal? Fre
         MobilePickingReplenishmentsResponse? list, MobilePickingWorkSkuResponse sku)
     {
         if (list is null) return default;
-        var reserved = list.PickableBySku.GetValueOrDefault(sku.SkuId);
         var free = list.StockBySku.GetValueOrDefault(sku.SkuId)?.FreeStorageQuantity;
-        return new(Math.Max(0, sku.PlannedQuantity - sku.ConfirmedQuantity - reserved), free);
+        return new(list.ShortageBySku.GetValueOrDefault(sku.SkuId), free);
     }
 
     public static int? CountShortages(MobilePickingReplenishmentsResponse? list) =>

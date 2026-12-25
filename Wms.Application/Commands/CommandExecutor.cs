@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
+using Wms.Application.WarehouseEvents;
 using Wms.Common;
 using Wms.Domain;
 
@@ -23,6 +24,10 @@ public sealed class CommandCommitConflictException(string message, Exception inn
 public interface ICommandExecutionContext
 {
     void Stage<TEntity>(TEntity entity) where TEntity : class;
+    void RegisterWarehouseEvent(WarehouseEventFact fact);
+    void RegisterWarehouseStockChange(Guid warehouseId, Guid skuId);
+    void RegisterWarehouseLocationChange(Guid locationId, Guid? excludingSkuId = null);
+    void CompleteWarehouseEventProcessing(WarehouseEventScope scope, string handlerKey, DateTimeOffset now);
 }
 
 public interface ICommandExecutionSession : ICommandExecutionContext, IAsyncDisposable
@@ -39,6 +44,7 @@ public interface ICommandExecutionStore
         string userId, string commandType, Guid requestId, CancellationToken ct);
 
     Task<ICommandExecutionSession> OpenSessionAsync(CancellationToken ct);
+    bool IsConcurrencyConflict(Exception exception);
 }
 
 public sealed class CommandExecutor(ICommandExecutionStore store)
@@ -93,6 +99,8 @@ public sealed class CommandExecutor(ICommandExecutionStore store)
                 return ResolveReceipt(winner, requestHash);
             if (exception is CommandCommitConflictException)
                 return OperationError.Conflict(exception.Message);
+            if (store.IsConcurrencyConflict(exception))
+                return OperationError.Conflict("Складское состояние изменилось. Обновите данные и повторите операцию.");
             throw;
         }
 

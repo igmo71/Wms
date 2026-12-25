@@ -198,14 +198,20 @@ public partial class Details : IDisposable
         _ => entry.EventType
     };
 
+    private InventoryCountReportAudit? AuditSkuEntry(InventoryCountReportAudit entry) =>
+        entry.SkuId.HasValue ? entry
+            : _detail?.Audit.LastOrDefault(x => x.ItemId.HasValue && x.ItemId == entry.ItemId
+                && x.SkuId.HasValue && x.OccurredAtUtc <= entry.OccurredAtUtc);
+
+    private string? AuditSkuCode(InventoryCountReportAudit entry) =>
+        AuditSkuEntry(entry)?.SkuId is Guid skuId ? _detail?.AuditSkuCodes.GetValueOrDefault(skuId) : null;
+
     private string AuditItem(InventoryCountReportAudit entry)
     {
         if (_detail is null)
             return "—";
 
-        var recorded = entry.SkuId.HasValue ? entry
-            : _detail.Audit.LastOrDefault(x => x.ItemId.HasValue && x.ItemId == entry.ItemId
-                && x.SkuId.HasValue && x.OccurredAtUtc <= entry.OccurredAtUtc);
+        var recorded = AuditSkuEntry(entry);
         if (recorded?.SkuId is not Guid skuId)
             return entry.ItemId?.ToString() ?? "—";
         var skuName = _detail.AuditSkuNames.GetValueOrDefault(skuId, skuId.ToString());

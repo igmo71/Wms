@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Net;
 using Wms.Contracts.Mobile.V1;
 
 namespace Wms.Mobile.Services;
@@ -29,6 +30,17 @@ public sealed class MobilePickingClient
         return await response.Content.ReadFromJsonAsync<MobilePickingAssemblyResponse>(ct).ConfigureAwait(false)
             ?? throw MobileApiTransport.InvalidResponse(response,
                 "Сервер вернул некорректное состояние сборки.");
+    }
+
+    public async Task<MobilePickingAssemblyResponse> MatchWorkAsync(MobilePickingAssemblyResponse assembly,
+        MobilePickingWorkResponse work, CancellationToken ct = default)
+    {
+        if (assembly.Revision != work.Revision || assembly.RouteRevision != work.RouteRevision)
+            assembly = await GetAsync(assembly.Id, assembly.WarehouseId, ct);
+        if (assembly.Revision != work.Revision || assembly.RouteRevision != work.RouteRevision)
+            throw new MobileApiException(HttpStatusCode.Conflict, "picking-state-changed",
+                "Сборка изменилась. Потяните вниз, чтобы обновить данные.");
+        return assembly;
     }
 
     public Task<MobilePickingSourceResolutionResponse> ResolveAsync(
@@ -97,6 +109,11 @@ public sealed class MobilePickingClient
         PostAsync<MobilePickingScanSourceRequest, MobilePickingScannedSourceResponse>(
             $"{Route}/{assemblyId:D}/source/scan", request, ct);
 
+    public Task<MobilePickingSourceSelectionResponse> SelectSourceAsync(
+        Guid assemblyId, MobilePickingSelectSourceRequest request, CancellationToken ct = default) =>
+        PostAsync<MobilePickingSelectSourceRequest, MobilePickingSourceSelectionResponse>(
+            $"{Route}/{assemblyId:D}/source/select", request, ct);
+
     public Task<MobilePickingResourceIdResponse> HoldPalletAsync(
         Guid assemblyId, MobilePickingHoldPalletRequest request,
         CancellationToken ct = default) =>
@@ -128,9 +145,9 @@ public sealed class MobilePickingClient
             $"{Route}/{assemblyId:D}/shortages", request, ct);
 
     public Task<MobilePickingClosureCheckResponse> CheckClosureAsync(
-        Guid assemblyId, Guid warehouseId, CancellationToken ct = default) =>
-        GetAsync<MobilePickingClosureCheckResponse>(
-            $"{Route}/{assemblyId:D}/closure-check?warehouseId={warehouseId:D}", ct);
+        Guid assemblyId, MobilePickingClosureCheckRequest request, CancellationToken ct = default) =>
+        PostAsync<MobilePickingClosureCheckRequest, MobilePickingClosureCheckResponse>(
+            $"{Route}/{assemblyId:D}/closure-check", request, ct);
 
     public Task<MobilePickingCloseResponse> CloseAsync(
         Guid assemblyId, MobilePickingCloseRequest request,

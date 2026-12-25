@@ -1,13 +1,28 @@
 using System.Data;
+using System.Linq.Expressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.CommandExecution;
+using Wms.Common;
 using Wms.Domain;
 
 namespace Wms.Data;
 
 internal static class InventoryLocationLock
 {
+    public static async Task<OperationResult<IReadOnlyDictionary<Guid, StorageLocation>>> AcquireScopeAsync(
+        ApplicationDbContext db, Expression<Func<StorageLocation, bool>> predicate, CancellationToken ct)
+    {
+        var query = db.StorageLocations.AsNoTracking().Where(predicate).Select(x => x.Id);
+        var ids = await query.ToArrayAsync(ct);
+        await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        var locations = await AcquireAsync(db, ids, ct);
+        var actual = await query.ToArrayAsync(ct);
+        if (!locations.Keys.ToHashSet().SetEquals(actual))
+            return OperationError.Conflict("Состав складских ячеек изменился. Повторите операцию.");
+        return OperationResult<IReadOnlyDictionary<Guid, StorageLocation>>.Success(locations);
+    }
+
     public static async Task<IReadOnlyDictionary<Guid, StorageLocation>> AcquireAsync(
         ApplicationDbContext db, IEnumerable<Guid> locationIds, CancellationToken ct)
     {

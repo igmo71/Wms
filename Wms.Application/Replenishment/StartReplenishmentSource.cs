@@ -1,7 +1,9 @@
+using Wms.Application.WarehouseEvents;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
+using Wms.Application.Picking;
 using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
@@ -14,7 +16,7 @@ public sealed record StartReplenishmentSourceRequest(Guid RequestId,
 public sealed class StartReplenishmentSource(
     CommandExecutor executor, IReplenishmentStore replenishments,
     IStockAvailabilityStore stock, IStockReservationStore reservations,
-    WarehousePermission permission, TimeProvider clock, ReplenishmentDispatcher dispatcher)
+    WarehousePermission permission, TimeProvider clock, PickingSupplyCoordinator supply)
 {
     private const string CommandType = "replenishment.source.start";
 
@@ -41,10 +43,6 @@ public sealed class StartReplenishmentSource(
                 var task = state.Task;
                 if (task is null)
                     return OperationError.NotFound("Задание Подпитки не найдено.");
-                var now = clock.GetUtcNow();
-                var reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
-                    request.UserId, now, token);
-                if (!reconciled.IsSuccess) return reconciled.Error!;
                 if (task.Status is ReplenishmentTaskStatus.Completed
                     or ReplenishmentTaskStatus.Cancelled
                     || task.RemainingQuantity <= 0
@@ -66,6 +64,22 @@ public sealed class StartReplenishmentSource(
                     return OperationError.Conflict(
                         "Ячейка уже удержана другим складским действием.");
 
+                var now = clock.GetUtcNow();
+                OperationResult<CommandExecutionResult> NotStarted(string reason)
+                {
+                    var refreshed = WarehouseAuditEvent.Create("replenishment.source.not-started", now,
+                        request.UserId, null, null, null, task.StockKeepingUnitId, null, null,
+                        JsonSerializer.Serialize(new { TaskId = task.Id, SourceLocationId = location.Id, Reason = reason }),
+                        commandUserId: request.UserId, commandType: CommandType, requestId: request.RequestId);
+                    return refreshed.IsSuccess
+                        ? new CommandExecutionResult(task.Id, [refreshed.Value!]) : refreshed.Error!;
+                }
+                var reconciled = await supply.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
+                if (task.Status is ReplenishmentTaskStatus.Completed or ReplenishmentTaskStatus.Cancelled
+                    || task.RemainingQuantity <= 0)
+                    return NotStarted("Потребность в Подпитке закрыта.");
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
                 var available = await stock.ReadSkuAsync(session, task.WarehouseId,
                     task.StockKeepingUnitId, token);
@@ -74,8 +88,7 @@ public sealed class StartReplenishmentSource(
                 if (cell.Length == 0 || cell.Any(x => x.ReservedQuantity > 0)
                     || cell.All(x => x.AvailableQuantity <= 0
                         || x.Group.ExpirationDate is DateOnly date && date < today))
-                    return OperationError.Conflict(
-                        "В исходной ячейке нет свободного товара нужного SKU и допустимого срока.");
+                    return NotStarted("В исходной ячейке нет свободного товара нужного SKU и допустимого срока.");
 
                 var locationList = await replenishments.LoadLocationsAsync(session,
                     task.WarehouseId, available, token);
@@ -85,8 +98,7 @@ public sealed class StartReplenishmentSource(
                     locations.Values.Where(x => x.ZoneType == ZoneType.Reserve)
                         .Select(x => x.Id).ToArray(), token);
                 if (reservedCells.Contains(location.Id))
-                    return OperationError.Conflict(
-                        "В исходной ячейке есть товар, зарезервированный для Отбора.");
+                    return NotStarted("В исходной ячейке есть товар, зарезервированный для Отбора.");
                 var eligibleCells = available.GroupBy(x => x.Group.StorageLocationId)
                     .Where(group => !reservedCells.Contains(group.Key))
                     .Select(group => group.Key).ToHashSet();
@@ -110,8 +122,7 @@ public sealed class StartReplenishmentSource(
                     .ThenBy(x => x.Group.ExpirationDate).FirstOrDefault();
                 if (chosen is null || earliest is null
                     || chosen.Group.ExpirationDate != earliest.Group.ExpirationDate)
-                    return OperationError.Conflict(
-                        "Выбранный источник нарушает очередность сроков годности.");
+                    return NotStarted("Выбранный источник нарушает очередность сроков годности.");
 
                 var hold = StorageLocationLock.CreateForReplenishment(location.Id,
                     task.Id, now, request.UserId);
@@ -124,8 +135,11 @@ public sealed class StartReplenishmentSource(
                 if (!cycle.IsSuccess) return cycle.Error!;
                 session.Stage(cycle.Value!);
 
-                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
-                    CommandType, request.UserId, request.RequestId, cycle.Value!.Id, now);
+                reconciled = await supply.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
+                WarehouseEventPublisher.RecordStockChanged(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, cycle.Value!.Id, now, reconciled: true);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.source.started", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null, null,

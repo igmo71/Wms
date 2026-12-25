@@ -50,6 +50,10 @@
                 @foreach (var shortage in context.Item.Shortages)
                 {
                     <MudText Typo="Typo.body2" Color="Color.Error">@InventoryCountCoverageText.Shortage(shortage)</MudText>
+                    @if (!string.IsNullOrWhiteSpace(shortage.SkuCode))
+                    {
+                        <MudText Typo="Typo.caption" Class="d-block">Код: @shortage.SkuCode</MudText>
+                    }
                 }
                 @if (context.Item.Draft is null && !context.Item.HasBlocker)
                 {

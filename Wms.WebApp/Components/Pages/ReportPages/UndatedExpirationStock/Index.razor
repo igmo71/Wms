@@ -46,7 +46,7 @@
         <PropertyColumn Property="x => x.SkuName" Title="SKU" Sortable="false">
             <CellTemplate>@(context.Item.SkuName ?? context.Item.SkuId.ToString())</CellTemplate>
         </PropertyColumn>
-        <PropertyColumn Property="x => x.SkuCode" Title="Код" Sortable="false" />
+        <PropertyColumn Property="x => x.SkuCode" Title="Код SKU" Sortable="false" />
         <PropertyColumn Property="x => x.Quantity" Title="Количество" Sortable="false">
             <CellTemplate>
                 <MudText Color="@(context.Item.Quantity < 0 ? Color.Error : Color.Default)">

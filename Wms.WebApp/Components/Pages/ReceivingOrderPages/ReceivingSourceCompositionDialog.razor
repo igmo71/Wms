@@ -89,9 +89,10 @@
                 else
                 {
                     <MudTable T="ReceivingSourceCompositionPlanChange" Items="_preview.PlanChanges" Dense="true" Hover="true" Elevation="0">
-                        <HeaderContent><MudTh>SKU</MudTh><MudTh>План до</MudTh><MudTh>План после</MudTh><MudTh>Принято</MudTh><MudTh>Превышение после</MudTh></HeaderContent>
+                        <HeaderContent><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>План до</MudTh><MudTh>План после</MudTh><MudTh>Принято</MudTh><MudTh>Превышение после</MudTh></HeaderContent>
                         <RowTemplate>
                             <MudTd DataLabel="SKU"><span class="sku-name">@(context.SkuName ?? context.SkuId.ToString())</span></MudTd>
+                            <MudTd DataLabel="Код SKU">@(context.SkuCode ?? "—")</MudTd>
                             <MudTd DataLabel="План до">@PlanText(context.BeforePresent, context.BeforePlan)</MudTd>
                             <MudTd DataLabel="План после">@PlanText(context.AfterPresent, context.AfterPlan)</MudTd>
                             <MudTd DataLabel="Принято">@(context.FactQuantity?.ToString("0.###") ?? "Не проверено")</MudTd>

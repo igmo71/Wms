@@ -92,7 +92,7 @@ else if (_order is not null)
             {
                 <MudTable T="ReceivingWorkLpnView" Items="SortedLpns" Dense="true" Hover="true" Elevation="0">
                     <HeaderContent>
-                        <MudTh>LPN</MudTh><MudTh>Статус</MudTh><MudTh>Закрытие</MudTh><MudTh>Размещён</MudTh><MudTh>SKU</MudTh>
+                        <MudTh>LPN</MudTh><MudTh>Статус</MudTh><MudTh>Закрытие</MudTh><MudTh>Размещён</MudTh><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh>
                         <MudTh>Срок годности</MudTh><MudTh>План</MudTh>
                         <MudTh>Факт по ордеру</MudTh><MudTh>Факт по LPN</MudTh><MudTh>Действия</MudTh>
                     </HeaderContent>
@@ -141,13 +141,14 @@ else if (_order is not null)
                             @if (item is not null)
                             {
                                 <SkuInfoButton WarehouseId="_order.WarehouseId" SkuId="item.SkuId"
-                                               SkuName="item.SkuName" Unit="item.UnitOfMeasure" />
+                                               SkuName="@item.SkuName" SkuCode="@item.SkuCode" Unit="@item.UnitOfMeasure" />
                             }
                             @if (item is not null)
                             {
                                 <MudText Typo="Typo.caption">@(item.UnitOfMeasure ?? "Ед. изм. неизвестна")</MudText>
                             }
                         </MudTd>
+                        <MudTd DataLabel="Код SKU">@(item?.SkuCode ?? "—")</MudTd>
                         <MudTd DataLabel="Срок годности">@(item?.ExpirationDate?.ToString("dd.MM.yyyy") ?? (item is null ? "—" : "Не указан"))</MudTd>
                         <MudTd DataLabel="План">@(orderItem is null ? "—" : Format(orderItem.PlanQuantity))</MudTd>
                         <MudTd DataLabel="Факт по ордеру">@(orderItem is null ? "—" : orderItem.FactQuantity is null ? "Не проверено" : Format(orderItem.FactQuantity))</MudTd>
@@ -183,7 +184,7 @@ else if (_order is not null)
                         @if (_expandedLpnId == lpn.Id)
                         {
                             <MudTr>
-                            <MudTd colspan="10">
+                            <MudTd colspan="11">
                                 @foreach (var item in lpn.Items)
                                 {
                                     @if (lpn.Status != LicensePlateNumberStatus.Deleted)
@@ -207,13 +208,14 @@ else if (_order is not null)
                                 {
                                     <MudText Typo="Typo.subtitle2">История удаления</MudText>
                                     <MudTable Items="history" Dense="true" Hover="true" Elevation="0">
-                                        <HeaderContent><MudTh>Время</MudTh><MudTh>Пользователь</MudTh><MudTh>Откуда</MudTh><MudTh>Куда</MudTh><MudTh>SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Количество</MudTh></HeaderContent>
+                                        <HeaderContent><MudTh>Время</MudTh><MudTh>Пользователь</MudTh><MudTh>Откуда</MudTh><MudTh>Куда</MudTh><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Количество</MudTh></HeaderContent>
                                         <RowTemplate>
                                             <MudTd DataLabel="Время">@(context.PostedAtUtc?.ToLocalTime().ToString("dd.MM.yyyy HH:mm") ?? "—")</MudTd>
                                             <MudTd DataLabel="Пользователь">@UserName(context.ConfirmedBy)</MudTd>
                                             <MudTd DataLabel="Откуда">@(context.SourceAddress ?? "—")</MudTd>
                                             <MudTd DataLabel="Куда">@(context.DestinationAddress ?? "—")</MudTd>
                                             <MudTd DataLabel="SKU"><span class="sku-name">@SkuName(context.SkuId)</span></MudTd>
+                                            <MudTd DataLabel="Код SKU">@(SkuCode(context.SkuId) ?? "—")</MudTd>
                                             <MudTd DataLabel="Срок годности">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                                             <MudTd DataLabel="Количество">@Format(context.Quantity)</MudTd>
                                         </RowTemplate>
@@ -263,9 +265,10 @@ else if (_order is not null)
                             <MudAlert Severity="Severity.Warning" Class="mt-2">При завершении свежая сверка документов 1С не удалась.</MudAlert>
                         }
                         <MudTable T="ReceivingWorkCycleItemView" Items="SortedCycleItems(cycle)" Dense="true" Hover="true" Elevation="0">
-                            <HeaderContent><MudTh>SKU</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh></HeaderContent>
+                            <HeaderContent><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh></HeaderContent>
                             <RowTemplate>
                                 <MudTd DataLabel="SKU"><span class="sku-name">@SkuName(context.SkuId)</span></MudTd>
+                                <MudTd DataLabel="Код SKU">@(SkuCode(context.SkuId) ?? "—")</MudTd>
                                 <MudTd DataLabel="План">@(context.PlanQuantity?.ToString("0.###") ?? "Неизвестно")</MudTd>
                                 <MudTd DataLabel="Факт">@(context.FactQuantity?.ToString("0.###") ?? "Не проверено")</MudTd>
                             </RowTemplate>

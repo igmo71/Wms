@@ -44,6 +44,7 @@
                                                        SemanticProperties.Description="{Binding StatusDescription}" />
                                             </HorizontalStackLayout>
                                             <Label Text="{Binding SkuName}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                            <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
                                             <Label Text="{Binding ExpirationText}" FontSize="12"
                                                    IsVisible="{Binding ShowsExpiration}" />
                                             <Label Text="{Binding OpenHint}" FontSize="11"

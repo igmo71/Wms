@@ -1,3 +1,5 @@
+using Wms.Application.WarehouseEvents;
+using Wms.Application.Picking;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
@@ -13,7 +15,7 @@ public sealed record CompleteReplenishmentSourceRequest(
 
 public sealed class CompleteReplenishmentSource(
     CommandExecutor executor, IReplenishmentStore replenishments,
-    WarehousePermission permission, TimeProvider clock, ReplenishmentDispatcher dispatcher)
+    WarehousePermission permission, TimeProvider clock, PickingSupplyCoordinator supply)
 {
     private const string CommandType = "replenishment.source.complete";
 
@@ -56,7 +58,7 @@ public sealed class CompleteReplenishmentSource(
                     return OperationError.Conflict(
                         "Отсканируйте исходную ячейку, удерживаемую этим заданием.");
                 var now = clock.GetUtcNow();
-                var reconciled = await dispatcher.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                var reconciled = await supply.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
                     request.UserId, now, token);
                 if (!reconciled.IsSuccess) return reconciled.Error!;
                 var completed = task.CompleteSource(cycle.Id, source.Id, request.UserId, now);
@@ -67,13 +69,11 @@ public sealed class CompleteReplenishmentSource(
 
                 var completedCancellations = await replenishments.CompleteWaitingCancellationsAsync(session, cycle.Id, now, token);
                 if (!completedCancellations.IsSuccess) return completedCancellations.Error!;
-                if (task.Status == ReplenishmentTaskStatus.InProgress)
-                {
-                    var recommended = await dispatcher.RefreshSourceRecommendationAsync(session, task, now, token);
-                    if (!recommended.IsSuccess) return recommended.Error!;
-                }
-                ReplenishmentDispatcher.RecheckAfter(session, task.WarehouseId, [task.StockKeepingUnitId],
-                    CommandType, request.UserId, request.RequestId, cycle.Id, now);
+                reconciled = await supply.ReconcileAsync(session, task.WarehouseId, task.StockKeepingUnitId,
+                    request.UserId, now, token);
+                if (!reconciled.IsSuccess) return reconciled.Error!;
+                WarehouseEventPublisher.RecordStockChanged(session, task.WarehouseId, [task.StockKeepingUnitId],
+                    CommandType, cycle.Id, now, reconciled: true);
                 var audit = WarehouseAuditEvent.Create(
                     "replenishment.source.completed", now, request.UserId,
                     null, null, null, task.StockKeepingUnitId, null, null,

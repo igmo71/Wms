@@ -171,8 +171,9 @@ public sealed partial class EmployeeMotivationReportStore(IDbContextFactory<Appl
 
         var visibleFacts = canOpen ? operations.SelectMany(x => x.Facts).ToArray() : [];
         var skuIds = visibleFacts.Select(x => x.SkuId).OfType<Guid>().Distinct().ToArray();
-        var skuNames = await db.StockKeepingUnits.AsNoTracking().Where(x => skuIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.ArticleNumber ?? x.Code, ct);
+        var skus = await db.StockKeepingUnits.AsNoTracking().Where(x => skuIds.Contains(x.Id))
+            .Select(x => new { x.Id, Name = x.Name ?? x.ArticleNumber ?? x.Code, x.Code })
+            .ToDictionaryAsync(x => x.Id, ct);
         var locationIds = visibleFacts.SelectMany(x => new[] { x.SourceLocationId, x.DestinationLocationId })
             .OfType<Guid>().Distinct().ToArray();
         var locationCodes = await db.StorageLocations.AsNoTracking().Where(x => locationIds.Contains(x.Id))
@@ -189,10 +190,11 @@ public sealed partial class EmployeeMotivationReportStore(IDbContextFactory<Appl
             var totals = Summarize(group);
             EmployeeMotivationFactDetail[] details = canOpen
                 ? group.SelectMany(x => x.Facts).OrderBy(x => x.OccurredAtUtc).Select(fact =>
-                    new EmployeeMotivationFactDetail(Name(skuNames, fact.SkuId),
+                    new EmployeeMotivationFactDetail(fact.SkuId is Guid id ? skus.GetValueOrDefault(id)?.Name ?? id.ToString() : null,
                         Address(locationCodes, fact.SourceLocationId), Address(locationCodes, fact.DestinationLocationId),
                         fact.ExpirationDate, fact.Quantity, fact.OccurredAtUtc,
-                        fact.UserId is { } actor ? User(users, actor).Name : null)).ToArray()
+                        fact.UserId is { } actor ? User(users, actor).Name : null)
+                    { SkuCode = fact.SkuId is Guid skuId ? skus.GetValueOrDefault(skuId)?.Code : null }).ToArray()
                 : [];
             EmployeeMotivationShippingOrder[] shipping = orders is null ? [] : group.SelectMany(x => x.Facts).Select(x => x.SkuId).OfType<Guid>()
                 .Distinct().SelectMany(sku => orders[(operation.DocumentId, sku)])
@@ -219,9 +221,6 @@ public sealed partial class EmployeeMotivationReportStore(IDbContextFactory<Appl
         return orders.ToLookup(x => (x.PickingAssemblyId, x.StockKeepingUnitId),
             x => new EmployeeMotivationShippingOrder(x.Id, x.Number));
     }
-
-    private static string? Name(Dictionary<Guid, string?> names, Guid? id) =>
-        id is Guid key ? names.GetValueOrDefault(key) ?? key.ToString() : null;
 
     private static string? Address(Dictionary<Guid, string> locationCodes, Guid? id) =>
         id is Guid key ? (locationCodes.TryGetValue(key, out var code)

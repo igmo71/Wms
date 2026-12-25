@@ -59,6 +59,7 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
             session.Stage(count);
             session.Stage(hold.Value!);
             location.AdvanceOperationalRevision();
+            session.RegisterWarehouseLocationChange(location.Id);
             return new CountEffect(count.Id, location.Id, new { InventoryCountId = count.Id });
         }, ct);
 
@@ -319,6 +320,7 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
     {
         store.Remove(session, location.ActiveLock!);
         location.AdvanceOperationalRevision();
+        session.RegisterWarehouseLocationChange(location.Id);
     }
 
     private static OperationError DraftUnavailable() =>

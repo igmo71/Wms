@@ -16,59 +16,58 @@ public sealed partial class ReplenishmentStore : IReplenishmentDispatchStore
     {
         var session = context as CommandExecutionStore.Session
             ?? throw new InvalidOperationException("Подпитка требует складскую сессию команды.");
-        var db = session.Db;
-        if (db.Database.CurrentTransaction is null)
-            await session.BeginSerializableAsync(ct);
-
-        foreach (var sku in skuIds.Distinct().Order())
-            if (!await PickingAssemblyStore.AcquireApplicationLockAsync(db, $"replenishment:{warehouseId:N}:{sku:N}", ct))
-                return OperationError.Conflict("Подпитка этого SKU пересчитывается. Повторите операцию.");
-        return OperationResult.Success();
+        var scope = await WarehouseScopeLock.AcquireAsync(session, contextFactory, warehouseId, skuIds, [], [], ct);
+        return scope.IsSuccess ? OperationResult.Success() : scope.Error!;
     }
 
     public Task<IReadOnlyList<PickingWorkState>> LoadDemandAsync(ICommandExecutionContext context, Guid warehouseId,
         Guid skuId, CancellationToken ct) =>
-        ReadDemandCoreAsync(Session(context).Db, warehouseId, [skuId], ct);
+        ReadCommandDemandAsync(Session(context).Db, warehouseId, [skuId], ct);
 
-    public async Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(Guid warehouseId,
-        IReadOnlyCollection<Guid> skuIds, CancellationToken ct)
-    {
-        await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await ReadDemandCoreAsync(db, warehouseId, skuIds.ToArray(), ct);
-    }
+    public Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(ICommandExecutionContext context, Guid warehouseId,
+        IReadOnlyCollection<Guid> skuIds, CancellationToken ct) =>
+        ReadCommandDemandAsync(Session(context).Db, warehouseId, skuIds.ToArray(), ct);
 
-    public Task<IReadOnlyList<PickingWorkState>> ReadDemandAsync(ICommandExecutionContext session,
-        Guid warehouseId, IReadOnlyCollection<Guid> skuIds, CancellationToken ct) =>
-        ReadDemandCoreAsync(Session(session).Db, warehouseId, skuIds.ToArray(), ct);
-
-    private static async Task<IReadOnlyList<PickingWorkState>> ReadDemandCoreAsync(ApplicationDbContext db,
+    private static async Task<IReadOnlyList<PickingWorkState>> ReadCommandDemandAsync(ApplicationDbContext db,
         Guid warehouseId, Guid[] skuIds, CancellationToken ct)
     {
-        var assemblies = await db.PickingAssemblies.AsNoTracking().Include(x => x.PlanLines)
+        var trackedIds = db.PickingAssemblies.Local.Where(x => x.WarehouseId == warehouseId)
+            .Select(x => x.Id).ToArray();
+        await db.PickingAssemblies.Include(x => x.PlanLines)
             .Include(x => x.SourceLinks).ThenInclude(x => x.ShippingOrder)
-            .Where(x => x.WarehouseId == warehouseId && x.Status == PickingAssemblyStatus.InProgress
-                && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId)))
-            .AsSplitQuery().ToArrayAsync(ct);
-        var assemblyIds = assemblies.Select(x => x.Id).ToArray();
-        var entries = await db.PickingEntries.AsNoTracking()
-            .Where(x => assemblyIds.Contains(x.PickingAssemblyId) && skuIds.Contains(x.StockKeepingUnitId))
-            .ToArrayAsync(ct);
-        var byAssembly = entries.ToLookup(x => x.PickingAssemblyId);
-        return assemblies.Select(x => new PickingWorkState(x, byAssembly[x.Id].ToArray(), null, [])).ToArray();
+            .Where(x => x.WarehouseId == warehouseId && (trackedIds.Contains(x.Id)
+                || x.Status == PickingAssemblyStatus.InProgress
+                && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId))))
+            .AsSplitQuery().LoadAsync(ct);
+        var owners = db.PickingAssemblies.Local.Where(x => x.WarehouseId == warehouseId
+            && x.Status == PickingAssemblyStatus.InProgress
+            && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId))).ToArray();
+        var ids = owners.Select(x => x.Id).ToArray();
+        await db.PickingEntries.Where(x => ids.Contains(x.PickingAssemblyId)
+            && skuIds.Contains(x.StockKeepingUnitId)).LoadAsync(ct);
+        var entries = db.PickingEntries.Local.Where(x => ids.Contains(x.PickingAssemblyId)
+            && skuIds.Contains(x.StockKeepingUnitId)).ToLookup(x => x.PickingAssemblyId);
+        return owners.Select(x => new PickingWorkState(x, entries[x.Id].ToArray(), null, [])).ToArray();
     }
 
     public async Task<ReplenishmentTask?> LoadOpenTaskAsync(ICommandExecutionContext context,
-        Guid warehouseId, Guid skuId, CancellationToken ct) =>
-        await Session(context).Db.ReplenishmentTasks.Include(x => x.Contributions).Include(x => x.SourceCycles)
+        Guid warehouseId, Guid skuId, CancellationToken ct)
+    {
+        var db = Session(context).Db;
+        var persisted = await db.ReplenishmentTasks.Include(x => x.Contributions).Include(x => x.SourceCycles)
             .Where(x => x.WarehouseId == warehouseId && x.StockKeepingUnitId == skuId
                 && (x.Status == ReplenishmentTaskStatus.Ordered || x.Status == ReplenishmentTaskStatus.InProgress))
             .AsSplitQuery().SingleOrDefaultAsync(ct);
+        return persisted ?? db.ReplenishmentTasks.Local.SingleOrDefault(x => x.WarehouseId == warehouseId
+            && x.StockKeepingUnitId == skuId
+            && (x.Status == ReplenishmentTaskStatus.Ordered || x.Status == ReplenishmentTaskStatus.InProgress));
+    }
 
     public async Task<OperationResult> AssignNumberAsync(ICommandExecutionContext context,
         ReplenishmentTask task, CancellationToken ct)
     {
         var db = Session(context).Db;
-        if (!await PickingAssemblyStore.AcquireApplicationLockAsync(db, "replenishment-number", ct))
+        if (!await WarehouseScopeLock.AcquireApplicationAsync(db, "replenishment-number", ct))
             return OperationError.Conflict("Не удалось выделить номер Подпитки; повторите создание.");
 
         var candidate = task.OrderedAtUtc.LocalDateTime;
@@ -89,33 +88,43 @@ public sealed partial class ReplenishmentStore : IReplenishmentDispatchStore
         }
     }
 
-    public async Task<ReplenishmentRecheck?> FindNextAsync(DateTimeOffset now, CancellationToken ct)
-    {
-        await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await db.Set<ReplenishmentRecheck>().AsNoTracking()
-            .Where(x => x.ProcessedAtUtc == null && x.AvailableAtUtc <= now)
-            .OrderBy(x => x.AvailableAtUtc).ThenBy(x => x.Id).FirstOrDefaultAsync(ct);
-    }
-
-    public Task<ReplenishmentRecheck?> LoadEventAsync(ICommandExecutionContext context, Guid id, CancellationToken ct) =>
-        Session(context).Db.Set<ReplenishmentRecheck>().SingleOrDefaultAsync(x => x.Id == id, ct);
-
-    public async Task DeferEventAsync(Guid id, DateTimeOffset retryAt, CancellationToken ct)
-    {
-        await using var db = await contextFactory.CreateDbContextAsync(ct);
-        await db.Set<ReplenishmentRecheck>().Where(x => x.Id == id && x.ProcessedAtUtc == null)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(x => x.AvailableAtUtc, retryAt)
-                .SetProperty(x => x.FailedAttempts, x => x.FailedAttempts + 1), ct);
-    }
-
     private async Task LockTaskScopeAsync(CommandExecutionStore.Session session,
-        System.Linq.Expressions.Expression<Func<ReplenishmentTask, bool>> predicate, CancellationToken ct)
+        System.Linq.Expressions.Expression<Func<ReplenishmentTask, bool>> predicate, CancellationToken ct,
+        string? scannedLocationCode = null, Guid? transferId = null)
     {
-        var scope = await session.Db.ReplenishmentTasks.AsNoTracking().Where(predicate)
-            .Select(x => new { x.WarehouseId, x.StockKeepingUnitId }).SingleOrDefaultAsync(ct);
+        await using var discovery = await contextFactory.CreateDbContextAsync(ct);
+        var scope = await discovery.ReplenishmentTasks.AsNoTracking().Where(predicate)
+            .Select(x => new { x.Id, x.WarehouseId, x.StockKeepingUnitId }).SingleOrDefaultAsync(ct);
         if (scope is null)
             return;
-        var locked = await LockSkusAsync(session, scope.WarehouseId, [scope.StockKeepingUnitId], ct);
+        var pairs = await WarehouseScopeLock.AcquireSkusAsync(session, scope.WarehouseId, [scope.StockKeepingUnitId], ct);
+        if (!pairs.IsSuccess)
+            throw new CommandCommitConflictException(pairs.Error!.Message, new TimeoutException());
+
+        var cycles = await discovery.ReplenishmentSourceCycles.AsNoTracking()
+            .Where(x => x.ReplenishmentTaskId == scope.Id && (x.CompletedAtUtc == null
+                || transferId != null && x.Transfers.Any(t => t.Id == transferId)))
+            .Select(x => new { x.Id, x.SourceStorageLocationId }).ToArrayAsync(ct);
+        var locations = cycles.Select(x => x.SourceStorageLocationId).ToList();
+        if (scannedLocationCode is not null)
+        {
+            var scanned = await discovery.StorageLocations.AsNoTracking()
+                .Where(x => x.WarehouseId == scope.WarehouseId && x.Code == scannedLocationCode)
+                .Select(x => (Guid?)x.Id).SingleOrDefaultAsync(ct);
+            if (scanned is Guid id) locations.Add(id);
+        }
+        if (transferId is Guid transfer)
+        {
+            var destination = await discovery.ReplenishmentTransfers.AsNoTracking().Where(x => x.Id == transfer)
+                .Select(x => (Guid?)x.DestinationStorageLocationId).SingleOrDefaultAsync(ct);
+            if (destination is Guid id) locations.Add(id);
+        }
+        var cycleIds = cycles.Select(x => x.Id).ToArray();
+        var waitingOwners = cycleIds.Length == 0 ? [] : await discovery.Set<ReplenishmentCancellationWait>()
+            .Where(x => cycleIds.Contains(x.ReplenishmentSourceCycleId)).Select(x => x.PickingAssemblyId)
+            .Distinct().ToArrayAsync(ct);
+        var locked = await WarehouseScopeLock.AcquireAsync(session, contextFactory, scope.WarehouseId,
+            [scope.StockKeepingUnitId], locations, waitingOwners, ct);
         if (!locked.IsSuccess)
             throw new CommandCommitConflictException(locked.Error!.Message, new TimeoutException());
     }

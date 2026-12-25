@@ -22,6 +22,7 @@
 
             <VerticalStackLayout x:Name="ResultHeader" IsVisible="False" Spacing="3">
                 <Label Style="{StaticResource WorkflowHeading}" x:Name="ResultTitle" />
+                <local:SkuCodeText x:Name="ResultSkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
                 <Label x:Name="QuantityLabel" />
             </VerticalStackLayout>
         </VerticalStackLayout>
@@ -35,7 +36,10 @@
                     <DataTemplate x:DataType="local:StockInformationDisplayRow">
                         <Border Margin="0,0,0,5">
                             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                <Label Text="{Binding Title}" />
+                                <VerticalStackLayout Spacing="2">
+                                    <Label Text="{Binding Title}" />
+                                    <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
+                                </VerticalStackLayout>
                                 <VerticalStackLayout Grid.Column="1" Spacing="4" HorizontalOptions="End">
                                     <Label Text="{Binding Quantity}" FontAttributes="Bold"
                                            HorizontalTextAlignment="End" />

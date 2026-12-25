@@ -16,13 +16,17 @@ public sealed record PickingWorkState(
     PickingAssembly? Assembly, IReadOnlyList<PickingEntry> Entries,
     StorageLocation? Location, IReadOnlyList<PickingCellSku> CellSkus);
 
+public sealed record PickingSelectionReadState(PickingSourceSelection Selection, PickingAssembly Assembly,
+    string? SourceJson);
+
 public sealed record PickingCancellationState(
     PickingAssembly? Assembly, IReadOnlyList<PickingEntry> Entries,
     IReadOnlyList<PickingReservation> ActiveReservations,
     IReadOnlyList<StorageLocationLock> PalletHolds,
     IReadOnlyList<ReplenishmentTask> Replenishments, bool HasPendingReplenishmentCycles = false);
 
-public sealed record PickingStartSelection(PickingAssembly? Requested, PickingAssembly? Next);
+public sealed record PickingStartSelection(PickingAssembly? Requested, PickingAssembly? Next,
+    IReadOnlyList<PickingRouteStockLocation> Locations);
 
 public sealed record PickingRouteStockLocation(StorageLocation Location, PickingRouteLocation Route);
 
@@ -31,6 +35,10 @@ public sealed record PickingStockChangeState(PickingWorkState Work,
 
 public interface IPickingAssemblyStore
 {
+    Task<PickingSourceSelection?> LoadSelectionAsync(ICommandExecutionContext session, Guid selectionId,
+        Guid assemblyId, CancellationToken ct);
+    Task<PickingSelectionReadState?> ReadSelectionAsync(Guid selectionId, Guid assemblyId, Guid requestId,
+        string userId, CancellationToken ct);
     Task<Guid?> FindLinkedAssemblyIdAsync(Guid sourceId, CancellationToken ct);
     Task<PickingAssembly?> ReadAssemblyAsync(Guid assemblyId, CancellationToken ct);
     Task<PickingAssembly?> ReadStartStateAsync(Guid assemblyId, CancellationToken ct);
@@ -53,6 +61,7 @@ public interface IPickingAssemblyStore
     Task<IReadOnlyList<PickingWorkState>> LoadRouteOwnersAsync(ICommandExecutionContext session,
         IReadOnlyCollection<Guid> assemblyIds, Guid skuId, CancellationToken ct);
     void RemoveRouteReservation(ICommandExecutionContext session, PickingRouteReservation reservation);
+    void AdvanceRouteRevision(ICommandExecutionContext session, Guid assemblyId);
     Task<PickingRouteReservation?> FindRouteReservationAsync(ICommandExecutionContext session,
         Guid assemblyId, StockGroupKey group, CancellationToken ct);
     Task<IReadOnlyList<PickingRouteReservation>> LoadOwnRouteReservationsAsync(
@@ -66,7 +75,8 @@ public interface IPickingAssemblyStore
     Task<PickingWorkState> ReadWorkAsync(Guid assemblyId, string? locationCode,
         CancellationToken ct);
     Task<PickingWorkState> LoadWorkAsync(ICommandExecutionContext session,
-        Guid assemblyId, string? locationCode, CancellationToken ct);
+        Guid assemblyId, string? locationCode, CancellationToken ct,
+        IReadOnlyCollection<Guid>? additionalSkuIds = null);
     Task<PickingCancellationState> LoadCancellationAsync(
         ICommandExecutionContext session, Guid assemblyId, CancellationToken ct);
     Task<OperationResult> ReleasePickingHoldAsync(ICommandExecutionContext session,

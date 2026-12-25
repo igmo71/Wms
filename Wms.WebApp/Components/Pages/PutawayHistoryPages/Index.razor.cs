@@ -103,11 +103,4 @@ public partial class Index
 
     private string UserName(string userId) =>
         _userNames.TryGetValue(userId, out var name) ? name : "Пользователь не найден";
-
-    private static string SkuText(ReceivingPutawayHistoryRow row) =>
-        string.IsNullOrWhiteSpace(row.SkuName)
-            ? row.SkuCode ?? row.SkuId.ToString()
-            : string.IsNullOrWhiteSpace(row.SkuCode)
-                ? row.SkuName
-                : $"{row.SkuName} ({row.SkuCode})";
 }

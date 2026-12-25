@@ -43,6 +43,8 @@ public sealed class SetStorageLocationSkuMixing(CommandExecutor executor, IStora
 
             var previous = location.AllowsMultipleSkus;
             location.SetSkuMixing(allowed);
+            if (previous != allowed)
+                session.RegisterWarehouseLocationChange(location.Id);
             var audit = WarehouseAuditEvent.Create(commandType, clock.GetUtcNow(), context.UserId,
                 null, null, null, null, null,
                 JsonSerializer.Serialize(new { AllowsMultipleSkus = previous }),

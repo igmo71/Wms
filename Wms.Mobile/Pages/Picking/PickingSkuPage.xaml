@@ -28,12 +28,107 @@
             <Label x:Name="SnapshotLabel" FontSize="13" IsVisible="False" />
         </VerticalStackLayout>
         <RefreshView x:Name="SkuRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
-            <ScrollView>
-                <VerticalStackLayout Style="{StaticResource WorkflowContent}">
+            <CollectionView x:Name="SkuCards" SelectionMode="None" ItemsUpdatingScrollMode="KeepScrollOffset">
+                <CollectionView.ItemsLayout>
+                    <LinearItemsLayout Orientation="Vertical" ItemSpacing="5" />
+                </CollectionView.ItemsLayout>
+                <CollectionView.EmptyView>
                     <Label x:Name="EmptyShortagesLabel" Text="Недостач нет." IsVisible="False" />
-                    <ContentView x:Name="SkuCards" />
-                </VerticalStackLayout>
-            </ScrollView>
+                </CollectionView.EmptyView>
+                <CollectionView.ItemTemplate>
+                    <DataTemplate x:DataType="local:PickingSkuPlanRow">
+                        <Border BackgroundColor="{Binding BackgroundColor}">
+                            <VerticalStackLayout Spacing="5">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <Grid.GestureRecognizers>
+                                        <TapGestureRecognizer CommandParameter="{Binding SkuId}" Tapped="OnSkuTapped" />
+                                    </Grid.GestureRecognizers>
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="{Binding Name}" FontAttributes="Bold" TextColor="#202124"
+                                               LineBreakMode="WordWrap" />
+                                        <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" TextColor="#505050" />
+                                    </VerticalStackLayout>
+                                    <VerticalStackLayout Grid.Column="1" Spacing="2">
+                                        <Label Text="{Binding PlanText}" TextColor="#202124"
+                                               HorizontalTextAlignment="End" />
+                                        <HorizontalStackLayout HorizontalOptions="End" Spacing="3">
+                                            <Label Text="Резерв" TextColor="#202124" />
+                                            <Image Source="picking_shelf.png" WidthRequest="18" HeightRequest="18"
+                                                   VerticalOptions="Center" IsVisible="{Binding HasStock}"
+                                                   ToolTipProperties.Text="Комплектация" SemanticProperties.Description="Комплектация" />
+                                            <Label Text="{Binding StorageText}" TextColor="#202124" />
+                                            <Image Source="picking_expiry_warning.png" WidthRequest="16" HeightRequest="16"
+                                                   VerticalOptions="Center" IsVisible="{Binding HasExpiredStorageStock}"
+                                                   ToolTipProperties.Text="Есть товар с истёкшим сроком годности"
+                                                   SemanticProperties.Description="Есть товар с истёкшим сроком годности" />
+                                            <Label Text="+" TextColor="#202124" IsVisible="{Binding HasReserveStock}" />
+                                            <Image Source="picking_pallet.png" WidthRequest="18" HeightRequest="18"
+                                                   VerticalOptions="Center" IsVisible="{Binding HasReserveStock}"
+                                                   ToolTipProperties.Text="Хранение" SemanticProperties.Description="Хранение" />
+                                            <Label Text="{Binding ReserveText}" TextColor="#202124"
+                                                   IsVisible="{Binding HasReserveStock}" />
+                                            <Image Source="picking_expiry_warning.png" WidthRequest="16" HeightRequest="16"
+                                                   VerticalOptions="Center" IsVisible="{Binding ShowExpiredReserveStock}"
+                                                   ToolTipProperties.Text="Есть товар с истёкшим сроком годности"
+                                                   SemanticProperties.Description="Есть товар с истёкшим сроком годности" />
+                                        </HorizontalStackLayout>
+                                        <Label Text="{Binding FactText}" TextColor="{Binding FactColor}"
+                                               FontFamily="OpenSansSemibold" HorizontalTextAlignment="End"
+                                               SemanticProperties.Description="{Binding FactDescription}" />
+                                    </VerticalStackLayout>
+                                </Grid>
+                                <Label Text="{Binding StockSummary.FreeStockText}" IsVisible="{Binding StockSummary.HasFreeStock}"
+                                       FontSize="12" TextColor="#202124" HorizontalTextAlignment="End" />
+                                <Label Text="{Binding StockSummary.ShortageText}" IsVisible="{Binding StockSummary.HasShortage}"
+                                       FontSize="12" TextColor="#A12622" HorizontalTextAlignment="End" />
+                                <Label Text="{Binding ReceivingStockText}" IsVisible="{Binding HasReceivingStock}"
+                                       FontSize="12" TextColor="#505050" HorizontalTextAlignment="End" />
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="{Binding FooterColumnSpacing}"
+                                      IsVisible="{Binding HasFooter}">
+                                    <HorizontalStackLayout Spacing="4" VerticalOptions="Start" IsVisible="{Binding HasActions}">
+                                        <Button Style="{StaticResource SkuCardAction}" ImageSource="material_info.png"
+                                                CommandParameter="{Binding SkuId}" Clicked="OnSkuInfoClicked"
+                                                VerticalOptions="Start" IsVisible="{Binding CanViewStock}"
+                                                ToolTipProperties.Text="Остатки SKU по ячейкам"
+                                                SemanticProperties.Description="Остатки SKU по ячейкам" />
+                                        <Button Style="{StaticResource SkuCardAction}" ImageSource="material_move_to_inbox.png"
+                                                CommandParameter="{Binding SkuId}" Clicked="OnReplenishmentClicked"
+                                                VerticalOptions="Start" IsVisible="{Binding Replenishment.IsVisible}"
+                                                BackgroundColor="{Binding Replenishment.BackgroundColor}"
+                                                ToolTipProperties.Text="{Binding Replenishment.Hint}"
+                                                SemanticProperties.Description="{Binding Replenishment.Hint}" />
+                                        <Label FormattedText="{Binding Replenishment.FormattedNumber}"
+                                               IsVisible="{Binding Replenishment.HasNumber}" FontSize="12"
+                                               VerticalOptions="Center" TextColor="#202124" />
+                                    </HorizontalStackLayout>
+                                    <VerticalStackLayout Grid.Column="1" Spacing="4" IsVisible="{Binding HasEntries}"
+                                                         BindableLayout.ItemsSource="{Binding Entries}">
+                                        <BindableLayout.ItemTemplate>
+                                            <DataTemplate x:DataType="local:PickingEntryListRow">
+                                                <Grid ColumnDefinitions="*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="5">
+                                                    <Label Text="{Binding Address}" FontSize="16" TextColor="#202124"
+                                                           VerticalTextAlignment="Center" LineBreakMode="WordWrap" />
+                                                    <Label Grid.Column="1" Text="{Binding QuantityText}" FontSize="16"
+                                                           TextColor="#202124" FontFamily="OpenSansSemibold"
+                                                           VerticalTextAlignment="Center" />
+                                                    <Button Grid.Column="2" Style="{StaticResource SkuCardAction}"
+                                                            ImageSource="material_undo.png" IsVisible="{Binding CanReturn}"
+                                                            CommandParameter="{Binding Id}" Clicked="OnReturnClicked"
+                                                            VerticalOptions="Start"
+                                                            ToolTipProperties.Text="Вернуть в исходную ячейку"
+                                                            SemanticProperties.Description="{Binding ReturnDescription}" />
+                                                    <Label Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding ExpirationText}"
+                                                           IsVisible="{Binding HasExpiration}" FontSize="12" TextColor="#505050" />
+                                                </Grid>
+                                            </DataTemplate>
+                                        </BindableLayout.ItemTemplate>
+                                    </VerticalStackLayout>
+                                </Grid>
+                            </VerticalStackLayout>
+                        </Border>
+                    </DataTemplate>
+                </CollectionView.ItemTemplate>
+            </CollectionView>
         </RefreshView>
         <VerticalStackLayout Grid.Row="2" Style="{StaticResource WorkflowActions}">
             <ActivityIndicator x:Name="ProgressIndicator" HeightRequest="28"

@@ -251,6 +251,9 @@ public static class PostInventoryMovement
                     return completed.Error!;
             }
             context.Stage(movement);
+            context.RegisterWarehouseStockChange(movement.WarehouseId, movement.StockKeepingUnitId);
+            foreach (var locationId in locationIds)
+                context.RegisterWarehouseLocationChange(locationId);
             return movement.Id;
         }
 

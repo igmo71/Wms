@@ -28,6 +28,7 @@ public sealed class CloseAndShipPickingAssembly(
         if (request is null || request.RequestId == Guid.Empty
             || request.PickingAssemblyId == Guid.Empty || request.ExpectedRevision < 0
             || string.IsNullOrWhiteSpace(request.UserId) || request.UserId.Length > 36
+            || !request.HasValidCoverageHash
             || request.ReviewedSourcesById?.Any(x => x.Key == Guid.Empty
                 || string.IsNullOrWhiteSpace(x.Value)) == true)
             return OperationError.Invalid("Укажите сборку, запрос и исполнителя закрытия.");
@@ -58,6 +59,9 @@ public sealed class CloseAndShipPickingAssembly(
         }
         if (assembly.Status != PickingAssemblyStatus.Closed)
             return OperationError.Conflict("Сборка ещё не готова к отгрузке.");
+        var closedReceipt = await receipts.FindReceiptAsync(request.UserId, ClosePickingAssembly.CommandType, request.RequestId, ct);
+        if (closedReceipt is not null && closedReceipt.RequestHash != ClosePickingAssembly.RequestHash(request))
+            return OperationError.Conflict("Этот идентификатор закрытия уже использован с другим решением.");
 
         var documents = new List<ShippingExchangeResult>();
         foreach (var sourceId in assembly.ActiveSources.Select(x => x.ShippingOrderId)
@@ -152,11 +156,13 @@ public sealed class CloseAndShipPickingAssembly(
             .OrderBy(x => x.Key)
             .Select(x => new { ShippingOrderId = x.Key,
                 SourceHash = CommandExecutor.ComputeHash(x.Value) }).ToArray();
-        return CommandExecutor.ComputeHash(JsonSerializer.Serialize(new
+        var payload = JsonSerializer.Serialize(new
         {
             request.PickingAssemblyId, request.ExpectedRevision,
             request.ManagerOverride, Reason = request.DecisionReason?.Trim(),
             Allocations = allocations, Sources = sources
-        }));
+        });
+        var coverage = request.ReviewedCoverageHash is { } reviewed ? $":{reviewed.ToUpperInvariant()}" : "";
+        return CommandExecutor.ComputeHash(payload + coverage);
     }
 }

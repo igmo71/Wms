@@ -9,7 +9,7 @@ public enum ReceivingSkuSearchScope
 }
 
 public sealed record ReceivingSkuCandidate(
-    Guid SkuId, string? Name, string? Code, bool TracksExpirationDate,
+    Guid SkuId, string? Name, string? Code, string? ArticleNumber, bool TracksExpirationDate,
     bool IsInOrder, decimal? CurrentPlanQuantity, decimal? FactQuantity);
 
 public sealed record ReceivingSkuAddState(

@@ -69,7 +69,7 @@ public partial class ReplenishmentQueuePage : ContentPage
         {
             var tasks = await _client.QueueAsync(warehouse.Id);
             TaskRows = tasks.Select(x => new ReplenishmentQueueRow(x.Id, x.Number,
-                string.Join(", ", x.AssemblyNumbers), x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(),
+                string.Join(", ", x.AssemblyNumbers), x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(), x.SkuCode,
                 x.PriorityQueue, x.OrderedQuantity, x.TransferredQuantity, x.RemainingQuantity,
                 x.Status, x.AssigneeDisplayName,
                 string.IsNullOrWhiteSpace(x.RecommendedSourceName)
@@ -107,7 +107,7 @@ public partial class ReplenishmentQueuePage : ContentPage
     }
 }
 
-public sealed record ReplenishmentQueueRow(Guid Id, string Number, string AssemblyNumbers, string SkuName,
+public sealed record ReplenishmentQueueRow(Guid Id, string Number, string AssemblyNumbers, string SkuName, string? SkuCode,
     string Priority, decimal Ordered, decimal Transferred, decimal Remaining,
     MobileReplenishmentTaskStatus Status, string? AssigneeDisplayName,
     string? Source, string? Destination)

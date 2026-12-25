@@ -28,19 +28,31 @@
                                     <VerticalStackLayout Spacing="2">
                                         <Label FormattedText="{Binding Heading}" FontAttributes="Bold"
                                                MaxLines="1" LineBreakMode="TailTruncation" />
-                                        <FlexLayout Wrap="Wrap" IsVisible="{Binding HasDocuments}"
-                                                    BindableLayout.ItemsSource="{Binding Sources}">
+                                        <VerticalStackLayout Spacing="6" IsVisible="{Binding HasDocuments}"
+                                                             BindableLayout.ItemsSource="{Binding Sources}">
                                             <BindableLayout.ItemTemplate>
                                                 <DataTemplate x:DataType="local:PickingAssemblyQueueSourceRow">
-                                                    <HorizontalStackLayout Spacing="4" Margin="0,0,8,0">
+                                                    <Grid ColumnDefinitions="16,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="4">
                                                         <Image Source="{Binding QueueIcon}" WidthRequest="16" HeightRequest="16"
-                                                               VerticalOptions="Center"
+                                                               VerticalOptions="Start"
                                                                SemanticProperties.Description="{Binding QueueText}" />
-                                                        <Label Text="{Binding Number}" FontSize="12" VerticalTextAlignment="Center" />
-                                                    </HorizontalStackLayout>
+                                                        <Label Grid.Column="1" Text="{Binding DocumentLine}" FontSize="12"
+                                                               LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding ReceiverName}"
+                                                               IsVisible="{Binding HasReceiver}" FontSize="12" LineBreakMode="WordWrap" />
+                                                        <Label Grid.Row="2" Grid.Column="1"
+                                                               IsVisible="{Binding HasWarehouseTask}" FontSize="12" LineBreakMode="WordWrap">
+                                                            <Label.FormattedText>
+                                                                <FormattedString>
+                                                                    <Span Text="Задание кладовщику: " FontSize="11" FontAttributes="Bold" />
+                                                                    <Span Text="{Binding Comment}" />
+                                                                </FormattedString>
+                                                            </Label.FormattedText>
+                                                        </Label>
+                                                    </Grid>
                                                 </DataTemplate>
                                             </BindableLayout.ItemTemplate>
-                                        </FlexLayout>
+                                        </VerticalStackLayout>
                                         <Label Text="{Binding WarningText}" TextColor="DarkOrange"
                                                IsVisible="{Binding HasWarning}" FontSize="12" />
                                     </VerticalStackLayout>

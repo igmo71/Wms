@@ -8,6 +8,21 @@ namespace Wms.Data;
 public sealed class PickingAssemblyQueryStore(
     IDbContextFactory<ApplicationDbContext> contextFactory) : IPickingAssemblyQueryStore
 {
+    public async Task<ICommandExecutionSession> OpenReadSessionAsync(CancellationToken ct)
+    {
+        var session = new CommandExecutionStore.Session(await contextFactory.CreateDbContextAsync(ct));
+        try
+        {
+            await session.BeginSerializableAsync(ct);
+            return session;
+        }
+        catch
+        {
+            await session.DisposeAsync();
+            throw;
+        }
+    }
+
     public async Task<IReadOnlyList<PickingAssemblyListItem>> ListForOperatorAsync(
         Guid warehouseId, string userId, CancellationToken ct)
         => await ListAsync(warehouseId, userId, ct);
@@ -34,6 +49,18 @@ public sealed class PickingAssemblyQueryStore(
             .Where(x => assemblyIds.Contains(x.PickingAssemblyId))
             .ToArrayAsync(ct);
         var exchange = targets.ToDictionary(x => (x.PickingAssemblyId, x.ShippingOrderId));
+        if (userId is not null)
+        {
+            assemblies = assemblies.Where(x => x.Status != PickingAssemblyStatus.Closed
+                || x.ActiveSources.Any(link => !exchange.TryGetValue(
+                    (x.Id, link.ShippingOrderId), out var target) || !target.IsConfirmed)).ToArray();
+            if (assemblies.Length == 0)
+                return [];
+        }
+
+        Dictionary<Guid, SourceLabels> sourceLabels = userId is null ? [] : await ReadSourceLabelsAsync(
+            db, assemblies.SelectMany(x => x.ActiveSources)
+                .Select(x => x.ShippingOrderId).Distinct().ToArray(), ct);
         var ids = assemblies.Select(x => x.ResponsibleUserId).Distinct().ToArray();
         var users = await db.Users.AsNoTracking().Where(x => ids.Contains(x.Id))
             .Select(x => new { x.Id, x.DisplayName, x.UserName }).ToArrayAsync(ct);
@@ -44,27 +71,30 @@ public sealed class PickingAssemblyQueryStore(
             .Where(x => warehouseIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
 
-        return assemblies.Where(x => userId is null
-            || x.Status != PickingAssemblyStatus.Closed
-            || x.ActiveSources.Any(link => !exchange.TryGetValue(
-                (x.Id, link.ShippingOrderId), out var target) || !target.IsConfirmed))
-            .Select(x => new PickingAssemblyListItem(
+        return assemblies.Select(x => new PickingAssemblyListItem(
             x.Id, x.Number, x.WarehouseId, x.Status,
             x.OperationalRevision, x.CreatedBy, x.ResponsibleUserId,
             names.GetValueOrDefault(x.ResponsibleUserId, x.ResponsibleUserId),
             x.CreatedAtUtc, x.StartedAtUtc,
-            x.ActiveSources.Select(link => new PickingAssemblyListSource(
-                link.ShippingOrderId, link.ShippingOrder?.Number,
-                link.ShippingOrder?.Queue ?? ShippingOrderQueue.Unknown,
-                link.StartConfirmedAtUtc is not null, link.LastStartError,
-                link.ShippingOrder?.LastSourceCheckError)
+            x.ActiveSources.Select(link =>
+            {
+                var source = link.ShippingOrder;
+                var labels = sourceLabels.GetValueOrDefault(link.ShippingOrderId);
+                var target = exchange.GetValueOrDefault((x.Id, link.ShippingOrderId));
+                return new PickingAssemblyListSource(
+                    link.ShippingOrderId, source?.Number,
+                    source?.Queue ?? ShippingOrderQueue.Unknown,
+                    link.StartConfirmedAtUtc is not null, link.LastStartError,
+                    source?.LastSourceCheckError)
                 {
-                    ExchangeStage = exchange.GetValueOrDefault(
-                        (x.Id, link.ShippingOrderId))?.Stage,
-                    ExchangeError = exchange.GetValueOrDefault(
-                        (x.Id, link.ShippingOrderId))?.LastError
-                }).ToArray())
-            { WarehouseName = warehouseNames.GetValueOrDefault(x.WarehouseId) })
+                    ReceiverName = labels?.ReceiverName,
+                    DeliveryDirection = labels?.DeliveryDirection,
+                    Comment = source?.Comment,
+                    ExchangeStage = target?.Stage,
+                    ExchangeError = target?.LastError
+                };
+            }).ToArray())
+            { WarehouseName = warehouseNames.GetValueOrDefault(x.WarehouseId), RouteRevision = x.RouteRevision })
             .ToArray();
     }
 
@@ -80,7 +110,7 @@ public sealed class PickingAssemblyQueryStore(
             select new
             {
                 assembly.Id, assembly.Number, assembly.WarehouseId, assembly.Status,
-                assembly.OperationalRevision, assembly.CreatedBy, assembly.ResponsibleUserId,
+                assembly.OperationalRevision, assembly.RouteRevision, assembly.CreatedBy, assembly.ResponsibleUserId,
                 assembly.CreatedAtUtc, assembly.FirstStartAttemptAtUtc, assembly.StartedAtUtc,
                 assembly.ClosedAtUtc,
                 DisplayName = user == null ? null : user.DisplayName,
@@ -113,7 +143,7 @@ public sealed class PickingAssemblyQueryStore(
             header.ResponsibleUserId,
             DisplayName(header.DisplayName, header.UserName, header.ResponsibleUserId),
             header.CreatedAtUtc, header.FirstStartAttemptAtUtc, header.StartedAtUtc,
-            header.ClosedAtUtc, sources, plan);
+            header.ClosedAtUtc, sources, plan) { RouteRevision = header.RouteRevision };
     }
 
     public async Task<PickingAssemblyView?> GetAsync(Guid assemblyId, CancellationToken ct)
@@ -135,21 +165,7 @@ public sealed class PickingAssemblyQueryStore(
             .Where(x => x.Id == assembly.WarehouseId)
             .Select(x => x.Name).SingleOrDefaultAsync(ct);
         var sourceIds = assembly.ActiveSources.Select(x => x.ShippingOrderId).ToArray();
-        var receiverNames = await db.ShippingOrders.AsNoTracking()
-            .Where(x => sourceIds.Contains(x.Id))
-            .Select(source => new
-            {
-                source.Id,
-                ReceiverName = source.ReceiverType == PartyType.Partner
-                    ? db.Partners.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
-                    : source.ReceiverType == PartyType.Individual
-                        ? db.Individuals.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
-                        : source.ReceiverType == PartyType.OrganizationalUnit
-                            ? db.OrganizationalUnits.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
-                            : source.ReceiverType == PartyType.Warehouse
-                                ? db.Warehouses.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
-                                : null
-            }).ToDictionaryAsync(x => x.Id, x => x.ReceiverName, ct);
+        var sourceLabels = await ReadSourceLabelsAsync(db, sourceIds, ct);
         var targets = await db.ShippingExchangeTargets.AsNoTracking()
             .Where(x => x.PickingAssemblyId == assemblyId)
             .ToDictionaryAsync(x => x.ShippingOrderId, ct);
@@ -180,7 +196,7 @@ public sealed class PickingAssemblyQueryStore(
                     source?.CurrentSourceJson)
                 {
                     ReceiverId = source?.ReceiverId,
-                    ReceiverName = receiverNames.GetValueOrDefault(link.ShippingOrderId),
+                    ReceiverName = sourceLabels.GetValueOrDefault(link.ShippingOrderId)?.ReceiverName,
                     Queue = source?.Queue,
                     PlannedShippingDate = source?.PlannedShippingDate,
                     ExchangeStage = targets.GetValueOrDefault(link.ShippingOrderId)?.Stage,
@@ -194,27 +210,62 @@ public sealed class PickingAssemblyQueryStore(
             assembly.PlanLines.Select(line => new PickingAssemblyPlanLineView(
                 line.ShippingOrderId, line.StockKeepingUnitId,
                 line.StockKeepingUnit?.Code, line.StockKeepingUnit?.Name,
-                line.Quantity)).ToArray()) { WarehouseName = warehouseName };
+                line.Quantity)).ToArray()) { WarehouseName = warehouseName, RouteRevision = assembly.RouteRevision };
     }
+
+    private static async Task<Dictionary<Guid, SourceLabels>> ReadSourceLabelsAsync(
+        ApplicationDbContext db, Guid[] sourceIds, CancellationToken ct)
+    {
+        if (sourceIds.Length == 0)
+            return [];
+
+        return await db.ShippingOrders.AsNoTracking()
+            .Where(x => sourceIds.Contains(x.Id))
+            .Select(source => new
+            {
+                source.Id,
+                ReceiverName = source.ReceiverType == PartyType.Partner
+                    ? db.Partners.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
+                    : source.ReceiverType == PartyType.Individual
+                        ? db.Individuals.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
+                        : source.ReceiverType == PartyType.OrganizationalUnit
+                            ? db.OrganizationalUnits.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
+                            : source.ReceiverType == PartyType.Warehouse
+                                ? db.Warehouses.Where(x => x.Id == source.ReceiverId).Select(x => x.Name).FirstOrDefault()
+                                : null,
+                DeliveryDirection = source.DeliveryDirection == null ? null : source.DeliveryDirection.Description
+            }).ToDictionaryAsync(x => x.Id, x => new SourceLabels(x.ReceiverName, x.DeliveryDirection), ct);
+    }
+
+    private sealed record SourceLabels(string? ReceiverName, string? DeliveryDirection);
 
     public async Task<PickingReplenishmentReadState?> GetReplenishmentReadStateAsync(
         Guid assemblyId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await (from assembly in db.PickingAssemblies.AsNoTracking()
+        return await ReadReplenishmentStateAsync(db, assemblyId, ct);
+    }
+
+    public Task<PickingReplenishmentReadState?> GetReplenishmentReadStateAsync(ICommandExecutionContext session,
+        Guid assemblyId, CancellationToken ct) =>
+        ReadReplenishmentStateAsync(((CommandExecutionStore.Session)session).Db, assemblyId, ct);
+
+    private static Task<PickingReplenishmentReadState?> ReadReplenishmentStateAsync(ApplicationDbContext db,
+        Guid assemblyId, CancellationToken ct) =>
+        (from assembly in db.PickingAssemblies.AsNoTracking()
                       join closure in db.PickingClosures.AsNoTracking() on assembly.Id equals closure.PickingAssemblyId into closures
                       from closure in closures.DefaultIfEmpty()
                       where assembly.Id == assemblyId
                       select new PickingReplenishmentReadState(assembly.WarehouseId, assembly.Status,
                           assembly.OperationalRevision, assembly.ResponsibleUserId,
                           closure == null ? null : closure.ClosedAtUtc,
-                          closure == null ? null : closure.ShortagesSnapshotJson)).SingleOrDefaultAsync(ct);
-    }
+                          closure == null ? null : closure.ShortagesSnapshotJson)
+                          { RouteRevision = assembly.RouteRevision }).SingleOrDefaultAsync(ct);
 
     public async Task<PickingWorkView?> GetWorkAsync(Guid assemblyId, CancellationToken ct, DateOnly? today = null)
     {
-        await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await GetWorkCoreAsync(db, assemblyId, today ?? DateOnly.FromDateTime(DateTime.Today), ct);
+        await using var session = await OpenReadSessionAsync(ct);
+        return await GetWorkAsync(session, assemblyId, today ?? DateOnly.FromDateTime(DateTime.Today), ct);
     }
 
     public Task<PickingWorkView?> GetWorkAsync(ICommandExecutionContext session, Guid assemblyId,
@@ -230,20 +281,23 @@ public sealed class PickingAssemblyQueryStore(
     private static async Task<PickingWorkView?> GetWorkCoreAsync(ApplicationDbContext db,
         Guid assemblyId, DateOnly today, CancellationToken ct)
     {
-        var assembly = await db.PickingAssemblies.AsNoTracking()
+        var assembly = await db.PickingAssemblies
             .Include(x => x.PlanLines)
             .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
         if (assembly is null) return null;
-        var entries = await db.PickingEntries.AsNoTracking()
-            .Where(x => x.PickingAssemblyId == assemblyId && x.Quantity > 0)
-            .Join(db.StorageLocations.AsNoTracking(), entry => entry.StorageLocationId,
-                location => location.Id,
-                (entry, location) => new PickingWorkEntryView(entry.Id,
-                    entry.StorageLocationId, location.Code, entry.StockKeepingUnitId,
-                    entry.ExpirationDate, entry.Quantity, entry.ConfirmedBy,
-                    entry.ConfirmedAtUtc, location.Zone!.Type == ZoneType.Reserve)
-                { LocationName = location.Name })
-            .ToArrayAsync(ct);
+        await db.PickingEntries.Where(x => x.PickingAssemblyId == assemblyId).LoadAsync(ct);
+        var currentEntries = db.PickingEntries.Local.Where(x => x.PickingAssemblyId == assemblyId
+            && x.Quantity > 0).ToArray();
+        var locationIds = currentEntries.Select(x => x.StorageLocationId).Distinct().ToArray();
+        var entryLocations = await db.StorageLocations.AsNoTracking().Include(x => x.Zone)
+            .Where(x => locationIds.Contains(x.Id)).ToDictionaryAsync(x => x.Id, ct);
+        var entries = currentEntries.Select(entry =>
+        {
+            var location = entryLocations[entry.StorageLocationId];
+            return new PickingWorkEntryView(entry.Id, entry.StorageLocationId, location.Code,
+                entry.StockKeepingUnitId, entry.ExpirationDate, entry.Quantity, entry.ConfirmedBy,
+                entry.ConfirmedAtUtc, location.Zone!.Type == ZoneType.Reserve) { LocationName = location.Name };
+        }).ToArray();
         var picked = entries.GroupBy(x => x.SkuId)
             .ToDictionary(x => x.Key, x => x.Sum(row => row.Quantity));
         var planned = assembly.PlanLines.GroupBy(x => x.StockKeepingUnitId)
@@ -253,14 +307,16 @@ public sealed class PickingAssemblyQueryStore(
             .Include(x => x.BaseUnitOfMeasure)
             .Where(x => skuIds.Contains(x.Id))
             .ToDictionaryAsync(x => x.Id, ct);
-        var receivingStock = await db.InventoryBalances.AsNoTracking()
-            .Where(x => x.WarehouseId == assembly.WarehouseId
-                && skuIds.Contains(x.StockKeepingUnitId)
-                && x.StorageLocation!.Zone!.Type == ZoneType.Receiving
+        var receivingLocations = await db.StorageLocations.AsNoTracking()
+            .Where(x => x.WarehouseId == assembly.WarehouseId && x.Zone!.Type == ZoneType.Receiving)
+            .Select(x => x.Id).ToArrayAsync(ct);
+        await db.InventoryBalances.Where(x => x.WarehouseId == assembly.WarehouseId
+            && skuIds.Contains(x.StockKeepingUnitId) && receivingLocations.Contains(x.StorageLocationId)).LoadAsync(ct);
+        var receivingStock = db.InventoryBalances.Local.Where(x => x.WarehouseId == assembly.WarehouseId
+                && skuIds.Contains(x.StockKeepingUnitId) && receivingLocations.Contains(x.StorageLocationId)
                 && (x.ExpirationDate == null || x.ExpirationDate >= today))
             .GroupBy(x => x.StockKeepingUnitId)
-            .Select(group => new { SkuId = group.Key, Quantity = group.Sum(x => x.Quantity) })
-            .ToDictionaryAsync(x => x.SkuId, x => x.Quantity, ct);
+            .ToDictionary(x => x.Key, x => x.Sum(y => y.Quantity));
         var skus = skuIds.Select(skuId =>
             {
                 knownSkus.TryGetValue(skuId, out var sku);
@@ -277,7 +333,7 @@ public sealed class PickingAssemblyQueryStore(
             .ToArray();
         return new PickingWorkView(assembly.Id, assembly.WarehouseId,
             assembly.Status, assembly.OperationalRevision,
-            assembly.ResponsibleUserId, skus, entries);
+            assembly.ResponsibleUserId, skus, entries) { RouteRevision = assembly.RouteRevision };
     }
 
     public async Task<IReadOnlyList<PickingAllocationView>> GetPostedAllocationsAsync(
@@ -306,14 +362,15 @@ public sealed class PickingAssemblyQueryStore(
             .ToDictionaryAsync(x => x.Id, x => x.Code, ct);
         var skus = await db.StockKeepingUnits.AsNoTracking()
             .Where(x => skuIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.Code, ct);
+            .Select(x => new { x.Id, Name = x.Name ?? x.Code, x.Code })
+            .ToDictionaryAsync(x => x.Id, ct);
         var reservations = await db.PickingReservations.AsNoTracking()
             .Where(x => x.PickingAssemblyId == assemblyId
                 && x.CompletedAtUtc == null && x.Quantity > 0)
             .Select(x => new { x.StorageLocationId, x.StockKeepingUnitId,
                 x.ExpirationDate, x.Quantity }).ToArrayAsync(ct);
         return shortages.Select(x => new PickingShortageView(x.Id,
-            x.StockKeepingUnitId, skus.GetValueOrDefault(x.StockKeepingUnitId),
+            x.StockKeepingUnitId, skus.GetValueOrDefault(x.StockKeepingUnitId)?.Name,
             locations.GetValueOrDefault(x.StorageLocationId, x.StorageLocationId.ToString()),
             x.ExpirationDate, x.ExpectedQuantity, x.FoundQuantity,
             reservations.Where(r => r.StorageLocationId == x.StorageLocationId
@@ -321,7 +378,8 @@ public sealed class PickingAssemblyQueryStore(
                 && r.ExpirationDate == x.ExpirationDate).Sum(r => r.Quantity),
             x.BlockedQuantity, x.Comment, x.ReportedBy, x.ReportedAtUtc,
             x.ResolvedAtUtc, x.ResolvedBy, x.ResolutionReason,
-            x.CorrectionMovementId)).ToArray();
+            x.CorrectionMovementId)
+        { SkuCode = skus.GetValueOrDefault(x.StockKeepingUnitId)?.Code }).ToArray();
     }
 
     public async Task<IReadOnlyList<PickingRouteLocation>> GetRouteLocationsAsync(
@@ -332,18 +390,16 @@ public sealed class PickingAssemblyQueryStore(
         return await ReadRouteLocationsAsync(db, warehouseId, locationIds, ct);
     }
 
+    public Task<IReadOnlyList<PickingRouteLocation>> GetRouteLocationsAsync(ICommandExecutionContext session,
+        Guid warehouseId, IReadOnlyCollection<Guid> locationIds, CancellationToken ct) =>
+        ReadRouteLocationsAsync(((CommandExecutionStore.Session)session).Db, warehouseId, locationIds, ct);
+
     internal static async Task<IReadOnlyList<PickingRouteLocation>> ReadRouteLocationsAsync(
         ApplicationDbContext db, Guid warehouseId, IReadOnlyCollection<Guid> locationIds, CancellationToken ct)
     {
         var ids = locationIds.Distinct().ToArray();
         if (ids.Length == 0) return [];
-        var counts = await db.InventoryBalances.AsNoTracking()
-            .Where(x => x.WarehouseId == warehouseId
-                && ids.Contains(x.StorageLocationId) && x.Quantity > 0)
-            .GroupBy(x => x.StorageLocationId)
-            .Select(group => new { LocationId = group.Key,
-                Count = group.Select(x => x.StockKeepingUnitId).Distinct().Count() })
-            .ToDictionaryAsync(x => x.LocationId, x => x.Count, ct);
+        var counts = await ReadSkuCountsAsync(db, warehouseId, ids, ct);
         var locations = await db.StorageLocations.AsNoTracking()
             .Include(x => x.Zone).Include(x => x.Warehouse)
             .Where(x => x.WarehouseId == warehouseId && ids.Contains(x.Id))
@@ -353,6 +409,23 @@ public sealed class PickingAssemblyQueryStore(
             !x.IsFolder && !x.DeletionMark && x.Zone is { DeletionMark: false }
                 && x.Warehouse is { DeletionMark: false },
             counts.GetValueOrDefault(x.Id)) { Name = x.Name }).ToArray();
+    }
+
+    internal static async Task<Dictionary<Guid, int>> ReadSkuCountsAsync(ApplicationDbContext db,
+        Guid warehouseId, Guid[] ids, CancellationToken ct)
+    {
+        var query = db.InventoryBalances.Where(x => x.WarehouseId == warehouseId
+            && ids.Contains(x.StorageLocationId));
+        if (db.Database.CurrentTransaction is null)
+            return await query.AsNoTracking().Where(x => x.Quantity > 0)
+                .GroupBy(x => x.StorageLocationId)
+                .Select(x => new { Id = x.Key, Count = x.Select(y => y.StockKeepingUnitId).Distinct().Count() })
+                .ToDictionaryAsync(x => x.Id, x => x.Count, ct);
+        await query.LoadAsync(ct);
+        return db.InventoryBalances.Local.Where(x => x.WarehouseId == warehouseId
+                && ids.Contains(x.StorageLocationId) && x.Quantity > 0)
+            .GroupBy(x => x.StorageLocationId)
+            .ToDictionary(x => x.Key, x => x.Select(y => y.StockKeepingUnitId).Distinct().Count());
     }
 
     private static string DisplayName(string? displayName, string? userName, string id) =>

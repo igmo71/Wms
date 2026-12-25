@@ -186,6 +186,7 @@ public sealed class ReplenishmentTask
     {
         var contribution = _contributions.SingleOrDefault(x => x.PickingAssemblyId == assemblyId);
         if (contribution is null || quantity > contribution.RemainingQuantity
+            || transfer.Allocations.Any(x => x.PickingAssemblyId == assemblyId)
             || !_sourceCycles.Any(x => x.Transfers.Contains(transfer)))
             return OperationError.Conflict("Резерв превышает актуальный вклад сборки.");
 
@@ -194,6 +195,14 @@ public sealed class ReplenishmentTask
             return allocated;
         contribution.ReduceTo(contribution.RemainingQuantity - quantity);
         return OperationResult.Success();
+    }
+
+    public OperationResult AllocateSurplus(ReplenishmentTransfer transfer, Guid assemblyId, decimal quantity)
+    {
+        if (Status != ReplenishmentTaskStatus.InProgress
+            || !_sourceCycles.Any(x => x.CompletedAtUtc is null && x.Transfers.Contains(transfer)))
+            return OperationError.Conflict("Шаг Подпитки не принадлежит заданию.");
+        return transfer.Allocate(assemblyId, quantity);
     }
 
     public OperationResult CompleteSource(Guid cycleId, Guid scannedSourceId, string userId, DateTimeOffset now)

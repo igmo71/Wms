@@ -10,8 +10,11 @@
     </ContentView.Resources>
     <VerticalStackLayout Spacing="5">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-            <Label Text="{Binding SkuName}" FontFamily="OpenSansSemibold" LineBreakMode="WordWrap"
-                   FontSize="{DynamicResource CountFontSize}" />
+            <VerticalStackLayout Spacing="2">
+                <Label Text="{Binding SkuName}" FontFamily="OpenSansSemibold" LineBreakMode="WordWrap"
+                       FontSize="{DynamicResource CountFontSize}" />
+                <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
+            </VerticalStackLayout>
             <Label Grid.Column="1" Text="{Binding UnitText}" FontSize="{DynamicResource CountCaptionFontSize}"
                    HorizontalTextAlignment="End" VerticalOptions="Start" />
         </Grid>

@@ -185,7 +185,7 @@ public partial class StockInformationPage : ContentPage
         try
         {
             var page = _services.GetRequiredService<SkuLocationsPage>();
-            page.Show(warehouse.Id, row.SkuId, row.Title, row.Unit);
+            page.Show(warehouse.Id, row.SkuId, row.Title, row.SkuCode, row.Unit);
             await Navigation.PushAsync(page);
         }
         finally
@@ -202,10 +202,12 @@ public partial class StockInformationPage : ContentPage
 
         ResultTitle.Text = isCell
             ? $"Ячейка {Describe(result.Code, result.Name)}"
-            : Describe(result.Name, result.Code);
+            : result.Name;
+        ResultSkuCodeLabel.Code = isCell ? null : result.Code;
         QuantityLabel.Text = isCell ? "Учётный остаток" : $"Учётный остаток · {UnitName(result.Unit)}";
         ResultRows.ItemsSource = result.Rows.Select(row => new StockInformationDisplayRow(
-            isCell ? Describe(row.Name, row.Code) : Describe(row.Code, row.Name),
+            isCell ? row.Name : Describe(row.Code, row.Name),
+            isCell ? row.Code : null,
             isCell ? $"{row.Quantity:0.###}\n{UnitName(row.Unit)}" : $"{row.Quantity:0.###}",
             isCell ? row.Id : Guid.Empty, row.Unit)).ToArray();
         ResultHeader.IsVisible = true;
@@ -254,7 +256,7 @@ public partial class StockInformationPage : ContentPage
     private static string UnitName(string? unit) => string.IsNullOrWhiteSpace(unit) ? "ед. не указана" : unit;
 }
 
-public sealed record StockInformationDisplayRow(string Title, string Quantity, Guid SkuId, string? Unit)
+public sealed record StockInformationDisplayRow(string Title, string? SkuCode, string Quantity, Guid SkuId, string? Unit)
 {
     public bool HasSku => SkuId != Guid.Empty;
 }

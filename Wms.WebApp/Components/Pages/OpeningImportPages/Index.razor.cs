@@ -403,6 +403,9 @@ public partial class Index
         _requestId = Guid.Empty;
     }
 
+    private string? StockSkuCode(Guid? skuId) =>
+        skuId is Guid id ? _stockPlan?.SkuCodes.GetValueOrDefault(id) : null;
+
     private string StockSkuName(OpeningStockRowPlan row) => row.StockKeepingUnitId is Guid id
         ? _stockSkuNames.GetValueOrDefault(id, row.SourceSkuName ?? id.ToString())
         : row.SourceSkuName ?? "—";

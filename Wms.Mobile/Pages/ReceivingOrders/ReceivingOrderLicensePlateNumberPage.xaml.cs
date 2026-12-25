@@ -8,6 +8,8 @@ namespace Wms.Mobile;
 
 public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
 {
+    private const string SearchPrompt = "Введите не менее двух символов.";
+
     private readonly MobileReceivingOrderClient _orders;
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly IServiceProvider _services;
@@ -21,7 +23,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private bool _showMatchedSkus;
     private bool _visible;
     private bool _busy;
+    private bool _searchBusy;
     private bool _closeAfterSave;
+    private int _searchVersion;
     private long _scanGeneration;
 
     public ReceivingOrderLicensePlateNumberPage(MobileReceivingOrderClient orders,
@@ -42,6 +46,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     public void Show(Guid orderId, Guid lpnId, ReceivingOrderReceivingProcess process,
         Guid? selectedSkuId = null)
     {
+        InvalidateSkuSearch();
         _orderId = orderId;
         _lpnId = lpnId;
         _process = process;
@@ -57,21 +62,21 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         if (_selectedSkuId is not Guid skuId || _order is null
             || _busy || _process.HasPendingCommand) return;
-        await OpenSkuLocationsAsync(skuId, SkuNameLabel.Text);
+        await OpenSkuLocationsAsync(skuId, SkuNameLabel.Text, SkuCodeLabel.Code);
     }
 
     private async void OnCandidateInfoClicked(object? sender, EventArgs e)
     {
         if (sender is not Button { CommandParameter: Guid skuId } || _order is null
             || _busy || _process.HasPendingCommand) return;
-        await OpenSkuLocationsAsync(skuId,
-            CandidateRows.FirstOrDefault(x => x.SkuId == skuId)?.Name);
+        var row = CandidateRows.FirstOrDefault(x => x.SkuId == skuId);
+        await OpenSkuLocationsAsync(skuId, row?.Name, row?.SkuCode);
     }
 
-    private async Task OpenSkuLocationsAsync(Guid skuId, string? name)
+    private async Task OpenSkuLocationsAsync(Guid skuId, string? name, string? skuCode)
     {
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_order!.WarehouseId, skuId, name,
+        page.Show(_order!.WarehouseId, skuId, name, skuCode,
             _order.Items.FirstOrDefault(x => x.SkuId == skuId)?.UnitOfMeasure);
         await Navigation.PushAsync(page);
     }
@@ -89,6 +94,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     protected override void OnDisappearing()
     {
         _visible = false;
+        InvalidateSkuSearch();
         Interlocked.Increment(ref _scanGeneration);
         _scanner.ScanReceived -= OnScanReceived;
         CameraScannerView.Stop();
@@ -105,6 +111,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private async Task RefreshAsync()
     {
         if (_busy || _orderId == Guid.Empty) return;
+        InvalidateSkuSearch();
         SetBusy(true);
         try { Apply(await _orders.GetAsync(_orderId)); }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
@@ -137,7 +144,6 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         ScanHintLabel.IsVisible = editable && _selectedSkuId is null;
         ActionsGrid.IsVisible = editable;
         ChoicePanel.IsVisible = editable && _selectedSkuId is null;
-        SkuSearch.IsVisible = ChoicePanel.IsVisible && _catalogSearch;
         if (!_catalogSearch) ShowOrderCandidates();
         ShowSelectedSku();
         UpdateRecovery();
@@ -152,15 +158,16 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             && _order?.IsParticipant == true;
         ClearSkuButton.IsVisible = canEditSku;
         CloseButton.IsVisible = canEditSku;
-        VisibilityControl.IsVisible = ChoicePanel.IsVisible && !_catalogSearch;
-        SearchToggleButton.IsVisible = ChoicePanel.IsVisible;
-        SearchToggleButton.Text = _catalogSearch ? "Закрыть" : "Поиск";
-        SemanticProperties.SetDescription(SearchToggleButton,
-            _catalogSearch ? "Закрыть поиск SKU" : "Поиск SKU во всём справочнике");
-        SemanticProperties.SetDescription(SearchToggleButton, _catalogSearch
-            ? "Закрыть поиск по справочнику" : "Поиск SKU во всём справочнике");
-        Grid.SetColumn(SearchToggleButton, _catalogSearch ? 0 : 1);
-        Grid.SetColumnSpan(SearchToggleButton, _catalogSearch ? 2 : 1);
+        var isOrderSkuList = ChoicePanel.IsVisible && !_catalogSearch;
+        var wasSearchVisible = SearchInput.IsVisible;
+        SearchInput.IsVisible = ChoicePanel.IsVisible && _catalogSearch;
+        if (wasSearchVisible && !SearchInput.IsVisible)
+            InvalidateSkuSearch();
+        VisibilityControl.IsVisible = isOrderSkuList;
+        SearchButton.IsVisible = isOrderSkuList;
+        CloseSearchButton.IsVisible = SearchInput.IsVisible;
+        CancelButton.IsVisible = !SearchInput.IsVisible;
+        Grid.SetColumn(CancelButton, isOrderSkuList ? 1 : 2);
         VisibilityEyeSlash.IsVisible = _showMatchedSkus;
         SemanticProperties.SetDescription(VisibilityButton, _showMatchedSkus
             ? "Скрыть принятые SKU" : "Показать принятые SKU");
@@ -168,7 +175,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
 
         var item = Lpn?.Items.SingleOrDefault(x => x.SkuId == sku.SkuId);
         SkuNameLabel.Text = sku.SkuName ?? sku.SkuCode ?? sku.SkuId.ToString();
-        SkuCodeLabel.Text = sku.SkuCode;
+        SkuCodeLabel.Code = sku.SkuCode;
         PlanLabel.Text = Format(sku.PlanQuantity);
         FactLabel.Text = DocumentStatusSymbols.FactText(sku.PlanQuantity, sku.FactQuantity);
         FactLabel.TextColor = DocumentStatusSymbols.FactColor(sku.PlanQuantity, sku.FactQuantity);
@@ -265,7 +272,6 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         _showMatchedSkus = false;
         SkuSearch.Text = string.Empty;
         ChoicePanel.IsVisible = true;
-        SkuSearch.IsVisible = false;
         ScanHintLabel.IsVisible = true;
         ShowOrderCandidates();
     }
@@ -285,26 +291,35 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         ShowSelectedSku();
     }
 
-    private void OnSearchToggleClicked(object? sender, EventArgs e)
+    private async void OnSearchToggleClicked(object? sender, EventArgs e)
     {
         if (_busy || _process.HasPendingCommand || !ChoicePanel.IsVisible) return;
         _catalogSearch = !_catalogSearch;
         SkuSearch.Text = string.Empty;
-        SkuSearch.IsVisible = _catalogSearch;
         if (_catalogSearch)
-            SetCandidateRows([], "Введите минимум 2 символа для поиска по справочнику.");
+        {
+            SetCandidateRows([], SearchPrompt);
+            ShowSelectedSku();
+            await ContentScroll.ScrollToAsync(0, 0, false);
+            if (_visible && SearchInput.IsVisible)
+                SkuSearch.Focus();
+        }
         else
+        {
+            SkuSearch.Unfocus();
             ShowOrderCandidates();
-        ShowSelectedSku();
+            ShowSelectedSku();
+            await SkuSearch.HideSoftInputAsync(CancellationToken.None);
+        }
     }
 
-    private async void OnSearchClicked(object? sender, EventArgs e) => await SearchAsync();
-
-    private async void OnSkuSearchTextChanged(object? sender, TextChangedEventArgs e)
+    private void OnClearSkuSearchClicked(object? sender, EventArgs e)
     {
-        if (!string.IsNullOrWhiteSpace(e.OldTextValue) && string.IsNullOrWhiteSpace(e.NewTextValue))
-            await SearchAsync();
+        SkuSearch.Text = string.Empty;
+        SkuSearch.Focus();
     }
+
+    private async void OnSkuSearchTextChanged(object? sender, TextChangedEventArgs e) => await SearchAsync();
 
     private void ShowOrderCandidates()
     {
@@ -316,43 +331,86 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             .Select(x => CreateChoiceRow(x.SkuId, x.SkuName, x.SkuCode,
                 x.UnitOfMeasure, x.PlanQuantity, x.FactQuantity, true))
             .ToArray();
-        SetCandidateRows(SortCandidates(rows), current.Length == 0
-            ? "В ордере пока нет SKU."
-            : "Все SKU приняты. Нажмите значок глаза, чтобы показать их.");
+        var message = rows.Length > 0 ? string.Empty
+            : current.Length == 0 ? "В ордере пока нет SKU."
+            : "Все SKU приняты. Нажмите значок глаза, чтобы показать их.";
+        SetCandidateRows(SortCandidates(rows), message);
     }
 
     private async Task SearchAsync()
     {
-        if (!_catalogSearch || _busy || _process.HasPendingCommand || _order?.IsParticipant != true
-            || Lpn?.Status != MobileLicensePlateNumberStatus.Open) return;
-        if (SkuSearch.Text?.Trim().Length is null or < 2)
-        {
-            SetCandidateRows([], "Введите минимум 2 символа для поиска по справочнику.");
+        if (_busy || !CanSearchSkus)
             return;
-        }
-        SetBusy(true);
+
+        var searchVersion = ++_searchVersion;
+        SetSearchBusy(false);
+        var query = SkuSearch.Text?.Trim() ?? string.Empty;
+        SetCandidateRows([], query.Length < 2 ? SearchPrompt : string.Empty);
+        if (query.Length < 2)
+            return;
+
         try
         {
-            var results = await _orders.SearchSkuAsync(_orderId, SkuSearch.Text);
-            var rows = results.Select(x =>
+            await Task.Delay(300);
+            if (!IsCurrentSearch(searchVersion))
+                return;
+
+            SetSearchBusy(true);
+            var results = await _orders.SearchSkuAsync(_orderId, query);
+            if (!IsCurrentSearch(searchVersion))
+                return;
+
+            var rows = results.Take(MobileSkuSearchLimits.VisibleResultCount).Select(x =>
             {
                 var orderItem = _order?.Items.FirstOrDefault(item => item.SkuId == x.SkuId);
                 return CreateChoiceRow(x.SkuId, x.Name, x.Code,
-                    orderItem?.UnitOfMeasure, x.CurrentPlanQuantity, x.FactQuantity, x.IsInOrder);
+                    orderItem?.UnitOfMeasure, x.CurrentPlanQuantity, x.FactQuantity, x.IsInOrder,
+                    x.ArticleNumber);
             });
-            SetCandidateRows(SortCandidates(rows), "SKU не найдены.");
+            var message = results.Count switch
+            {
+                0 => "SKU не найдены.",
+                > MobileSkuSearchLimits.VisibleResultCount =>
+                    $"Найдено более {MobileSkuSearchLimits.VisibleResultCount} товаров. Уточните запрос",
+                _ => string.Empty
+            };
+            SetCandidateRows(SortCandidates(rows), message);
         }
-        catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
-        catch (HttpRequestException) { ErrorLabel.Text = "Не удалось найти SKU."; }
-        finally { SetBusy(false); await UpdateCameraAsync(); }
+        catch (MobileApiException ex)
+        {
+            if (IsCurrentSearch(searchVersion))
+                SetCandidateRows([], ex.Message);
+        }
+        catch (HttpRequestException)
+        {
+            if (IsCurrentSearch(searchVersion))
+                SetCandidateRows([], "Не удалось найти SKU.");
+        }
+        finally
+        {
+            if (searchVersion == _searchVersion)
+                SetSearchBusy(false);
+        }
     }
 
-    private void SetCandidateRows(IReadOnlyList<ReceivingSkuChoiceRow> rows, string emptyMessage)
+    private bool CanSearchSkus => _visible && _catalogSearch && ChoicePanel.IsVisible
+        && !_process.HasPendingCommand && _order?.IsParticipant == true
+        && Lpn?.Status == MobileLicensePlateNumberStatus.Open;
+
+    private bool IsCurrentSearch(int searchVersion) => searchVersion == _searchVersion && CanSearchSkus;
+
+    private void InvalidateSkuSearch()
+    {
+        _searchVersion++;
+        SetSearchBusy(false);
+    }
+
+    private void SetCandidateRows(IReadOnlyList<ReceivingSkuChoiceRow> rows, string message)
     {
         CandidateRows = rows;
         OnPropertyChanged(nameof(CandidateRows));
-        CandidateHintLabel.Text = rows.Count == 0 ? emptyMessage : string.Empty;
-        CandidateHintLabel.IsVisible = rows.Count == 0;
+        CandidateHintLabel.Text = message;
+        CandidateHintLabel.IsVisible = message.Length > 0;
     }
 
     private static ReceivingSkuChoiceRow[] SortCandidates(IEnumerable<ReceivingSkuChoiceRow> rows) =>
@@ -363,19 +421,21 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             .ToArray();
 
     private static ReceivingSkuChoiceRow CreateChoiceRow(Guid skuId, string? skuName,
-        string? skuCode, string? unitOfMeasure, decimal? plan, decimal? fact, bool inOrder)
+        string? skuCode, string? unitOfMeasure, decimal? plan, decimal? fact, bool inOrder,
+        string? articleNumber = null)
     {
         var name = !string.IsNullOrWhiteSpace(skuName) ? skuName
             : !string.IsNullOrWhiteSpace(skuCode) ? skuCode : skuId.ToString();
+        var hasArticle = !string.IsNullOrWhiteSpace(articleNumber);
         var details = string.Join(" · ", new[]
         {
-            skuCode == name ? null : skuCode,
+            hasArticle ? $"Артикул: {articleNumber}" : null,
             inOrder ? null : "Вне плана"
         }.Where(part => !string.IsNullOrWhiteSpace(part)));
         var unit = inOrder && !string.IsNullOrWhiteSpace(unitOfMeasure)
             ? $" {unitOfMeasure}" : string.Empty;
         var currentPlan = inOrder ? plan : null;
-        return new ReceivingSkuChoiceRow(skuId, name, details,
+        return new ReceivingSkuChoiceRow(skuId, name, skuCode, details,
             $"{Format(currentPlan)}{unit}", DocumentStatusSymbols.FactText(currentPlan, fact),
             DocumentStatusSymbols.FactDescription(currentPlan, fact),
             DocumentStatusSymbols.FactColor(currentPlan, fact), inOrder,
@@ -611,7 +671,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         CloseButton.IsEnabled = canEdit;
         CancelButton.IsEnabled = canEdit;
         VisibilityButton.IsEnabled = canEdit;
-        SearchToggleButton.IsEnabled = canEdit;
+        SearchButton.IsEnabled = canEdit;
+        CloseSearchButton.IsEnabled = canEdit;
+        ClearSearchButton.IsEnabled = canEdit;
         SkuSearch.IsEnabled = canEdit;
         QuantityEntry.IsEnabled = canEdit;
         ExpirationPicker.IsEnabled = canEdit;
@@ -629,9 +691,20 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
-        ProgressIndicator.IsRunning = busy;
-        ProgressIndicator.IsVisible = busy;
+        UpdateProgressIndicator();
         UpdateRecovery();
+    }
+
+    private void SetSearchBusy(bool busy)
+    {
+        _searchBusy = busy;
+        UpdateProgressIndicator();
+    }
+
+    private void UpdateProgressIndicator()
+    {
+        ProgressIndicator.IsRunning = _busy || _searchBusy;
+        ProgressIndicator.IsVisible = ProgressIndicator.IsRunning;
     }
 
     private async Task UpdateCameraAsync()
@@ -705,7 +778,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     }
 }
 
-public sealed record ReceivingSkuChoiceRow(Guid SkuId, string Name, string Details,
+public sealed record ReceivingSkuChoiceRow(Guid SkuId, string Name, string? SkuCode, string Details,
     string PlanText, string FactText, string FactDescription, Color FactColor, bool IsInOrder,
     bool IsUnchecked, bool IsMatched, bool IsDifferent)
 {

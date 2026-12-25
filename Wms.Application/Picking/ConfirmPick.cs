@@ -1,19 +1,18 @@
+using Wms.Application.WarehouseEvents;
 using System.Text.Json;
 using System.Globalization;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
-using Wms.Application.Replenishment;
 using Wms.Common;
 using Wms.Domain;
-using Wms.Domain.Enums;
 
 namespace Wms.Application.Picking;
 
 public sealed record ConfirmPickRequest(Guid RequestId, Guid PickingAssemblyId,
     long ExpectedRevision, string ScannedLocationCode, Guid StockKeepingUnitId,
     DateOnly? ExpirationDate, decimal Quantity, string UserId,
-    Guid? ScannedSkuId = null);
+    Guid? ScannedSkuId = null, Guid SelectionId = default);
 
 public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore assemblies,
     IStockAvailabilityStore stock, IStockReservationStore reservations,
@@ -26,12 +25,12 @@ public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore 
         CancellationToken ct = default)
     {
         if (request is null || request.RequestId == Guid.Empty
-            || request.PickingAssemblyId == Guid.Empty
+            || request.PickingAssemblyId == Guid.Empty || request.SelectionId == Guid.Empty
             || request.StockKeepingUnitId == Guid.Empty || request.ExpectedRevision < 0
             || !WarehouseQuantity.IsPositive(request.Quantity)
             || string.IsNullOrWhiteSpace(request.UserId))
             return Task.FromResult<OperationResult<Guid>>(
-                OperationError.Invalid("Для Отбора нужны сборка, ячейка, SKU и положительное количество."));
+                OperationError.Invalid("Для Отбора нужен сохранённый выбор ячейки и положительное количество."));
         var normalized = StorageLocationAddress.Normalize(request.ScannedLocationCode);
         if (!normalized.IsSuccess)
             return Task.FromResult<OperationResult<Guid>>(normalized.Error!);
@@ -39,7 +38,7 @@ public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore 
         var hash = CommandExecutor.ComputeHash(
             $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:{code}:" +
             $"{request.StockKeepingUnitId:N}:{request.ExpirationDate:yyyy-MM-dd}:" +
-            $"{request.Quantity.ToString(CultureInfo.InvariantCulture)}:{request.ScannedSkuId:N}");
+            $"{request.Quantity.ToString(CultureInfo.InvariantCulture)}:{request.ScannedSkuId:N}:{request.SelectionId:N}");
         return executor.ExecuteAsync(CommandType, request.RequestId, hash, request.UserId,
             async (session, token) =>
             {
@@ -52,31 +51,22 @@ public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore 
                 var state = stockChange.Work;
                 var assembly = state.Assembly;
                 if (assembly is null) return OperationError.NotFound("Сборка WMS не найдена.");
-                var changed = assembly.RecordPhysicalWork(request.UserId,
-                    request.ExpectedRevision);
-                if (!changed.IsSuccess) return changed.Error!;
+                var selection = await assemblies.LoadSelectionAsync(session, request.SelectionId, assembly.Id, token);
                 var availability = await stock.ReadPickingSkuAsync(session, assembly.WarehouseId,
                     request.StockKeepingUnitId, token);
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-                var checkedSource = PickingSourceRules.Check(state,
-                    request.StockKeepingUnitId, code, request.ScannedSkuId,
-                    request.ExpirationDate, true, availability, today);
+                var checkedSource = PickingSourceRules.CheckSelection(state, selection, request.UserId,
+                    request.ExpectedRevision, request.StockKeepingUnitId, code, request.ScannedSkuId,
+                    request.ExpirationDate, availability, today);
                 if (!checkedSource.IsSuccess) return checkedSource.Error!;
                 var source = checkedSource.Value!;
-                if (request.Quantity > source.MaximumQuantity)
-                    return OperationError.Conflict($"В выбранной ячейке и группе срока сейчас можно отобрать до {source.MaximumQuantity:0.###}.");
-                if (request.Quantity < source.SuggestedQuantity)
-                    return OperationError.Conflict("Для меньшего количества подтвердите недостачу в ячейке.");
-                if (state.Location!.Zone!.Type == ZoneType.Reserve)
-                {
-                    var hold = state.Location.ActiveLock;
-                    if (hold is null || hold.OwnerType != StorageLocationLockOwnerType.PickingAssembly
-                        || hold.OwnerId != assembly.Id)
-                        return OperationError.Conflict("Сначала просканируйте и удержите весь поддон Хранения.");
-                    if (request.Quantity != source.AvailableQuantity)
-                        return OperationError.Conflict("С поддона нужно подтвердить всю группу срока.");
-                }
+                if (request.Quantity != selection!.SelectedQuantity)
+                    return OperationError.Conflict("Подтвердите выбранное количество или оформите недостачу.");
+                var changed = assembly.RecordPhysicalWork(request.UserId, request.ExpectedRevision);
+                if (!changed.IsSuccess) return changed.Error!;
                 var now = clock.GetUtcNow();
+                var finished = selection.Consume(now);
+                if (!finished.IsSuccess) return finished.Error!;
                 var entry = PickingEntry.Create(assembly.Id, assembly.WarehouseId,
                     source.StorageLocationId, request.StockKeepingUnitId,
                     request.ExpirationDate, request.Quantity, request.UserId, now);
@@ -92,16 +82,12 @@ public sealed class ConfirmPick(CommandExecutor executor, IPickingAssemblyStore 
                     reservation.Value!, token);
                 if (!reserved.IsSuccess) return reserved.Error!;
                 session.Stage(entry.Value!);
-                var entries = state.Entries.Append(entry.Value!).ToArray();
-                var replacement = await routeStock.ReplaceAsync(session, state with { Entries = entries },
-                    stockChange.Locations, request.StockKeepingUnitId, consumed.Value, today, token);
-                if (!replacement.IsSuccess) return replacement.Error!;
-                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId, [request.StockKeepingUnitId],
-                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
+                WarehouseEventPublisher.RecordStockChanged(session, assembly.WarehouseId, [request.StockKeepingUnitId],
+                    CommandType, assembly.Id, now);
                 var audit = WarehouseAuditEvent.Create("picking.pick.confirmed",
                     now, request.UserId, null, null, null,
                     request.StockKeepingUnitId, null, null,
-                    JsonSerializer.Serialize(new { EntryId = entry.Value!.Id,
+                    JsonSerializer.Serialize(new { EntryId = entry.Value!.Id, request.SelectionId,
                         source.StorageLocationId, request.ExpirationDate, request.Quantity }),
                     commandUserId: request.UserId, commandType: CommandType,
                     requestId: request.RequestId, pickingAssemblyId: assembly.Id);

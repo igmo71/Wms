@@ -302,9 +302,10 @@
 
                 <MudText Typo="Typo.subtitle2">Итоги по SKU и назначению зоны (@_stockPlan.Totals.Count)</MudText>
                 <MudTable T="OpeningStockTotal" Items="VisibleStockTotals" Dense="true" Elevation="0">
-                    <HeaderContent><MudTh>SKU</MudTh><MudTh>Зона</MudTh><MudTh>Строк</MudTh><MudTh>Количество со знаком</MudTh></HeaderContent>
+                    <HeaderContent><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Зона</MudTh><MudTh>Строк</MudTh><MudTh>Количество со знаком</MudTh></HeaderContent>
                     <RowTemplate>
                         <MudTd>@context.SkuName</MudTd>
+                        <MudTd DataLabel="Код SKU">@(StockSkuCode(context.StockKeepingUnitId) ?? "—")</MudTd>
                         <MudTd>@PurposeName(context.Purpose)</MudTd>
                         <MudTd>@context.Rows</MudTd>
                         <MudTd>@context.SignedQuantity.ToString("+0.###;-0.###;0")</MudTd>
@@ -318,11 +319,12 @@
 
                 <MudText Typo="Typo.subtitle2">Строки с товаром и решениями (@_stockRows.Count)</MudText>
                 <MudTable T="OpeningStockRowPlan" Items="VisibleStockRows" Dense="true" Elevation="0">
-                    <HeaderContent><MudTh>Строка</MudTh><MudTh>Адрес</MudTh><MudTh>SKU</MudTh><MudTh>Количество</MudTh><MudTh>Дата</MudTh><MudTh>Решение</MudTh></HeaderContent>
+                    <HeaderContent><MudTh>Строка</MudTh><MudTh>Адрес</MudTh><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Количество</MudTh><MudTh>Дата</MudTh><MudTh>Решение</MudTh></HeaderContent>
                     <RowTemplate>
                         <MudTd>@context.RowNumber</MudTd>
                         <MudTd>@context.SourceAddress</MudTd>
                         <MudTd>@StockSkuName(context)</MudTd>
+                        <MudTd DataLabel="Код SKU">@(StockSkuCode(context.StockKeepingUnitId) ?? "—")</MudTd>
                         <MudTd>@(context.Quantity?.ToString("+0.###;-0.###;0") ?? "—") @context.SourceUnitOfMeasure</MudTd>
                         <MudTd>@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Неизвестна")</MudTd>
                         <MudTd>@OutcomeName(context.Outcome) @context.Reason</MudTd>

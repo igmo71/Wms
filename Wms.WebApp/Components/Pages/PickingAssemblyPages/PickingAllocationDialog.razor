@@ -8,6 +8,10 @@
             @foreach (var group in _rows.GroupBy(x => x.SkuId))
             {
                 <MudText Typo="Typo.subtitle1"><span class="sku-name">@group.First().SkuName</span> — отобрано @group.First().Fact.ToString("0.###")</MudText>
+                @if (group.First().SkuCode is { Length: > 0 } skuCode)
+                {
+                    <MudText Typo="Typo.caption">Код: @skuCode</MudText>
+                }
                 <MudTable T="AllocationRow" Items="group" Dense="true" Elevation="0">
                     <HeaderContent><MudTh>РО 1С</MudTh><MudTh>План WMS</MudTh><MudTh>Выделить</MudTh></HeaderContent>
                     <RowTemplate>

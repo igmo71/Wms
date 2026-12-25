@@ -28,6 +28,12 @@ public static class MobileDiagnosticHeaders
     public const string ServerDurationMilliseconds = "X-Wms-Server-Duration-Ms";
 }
 
+public static class MobileSkuSearchLimits
+{
+    public const int VisibleResultCount = 30;
+    public const int FetchCount = VisibleResultCount + 1;
+}
+
 public static class MobileProblemCodes
 {
     public const string InvalidCommand = "invalid_command";

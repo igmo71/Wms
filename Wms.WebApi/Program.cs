@@ -35,7 +35,7 @@ public class Program
 
         // The shared EF context lives in Wms.Infrastructure; new use cases use this registration.
         builder.Services.AddApplicationDbContext(builder.Configuration);
-        builder.Services.AddHostedService<ReplenishmentBackgroundService>();
+        builder.Services.AddHostedService<WarehouseEventBackgroundService>();
 
         builder.Services.AddIdentityCore<ApplicationUser>(options =>
         {

@@ -37,13 +37,17 @@ BEGIN TRY
     DELETE FROM [dbo].[PickingReplenishmentResults];
     DELETE FROM [dbo].[ReplenishmentSourceCycles];
     DELETE FROM [dbo].[ReplenishmentTasks];
-    DELETE FROM [dbo].[ReplenishmentRechecks];
+    DELETE FROM [dbo].[WarehouseEventProcessing];
+    DELETE FROM [dbo].[WarehouseEvents];
+    DELETE FROM [dbo].[WarehouseEventCalendars];
     DELETE FROM [dbo].[PickingEntries];
     DELETE FROM [dbo].[PickingClosures];
     DELETE FROM [dbo].[PickingAllocations];
     DELETE FROM [dbo].[ShippingExchangeTargets];
     DELETE FROM [dbo].[PickingAssemblyPlanLines];
     DELETE FROM [dbo].[PickingAssemblySourceLinks];
+    UPDATE [dbo].[PickingAssemblies] SET [ActiveSelectionId] = NULL WHERE [ActiveSelectionId] IS NOT NULL;
+    DELETE FROM [dbo].[PickingSourceSelections];
     DELETE FROM [dbo].[PickingAssemblies];
 
     -- История размещения ссылается на LPN, его строки и складские движения.

@@ -971,6 +971,10 @@ namespace Wms.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("ActiveSelectionId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTimeOffset?>("CancelledAtUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -1006,6 +1010,10 @@ namespace Wms.Data.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("nvarchar(36)");
 
+                    b.Property<long>("RouteRevision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint");
+
                     b.Property<Guid?>("StartLeaseId")
                         .HasColumnType("uniqueidentifier");
 
@@ -1022,6 +1030,8 @@ namespace Wms.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ActiveSelectionId");
 
                     b.HasIndex("Number")
                         .IsUnique();
@@ -1383,6 +1393,60 @@ namespace Wms.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Wms.Domain.PickingSourceSelection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("ConsumedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("ExpectedPhysicalQuantity")
+                        .HasPrecision(15, 3)
+                        .HasColumnType("decimal(15,3)");
+
+                    b.Property<DateOnly?>("ExpirationDate")
+                        .HasColumnType("date");
+
+                    b.Property<long>("OperationalRevision")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("PickingAssemblyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("SelectedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<decimal>("SelectedQuantity")
+                        .HasPrecision(15, 3)
+                        .HasColumnType("decimal(15,3)");
+
+                    b.Property<Guid>("StockKeepingUnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("StorageLocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PickingAssemblyId");
+
+                    b.HasIndex("StockKeepingUnitId");
+
+                    b.HasIndex("StorageLocationId");
+
+                    b.ToTable("PickingSourceSelections", t =>
+                        {
+                            t.HasCheckConstraint("CK_PickingSourceSelections_Quantity", "[SelectedQuantity] > 0 AND [ExpectedPhysicalQuantity] >= 0 AND [OperationalRevision] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Wms.Domain.ReceivingCycle", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1739,58 +1803,6 @@ namespace Wms.Data.Migrations
                         {
                             t.HasCheckConstraint("CK_ReplenishmentContributions_Quantity", "[OrderedQuantity] >= 0 AND [RemainingQuantity] >= 0 AND [RemainingQuantity] <= [OrderedQuantity]");
                         });
-                });
-
-            modelBuilder.Entity("Wms.Domain.ReplenishmentRecheck", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<DateTimeOffset>("AvailableAtUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("CommandUserId")
-                        .IsRequired()
-                        .HasMaxLength(36)
-                        .HasColumnType("nvarchar(36)");
-
-                    b.Property<DateTimeOffset>("CreatedAtUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<string>("Fact")
-                        .IsRequired()
-                        .HasMaxLength(80)
-                        .HasColumnType("nvarchar(80)");
-
-                    b.Property<int>("FailedAttempts")
-                        .HasColumnType("int");
-
-                    b.Property<DateTimeOffset?>("ProcessedAtUtc")
-                        .HasColumnType("datetimeoffset");
-
-                    b.Property<Guid>("RequestId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("ResourceId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("StockKeepingUnitId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.Property<Guid>("WarehouseId")
-                        .HasColumnType("uniqueidentifier");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("AvailableAtUtc", "Id")
-                        .HasFilter("[ProcessedAtUtc] IS NULL");
-
-                    b.HasIndex("Fact", "CommandUserId", "RequestId", "WarehouseId", "StockKeepingUnitId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_ReplenishmentRechecks_Fact");
-
-                    b.ToTable("ReplenishmentRechecks", (string)null);
                 });
 
             modelBuilder.Entity("Wms.Domain.ReplenishmentSourceCycle", b =>
@@ -2627,6 +2639,113 @@ namespace Wms.Data.Migrations
                     b.ToTable("WarehouseAuditEvents");
                 });
 
+            modelBuilder.Entity("Wms.Domain.WarehouseEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("OccurredAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ResourceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceCommandType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("SourceRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SourceUserId")
+                        .IsRequired()
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<Guid?>("StockKeepingUnitId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("WarehouseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventType", "SourceCommandType", "SourceUserId", "SourceRequestId", "WarehouseId", "StockKeepingUnitId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_WarehouseEvents_Fact");
+
+                    b.ToTable("WarehouseEvents", (string)null);
+                });
+
+            modelBuilder.Entity("Wms.Domain.WarehouseEventCalendar", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(32)
+                        .HasColumnType("nvarchar(32)");
+
+                    b.Property<DateOnly>("LastLocalDate")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("WarehouseEventCalendars", (string)null);
+                });
+
+            modelBuilder.Entity("Wms.Domain.WarehouseEventProcessing", b =>
+                {
+                    b.Property<Guid>("WarehouseEventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("HandlerKey")
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<DateTimeOffset>("AvailableAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("FailedAttempts")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1024)
+                        .HasColumnType("nvarchar(1024)");
+
+                    b.Property<DateTimeOffset?>("ProcessedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("WarehouseEventId", "HandlerKey")
+                        .HasName("PK_WarehouseEventProcessing");
+
+                    b.HasIndex("WarehouseEventId", "ProcessedAtUtc");
+
+                    b.HasIndex("AvailableAtUtc", "WarehouseEventId", "HandlerKey")
+                        .HasFilter("[ProcessedAtUtc] IS NULL");
+
+                    b.ToTable("WarehouseEventProcessing", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WarehouseEventProcessing_FailedAttempts", "[FailedAttempts] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Wms.Domain.WarehouseOpeningImport", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3257,6 +3376,11 @@ namespace Wms.Data.Migrations
 
             modelBuilder.Entity("Wms.Domain.PickingAssembly", b =>
                 {
+                    b.HasOne("Wms.Domain.PickingSourceSelection", null)
+                        .WithMany()
+                        .HasForeignKey("ActiveSelectionId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("Wms.Domain.Warehouse", "Warehouse")
                         .WithMany()
                         .HasForeignKey("WarehouseId")
@@ -3417,6 +3541,27 @@ namespace Wms.Data.Migrations
                     b.HasOne("Wms.Domain.Warehouse", null)
                         .WithMany()
                         .HasForeignKey("WarehouseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Wms.Domain.PickingSourceSelection", b =>
+                {
+                    b.HasOne("Wms.Domain.PickingAssembly", null)
+                        .WithMany()
+                        .HasForeignKey("PickingAssemblyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.StockKeepingUnit", null)
+                        .WithMany()
+                        .HasForeignKey("StockKeepingUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Wms.Domain.StorageLocation", null)
+                        .WithMany()
+                        .HasForeignKey("StorageLocationId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -3953,6 +4098,17 @@ namespace Wms.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("Wms.Domain.WarehouseEventProcessing", b =>
+                {
+                    b.HasOne("Wms.Domain.WarehouseEvent", "WarehouseEvent")
+                        .WithMany("Processings")
+                        .HasForeignKey("WarehouseEventId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("WarehouseEvent");
+                });
+
             modelBuilder.Entity("Wms.Domain.WarehouseOpeningImport", b =>
                 {
                     b.HasOne("Wms.Domain.Warehouse", "Warehouse")
@@ -4077,6 +4233,11 @@ namespace Wms.Data.Migrations
                     b.Navigation("StorageLocations");
 
                     b.Navigation("Zones");
+                });
+
+            modelBuilder.Entity("Wms.Domain.WarehouseEvent", b =>
+                {
+                    b.Navigation("Processings");
                 });
 
             modelBuilder.Entity("Wms.Domain.Zone", b =>

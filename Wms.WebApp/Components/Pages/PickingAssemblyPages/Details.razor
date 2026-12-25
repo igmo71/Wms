@@ -105,6 +105,33 @@ else
                 {
                     <MudAlert Severity="Severity.Success">Расхождений нет.</MudAlert>
                 }
+                @if (_check.CoverageRows.Count > 0)
+                {
+                    <MudSimpleTable Dense="true">
+                        <thead>
+                            <tr>
+                                <th>SKU</th>
+                                <th>Код SKU</th>
+                                <th class="text-right">Осталось по плану</th>
+                                <th class="text-right">Можно отобрать</th>
+                                <th class="text-right">Недостача</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var row in _check.CoverageRows)
+                            {
+                                var sku = _work?.Skus.FirstOrDefault(x => x.SkuId == row.StockKeepingUnitId);
+                                <tr>
+                                    <td>@(sku?.Name ?? sku?.Code ?? row.StockKeepingUnitId.ToString()) @sku?.Unit</td>
+                                    <td>@(sku?.Code ?? "—")</td>
+                                    <td class="text-right">@row.RemainingQuantity.ToString("0.###")</td>
+                                    <td class="text-right">@row.PickableQuantity.ToString("0.###")</td>
+                                    <td class="text-right">@row.ShortageQuantity.ToString("0.###")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                }
                 @if (_check.CanManagerClose)
                 {
                     <MudTextField T="string" @bind-Value="_closeReason" Label="Причина решения руководителя"
@@ -123,11 +150,11 @@ else
             }
             <MudTable T="PickingWorkSkuView" Items="_work?.Skus ?? []" Dense="true"
                       Elevation="0" Breakpoint="Breakpoint.None" RowStyleFunc="WorkRowStyle">
-                <HeaderContent><MudTh></MudTh><MudTh></MudTh><MudTh>SKU</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh><MudTh>Ед.</MudTh></HeaderContent>
+                <HeaderContent><MudTh></MudTh><MudTh></MudTh><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh><MudTh>Ед.</MudTh></HeaderContent>
                 <RowTemplate>
                     <MudTd>
                         <SkuInfoButton WarehouseId="_assembly.WarehouseId" SkuId="context.SkuId"
-                                       SkuName="@(context.Name ?? context.Code)" Unit="@context.Unit" />
+                                       SkuName="@(context.Name ?? context.Code)" SkuCode="@context.Code" Unit="@context.Unit" />
                     </MudTd>
                     <MudTd>
                         @if (context.ConfirmedQuantity > 0)
@@ -139,6 +166,7 @@ else
                         }
                     </MudTd>
                     <MudTd><span class="sku-name">@(context.Name ?? context.Code ?? context.SkuId.ToString())</span></MudTd>
+                    <MudTd DataLabel="Код SKU">@(context.Code ?? "—")</MudTd>
                     <MudTd>@context.PlannedQuantity.ToString("0.###")</MudTd>
                     <MudTd>@context.ConfirmedQuantity.ToString("0.###")</MudTd>
                     <MudTd>@(context.Unit ?? "Неизвестна")</MudTd>
@@ -147,7 +175,7 @@ else
                     @if (_expandedSkuIds.Contains(sku.SkuId) && sku.ConfirmedQuantity > 0)
                     {
                         <MudTr>
-                            <MudTd colspan="6">
+                            <MudTd colspan="7">
                                 <MudTable T="PickingWorkEntryView" Items="_work?.Entries.Where(x => x.SkuId == sku.SkuId) ?? []"
                                           Dense="true" Elevation="0">
                                     <HeaderContent><MudTh>Ячейка</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Сборщик</MudTh><MudTh>Время</MudTh></HeaderContent>
@@ -259,7 +287,7 @@ else
                                         <MudTable T="SourceComparisonRow" Items="SourceRows(source)" Dense="true"
                                                   Elevation="0" Breakpoint="Breakpoint.None" RowStyleFunc="SourceComparisonStyle">
                                             <HeaderContent>
-                                                <MudTh>SKU</MudTh><MudTh>План WMS</MudTh><MudTh>План 1С</MudTh>
+                                                <MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>План WMS</MudTh><MudTh>План 1С</MudTh>
                                                 <MudTh>@(_assembly.Status == PickingAssemblyStatus.Closed ? "Распределено" : "К отгрузке")</MudTh>
                                             </HeaderContent>
                                             <RowTemplate>
@@ -274,6 +302,7 @@ else
                                                                        aria-label="Строки 1С" aria-expanded="@(expanded ? "true" : "false")" />
                                                     }
                                                 </MudTd>
+                                                <MudTd DataLabel="Код SKU">@(context.SkuCode ?? "—")</MudTd>
                                                 <MudTd DataLabel="План WMS">@context.Plan.ToString("0.###")</MudTd>
                                                 <MudTd DataLabel="План 1С">@(context.Current?.ToString("0.###") ?? "Не проверено")</MudTd>
                                                 <MudTd DataLabel="@(_assembly.Status == PickingAssemblyStatus.Closed ? "Распределено" : "К отгрузке")">
@@ -284,7 +313,7 @@ else
                                                 @if (sku.CurrentLines.Count > 1 && _expandedSourceSkuIds.Contains((source.SourceRefKey, sku.SkuId)))
                                                 {
                                                     <MudTr>
-                                                        <MudTd colspan="4">
+                                                        <MudTd colspan="5">
                                                             @foreach (var line in sku.CurrentLines)
                                                             {
                                                                 <MudText Typo="Typo.body2">Строка №@line.LineNumber · @line.Quantity.ToString("0.###")</MudText>
@@ -311,9 +340,10 @@ else
             else
             {
                 <MudTable T="PickingShortageView" Items="_shortages" Dense="true" Elevation="0">
-                    <HeaderContent><MudTh>SKU</MudTh><MudTh>Ячейка</MudTh><MudTh>Срок</MudTh><MudTh>Ожидалось</MudTh><MudTh>Найдено</MudTh><MudTh>Удержано сейчас</MudTh><MudTh>Заблокировано</MudTh><MudTh>Состояние</MudTh><MudTh></MudTh></HeaderContent>
+                    <HeaderContent><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Ячейка</MudTh><MudTh>Срок</MudTh><MudTh>Ожидалось</MudTh><MudTh>Найдено</MudTh><MudTh>Удержано сейчас</MudTh><MudTh>Заблокировано</MudTh><MudTh>Состояние</MudTh><MudTh></MudTh></HeaderContent>
                     <RowTemplate>
                         <MudTd DataLabel="SKU"><span class="sku-name">@(context.SkuName ?? context.SkuId.ToString())</span></MudTd>
+                        <MudTd DataLabel="Код SKU">@(context.SkuCode ?? "—")</MudTd>
                         <MudTd DataLabel="Ячейка">@context.LocationCode</MudTd>
                         <MudTd>@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                         <MudTd>@context.ExpectedQuantity.ToString("0.###")</MudTd>
@@ -336,7 +366,7 @@ else
                             InitiallyExpanded="@(_replenishmentTargetId.HasValue)">
             <MudTable T="ReplenishmentTaskSummary" Items="_replenishmentTasks" Dense="true" Elevation="0" Breakpoint="Breakpoint.None">
                 <HeaderContent>
-                    <MudTh>SKU</MudTh><MudTh>Статус</MudTh><MudTh>Заказано для сборки</MudTh><MudTh>Осталось для сборки</MudTh><MudTh>Время заказа</MudTh>
+                    <MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Статус</MudTh><MudTh>Заказано для сборки</MudTh><MudTh>Осталось для сборки</MudTh><MudTh>Время заказа</MudTh>
                 </HeaderContent>
                 <RowTemplate>
                     <MudTd id="@($"replenishment-{context.Id:D}")">
@@ -359,6 +389,7 @@ else
                                            aria-label="Проведённые шаги подпитки" aria-expanded="@(expanded ? "true" : "false")" />
                         }
                     </MudTd>
+                    <MudTd DataLabel="Код SKU">@(context.SkuCode ?? "—")</MudTd>
                     <MudTd><DocumentStatusText Status="@context.Status" Text="@ReplenishmentStatusText(context.Status)" /></MudTd>
                     <MudTd>@context.AssemblyOrderedQuantity.ToString("0.###")</MudTd>
                     <MudTd>@context.AssemblyRemainingQuantity.ToString("0.###")</MudTd>
@@ -368,7 +399,7 @@ else
                     @if (task.Transfers.Count > 0 && _expandedReplenishmentIds.Contains(task.Id))
                     {
                         <MudTr>
-                            <MudTd colspan="5">
+                            <MudTd colspan="6">
                                 <MudTable T="ReplenishmentTransferView" Items="task.Transfers" Dense="true" Elevation="0">
                                     <HeaderContent>
                                         <MudTh>Источник → назначение</MudTh><MudTh>Срок</MudTh><MudTh>Исходный шаг</MudTh>

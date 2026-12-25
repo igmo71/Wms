@@ -20,4 +20,5 @@ public sealed record InventoryCountExpirationRequired(Guid SkuId, string SkuName
     : OperationError(OperationErrorType.Invalid, "Подтвердите дату на товаре или неизвестный срок.");
 
 public sealed record InventoryCountSkuSearchResult(
-    Guid Id, string Code, string Name, string? UnitOfMeasure, bool IsExactMatch, bool RequiresExpiration);
+    Guid Id, string Code, string Name, string? ArticleNumber, string? UnitOfMeasure,
+    bool IsExactMatch, bool RequiresExpiration);

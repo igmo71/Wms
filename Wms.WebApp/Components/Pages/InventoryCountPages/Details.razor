@@ -115,14 +115,15 @@ else
 
         <MudTable T="InventoryCountItem" Items="SortedItems" Dense="true" Striped="true" Hover="true">
             <HeaderContent>
-                <MudTh>Товар</MudTh><MudTh>Срок годности</MudTh><MudTh>Учёт и отбор</MudTh>
+                <MudTh>Товар</MudTh><MudTh>Код SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Учёт и отбор</MudTh>
                 <MudTh>Ожидается на полке</MudTh><MudTh>Фактически</MudTh><MudTh>Разница</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Товар">
                     <b>@(context.StockKeepingUnit?.Name ?? context.StockKeepingUnitId.ToString())</b>
-                    <MudText Typo="Typo.caption">Код @context.StockKeepingUnit?.Code · @(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudText>
+                    <MudText Typo="Typo.caption">@(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudText>
                 </MudTd>
+                <MudTd DataLabel="Код SKU">@(context.StockKeepingUnit?.Code ?? "—")</MudTd>
                 <MudTd DataLabel="Срок годности">@FormatExpiration(context)</MudTd>
                 <MudTd DataLabel="Учёт и отбор">
                     <MudText Typo="Typo.body2">По учёту @FormatQuantity(context.ExpectedQuantity)</MudText>
@@ -148,7 +149,7 @@ else
             <MudText Typo="Typo.h6">Движения</MudText>
             <MudTable T="InventoryMovement" Items="detail.Movements" Dense="true" Striped="true" Hover="true">
                 <HeaderContent>
-                    <MudTh>Товар</MudTh><MudTh>Срок годности</MudTh><MudTh>Источник</MudTh><MudTh>Назначение</MudTh>
+                    <MudTh>Товар</MudTh><MudTh>Код SKU</MudTh><MudTh>Срок годности</MudTh><MudTh>Источник</MudTh><MudTh>Назначение</MudTh>
                     <MudTh>Количество</MudTh><MudTh>Проведено</MudTh><MudTh>Сотрудник</MudTh>
                 </HeaderContent>
                 <RowTemplate>
@@ -156,6 +157,7 @@ else
                         @(context.StockKeepingUnit?.Name ?? context.StockKeepingUnitId.ToString())
                         <MudText Typo="Typo.caption">@(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudText>
                     </MudTd>
+                    <MudTd DataLabel="Код SKU">@(context.StockKeepingUnit?.Code ?? "—")</MudTd>
                     <MudTd DataLabel="Срок годности">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "—")</MudTd>
                     <MudTd DataLabel="Источник">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
                     <MudTd DataLabel="Назначение">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
@@ -170,13 +172,14 @@ else
         <MudText Typo="Typo.h6">История действий</MudText>
         <MudTable T="InventoryCountReportAudit" Items="detail.Audit" Dense="true" Striped="true">
             <HeaderContent>
-                <MudTh>Время</MudTh><MudTh>Сотрудник</MudTh><MudTh>Действие</MudTh><MudTh>Товар</MudTh><MudTh>Факт</MudTh>
+                <MudTh>Время</MudTh><MudTh>Сотрудник</MudTh><MudTh>Действие</MudTh><MudTh>Товар</MudTh><MudTh>Код SKU</MudTh><MudTh>Факт</MudTh>
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Время">@FormatDate(context.OccurredAtUtc)</MudTd>
                 <MudTd DataLabel="Сотрудник">@UserName(context.ActorId)</MudTd>
                 <MudTd DataLabel="Действие">@EventLabel(context)</MudTd>
                 <MudTd DataLabel="Товар">@AuditItem(context)</MudTd>
+                <MudTd DataLabel="Код SKU">@(AuditSkuCode(context) ?? "—")</MudTd>
                 <MudTd DataLabel="Факт">@FormatQuantity(context.CountedQuantity)</MudTd>
             </RowTemplate>
             <NoRecordsContent><MudText>Сохранённых событий аудита нет.</MudText></NoRecordsContent>

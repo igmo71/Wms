@@ -7,6 +7,11 @@
             {
                 <MudAlert Severity="Severity.Error">@_error</MudAlert>
             }
+            <MudText Typo="Typo.h6">@(Item.SkuName ?? Item.SkuId.ToString())</MudText>
+            @if (!string.IsNullOrWhiteSpace(Item.SkuCode))
+            {
+                <MudText Typo="Typo.caption">Код: @Item.SkuCode</MudText>
+            }
             <MudText>Поправка количества проводится в исходном месте приёмки. SKU и срок годности сохраняются.</MudText>
             <MudNumericField T="decimal?" @bind-Value="_quantity" Label="Новое количество" Format="0.###" Min="0" Step="1" Disabled="_busy" />
         </MudStack>
@@ -23,7 +28,7 @@
     [CascadingParameter] private IMudDialogInstance MudDialog { get; set; } = null!;
     [Parameter, EditorRequired] public Guid OrderId { get; set; }
     [Parameter, EditorRequired] public Guid LpnId { get; set; }
-    [Parameter, EditorRequired] public decimal CurrentQuantity { get; set; }
+    [Parameter, EditorRequired] public ReceivingWorkLpnItemView Item { get; set; } = null!;
     [Parameter, EditorRequired] public string UserId { get; set; } = null!;
 
     [Inject] private CorrectReceivingLpnQuantity CorrectLpn { get; set; } = null!;
@@ -33,7 +38,7 @@
     private string? _error;
     private bool _busy;
 
-    protected override void OnInitialized() => _quantity = CurrentQuantity;
+    protected override void OnInitialized() => _quantity = Item.Quantity;
 
     private async Task SaveAsync()
     {

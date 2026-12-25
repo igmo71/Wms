@@ -1,10 +1,10 @@
+using Wms.Application.WarehouseEvents;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
-using Wms.Application.Replenishment;
 using Wms.Common;
 using Wms.Domain;
 
@@ -46,7 +46,7 @@ public sealed class ChangePickingPlan(CommandExecutor executor,
                 var access = await permission.RequireManagerAsync(request.UserId, token);
                 if (!access.IsSuccess) return access.Error!;
                 var work = await assemblies.LoadWorkAsync(session,
-                    request.PickingAssemblyId, null, token);
+                    request.PickingAssemblyId, null, token, request.PlanBySku.Keys.ToArray());
                 var assembly = work.Assembly;
                 if (assembly is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");
@@ -85,8 +85,8 @@ public sealed class ChangePickingPlan(CommandExecutor executor,
                     if (!adjusted.IsSuccess) return adjusted.Error!;
                 }
                 var now = clock.GetUtcNow();
-                ReplenishmentDispatcher.RecheckAfter(session, assembly.WarehouseId, quantitiesChanged,
-                    CommandType, request.UserId, request.RequestId, assembly.Id, now);
+                WarehouseEventPublisher.RecordStockChanged(session, assembly.WarehouseId, quantitiesChanged,
+                    CommandType, assembly.Id, now);
                 var reviewedHash = Convert.ToHexString(SHA256.HashData(
                     Encoding.UTF8.GetBytes(request.ReviewedSourceJson)));
                 var audits = new List<WarehouseAuditEvent>();

@@ -35,6 +35,7 @@ public sealed record ReplenishmentTransferView(
     DateOnly? ExpirationDate, decimal OriginalQuantity,
     decimal EffectiveQuantity, string ConfirmedBy, DateTimeOffset ConfirmedAtUtc)
 {
+    public string? SkuCode { get; init; }
     public Guid InventoryMovementId { get; init; }
     public decimal AllocatedToAssembly { get; init; }
 }
@@ -45,6 +46,7 @@ public sealed record ReplenishmentTaskSummary(
     decimal TransferredQuantity, DateTimeOffset OrderedAtUtc,
     IReadOnlyList<ReplenishmentTransferView> Transfers)
 {
+    public string? SkuCode { get; init; }
     public decimal AssemblyOrderedQuantity { get; init; }
     public decimal AssemblyRemainingQuantity { get; init; }
     public int OpenCyclesAwaitedByAssembly { get; init; }
@@ -67,7 +69,10 @@ public sealed record ReplenishmentTaskCycleView(
 }
 
 public sealed record ReplenishmentSourceStockView(
-    Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity);
+    Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record ReplenishmentTaskDetail(
     Guid Id, string Number, Guid WarehouseId,
@@ -79,6 +84,7 @@ public sealed record ReplenishmentTaskDetail(
     IReadOnlyList<ReplenishmentTaskCycleView> Cycles,
     IReadOnlyList<ReplenishmentSourceStockView> ActiveSourceStock)
 {
+    public string? SkuCode { get; init; }
     public string? RecommendedSourceName { get; init; }
     public string? RecommendedDestinationName { get; init; }
 }
