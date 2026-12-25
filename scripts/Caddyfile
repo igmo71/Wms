@@ -70,3 +70,12 @@ https://test.wms.dobroga.ru {
 https://api.test.wms.dobroga.ru {
 	import wms_api wms-webapi-test:8080 "WMS test 1C" /config/wms-test-onec/*.caddy
 }
+
+https://wms.dobroga.ru {
+	tls internal
+	reverse_proxy wms-webapp-prod:8080
+}
+
+https://api.wms.dobroga.ru {
+	import wms_api wms-webapi-prod:8080 "WMS prod 1C" /config/wms-prod-onec/*.caddy
+}

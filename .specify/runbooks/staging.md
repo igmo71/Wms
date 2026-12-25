@@ -51,11 +51,11 @@ Caddy принимает HTTPS на порту `443` и выбирает сер�
 | --- | --- | --- | --- | --- |
 | Dev | `dev.env` | `https://dev.wms.dobroga.ru` | `https://api.dev.wms.dobroga.ru` | `8206` / `8207` |
 | Test | `test.env` | `https://test.wms.dobroga.ru` | `https://api.test.wms.dobroga.ru` | `8306` / `8307` |
-| Prod | `prod.env` | `https://wms.dobroga.ru` | `https://api.wms.dobroga.ru` | Назначаются при [подготовке Prod](#production). |
+| Prod | `prod.env` | `https://wms.dobroga.ru` | `https://api.wms.dobroga.ru` | `8406` / `8407`, только на Docker-хосте. См. [подготовку Prod](#production). |
 
 Адреса в примерах относятся к действующему стенду: Docker-хост
 `vm-xms-dev` (`192.168.1.55`), каталог на нём `C:\Deploy\WMS`, реестр
-образов `192.168.1.55:5000`. Прямые HTTP-порты нужны существующим клиентам
+образов `192.168.1.55:5000`. Прямые HTTP-порты Dev и Test нужны существующим клиентам
 и для отката интеграции. Сохранены также старые HTTPS-адреса
 `vm-xms-dev:8216/8217` для Dev и `vm-xms-dev:8316/8317` для Test в порядке
 API / Web. Для нового подключения используйте доменные адреса на `443`.
@@ -104,6 +104,7 @@ API / Web. Для нового подключения используйте д�
 - `openssl-legacy.cnf`
 - `dev.env.example`
 - `test.env.example`
+- `prod.env.example`
 
 **На Docker-хосте** выберите среду и создайте файл окружения. Далее команды
 показывают первый запуск Test. Для Dev задайте `$wmsEnvironment = 'dev'`
@@ -137,6 +138,7 @@ if ($LASTEXITCODE -ne 0) {
 | `WMS_ENVIRONMENT` | Суффикс проекта и контейнеров Compose. Допустимые значения `dev`, `test` и `prod`. |
 | `ASPNETCORE_ENVIRONMENT` | Обязательное значение для обоих контейнеров. Укажите `Dev` в `dev.env`, `Test` в `test.env` или `Production` в `prod.env`. Учитывайте регистр. |
 | `WMS_TAG` | Тег двух образов WMS. Заполните его после публикации в шаге 3. |
+| `WEBAPI_PORT`, `WEBAPP_PORT` | Прямые HTTP-порты. В `prod.env` укажите `127.0.0.1:8406` и `127.0.0.1:8407`. Caddy обращается к контейнерам по Docker-сети. |
 
 Оба образа содержат `appsettings.Dev.json`, `appsettings.Test.json` и
 `appsettings.Production.json`. Значение `ASPNETCORE_ENVIRONMENT` выбирает
@@ -292,7 +294,7 @@ docker exec wms-caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddy
 | --- | --- | --- | --- | --- |
 | Dev | `wms-dev` | `api.dev.wms.dobroga.ru` | `wms-dev-onec` | `8206` |
 | Test | `wms-test` | `api.test.wms.dobroga.ru` | `wms-test-onec` | `8306` |
-| Prod | `wms-prod` | `api.wms.dobroga.ru` | `wms-prod-onec` | По согласованной конфигурации `prod.env`. |
+| Prod | `wms-prod` | `api.wms.dobroga.ru` | `wms-prod-onec` | `8406` только на Docker-хосте. |
 
 <a name="1-select-the-environment"></a>
 #### 1. Выберите среду
@@ -517,13 +519,17 @@ $wmsApk = ".\artifacts\mobile-$wmsProfile\publish\Wms.Mobile\release_android-arm
 [К оглавлению](#оглавление)
 
 1. В WebApp создайте пользователей и назначьте роли. Для работы на ТСД
-   нужен `Operator`, для ручной синхронизации справочников — `Manager`,
-   для управления доступом и настройки топологии — `Administrator`.
-   Назначьте нужные роли явно и проверьте доступ сотрудника к своему складу.
+   нужен `Operator`, для синхронизации справочников и настройки складов
+   и топологии — `Manager`, для управления доступом и подтверждения
+   начального импорта — `Administrator`.
    [Роли и доступ](../memory/current/identity.md#identity-and-access)
-2. Подготовьте склад, зоны и ячейки. Синхронизируйте справочники товаров и
-   единиц измерения из 1С. При переносе рабочего склада загрузите остатки
-   по [процедуре перехода](#cutover-rehearsal-database).
+2. Синхронизируйте справочники складов, товаров и единиц измерения из 1С.
+   После первого импорта назначьте тип и включите нужные склады в WebApp
+   через **Справочники → Склады**. Новые склады импортируются неактивными
+   и без типа. Проверьте доступ сотрудников к своим складам и подготовьте
+   зоны и ячейки для адресного склада. При переносе рабочего склада загрузите
+   остатки по [процедуре перехода](#cutover-rehearsal-database).
+   [Назначение склада](../memory/current/inventory.md#warehouse-modes)
 3. Отправьте пробный документ из 1С. Проверьте `200` в журнале Caddy,
    появление исходного документа в нужной WMS и его открытие на ТСД.
 4. Выполните один складской сценарий от начала до конца в Test. Например,
@@ -587,32 +593,23 @@ git push origin v1.0.0
 
 [К оглавлению](#оглавление)
 
-Репозиторий содержит готовую конфигурацию стенда Dev/Test. APK уже имеет
-профиль `prod`. Подготовьте серверную часть и доступ к ней до допуска склада
-к работе.
+Подготовьте серверную часть и рабочий APK с профилем `prod` до допуска
+склада к работе.
 
-1. На Docker-хосте создайте отдельный `prod.env` из `test.env.example`
+1. На Docker-хосте создайте отдельный `prod.env` из `prod.env.example`
    по [шагу 2](#2-configure-the-environment-and-database).
 
    ```powershell
    Set-Location C:\Deploy\WMS
    $wmsEnvFile = 'prod.env'
    if (-not (Test-Path -LiteralPath $wmsEnvFile)) {
-       Copy-Item -LiteralPath 'test.env.example' -Destination $wmsEnvFile
+       Copy-Item -LiteralPath 'prod.env.example' -Destination $wmsEnvFile
    }
    ```
 
-   ```dotenv
-   WMS_ENVIRONMENT=prod
-   ASPNETCORE_ENVIRONMENT=Production
-   WMS_TAG=v1.0.0-rc.1
-   WEBAPI_PORT=8406
-   WEBAPP_PORT=8407
-   ```
-
-   Тег и порты приведены для примера. Укажите тег принятого комплекта,
-   проверьте доступность портов и заполните `DEFAULT_CONNECTION` строкой
-   подключения к отдельной рабочей базе WMS. Задайте рабочие учётные данные
+   Укажите тег принятого комплекта, проверьте доступность портов `8406` и
+   `8407` на Docker-хосте и заполните `DEFAULT_CONNECTION` строкой
+   подключения к отдельной базе `Wms_prod`. Задайте рабочие учётные данные
    администратора и исходящего обмена с 1С. Сверьте адрес рабочей публикации
    OData в `appsettings.Production.json` обоих приложений выпуска.
    Храните `prod.env` вне Git.
@@ -624,33 +621,14 @@ git push origin v1.0.0
    Примените миграции [командой EF](#2-configure-the-environment-and-database)
    к рабочей базе из принятого коммита, запустите образы по
    [шагу 3](#3-publish-images-and-start-wms) с `$wmsEnvFile = 'prod.env'`.
-3. Создайте DNS-записи `wms.dobroga.ru` и `api.wms.dobroga.ru`.
-   Они должны указывать на Docker-хост. На нём настройте отдельную
-   учётную запись Caddy `wms-prod-onec` по первым трём пунктам
-   [шага 5](#5-configure-1c-exchange), отложив пробу API и включение узла
-   обмена до добавления рабочих маршрутов.
-
-   Если системные хранилища доверия браузеров, сервера 1С и всех рабочих ТСД
-   доверяют CA Caddy, дополните существующий `Caddyfile` этими маршрутами.
-
-   ```caddyfile
-   https://wms.dobroga.ru {
-       tls internal
-       reverse_proxy wms-webapp-prod:8080
-   }
-
-   https://api.wms.dobroga.ru {
-       import wms_api wms-webapi-prod:8080 "WMS prod 1C" /config/wms-prod-onec/*.caddy
-   }
-   ```
-
-   Для Prod Android доверяет только системному хранилищу. Если CA Caddy в нём
-   отсутствует, используйте сертификаты доверенного системой центра для обоих
-   рабочих имён. Настройте соответствующий TLS в маршрутах Prod, сохранив
-   обработчики из `wms_api`, включая Basic Auth для уведомлений 1С. В любом
-   варианте прямой доступ к WebApi ограничьте доверенной сетью.
-   Сохраните прежний `Caddyfile`, проверьте конфигурацию и перезагрузите её
-   [по шагу 4](#4-set-up-https-through-caddy).
+3. Проверьте, что DNS-записи `wms.dobroga.ru` и `api.wms.dobroga.ru`
+   указывают на Docker-хост. В действующем Caddy создайте отдельную учётную
+   запись `wms-prod-onec` по первым трём пунктам [шага 5](#5-configure-1c-exchange).
+   Сохраните прежний `Caddyfile`, перенесите файл выпуска с маршрутами Prod,
+   проверьте конфигурацию и перезагрузите её [по шагу 4](#4-set-up-https-through-caddy).
+   Рабочие маршруты используют внутренний CA Caddy. Перед допуском проверьте
+   доверие к нему на рабочих компьютерах и сервере 1С. На каждом ТСД добавьте
+   CA в системное хранилище до установки рабочего APK.
 4. Проверьте вход в `https://wms.dobroga.ru`, ответ `401` от
    `https://api.wms.dobroga.ru/api/mobile/v1/me` без токена и аутентификацию
    уведомлений на `https://api.wms.dobroga.ru/api/1c/auth-check/notify`
@@ -757,6 +735,9 @@ Get-FileHash -LiteralPath $wmsApk -Algorithm SHA256
 
 После репетиции в Test и подготовки Prod выполните
 [окончательный переход со старой WMS](#cut-over-from-a-previous-wms).
+До загрузки начальных остатков подготовьте пользователей и справочники,
+проверьте тип и активность рабочих складов по первым двум пунктам
+[шага 7](#7-подготовьте-склад-и-проверьте-работу).
 Согласуйте время остановки старой системы, включения рабочего обмена 1С
 и допуска сотрудников к новой WMS. Сверьте остатки, сохраните протокол
 начальной загрузки и сделайте резервную копию подготовленной рабочей базы.
