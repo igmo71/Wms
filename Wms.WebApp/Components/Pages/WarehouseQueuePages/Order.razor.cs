@@ -1,16 +1,21 @@
 using System.Globalization;
 using System.Security.Claims;
+using System.Text;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.JSInterop;
 using Wms.Application.WarehouseQueues;
 using Wms.Common;
 using Wms.Domain;
+using Wms.WebApp.Barcodes;
 
 namespace Wms.WebApp.Components.Pages.WarehouseQueuePages;
 
 public partial class Order : IAsyncDisposable
 {
+    private const int BarcodeWidth = 320;
+    private const int BarcodeHeight = 72;
+
     private readonly CancellationTokenSource _lifetime = new();
     private readonly Dictionary<(int Number, Guid? Sku, Guid? Package), DraftLine> _draft = new();
 
@@ -33,6 +38,7 @@ public partial class Order : IAsyncDisposable
     private WarehouseQueueOrderKind? _kind;
     private Guid _openedRefKey;
     private WarehouseQueueOrderDetails? _details;
+    private string? _barcodeDataUrl;
     private string? _error;
     private string? _actionError;
     private string? _refreshError;
@@ -80,6 +86,8 @@ public partial class Order : IAsyncDisposable
             _refreshError = null;
             _kind = kind;
             _openedRefKey = RefKey;
+            _barcodeDataUrl = kind is null ? null : "data:image/svg+xml;base64," + Convert.ToBase64String(
+                Encoding.UTF8.GetBytes(OneSDocumentBarcode.RenderSvg(RefKey, width: BarcodeWidth, height: BarcodeHeight)));
         }
         return RefreshAsync();
     }

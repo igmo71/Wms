@@ -1,0 +1,26 @@
+.order-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 24px;
+}
+
+.order-metadata {
+    flex: 1 1 600px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.order-barcode {
+    flex: 0 0 auto;
+    max-width: 100%;
+    margin-left: auto;
+    padding: 12px;
+    overflow-x: auto;
+    background: #fff;
+}
+
+.order-barcode img {
+    display: block;
+    max-width: none;
+}

@@ -61,53 +61,60 @@
                 : "Укажите факт и причины расхождений. Для завершения отсканируйте бейдж.")</MudText>
         }
         <MudPaper Class="pa-4" Elevation="0" Outlined="true">
-            <MudStack Spacing="3">
-                <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
-                    <h1 class="mud-typography mud-typography-h5">@heading</h1>
-                    <DocumentStatusText Status="@WarehouseQueueView.StatusTab(details.Order.Status)"
-                                        Text="@WarehouseQueueView.StatusLabel(details.Order.Status)"
-                                        HasError="@(details.Order.Status == "ТребуетсяОбработка")" />
-                </MudStack>
-                <MudGrid Spacing="2">
-                    <MudItem xs="6" md="3">
-                        <MudText Typo="Typo.caption">Склад</MudText>
-                        <MudText>@(details.Order.WarehouseName ?? details.Order.WarehouseId.ToString())</MudText>
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        <MudText Typo="Typo.caption">@(_kind == WarehouseQueueOrderKind.Receiving ? "Отправитель" : "Получатель")</MudText>
-                        <MudText>@(details.Order.CounterpartyName ?? "—")</MudText>
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        <MudText Typo="Typo.caption">Тип очереди</MudText>
-                        <MudText>@WarehouseQueueView.QueueLabel(details.Order.QueueType)</MudText>
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        <MudText Typo="Typo.caption">Вес</MudText>
-                        <MudText>@TotalWeight(details)</MudText>
-                    </MudItem>
-                    @if (details.Order.DueAt is DateTime due)
-                    {
-                        <MudItem xs="6" md="3">
-                            <MudText Typo="Typo.caption">Выполнить до</MudText>
-                            <MudText>@due.ToString("dd.MM.yyyy HH:mm")</MudText>
-                        </MudItem>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(details.DeliveryDirection))
-                    {
-                        <MudItem xs="6" md="3">
-                            <MudText Typo="Typo.caption">Направление доставки</MudText>
-                            <MudText>@details.DeliveryDirection</MudText>
-                        </MudItem>
-                    }
-                    @if (!string.IsNullOrWhiteSpace(details.Comment))
-                    {
-                        <MudItem xs="12" md="6">
-                            <MudText Typo="Typo.caption">Комментарий</MudText>
-                            <MudText>@details.Comment</MudText>
-                        </MudItem>
-                    }
-                </MudGrid>
-            </MudStack>
+            <div class="order-header">
+                <div class="order-metadata">
+                    <MudStack Spacing="3">
+                        <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.Center">
+                            <h1 class="mud-typography mud-typography-h5">@heading</h1>
+                            <DocumentStatusText Status="@WarehouseQueueView.StatusTab(details.Order.Status)"
+                                                Text="@WarehouseQueueView.StatusLabel(details.Order.Status)"
+                                                HasError="@(details.Order.Status == "ТребуетсяОбработка")" />
+                        </MudStack>
+                        <MudGrid Spacing="2">
+                            <MudItem xs="6" md="3">
+                                <MudText Typo="Typo.caption">Склад</MudText>
+                                <MudText>@(details.Order.WarehouseName ?? details.Order.WarehouseId.ToString())</MudText>
+                            </MudItem>
+                            <MudItem xs="6" md="3">
+                                <MudText Typo="Typo.caption">@(_kind == WarehouseQueueOrderKind.Receiving ? "Отправитель" : "Получатель")</MudText>
+                                <MudText>@(details.Order.CounterpartyName ?? "—")</MudText>
+                            </MudItem>
+                            <MudItem xs="6" md="3">
+                                <MudText Typo="Typo.caption">Тип очереди</MudText>
+                                <MudText>@WarehouseQueueView.QueueLabel(details.Order.QueueType)</MudText>
+                            </MudItem>
+                            <MudItem xs="6" md="3">
+                                <MudText Typo="Typo.caption">Вес</MudText>
+                                <MudText>@TotalWeight(details)</MudText>
+                            </MudItem>
+                            @if (details.Order.DueAt is DateTime due)
+                            {
+                                <MudItem xs="6" md="3">
+                                    <MudText Typo="Typo.caption">Выполнить до</MudText>
+                                    <MudText>@due.ToString("dd.MM.yyyy HH:mm")</MudText>
+                                </MudItem>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(details.DeliveryDirection))
+                            {
+                                <MudItem xs="6" md="3">
+                                    <MudText Typo="Typo.caption">Направление доставки</MudText>
+                                    <MudText>@details.DeliveryDirection</MudText>
+                                </MudItem>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(details.Comment))
+                            {
+                                <MudItem xs="12" md="6">
+                                    <MudText Typo="Typo.caption">Комментарий</MudText>
+                                    <MudText>@details.Comment</MudText>
+                                </MudItem>
+                            }
+                        </MudGrid>
+                    </MudStack>
+                </div>
+                <div class="order-barcode">
+                    <img src="@_barcodeDataUrl" width="@BarcodeWidth" height="@BarcodeHeight" alt="Штрихкод ордера 1С" />
+                </div>
+            </div>
         </MudPaper>
 
         @if (editFact && NeedsReconciliation(details))
