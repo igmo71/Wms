@@ -57,7 +57,9 @@
                                     </Border.Triggers>
 
                                     <VerticalStackLayout Spacing="5">
-                                        <local:InventoryCountItemSummary />
+                                        <local:InventoryCountItemSummary x:DataType="local:InventoryCountDetailsPage"
+                                            IsEnabled="{Binding CanViewSkuInfo, Source={x:Reference Page}}"
+                                            SkuInfoClicked="OnItemSkuInfoClicked" />
 
                                         <HorizontalStackLayout
                                             IsEnabled="{Binding ActionsEnabled}"
@@ -148,7 +150,9 @@
                                 <BindableLayout.ItemTemplate>
                                     <DataTemplate x:DataType="local:InventoryCountItemViewState">
                                         <Border Padding="7">
-                                            <local:InventoryCountItemSummary IsCompact="True" />
+                                            <local:InventoryCountItemSummary IsCompact="True" x:DataType="local:InventoryCountDetailsPage"
+                                                IsEnabled="{Binding CanViewSkuInfo, Source={x:Reference Page}}"
+                                                SkuInfoClicked="OnItemSkuInfoClicked" />
                                         </Border>
                                     </DataTemplate>
                                 </BindableLayout.ItemTemplate>

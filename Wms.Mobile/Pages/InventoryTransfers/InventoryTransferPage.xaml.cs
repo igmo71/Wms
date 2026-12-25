@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Scanning;
 using Wms.Mobile.Services;
@@ -12,6 +13,7 @@ public partial class InventoryTransferPage : ContentPage
     private readonly MobileReferenceDataClient _reference;
     private readonly MobileWarehouseSelection _warehouseSelection;
     private readonly IOperationalBarcodeScanner _scanner;
+    private readonly IServiceProvider _services;
     private readonly List<InventoryTransferQuantityRow> _rows = [];
     private MobileInventoryTransferSource? _source;
     private MobileStorageLocationResponse? _destination;
@@ -20,15 +22,17 @@ public partial class InventoryTransferPage : ContentPage
     private bool _visible;
     private bool _busy;
     private bool _refreshRequired;
+    private long _scanGeneration;
 
     public InventoryTransferPage(MobileInventoryTransferClient transfers, MobileReferenceDataClient reference,
-        MobileWarehouseSelection warehouseSelection, IOperationalBarcodeScanner scanner)
+        MobileWarehouseSelection warehouseSelection, IOperationalBarcodeScanner scanner, IServiceProvider services)
     {
         InitializeComponent();
         _transfers = transfers;
         _reference = reference;
         _warehouseSelection = warehouseSelection;
         _scanner = scanner;
+        _services = services;
         CameraScannerView.Configure(scanner);
     }
 
@@ -71,6 +75,7 @@ public partial class InventoryTransferPage : ContentPage
     protected override void OnDisappearing()
     {
         _visible = false;
+        Interlocked.Increment(ref _scanGeneration);
         _scanner.ScanReceived -= OnScanReceived;
         CameraScannerView.Stop();
         base.OnDisappearing();
@@ -93,8 +98,15 @@ public partial class InventoryTransferPage : ContentPage
             await ResetAsync();
     }
 
-    private void OnScanReceived(object? sender, BarcodeScanEvent e) =>
-        MainThread.BeginInvokeOnMainThread(() => _ = ScanAsync(e.Value));
+    private void OnScanReceived(object? sender, BarcodeScanEvent e)
+    {
+        var generation = Volatile.Read(ref _scanGeneration);
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            if (_visible && generation == Volatile.Read(ref _scanGeneration))
+                await ScanAsync(e.Value);
+        });
+    }
 
     private async Task ScanAsync(string code)
     {
@@ -138,12 +150,24 @@ public partial class InventoryTransferPage : ContentPage
             var groups = sku.Select(group => new InventoryTransferQuantityRow(group,
                 Format(group.AvailableQuantity))).ToArray();
             _rows.AddRange(groups);
-            cards.Add(new(first.SkuName, first.SkuCode, first.BaseUnit ?? "Ед. изм. не указана", groups));
+            cards.Add(new(first.SkuId, first.SkuName, first.SkuCode, first.BaseUnit, groups));
         }
         BindableLayout.SetItemsSource(StockCards, cards);
 
         if (!_rows.Any(x => x.Group.AvailableQuantity > 0))
             ErrorLabel.Text = "В исходной ячейке нет доступного остатка.";
+    }
+
+    private async void OnSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (_busy || _pending is not null
+            || WarehousePicker.SelectedItem is not MobileWarehouseResponse warehouse
+            || sender is not Button { BindingContext: InventoryTransferSkuCard sku })
+            return;
+
+        var page = _services.GetRequiredService<SkuLocationsPage>();
+        page.Show(warehouse.Id, sku.SkuId, sku.SkuName, sku.SkuCode, sku.BaseUnit);
+        await Navigation.PushAsync(page);
     }
 
     private async void OnConfirmClicked(object? sender, EventArgs e)
@@ -333,8 +357,11 @@ public partial class InventoryTransferPage : ContentPage
     private static string Format(decimal quantity) => quantity.ToString("0.###", CultureInfo.CurrentCulture);
 }
 
-public sealed record InventoryTransferSkuCard(string SkuName, string? SkuCode, string Unit,
-    IReadOnlyList<InventoryTransferQuantityRow> Groups);
+public sealed record InventoryTransferSkuCard(Guid SkuId, string SkuName, string? SkuCode, string? BaseUnit,
+    IReadOnlyList<InventoryTransferQuantityRow> Groups)
+{
+    public string Unit => BaseUnit ?? "Ед. изм. не указана";
+}
 
 public sealed class InventoryTransferQuantityRow(MobileInventoryTransferStockGroup group, string quantityText)
     : BindableObject

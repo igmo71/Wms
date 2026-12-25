@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Scanning;
 using Wms.Mobile.Services;
@@ -10,6 +11,7 @@ public partial class InventoryCountDetailsPage : ContentPage
 {
     private readonly MobileInventoryCountClient _inventoryCountClient;
     private readonly IOperationalBarcodeScanner _scanner;
+    private readonly IServiceProvider _services;
     private readonly Command _searchCommand;
     private readonly BackButtonBehavior _confirmationBackButton;
     private MobileInventoryCountDetailsResponse _details;
@@ -21,6 +23,8 @@ public partial class InventoryCountDetailsPage : ContentPage
     private bool _scannerSubscribed;
     private bool _busy;
     private bool _searchBusy;
+    private bool _viewingSkuInfo;
+    private long _scanGeneration;
     private MobileIncrementInventoryCountSkuRequest? _pendingScan;
     private Guid? _pendingQuantityRequestId;
     private decimal _pendingQuantity;
@@ -32,13 +36,14 @@ public partial class InventoryCountDetailsPage : ContentPage
     public InventoryCountDetailsPage(
         MobileInventoryCountClient inventoryCountClient,
         IOperationalBarcodeScanner scanner,
-        MobileInventoryCountDetailsResponse details)
+        MobileInventoryCountDetailsResponse details, IServiceProvider services)
     {
         InitializeComponent();
         ItemStates.CollectionChanged += (_, _) =>
             EmptyItemsLabel.IsVisible = ItemStates.Count == 0;
         _inventoryCountClient = inventoryCountClient;
         _scanner = scanner;
+        _services = services;
         _details = details;
         _searchCommand = new Command(async () => await OpenSkuSearchAsync(), () => CanStartNewAction);
         _confirmationBackButton = new BackButtonBehavior
@@ -51,11 +56,14 @@ public partial class InventoryCountDetailsPage : ContentPage
     }
 
     public ObservableCollection<InventoryCountItemViewState> ItemStates { get; } = [];
+    public bool CanViewSkuInfo => !_busy && !HasPendingCommand && !_viewingSkuInfo;
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         _isVisible = true;
+        _viewingSkuInfo = false;
+        RefreshActionAvailability();
         if (!_scannerSubscribed)
         {
             _scanner.ScanReceived += OnScanReceived;
@@ -67,8 +75,12 @@ public partial class InventoryCountDetailsPage : ContentPage
     protected override void OnDisappearing()
     {
         _isVisible = false;
-        _searchVersion++;
-        SetSearchBusy(false);
+        Interlocked.Increment(ref _scanGeneration);
+        if (!_viewingSkuInfo)
+        {
+            _searchVersion++;
+            SetSearchBusy(false);
+        }
         SkuSearchEntry.Unfocus();
         CameraScannerView.Stop();
         if (_scannerSubscribed)
@@ -98,13 +110,20 @@ public partial class InventoryCountDetailsPage : ContentPage
         && !_busy
         && _mode == InventoryCountPageMode.Scanning
         && !HasPendingCommand;
-    private bool IsScanExpected => IsDraft
+    private bool IsScanExpected => _isVisible && !_viewingSkuInfo && IsDraft
         && !_busy
         && _mode == InventoryCountPageMode.Scanning
         && (!HasPendingCommand || _pendingScan is not null);
 
-    private void OnScanReceived(object? sender, BarcodeScanEvent scanEvent) =>
-        MainThread.BeginInvokeOnMainThread(async () => await IncrementScanAsync(scanEvent.Value));
+    private void OnScanReceived(object? sender, BarcodeScanEvent scanEvent)
+    {
+        var generation = Volatile.Read(ref _scanGeneration);
+        MainThread.BeginInvokeOnMainThread(async () =>
+        {
+            if (_isVisible && generation == Volatile.Read(ref _scanGeneration))
+                await IncrementScanAsync(scanEvent.Value);
+        });
+    }
 
     private async Task IncrementScanAsync(string barcode)
     {
@@ -259,13 +278,46 @@ public partial class InventoryCountDetailsPage : ContentPage
             }.Where(part => !string.IsNullOrWhiteSpace(part)));
             if (details.Length > 0)
                 layout.Children.Add(new Label { Text = details, FontSize = 12 });
-            var border = new Border { Padding = 9, Content = layout };
             var tap = new TapGestureRecognizer();
             tap.Tapped += async (_, _) => await SelectSkuAsync(sku);
-            border.GestureRecognizers.Add(tap);
+            layout.GestureRecognizers.Add(tap);
+            var info = new Button { Style = (Style)Application.Current!.Resources["WorkflowInfoButton"] };
+            SemanticProperties.SetDescription(info, "Остатки SKU по ячейкам");
+            info.SetBinding(IsEnabledProperty, new Binding(nameof(CanViewSkuInfo), source: this));
+            info.Clicked += async (_, _) => await OpenSkuInfoAsync(sku.Id, sku.Name, sku.Code, sku.UnitOfMeasure);
+            info.Loaded += OnNonScanControlLoaded;
+            var content = new Grid
+            {
+                ColumnDefinitions =
+                {
+                    new ColumnDefinition { Width = GridLength.Star },
+                    new ColumnDefinition { Width = GridLength.Auto }
+                },
+                ColumnSpacing = 6
+            };
+            content.Children.Add(layout);
+            content.Children.Add(info);
+            Grid.SetColumn(info, 1);
+            var border = new Border { Padding = 9, Content = content };
             border.Loaded += OnNonScanControlLoaded;
             SkuSearchResults.Children.Add(border);
         }
+    }
+
+    private async void OnItemSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (sender is InventoryCountItemSummary { BindingContext: InventoryCountItemViewState item })
+            await OpenSkuInfoAsync(item.StockKeepingUnitId, item.SkuName, item.SkuCode, item.UnitOfMeasure);
+    }
+
+    private async Task OpenSkuInfoAsync(Guid skuId, string name, string? code, string? unit)
+    {
+        if (!_isVisible || !CanViewSkuInfo) return;
+        var page = _services.GetRequiredService<SkuLocationsPage>();
+        page.Show(_details.Count.WarehouseId, skuId, name, code, unit);
+        _viewingSkuInfo = true;
+        OnPropertyChanged(nameof(CanViewSkuInfo));
+        await Navigation.PushAsync(page);
     }
 
     private async Task SelectSkuAsync(MobileInventoryCountSkuSearchResponse sku)
@@ -783,6 +835,7 @@ public partial class InventoryCountDetailsPage : ContentPage
 
     private void RefreshActionAvailability()
     {
+        OnPropertyChanged(nameof(CanViewSkuInfo));
         DocumentActions.IsVisible = IsDraft && _mode == InventoryCountPageMode.Scanning;
         CloseSearchButton.IsVisible = IsDraft && _mode == InventoryCountPageMode.Searching;
         CloseSearchButton.IsEnabled = !_busy;

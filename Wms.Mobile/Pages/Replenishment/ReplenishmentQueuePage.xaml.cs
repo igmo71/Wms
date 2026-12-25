@@ -12,6 +12,7 @@ public partial class ReplenishmentQueuePage : ContentPage
     private readonly IServiceProvider _services;
     private bool _loaded;
     private bool _busy;
+    private bool _returningFromSkuInfo;
 
     public ReplenishmentQueuePage(MobileReplenishmentClient client,
         MobileReferenceDataClient references, MobileWarehouseSelection selection,
@@ -46,7 +47,10 @@ public partial class ReplenishmentQueuePage : ContentPage
             catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
             catch (HttpRequestException) { ErrorLabel.Text = "Сервер WMS недоступен."; }
         }
-        await RefreshAsync();
+        if (_returningFromSkuInfo)
+            _returningFromSkuInfo = false;
+        else
+            await RefreshAsync();
     }
 
     private async void OnWarehouseChanged(object? sender, EventArgs e)
@@ -68,7 +72,7 @@ public partial class ReplenishmentQueuePage : ContentPage
         try
         {
             var tasks = await _client.QueueAsync(warehouse.Id);
-            TaskRows = tasks.Select(x => new ReplenishmentQueueRow(x.Id, x.Number,
+            TaskRows = tasks.Select(x => new ReplenishmentQueueRow(x.Id, x.SkuId, x.Number,
                 string.Join(", ", x.AssemblyNumbers), x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(), x.SkuCode,
                 x.PriorityQueue, x.OrderedQuantity, x.TransferredQuantity, x.RemainingQuantity,
                 x.Status, x.AssigneeDisplayName,
@@ -92,9 +96,19 @@ public partial class ReplenishmentQueuePage : ContentPage
 
     private async void OnTaskTapped(object? sender, TappedEventArgs e)
     {
-        if (_busy || Warehouse is not { } warehouse || e.Parameter is not Guid id) return;
+        if (_busy || _returningFromSkuInfo || Warehouse is not { } warehouse || e.Parameter is not Guid id) return;
         var page = _services.GetRequiredService<ReplenishmentTaskPage>();
         page.Show(id, warehouse.Id);
+        await Navigation.PushAsync(page);
+    }
+
+    private async void OnSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (_busy || _returningFromSkuInfo || Warehouse is not { } warehouse
+            || sender is not Button { BindingContext: ReplenishmentQueueRow row }) return;
+        var page = _services.GetRequiredService<SkuLocationsPage>();
+        page.Show(warehouse.Id, row.SkuId, row.SkuName, row.SkuCode);
+        _returningFromSkuInfo = true;
         await Navigation.PushAsync(page);
     }
 
@@ -104,10 +118,11 @@ public partial class ReplenishmentQueuePage : ContentPage
         ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         WarehousePicker.IsEnabled = !busy;
+        TaskCards.IsEnabled = !busy;
     }
 }
 
-public sealed record ReplenishmentQueueRow(Guid Id, string Number, string AssemblyNumbers, string SkuName, string? SkuCode,
+public sealed record ReplenishmentQueueRow(Guid Id, Guid SkuId, string Number, string AssemblyNumbers, string SkuName, string? SkuCode,
     string Priority, decimal Ordered, decimal Transferred, decimal Remaining,
     MobileReplenishmentTaskStatus Status, string? AssigneeDisplayName,
     string? Source, string? Destination)

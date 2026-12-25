@@ -10,6 +10,7 @@ public partial class InventoryCountPage : ContentPage
     private readonly MobileReferenceDataClient _referenceDataClient;
     private readonly MobileWarehouseSelection _warehouseSelection;
     private readonly IOperationalBarcodeScanner _scanner;
+    private readonly IServiceProvider _services;
     private bool _loaded;
     private bool _isVisible;
     private bool _scannerSubscribed;
@@ -23,13 +24,14 @@ public partial class InventoryCountPage : ContentPage
         MobileInventoryCountClient inventoryCountClient,
         MobileReferenceDataClient referenceDataClient,
         MobileWarehouseSelection warehouseSelection,
-        IOperationalBarcodeScanner scanner)
+        IOperationalBarcodeScanner scanner, IServiceProvider services)
     {
         InitializeComponent();
         _inventoryCountClient = inventoryCountClient;
         _referenceDataClient = referenceDataClient;
         _warehouseSelection = warehouseSelection;
         _scanner = scanner;
+        _services = services;
         CameraScannerView.Configure(scanner);
     }
 
@@ -145,7 +147,8 @@ public partial class InventoryCountPage : ContentPage
                 await Navigation.PushAsync(new InventoryCountDetailsPage(
                     _inventoryCountClient,
                     _scanner,
-                    details));
+                    details,
+                    _services));
         }
         catch (MobileApiException exception)
         {

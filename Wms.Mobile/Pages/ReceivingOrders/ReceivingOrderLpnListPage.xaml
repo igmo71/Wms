@@ -18,15 +18,11 @@
             <ScrollView>
                 <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
-                    <VerticalStackLayout BindableLayout.ItemsSource="{Binding LpnRows, Source={x:Reference Page}}" Spacing="4">
+                    <VerticalStackLayout x:Name="LpnCards" BindableLayout.ItemsSource="{Binding LpnRows, Source={x:Reference Page}}" Spacing="4">
                         <BindableLayout.ItemTemplate>
                             <DataTemplate x:DataType="local:ReceivingWorkLpnRow">
                                 <Border Padding="8"
-                                        InputTransparent="{Binding IsReadOnly}"
                                         BackgroundColor="{AppThemeBinding Light={StaticResource ReceivingNeutralBackgroundLight}, Dark={StaticResource ReceivingNeutralBackgroundDark}}">
-                                    <Border.GestureRecognizers>
-                                        <TapGestureRecognizer CommandParameter="{Binding Id}" Tapped="OnLpnTapped" />
-                                    </Border.GestureRecognizers>
                                     <Border.Triggers>
                                         <DataTrigger TargetType="Border" Binding="{Binding IsMatched}" Value="True">
                                             <Setter Property="BackgroundColor" Value="{AppThemeBinding Light={StaticResource ReceivingMatchBackgroundLight}, Dark={StaticResource ReceivingMatchBackgroundDark}}" />
@@ -36,31 +32,40 @@
                                         </DataTrigger>
                                     </Border.Triggers>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                        <VerticalStackLayout Spacing="2">
-                                            <HorizontalStackLayout Spacing="7">
-                                                <Label Text="{Binding Code}" FontAttributes="Bold" />
-                                                <Label Text="{Binding StatusGlyph}" TextColor="{Binding StatusColor}" FontAttributes="{Binding StatusFontAttributes}" FontSize="17"
-                                                       VerticalTextAlignment="Center"
-                                                       SemanticProperties.Description="{Binding StatusDescription}" />
-                                            </HorizontalStackLayout>
-                                            <Label Text="{Binding SkuName}" FontAttributes="Bold" LineBreakMode="WordWrap" />
-                                            <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
-                                            <Label Text="{Binding ExpirationText}" FontSize="12"
-                                                   IsVisible="{Binding ShowsExpiration}" />
-                                            <Label Text="{Binding OpenHint}" FontSize="11"
-                                                   IsVisible="{Binding CanOpen}" />
-                                        </VerticalStackLayout>
-                                        <VerticalStackLayout Grid.Column="1" Spacing="2"
-                                                             HorizontalOptions="End" IsVisible="{Binding ShowsQuantities}">
-                                            <Label Text="{Binding PlanText}" FontFamily="OpenSansSemibold"
-                                                   FontSize="12" HorizontalTextAlignment="End" />
-                                            <Label Text="{Binding FactText}" TextColor="{Binding FactColor}" FontFamily="OpenSansSemibold"
-                                                   FontSize="12" HorizontalTextAlignment="End"
-                                                   SemanticProperties.Description="{Binding FactDescription}">
-                                            </Label>
-                                            <Label Text="{Binding QuantityText}" FontFamily="OpenSansSemibold"
-                                                   FontSize="12" HorizontalTextAlignment="End" />
-                                        </VerticalStackLayout>
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" InputTransparent="{Binding IsReadOnly}">
+                                            <Grid.GestureRecognizers>
+                                                <TapGestureRecognizer CommandParameter="{Binding Id}" Tapped="OnLpnTapped" />
+                                            </Grid.GestureRecognizers>
+                                            <VerticalStackLayout Spacing="2">
+                                                <HorizontalStackLayout Spacing="7">
+                                                    <Label Text="{Binding Code}" FontAttributes="Bold" />
+                                                    <Label Text="{Binding StatusGlyph}" TextColor="{Binding StatusColor}" FontAttributes="{Binding StatusFontAttributes}" FontSize="17"
+                                                           VerticalTextAlignment="Center"
+                                                           SemanticProperties.Description="{Binding StatusDescription}" />
+                                                </HorizontalStackLayout>
+                                                <Label Text="{Binding SkuName}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                                <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
+                                                <Label Text="{Binding ExpirationText}" FontSize="12"
+                                                       IsVisible="{Binding ShowsExpiration}" />
+                                                <Label Text="{Binding OpenHint}" FontSize="11"
+                                                       IsVisible="{Binding CanOpen}" />
+                                            </VerticalStackLayout>
+                                            <VerticalStackLayout Grid.Column="1" Spacing="2"
+                                                                 HorizontalOptions="End" IsVisible="{Binding ShowsQuantities}">
+                                                <Label Text="{Binding PlanText}" FontFamily="OpenSansSemibold"
+                                                       FontSize="12" HorizontalTextAlignment="End" />
+                                                <Label Text="{Binding FactText}" TextColor="{Binding FactColor}" FontFamily="OpenSansSemibold"
+                                                       FontSize="12" HorizontalTextAlignment="End"
+                                                       SemanticProperties.Description="{Binding FactDescription}">
+                                                </Label>
+                                                <Label Text="{Binding QuantityText}" FontFamily="OpenSansSemibold"
+                                                       FontSize="12" HorizontalTextAlignment="End" />
+                                            </VerticalStackLayout>
+                                        </Grid>
+                                        <Button Grid.Column="1" Style="{StaticResource WorkflowInfoButton}"
+                                                IsVisible="{Binding ShowsQuantities}" CommandParameter="{Binding Id}"
+                                                Clicked="OnSkuInfoClicked"
+                                                SemanticProperties.Description="Остатки SKU по ячейкам" />
                                     </Grid>
                                 </Border>
                             </DataTemplate>
