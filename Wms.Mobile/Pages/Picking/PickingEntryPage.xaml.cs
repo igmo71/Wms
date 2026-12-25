@@ -238,9 +238,7 @@ public partial class PickingEntryPage : ContentPage
             if (_recommendedPalletPick && _recommendedCode is not null)
                 RecommendationCaptionLabel.Text += " · снять весь поддон";
             StockLabel.Text = _source is null
-                ? choosingLocation && _sku?.Locations.Any(IsOfferedForSelection) == true
-                    ? "Выберите или сканируйте ячейку."
-                    : "Сканируйте ячейку."
+                ? "Сканируйте ячейку."
                 : $"Остаток {_source.AccountingQuantity:0.###}, резерв {_source.ReservedQuantity:0.###}, "
                     + $"спорное {_source.BlockedQuantity:0.###}";
             ExpiryLabel.Text = _source?.ExpirationDate is DateOnly expiry
@@ -264,12 +262,6 @@ public partial class PickingEntryPage : ContentPage
     private static bool IsOfferedForSelection(MobilePickingAvailabilityResponse location) =>
         location.OfferedForSelection ?? (!location.FromReserve || location.CanPickNow);
 
-    private async void OnLocationTapped(object? sender, TappedEventArgs e)
-    {
-        if (e.Parameter is PickingLocationChoice choice)
-            await CheckLocationAsync(choice.Location.LocationCode, choice.Location);
-    }
-
     private void OnScanReceived(object? sender, BarcodeScanEvent scan)
     {
         var generation = Volatile.Read(ref _scanGeneration);
@@ -280,7 +272,7 @@ public partial class PickingEntryPage : ContentPage
         });
     }
 
-    private async Task CheckLocationAsync(string? code, MobilePickingAvailabilityResponse? choice = null)
+    private async Task CheckLocationAsync(string? code)
     {
         if (!_visible || _busy || _process.HasPendingCommand || _assembly is null
             || string.IsNullOrWhiteSpace(code)) return;
@@ -299,8 +291,7 @@ public partial class PickingEntryPage : ContentPage
         try
         {
             _source = await _client.ScanSourceAsync(_assembly.Id,
-                new(_assembly.WarehouseId, _skuId, _scannedLocationCode,
-                    ExpirationDate: choice?.ExpirationDate, DateGroupSelected: choice is not null));
+                new(_assembly.WarehouseId, _skuId, _scannedLocationCode));
             Apply();
         }
         catch (MobileApiException exception)
@@ -494,7 +485,6 @@ public partial class PickingEntryPage : ContentPage
             {
                 _selection = accepted;
                 _source = accepted.Source;
-                QuantityEntry.Text = accepted.SelectedQuantity.ToString("0.###", CultureInfo.CurrentCulture);
             }
             Apply();
             return;

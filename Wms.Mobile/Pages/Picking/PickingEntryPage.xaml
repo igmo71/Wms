@@ -64,10 +64,6 @@
                     <BindableLayout.ItemTemplate>
                         <DataTemplate x:DataType="local:PickingLocationChoice">
                             <Border>
-                                <Border.GestureRecognizers>
-                                    <TapGestureRecognizer CommandParameter="{Binding .}"
-                                                          Tapped="OnLocationTapped" />
-                                </Border.GestureRecognizers>
                                 <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
                                       ColumnSpacing="8" RowSpacing="2">
                                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="5">

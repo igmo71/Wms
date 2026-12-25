@@ -111,7 +111,7 @@ public partial class InventoryCountPage : ContentPage
         _pendingBarcode = null;
         InstructionLabel.Text = SelectedWarehouse is null
             ? "После выбора склада отсканируйте штрихкод ячейки."
-            : "Отсканируйте штрихкод ячейки.";
+            : "Отсканируйте штрихкод ячейки, чтобы начать или продолжить инвентаризацию.";
         await LoadDraftsAsync();
         await UpdateCameraAsync();
     }
@@ -218,43 +218,7 @@ public partial class InventoryCountPage : ContentPage
             Text = $"Пересчитано {draft.CountedItems} из {draft.TotalItems} · № {draft.Number}",
             FontSize = 12
         });
-        var border = new Border { Padding = 9, Content = layout };
-        var tap = new TapGestureRecognizer();
-        tap.Tapped += async (_, _) => await OpenDraftAsync(draft.Id);
-        border.GestureRecognizers.Add(tap);
-        return border;
-    }
-
-    private async Task OpenDraftAsync(Guid inventoryCountId)
-    {
-        if (_busy || _pendingStartRequestId is not null)
-        {
-            if (_pendingStartRequestId is not null)
-                ErrorLabel.Text = "Сначала повторите сканирование предыдущей ячейки.";
-            return;
-        }
-        SetBusy(true);
-        try
-        {
-            var details = await _inventoryCountClient.GetAsync(inventoryCountId);
-            if (_isVisible)
-                await Navigation.PushAsync(new InventoryCountDetailsPage(
-                    _inventoryCountClient,
-                    _scanner,
-                    details));
-        }
-        catch (MobileApiException exception)
-        {
-            ErrorLabel.Text = exception.Message;
-        }
-        catch (HttpRequestException)
-        {
-            ErrorLabel.Text = "Сервер WMS недоступен.";
-        }
-        finally
-        {
-            SetBusy(false);
-        }
+        return new Border { Padding = 9, Content = layout };
     }
 
     private async Task UpdateCameraAsync()
