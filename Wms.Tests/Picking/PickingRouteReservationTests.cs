@@ -22,7 +22,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     [Fact]
     public async Task Supply_reads_more_skus_and_recomputes_demand_after_fact_and_status_changes()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Demand scope" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Demand scope");
         var first = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "A" };
         var second = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "B" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
@@ -79,7 +79,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     [Fact]
     public async Task Newly_started_owner_receives_replenishment_after_empty_initial_demand()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Starting demand" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Starting demand");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "SKU" };
         var reserve = Zone(warehouse.Id, "RES", ZoneType.Reserve);
         var pallet = Location(warehouse.Id, reserve, 1);
@@ -106,7 +106,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     [InlineData(true)]
     public async Task Concurrent_sku_reconciliations_preserve_route_changes_and_respect_cancellation(bool cancelAssembly)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Concurrent SKU reconciliation" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Concurrent SKU reconciliation");
         var firstSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First SKU" };
         var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
@@ -182,7 +182,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     [Fact]
     public async Task Cell_correction_covers_an_active_assembly_gap_and_protects_already_picked_stock()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Cell correction warehouse" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Cell correction warehouse");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Found stock" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var cell = Location(warehouse.Id, zone, 1);
@@ -258,7 +258,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     public async Task Pick_can_combine_own_route_and_free_stock_without_using_protected_stock_or_skipping_fefo(
         ZoneType? earlierStockZone)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Supplemental pick warehouse" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Supplemental pick warehouse");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var cell = Location(warehouse.Id, zone, 1);
@@ -324,7 +324,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     [Fact]
     public async Task Picking_from_an_alternative_releases_only_the_replaced_quantity_once()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Alternative pick warehouse" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Alternative pick warehouse");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var original = Location(warehouse.Id, zone, 1);
@@ -390,7 +390,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     [Fact]
     public async Task Plan_change_releases_excess_and_allocates_new_demand()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Picking plan warehouse" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Picking plan warehouse");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Planned SKU" };
         var addedSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Added SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
@@ -437,7 +437,7 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
     [Fact]
     public async Task Physical_shortage_invalidates_all_reservations_for_the_group_and_assigns_replacements_once()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Shared shortage warehouse" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Shared shortage warehouse");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var shared = Location(warehouse.Id, zone, 1);

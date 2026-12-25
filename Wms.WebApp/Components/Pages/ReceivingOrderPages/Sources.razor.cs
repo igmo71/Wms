@@ -14,6 +14,7 @@ public partial class Sources
 {
     [SupplyParameterFromQuery(Name = "document")] public Guid? DocumentRefKey { get; set; }
 
+    [Inject] private WarehouseQueries Warehouses { get; set; } = null!;
     [Inject] private GetReceivingSources ReceivingSources { get; set; } = null!;
     [Inject] private CreateReceivingOrder CreateOrder { get; set; } = null!;
     [Inject] private AuthenticationStateProvider Authentication { get; set; } = null!;
@@ -21,6 +22,10 @@ public partial class Sources
 
     private IReadOnlyList<ReceivingSourceView> _sources = [];
     private readonly HashSet<Guid> _selected = [];
+    private HashSet<Guid> _addressed = [];
+
+    private bool CanSelect(ReceivingSourceView source) =>
+        source.LinkedOrderId is null && source.WarehouseId is Guid id && _addressed.Contains(id);
     private Guid? _activeSourceRefKey;
     private Guid? _appliedDocumentRefKey;
     private (Guid RequestId, Guid[] SourceRefKeys)? _pendingCreate;
@@ -105,7 +110,7 @@ public partial class Sources
     }
 
     private IEnumerable<ReceivingSourceView> SelectedSources =>
-        _sources.Where(x => x.LinkedOrderId is null && _selected.Contains(x.RefKey));
+        _sources.Where(x => CanSelect(x) && _selected.Contains(x.RefKey));
 
     private Guid? SelectedWarehouseId
     {
@@ -213,9 +218,11 @@ public partial class Sources
         {
             var user = (await Authentication.GetAuthenticationStateAsync()).User;
             _canManage = user.IsInRole(ApplicationRoles.Manager);
+            _addressed = (await Warehouses.ListAddressedAsync(new ListQuery { Take = int.MaxValue }))
+                .Items.Select(x => x.Id).ToHashSet();
             _sources = await ReceivingSources.ListAllAsync();
             ResetPage();
-            _selected.IntersectWith(_sources.Where(x => x.LinkedOrderId is null)
+            _selected.IntersectWith(_sources.Where(CanSelect)
                 .Select(x => x.RefKey));
             if (_activeSourceRefKey is Guid refKey && _sources.All(x => x.RefKey != refKey))
                 _activeSourceRefKey = null;
@@ -229,7 +236,7 @@ public partial class Sources
 
     private void ToggleSource(Guid refKey, bool selected)
     {
-        if (!_canManage || !_sources.Any(x => x.RefKey == refKey && x.LinkedOrderId is null))
+        if (!_canManage || !_sources.Any(x => x.RefKey == refKey && CanSelect(x)))
             return;
         _pendingCreate = null;
         _activeSourceRefKey = null;

@@ -54,7 +54,7 @@ public sealed class StartReplenishmentSource(
                         "Задание выполняется другим подпитчиком.");
                 var location = state.Location;
                 if (location is null || location.IsFolder || location.DeletionMark
-                    || location.Warehouse?.DeletionMark != false
+                    || location.Warehouse?.IsAddressed != true
                     || location.Zone is null || location.Zone.DeletionMark
                     || location.Zone.WarehouseId != task.WarehouseId
                     || location.Zone.Type != ZoneType.Reserve)

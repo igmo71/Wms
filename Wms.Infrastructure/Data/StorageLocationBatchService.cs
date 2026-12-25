@@ -91,7 +91,7 @@ public sealed class StorageLocationBatchService(IDbContextFactory<ApplicationDbC
             if (ancestor is null)
                 return OperationError.Invalid("Родительская группа выбранной папки не найдена.");
         }
-        if (!await db.Warehouses.AnyAsync(x => x.Id == range.WarehouseId && !x.DeletionMark, ct))
+        if (!await db.Warehouses.AnyAsync(x => x.Id == range.WarehouseId && x.IsActive && !x.DeletionMark && x.Type == WarehouseType.Addressed, ct))
             return OperationError.Invalid("Склад недоступен.");
         if (!await db.Zones.AnyAsync(x => x.Id == range.ZoneId
             && x.WarehouseId == range.WarehouseId && !x.DeletionMark, ct))

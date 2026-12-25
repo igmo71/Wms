@@ -31,7 +31,7 @@ public sealed class ApplicationUserManagementService(
                     ? null
                     : user.DefaultWarehouse.Name,
                 DefaultWarehouseIsDeleted = user.DefaultWarehouse != null
-                    && user.DefaultWarehouse.DeletionMark,
+                    && (!user.DefaultWarehouse.IsActive || user.DefaultWarehouse.DeletionMark),
                 Roles = (from userRole in dbContext.UserRoles
                         join role in dbContext.Roles on userRole.RoleId equals role.Id
                         where userRole.UserId == user.Id
@@ -222,7 +222,7 @@ public sealed class ApplicationUserManagementService(
 
     private static Task<bool> IsActiveWarehouseAsync(
         ApplicationDbContext dbContext, Guid warehouseId) =>
-        dbContext.Warehouses.AnyAsync(x => x.Id == warehouseId && !x.DeletionMark);
+        dbContext.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive && !x.DeletionMark);
 
     private static OperationError? Validate(string displayName, string[]? roles)
     {

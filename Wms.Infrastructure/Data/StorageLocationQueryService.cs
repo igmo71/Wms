@@ -19,7 +19,7 @@ public class StorageLocationQueryService(IDbContextFactory<ApplicationDbContext>
             .FirstOrDefaultAsync(x => x.Id == id, ct);
         if (selected is null)
             return OperationError.NotFound("Складская позиция не найдена.");
-        if (selected.DeletionMark || selected.Warehouse?.DeletionMark != false)
+        if (selected.DeletionMark || selected.Warehouse?.IsAddressed != true)
             return OperationError.Invalid("Складская позиция недоступна для печати.");
 
         if (!batch)

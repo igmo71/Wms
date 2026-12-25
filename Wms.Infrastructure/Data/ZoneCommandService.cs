@@ -105,7 +105,7 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
             return OperationError.NotFound($"Зона '{id}' не найдена.");
         }
 
-        if (zone.Warehouse is null || zone.Warehouse.DeletionMark)
+        if (zone.Warehouse is null || !zone.Warehouse.IsAddressed)
         {
             return OperationError.Invalid("Зону можно активировать только в активном складе.");
         }
@@ -156,7 +156,7 @@ public class ZoneCommandService(IDbContextFactory<ApplicationDbContext> dbContex
         CancellationToken ct)
     {
         var warehouseIsActive = await dbContext.Warehouses.AnyAsync(
-            x => x.Id == zone.WarehouseId && !x.DeletionMark,
+            x => x.Id == zone.WarehouseId && x.IsActive && !x.DeletionMark && x.Type == WarehouseType.Addressed,
             ct);
         if (!warehouseIsActive)
         {

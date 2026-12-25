@@ -199,7 +199,7 @@ public sealed class OutboundInventoryPostingSafetyTests(SqlDatabase database)
 
     private async Task<(Guid WarehouseId, Guid SourceId, Guid DestinationId, Guid SkuId)> SeedAsync(ZoneType sourceType)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Outbound posting" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Outbound posting");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Posted SKU" };
         var sourceZone = Zone(warehouse.Id, "SRC", sourceType);
         var destinationZone = Zone(warehouse.Id, "DST", ZoneType.Storage);

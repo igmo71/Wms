@@ -15,6 +15,7 @@ internal static partial class MobilePickingEndpoints
     {
         var group = endpoints.MapGroup(MobileApiRoutes.PickingAssemblies)
             .WithTags("Mobile Picking Assemblies")
+            .AddEndpointFilter<MobileWarehouseFilter>()
             .RequireAuthorization(MobileAuthorization.PickingWorkerPolicy);
 
         group.MapGet("", ListAsync)

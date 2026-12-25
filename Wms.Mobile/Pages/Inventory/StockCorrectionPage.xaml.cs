@@ -48,6 +48,7 @@ public partial class StockCorrectionPage : ContentPage
             try
             {
                 var warehouses = await _referenceData.GetWarehousesAsync();
+                WarehousePicker.IsVisible = warehouses.Count > 1;
                 WarehousePicker.ItemsSource = warehouses.ToList();
                 _warehousesLoaded = true;
                 var (index, warning) = _warehouseSelection.Resolve(warehouses);

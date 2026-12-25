@@ -28,7 +28,7 @@ public sealed class WarehouseEventSafetyTests : IAsyncLifetime
     [Fact]
     public async Task Last_unit_is_reserved_once_when_two_pickers_race_the_supply_worker()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Last unit" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Last unit");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var shelf = Location(warehouse.Id, zone, 1);
@@ -72,7 +72,7 @@ public sealed class WarehouseEventSafetyTests : IAsyncLifetime
     [Fact]
     public async Task Failure_after_prepared_reserve_rolls_back_supply_and_retries_with_current_stock()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Atomic picking supply" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Atomic picking supply");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking supply SKU" };
         var storage = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var reserve = Zone(warehouse.Id, "RES", ZoneType.Reserve);
@@ -151,7 +151,7 @@ public sealed class WarehouseEventSafetyTests : IAsyncLifetime
     [Fact]
     public async Task Calendar_recovers_skipped_days_and_rechecks_restored_expirations()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Expiry warehouse" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Expiry warehouse");
         var zone = Zone(warehouse.Id, "EX", ZoneType.Storage);
         var cell = Location(warehouse.Id, zone, 1, allowsMultipleSkus: true);
         var acrossDays = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Several affected dates" };

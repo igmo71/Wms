@@ -42,6 +42,13 @@ internal static class TestSupport
 
     public static void Error(OperationResult result, OperationErrorType type) => Assert.Equal(type, result.Error?.Type);
 
+    public static Warehouse AddressedWarehouse(Guid id, string name)
+    {
+        var warehouse = new Warehouse { Id = id, Name = name };
+        Success(warehouse.ConfigureOperations(true, WarehouseType.Addressed));
+        return warehouse;
+    }
+
     public static Zone Zone(Guid warehouseId, string code, ZoneType type) =>
         Value(Wms.Domain.Zone.Create(Guid.NewGuid(), warehouseId, code, code, type));
 

@@ -34,7 +34,7 @@ public sealed class SetStorageLocationSkuMixing(CommandExecutor executor, IStora
             var location = await store.LockLocationAsync(session, locationId, token);
             if (location is null)
                 return OperationError.NotFound("Ячейка не найдена.");
-            if (location.IsFolder || location.DeletionMark || location.Warehouse is not { DeletionMark: false }
+            if (location.IsFolder || location.DeletionMark || location.Warehouse is not { IsAddressed: true }
                 || location.Zone is not { DeletionMark: false, Type: ZoneType.Storage or ZoneType.Reserve }
                 || location.Zone.WarehouseId != location.WarehouseId)
                 return OperationError.Invalid("Выберите активную ячейку Комплектации или Хранения.");

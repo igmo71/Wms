@@ -23,7 +23,7 @@ internal static class MobileInventoryTransferEndpoints
 
     private static async Task<IResult> ListWarehousesAsync(WarehouseQueries warehouses, CancellationToken ct)
     {
-        var list = await warehouses.ListAsync(new ListQuery { ExcludeDeleted = true, SortBy = "Name", Take = int.MaxValue }, ct);
+        var list = await warehouses.ListAddressedAsync(new ListQuery { ExcludeDeleted = true, SortBy = "Name", Take = int.MaxValue }, ct);
         return TypedResults.Ok(list.Items.Select(x => new MobileWarehouseResponse(x.Id, x.Name ?? string.Empty)).ToArray());
     }
 

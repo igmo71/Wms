@@ -460,7 +460,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
     private async Task<CloseState> SeedAsync(decimal plan, decimal quantity)
     {
         var now = DateTimeOffset.UtcNow;
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Close receiving" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Close receiving");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Close SKU" };
         var zone = Zone(warehouse.Id, "RC", ZoneType.Receiving);
         var location = Location(warehouse.Id, zone, 1);

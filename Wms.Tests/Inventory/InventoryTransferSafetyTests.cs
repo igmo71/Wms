@@ -162,7 +162,7 @@ public sealed class InventoryTransferSafetyTests(SqlDatabase database)
     private async Task<(Guid Warehouse, Guid Source, Guid Destination, Guid Sku, Guid OtherSku)> SeedAsync(
         bool mixing = true, bool reserveSource = false)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Transfer stock" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Transfer stock");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Unlabelled SKU" };
         var otherSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
         var zone = Zone(warehouse.Id, "TR", ZoneType.Storage);

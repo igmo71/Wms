@@ -1,6 +1,7 @@
 @page "/warehouses"
 @attribute [Authorize(Roles = ApplicationRoles.Manager)]
 @using Wms.Domain
+@using Wms.Domain.Enums
 
 <PageTitle>Склады</PageTitle>
 
@@ -47,7 +48,7 @@ else if (_importSucceeded)
                    Value="_includeDeleted"
                    ValueChanged="OnIncludeDeletedChangedAsync"
                    Color="Color.Primary"
-                   Label="Показать деактивированные"
+                   Label="Показать помеченные на удаление в 1С"
                    Class="ml-4" />
     </MudStack>
 </MudPaper>
@@ -63,14 +64,32 @@ else if (_importSucceeded)
              RowsPerPage="25">
     <Columns>
         <PropertyColumn Property="x => x.Name" Title="Наименование" Sortable="true" />
-        <TemplateColumn Title="Статус" Sortable="false">
+        <TemplateColumn Title="Тип" Sortable="false">
             <CellTemplate>
-                <MudTooltip Text="@(context.Item.DeletionMark ? "Деактивирован" : "Активен")">
-                    <MudIcon Icon="@(context.Item.DeletionMark
-                                                                                     ? Icons.Material.Filled.Block
-                                                                             : Icons.Material.Filled.CheckCircle)"
-                             Color="@(context.Item.DeletionMark ? Color.Default : Color.Success)" />
-                </MudTooltip>
+                @(context.Item.Type switch
+                {
+                    WarehouseType.Addressed => "Адресный склад",
+                    WarehouseType.Store => "Магазин",
+                    _ => "Не задан"
+                })
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="Активность WMS" Sortable="false">
+            <CellTemplate>
+                @(context.Item.IsActive ? "Активен" : "Неактивен")
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Title="Доступ" Sortable="false">
+            <CellTemplate>
+                @(context.Item.DeletionMark ? "Помечен на удаление в 1С"
+                    : !context.Item.IsAvailable ? "Отключён"
+                    : context.Item.IsAddressed ? "ТСД и монитор" : "Очереди магазина")
+            </CellTemplate>
+        </TemplateColumn>
+        <TemplateColumn Sortable="false">
+            <CellTemplate>
+                <MudButton Size="Size.Small" StartIcon="@Icons.Material.Filled.Settings"
+                           Disabled="_isImporting" OnClick="() => EditAsync(context.Item)">Настроить</MudButton>
             </CellTemplate>
         </TemplateColumn>
     </Columns>

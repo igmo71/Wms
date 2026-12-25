@@ -458,7 +458,7 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
 
     private async Task<Scenario> CreateAsync(int documentCount, bool hasPickedStock = true)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Exchange safety" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Exchange safety");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Exchange SKU" };
         var zone = Zone(warehouse.Id, "EXCHANGE", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);

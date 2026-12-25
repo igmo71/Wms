@@ -6,7 +6,7 @@ using Wms.Domain.Enums;
 
 namespace Wms.Data;
 
-internal sealed class WarehouseCatalogStore(IDbContextFactory<ApplicationDbContext> contextFactory)
+public sealed class WarehouseCatalogStore(IDbContextFactory<ApplicationDbContext> contextFactory)
     : ICatalogStore<Warehouse>
 {
     public async Task<OperationResult> SaveAsync(IReadOnlyCollection<Warehouse> items, CancellationToken ct)
@@ -14,33 +14,26 @@ internal sealed class WarehouseCatalogStore(IDbContextFactory<ApplicationDbConte
         foreach (var item in items)
         {
             await using var db = await contextFactory.CreateDbContextAsync(ct);
-            var previous = await db.Warehouses.AsNoTracking().Where(x => x.Id == item.Id)
-                .Select(x => (bool?)x.DeletionMark).SingleOrDefaultAsync(ct);
-            if (previous is null)
+            var stored = await db.Warehouses.SingleOrDefaultAsync(x => x.Id == item.Id, ct);
+            if (stored is null)
             {
-                db.Warehouses.Add(item);
+                db.Warehouses.Add(new Warehouse
+                {
+                    Id = item.Id,
+                    Name = item.Name,
+                    DeletionMark = item.DeletionMark
+                });
             }
             else
             {
-                IReadOnlyDictionary<Guid, StorageLocation> locations = new Dictionary<Guid, StorageLocation>();
-                if (previous != item.DeletionMark)
+                stored.Name = item.Name;
+                if (stored.DeletionMark != item.DeletionMark)
                 {
                     var scope = await InventoryLocationLock.AcquireScopeAsync(db, x => x.WarehouseId == item.Id, ct);
                     if (!scope.IsSuccess) return scope.Error!;
-                    locations = scope.Value!;
-                }
-                var stored = await db.Warehouses.SingleAsync(x => x.Id == item.Id, ct);
-                stored.Name = item.Name;
-                if (previous != item.DeletionMark && stored.DeletionMark != item.DeletionMark)
-                {
+                    var locations = scope.Value!;
                     stored.DeletionMark = item.DeletionMark;
-                    foreach (var location in locations.Values)
-                        location.AdvanceOperationalRevision();
-                    var pickingLocations = locations.Values.Where(x => !x.IsFolder
-                            && x.Zone?.Type is ZoneType.Storage or ZoneType.Reserve)
-                        .Select(x => x.Id).ToArray();
-                    await WarehouseEventStore.StageLocationFactsAsync(db, "warehouse.activity.changed", item.Id,
-                        pickingLocations, ct);
+                    await InvalidateLocationsAsync(db, item.Id, locations.Values, "warehouse-catalog", ct);
                 }
             }
 
@@ -50,5 +43,20 @@ internal sealed class WarehouseCatalogStore(IDbContextFactory<ApplicationDbConte
         }
 
         return OperationResult.Success();
+    }
+
+    internal static async Task InvalidateLocationsAsync(ApplicationDbContext db, Guid id,
+        IEnumerable<StorageLocation> locations, string actor, CancellationToken ct)
+    {
+        var picking = new List<Guid>();
+        foreach (var location in locations)
+        {
+            location.AdvanceOperationalRevision();
+            if (!location.IsFolder && location.Zone?.Type is ZoneType.Storage or ZoneType.Reserve)
+                picking.Add(location.Id);
+        }
+
+        await WarehouseEventStore.StageLocationFactsAsync(db, "warehouse.activity.changed", id,
+            picking.ToArray(), ct, actor);
     }
 }

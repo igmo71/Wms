@@ -251,6 +251,22 @@ internal sealed class WarehouseQueueQueryStore(
         return orders.SingleOrDefault()?.Document;
     }
 
+    internal async Task<bool> HasWorkingOrdersAsync(ApplicationDbContext db, Warehouse store, CancellationToken ct)
+    {
+        var warehouses = new Dictionary<Guid, WarehouseQueueWarehouse>
+        {
+            [store.Id] = new(store.Id, store.Name, WarehouseQueueMode.Store)
+        };
+        foreach (var kind in Enum.GetValues<WarehouseQueueOrderKind>())
+        {
+            var working = WarehouseQueueStatus.ForTab(kind, WarehouseQueueTab.Working);
+            var orders = await ReadOrdersAsync(db, warehouses, kind, null, ct, order => order.Status == working);
+            if (orders.Count != 0) return true;
+        }
+
+        return false;
+    }
+
     private async Task<List<StoredOrder>> ReadOrdersAsync(
         ApplicationDbContext db, IReadOnlyDictionary<Guid, WarehouseQueueWarehouse> warehouses,
         WarehouseQueueOrderKind kind, Guid? refKey, CancellationToken ct, Func<WarehouseQueueOrderSummary, bool>? include = null)

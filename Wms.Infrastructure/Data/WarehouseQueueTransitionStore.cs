@@ -4,6 +4,7 @@ using Wms.Application.CommandExecution;
 using Wms.Application.WarehouseQueues;
 using Wms.Common;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Data;
 
@@ -44,6 +45,13 @@ public sealed class WarehouseQueueTransitionStore(IDbContextFactory<ApplicationD
             && item.EventType == WarehouseQueueTransition.SourceReturnedEventType, ct);
     }
 
+    public async Task<bool> IsActiveStoreAsync(Guid warehouseId, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        return await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive
+            && !x.DeletionMark && x.Type == WarehouseType.Store, ct);
+    }
+
     public async Task<bool> HasActiveAddressLinkAsync(WarehouseQueueOrderKind kind, Guid refKey, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
@@ -61,10 +69,17 @@ public sealed class WarehouseQueueTransitionStore(IDbContextFactory<ApplicationD
             return OperationError.Invalid("Для новой попытки нужен исходный план перехода.");
 
         await using var db = await contextFactory.CreateDbContextAsync(ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        if (!await db.Warehouses.FromSqlInterpolated(
+                $"SELECT * FROM [Warehouses] WITH (HOLDLOCK) WHERE [Id] = {transition.WarehouseId}")
+            .AnyAsync(x => x.IsActive && !x.DeletionMark && x.Type == WarehouseType.Store, ct))
+            return OperationError.Conflict("Переход разрешён только для действующего магазина.");
+
         db.WarehouseQueueTransitions.Add(transition);
         try
         {
             await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
             return transition;
         }
         catch (DbUpdateException exception) when (exception.InnerException is SqlException { Number: 2601 or 2627 })

@@ -43,8 +43,8 @@ public sealed class OneCNotificationTests(SqlDatabase database) : IClassFixture<
             await using var db = old.CreateDbContext();
             await db.GetService<IMigrator>().MigrateAsync("20261223203236_WarehouseEventReservationDispatch");
             var id = Guid.NewGuid();
-            db.Add(new Warehouse { Id = id, Name = "Existing" });
-            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"INSERT INTO [Warehouses] ([Id], [Name], [DeletionMark]) VALUES ({id}, N'Existing', 0)");
             await db.Database.MigrateAsync();
             await using var verify = old.CreateDbContext();
             Assert.True(await verify.Warehouses.AnyAsync(x => x.Id == id));

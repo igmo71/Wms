@@ -22,8 +22,8 @@ public sealed class OperatorQueueTests(SqlDatabase database)
     [Fact]
     public async Task Counts_match_operator_queues_across_warehouses_and_after_takeover()
     {
-        var north = new Warehouse { Id = Guid.NewGuid(), Name = "North" };
-        var south = new Warehouse { Id = Guid.NewGuid(), Name = "South" };
+        var north = AddressedWarehouse(Guid.NewGuid(), "North");
+        var south = AddressedWarehouse(Guid.NewGuid(), "South");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Queue SKU" };
         var receiving = Zone(north.Id, "RC", ZoneType.Receiving);
         var dock = Location(north.Id, receiving, 1);
@@ -91,7 +91,7 @@ public sealed class OperatorQueueTests(SqlDatabase database)
     [Fact]
     public async Task Completed_history_is_excluded_before_loading_links_but_manager_keeps_it()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "History" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "History");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking history" };
         await using var db = database.CreateDbContext();
         db.AddRange(warehouse, sku);

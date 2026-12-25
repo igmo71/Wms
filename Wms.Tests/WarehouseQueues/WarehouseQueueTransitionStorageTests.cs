@@ -4,6 +4,7 @@ using Wms.Application.WarehouseQueues;
 using Wms.Common;
 using Wms.Data;
 using Wms.Domain;
+using Wms.Domain.Enums;
 using Wms.Tests.Infrastructure;
 using static Wms.Tests.Infrastructure.TestSupport;
 
@@ -33,6 +34,7 @@ public sealed class WarehouseQueueTransitionStorageTests(SqlDatabase database)
     {
         var ct = CancellationToken.None;
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Магазин" };
+        Success(warehouse.ConfigureOperations(true, WarehouseType.Store));
         await using (var seed = database.CreateDbContext())
         {
             seed.Warehouses.Add(warehouse);

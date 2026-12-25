@@ -49,7 +49,7 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
                 if (!changed.IsSuccess) return changed.Error!;
                 var location = state.Location;
                 if (location is null || location.IsFolder || location.DeletionMark
-                    || location.Warehouse?.DeletionMark != false
+                    || location.Warehouse?.IsAddressed != true
                     || location.Zone is null || location.Zone.DeletionMark
                     || location.Zone.WarehouseId != assembly.WarehouseId
                     || location.Zone.Type != ZoneType.Reserve)

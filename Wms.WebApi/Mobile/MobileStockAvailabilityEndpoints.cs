@@ -13,6 +13,7 @@ internal static class MobileStockAvailabilityEndpoints
         endpoints.MapGet(MobileApiRoutes.StockAvailability + "/{warehouseId:guid}/skus/{skuId:guid}",
                 GetAsync)
             .WithTags("Mobile Stock Availability")
+            .AddEndpointFilter<MobileWarehouseFilter>()
             .RequireAuthorization(MobileAuthorization.PickingWorkerPolicy)
             .WithMobileResponses<MobileStockAvailabilityResponse>();
         return endpoints;

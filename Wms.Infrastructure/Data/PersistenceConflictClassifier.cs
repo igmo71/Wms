@@ -27,6 +27,12 @@ internal static class PersistenceConflictClassifier
     {
         if (exception is DbUpdateConcurrencyException concurrencyException)
         {
+            if (concurrencyException.Entries.Any(x => x.Entity is Warehouse))
+            {
+                error = OperationError.Conflict("Настройки склада изменились. Обновите справочник.");
+                return true;
+            }
+
             if (concurrencyException.Entries.Any(x => x.Entity is InventoryBalance))
             {
                 error = BalanceConflict;

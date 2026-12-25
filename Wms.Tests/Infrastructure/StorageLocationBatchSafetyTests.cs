@@ -13,7 +13,7 @@ public sealed class StorageLocationBatchSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Batch_creates_all_addresses_once_and_conflict_creates_none()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Batch test" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Batch test");
         var zone = Zone(warehouse.Id, "ST", ZoneType.Storage);
         var folder = Value(StorageLocation.Create(Guid.NewGuid(), warehouse.Id, null, null,
             "FLEVEL1A01L1", Value(StorageLocationDetails.Create("Уровень 1", true,
@@ -53,7 +53,7 @@ public sealed class StorageLocationBatchSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Gate_descendants_reject_rack_ranges_and_imported_ancestors_keep_their_room()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Range path" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Range path");
         var zone = Zone(warehouse.Id, "ST", ZoneType.Storage);
         StorageLocation Folder(string code, Guid? parentId) => Value(StorageLocation.Create(
             Guid.NewGuid(), warehouse.Id, null, parentId, code,

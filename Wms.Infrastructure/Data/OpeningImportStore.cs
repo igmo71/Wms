@@ -183,7 +183,7 @@ public sealed class OpeningImportStore(IDbContextFactory<ApplicationDbContext> c
         IReadOnlyCollection<Guid> skuIds, CancellationToken ct)
     {
         var warehouse = await db.Warehouses.AsNoTracking()
-            .Where(x => x.Id == warehouseId)
+            .Where(x => x.Id == warehouseId && x.IsActive && x.Type == WarehouseType.Addressed)
             .Select(x => new { x.DeletionMark }).SingleOrDefaultAsync(ct);
         var import = await db.WarehouseOpeningImports.AsNoTracking()
             .Where(x => x.WarehouseId == warehouseId)
@@ -242,7 +242,7 @@ public sealed class OpeningImportStore(IDbContextFactory<ApplicationDbContext> c
         ApplicationDbContext db, Guid warehouseId, CancellationToken ct)
     {
         var warehouse = await db.Warehouses.AsNoTracking()
-            .Where(x => x.Id == warehouseId)
+            .Where(x => x.Id == warehouseId && x.IsActive && x.Type == WarehouseType.Addressed)
             .Select(x => new { x.DeletionMark })
             .SingleOrDefaultAsync(ct);
         var import = await db.WarehouseOpeningImports.AsNoTracking()

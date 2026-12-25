@@ -25,7 +25,7 @@ public sealed class MobilePickingEntryTests(SqlDatabase database)
     [InlineData(true)]
     public async Task Route_reads_one_card_per_step_and_stops_at_completion_or_gap(bool gap)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Route" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Route");
         var first = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First" };
         var second = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);

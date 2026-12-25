@@ -13,7 +13,7 @@ public sealed class InventoryTransferQueryStore(IDbContextFactory<ApplicationDbC
     {
         await using var db = await factory.CreateDbContextAsync(ct);
         var location = await db.StorageLocations.AsNoTracking().Include(x => x.Zone)
-            .SingleOrDefaultAsync(x => x.Id == locationId && x.WarehouseId == warehouseId && !x.Warehouse!.DeletionMark
+            .SingleOrDefaultAsync(x => x.Id == locationId && x.WarehouseId == warehouseId && x.Warehouse!.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed
                 && !x.IsFolder && !x.DeletionMark && x.Zone!.WarehouseId == warehouseId && !x.Zone.DeletionMark
                 && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve), ct);
         return location is null ? null : new TransferSource(location, await ReadGroupsAsync(db, warehouseId, locationId, ct));

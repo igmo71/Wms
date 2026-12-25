@@ -27,7 +27,7 @@ public sealed partial class ReceivingCycleWorkTests(SqlDatabase database)
         var batch = Value(LicensePlateNumberBatch.Issue(1, "operator-test", now));
         await using (var seed = database.CreateDbContext())
         {
-            seed.Warehouses.Add(new Warehouse { Id = warehouseId, Name = "Receiving work" });
+            seed.Warehouses.Add(AddressedWarehouse(warehouseId, "Receiving work"));
             seed.Zones.Add(zone);
             seed.StorageLocations.Add(location);
             seed.StockKeepingUnits.Add(new StockKeepingUnit { Id = skuId, Name = "SKU" });
@@ -94,7 +94,7 @@ public sealed partial class ReceivingCycleWorkTests(SqlDatabase database)
         var batch = Value(LicensePlateNumberBatch.Issue(1, "operator-test", now));
         await using (var seed = database.CreateDbContext())
         {
-            seed.Warehouses.Add(new Warehouse { Id = warehouseId, Name = "Receiving work" });
+            seed.Warehouses.Add(AddressedWarehouse(warehouseId, "Receiving work"));
             seed.Zones.Add(zone);
             seed.StorageLocations.Add(location);
             seed.StockKeepingUnits.Add(new StockKeepingUnit { Id = skuId, Name = "SKU" });

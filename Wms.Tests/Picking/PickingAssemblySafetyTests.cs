@@ -27,7 +27,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     public async Task Physical_work_keeps_plan_fact_and_priority_without_loading_source_snapshots(
         int sourceCount, bool detachUrgent, ShippingOrderQueue expected)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Picking reads" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Picking reads");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var cell = Location(warehouse.Id, zone, 1);
@@ -109,7 +109,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     [Fact]
     public async Task Full_read_holds_assembly_revision_until_both_collections_are_read()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Split read" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Split read");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var (assembly, source) = ActiveAssembly(warehouse.Id, sku.Id, 5);
         await using (var seed = database.CreateDbContext())
@@ -148,7 +148,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     [Fact]
     public async Task Starting_before_stock_fact_delivery_first_reserves_for_active_assembly()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Pending stock fact at start" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Pending stock fact at start");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var cell = Location(warehouse.Id, zone, 1);
@@ -193,7 +193,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     public async Task PickingRouteReservation_issues_concurrent_ready_starts_in_priority_order_once(
         bool laterStartHasPriority, bool useReplenishment)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Concurrent picking starts" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Concurrent picking starts");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);
@@ -264,6 +264,29 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         }
     }
 
+    [Theory]
+    [InlineData(true, WarehouseType.Store)]
+    [InlineData(false, WarehouseType.Addressed)]
+    public async Task Direct_assembly_creation_requires_active_addressed_source(bool active, WarehouseType type)
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid() };
+        Success(warehouse.ConfigureOperations(active, type));
+        var id = Guid.NewGuid();
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "SKU" };
+        await using var db = database.CreateDbContext();
+        db.AddRange(warehouse, sku, ShippingOrder(id, warehouse.Id, sku.Id, 1));
+        await db.SaveChangesAsync();
+        var reader = new MutableReader([Source(id, warehouse.Id, sku.Id, 1)]);
+        var create = new CreatePickingAssembly(new CommandExecutor(new CommandExecutionStore(database)),
+            new PickingAssemblyStore(database),
+            new SynchronizeShippingSource(reader, new NoOpSourceStore(), TimeProvider.System),
+            Permission(), TimeProvider.System);
+        var request = new CreatePickingAssemblyRequest(Guid.NewGuid(), id, warehouse.Id, "operator");
+        Assert.False((await create.ExecuteAsync(request)).IsSuccess);
+        Assert.False(await db.PickingAssemblies.AnyAsync(x => x.WarehouseId == warehouse.Id));
+        Assert.False(await db.CommandReceipts.AnyAsync(x => x.RequestId == request.RequestId));
+    }
+
     [Fact]
     public async Task Concurrent_attach_never_duplicates_source_and_conflicted_request_can_retry()
     {
@@ -275,7 +298,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
         var reader = new MutableReader(sourceIds.Select(id => Source(id, warehouseId, skuId, 2)));
         await using (var seed = database.CreateDbContext())
         {
-            seed.Add(new Warehouse { Id = warehouseId, Name = "Concurrent picking links" });
+            seed.Add(AddressedWarehouse(warehouseId, "Concurrent picking links"));
             seed.Add(new StockKeepingUnit { Id = skuId, Name = "Picking SKU" });
             foreach (var sourceId in sourceIds)
                 seed.Add(ShippingOrder(sourceId, warehouseId, skuId, 2));
@@ -353,7 +376,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
             DateTimeOffset.UtcNow));
         await using (var seed = database.CreateDbContext())
         {
-            seed.Add(new Warehouse { Id = warehouseId, Name = "Partial picking start" });
+            seed.Add(AddressedWarehouse(warehouseId, "Partial picking start"));
             seed.Add(new StockKeepingUnit { Id = skuId, Name = "Picking SKU" });
             seed.Add(ShippingOrder(firstId, warehouseId, skuId, 2));
             seed.Add(ShippingOrder(secondId, warehouseId, skuId, 3));
@@ -414,7 +437,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     public async Task Parallel_start_does_not_repeat_a_post_with_an_ambiguous_gateway_response(
         HttpStatusCode gatewayStatus)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Parallel source exchange" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Parallel source exchange");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);
@@ -492,7 +515,7 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
             new Dictionary<Guid, decimal> { [skuId] = 2 }, "operator", DateTimeOffset.UtcNow));
         await using (var seed = database.CreateDbContext())
         {
-            seed.Add(new Warehouse { Id = warehouseId, Name = "Interrupted picking start" });
+            seed.Add(AddressedWarehouse(warehouseId, "Interrupted picking start"));
             seed.Add(new StockKeepingUnit { Id = skuId, Name = "Picking SKU" });
             seed.Add(ShippingOrder(sourceId, warehouseId, skuId, 2));
             seed.Add(assembly);

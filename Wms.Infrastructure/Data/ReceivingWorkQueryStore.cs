@@ -203,7 +203,9 @@ public sealed class ReceivingWorkQueryStore(
         await using var db = await contextFactory.CreateDbContextAsync(ct);
         await using var snapshot = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, ct);
+        var addressed = db.Warehouses.Addressed();
         var order = await OrderCoreQuery(db).AsSplitQuery()
+            .Where(x => addressed.Any(w => w.Id == x.WarehouseId))
             .SingleOrDefaultAsync(x => x.Id == orderId
                 && x.Status != ReceivingOrderStatus.Deleted, ct);
         if (order is null)
@@ -236,8 +238,10 @@ public sealed class ReceivingWorkQueryStore(
         // Headers and changed rows must describe the same revisions, including concurrent edits.
         await using var snapshot = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, ct);
+        var addressed = db.Warehouses.Addressed();
         var order = await db.ReceivingOrders.AsNoTracking()
-            .Where(x => x.Id == orderId && x.Status != ReceivingOrderStatus.Deleted)
+            .Where(x => x.Id == orderId && x.Status != ReceivingOrderStatus.Deleted
+                && addressed.Any(w => w.Id == x.WarehouseId))
             .Select(x => new
             {
                 x.WarehouseId, x.Status, x.ActiveCycleNumber, x.ReceivingLocationId, x.OperationalRevision,
@@ -326,7 +330,9 @@ public sealed class ReceivingWorkQueryStore(
         Guid? lpnId, string? code, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
+        var addressed = db.Warehouses.Addressed();
         var query = db.LicensePlateNumbers.AsNoTracking()
+            .Where(x => addressed.Any(w => w.Id == x.ReceivingOrder!.WarehouseId))
             .Include(x => x.ReceivingOrder)
             .Include(x => x.Items).ThenInclude(x => x.StockKeepingUnit)
                 .ThenInclude(x => x!.BaseUnitOfMeasure)
@@ -394,7 +400,7 @@ public sealed class ReceivingWorkQueryStore(
         await using var db = await contextFactory.CreateDbContextAsync(ct);
         var locations = await db.StorageLocations.AsNoTracking()
             .Where(x => x.WarehouseId == warehouseId
-                && x.Warehouse != null && !x.Warehouse.DeletionMark
+                && x.Warehouse != null && x.Warehouse.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed
                 && x.Zone != null && !x.Zone.DeletionMark
                 && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve)
                 && !x.IsFolder && !x.DeletionMark && x.ActiveLock == null)

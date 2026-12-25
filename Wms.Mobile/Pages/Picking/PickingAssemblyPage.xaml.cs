@@ -50,6 +50,7 @@ public partial class PickingAssemblyPage : ContentPage
             try
             {
                 var warehouses = await _references.GetWarehousesAsync();
+                WarehousePicker.IsVisible = warehouses.Count > 1;
                 WarehousePicker.ItemsSource = warehouses.ToList();
                 var (index, warning) = _selection.Resolve(warehouses);
                 if (index >= 0) WarehousePicker.SelectedIndex = index;

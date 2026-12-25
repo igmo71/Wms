@@ -308,7 +308,7 @@ public sealed partial class ReceivingCycleWorkTests
         var skus = Enumerable.Range(0, skuCount).Select(_ => Guid.NewGuid()).ToArray();
         await using (var seed = database.CreateDbContext())
         {
-            seed.AddRange(new Warehouse { Id = warehouse, Name = "Receiving series" }, zone, location, batch);
+            seed.AddRange(AddressedWarehouse(warehouse, "Receiving series"), zone, location, batch);
             seed.AddRange(skus.Take(missingLastSku ? skuCount - 1 : skuCount)
                 .Select(id => new StockKeepingUnit { Id = id, Name = $"Series {id:N}" }));
             await seed.SaveChangesAsync();

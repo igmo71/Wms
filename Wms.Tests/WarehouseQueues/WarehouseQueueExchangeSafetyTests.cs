@@ -199,10 +199,11 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         await reasons.AddAsync(reason, default);
 
         var assigned = new Warehouse { Id = original.WarehouseId };
+        Success(assigned.ConfigureOperations(true, WarehouseType.Store));
         var users = new OperatorDirectory(original.SessionUserId, original.OperatorUserId, assigned);
         var warehouse = new WarehouseQueueWarehouse(assigned.Id, assigned.Name, WarehouseQueueMode.Store);
         var workspace = new WarehouseQueueWorkspace(new WarehousePermission(users), users,
-            new Dictionary<Guid, WarehouseQueueMode> { [warehouse.Id] = warehouse.Mode }, TimeProvider.System);
+            TimeProvider.System);
         var workplace = new WarehouseQueueWorkspaceInfo(warehouse, [warehouse]);
         var command = new CompleteWarehouseQueueOrder(workspace, queries, new WarehouseQueueTransitionStore(database),
             new ValidateWarehouseQueueCompletion(reasons), scenario.Exchange);
@@ -523,6 +524,21 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         await AssertConfirmedWithoutStockAsync(scenario.Request, confirmed.TransitionId);
     }
 
+    [Theory]
+    [InlineData(true, WarehouseType.Addressed)]
+    [InlineData(false, WarehouseType.Store)]
+    public async Task Exchange_rechecks_actual_warehouse_before_contacting_1c(bool active, WarehouseType type)
+    {
+        using var scenario = await CreateAsync(WarehouseQueueOrderKind.Shipping);
+        await using var db = database.CreateDbContext();
+        var warehouse = await db.Warehouses.SingleAsync(x => x.Id == scenario.Request.WarehouseId);
+        Success(warehouse.ConfigureOperations(active, type));
+        await db.SaveChangesAsync();
+        Error(await scenario.Exchange.ExecuteAsync(scenario.Request), OperationErrorType.Conflict);
+        Assert.Empty(scenario.Transport.Calls);
+        Assert.False(await db.WarehouseQueueTransitions.AnyAsync(x => x.WarehouseId == warehouse.Id));
+    }
+
     [Fact]
     public async Task Start_checks_current_store_assignment_and_badge_access_before_contacting_1c()
     {
@@ -633,10 +649,9 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
     private StartWarehouseQueueOrder StartCommand(Scenario scenario, OperatorDirectory users, IWarehouseQueueQueryStore order,
         Warehouse store, Warehouse? depot = null)
     {
-        var modes = new Dictionary<Guid, WarehouseQueueMode> { [store.Id] = WarehouseQueueMode.Store };
-        if (depot is not null)
-            modes.Add(depot.Id, WarehouseQueueMode.Monitor);
-        var workspace = new WarehouseQueueWorkspace(new WarehousePermission(users), users, modes, TimeProvider.System);
+        Success(store.ConfigureOperations(true, WarehouseType.Store));
+        if (depot is not null) Success(depot.ConfigureOperations(true, WarehouseType.Addressed));
+        var workspace = new WarehouseQueueWorkspace(new WarehousePermission(users), users, TimeProvider.System);
         return new StartWarehouseQueueOrder(workspace, order, new WarehouseQueueTransitionStore(database), scenario.Exchange);
     }
 
@@ -660,6 +675,7 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         WarehouseQueueTab tab = WarehouseQueueTab.Initial)
     {
         var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Магазин" };
+        Success(warehouse.ConfigureOperations(true, WarehouseType.Store));
         await using (var db = database.CreateDbContext())
         {
             db.Warehouses.Add(warehouse);

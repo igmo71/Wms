@@ -2580,15 +2580,27 @@ namespace Wms.Data.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("DeletionMark")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsActive")
+                        .IsConcurrencyToken()
                         .HasColumnType("bit");
 
                     b.Property<string>("Name")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<int?>("Type")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
-                    b.ToTable("Warehouses");
+                    b.ToTable("Warehouses", t =>
+                        {
+                            t.HasCheckConstraint("CK_Warehouses_OperationalType", "([Type] IS NULL AND [IsActive] = 0) OR ([Type] IS NOT NULL AND [Type] IN (1, 2))");
+                        });
                 });
 
             modelBuilder.Entity("Wms.Domain.WarehouseAuditEvent", b =>

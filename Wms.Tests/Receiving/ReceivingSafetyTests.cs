@@ -625,7 +625,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
         {
             var now = DateTimeOffset.UtcNow;
             const string userId = "cleanup-administrator";
-            var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Cleanup" };
+            var warehouse = AddressedWarehouse(Guid.NewGuid(), "Cleanup");
             var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Cleanup SKU" };
             var sourceHash = new string('A', 64);
             var import = Value(WarehouseOpeningImport.CreateTopology(
@@ -732,7 +732,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
         try
         {
             var now = DateTimeOffset.UtcNow;
-            var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Cleanup warehouse" };
+            var warehouse = AddressedWarehouse(Guid.NewGuid(), "Cleanup warehouse");
             var user = new ApplicationUser { UserName = "cleanup-operator", DefaultWarehouseId = warehouse.Id };
             var zone = Zone(warehouse.Id, "CL", ZoneType.Storage);
             var cell = Location(warehouse.Id, zone, 1, allowsMultipleSkus: true);
@@ -916,7 +916,7 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
     private async Task<NewCloseState> SeedNewOpenReceivingLpnAsync(DateOnly? date = null)
     {
         var now = DateTimeOffset.UtcNow;
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "New close safety" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "New close safety");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Close SKU" };
         var zone = Zone(warehouse.Id, "NC", ZoneType.Receiving);
         var location = Location(warehouse.Id, zone, 1);

@@ -330,7 +330,7 @@ public sealed class StockAvailabilitySafetyTests(SqlDatabase database)
 
     private async Task<(Guid WarehouseId, Guid LocationId, Guid SkuId)> SeedAsync()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Stock availability" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Stock availability");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Reserved stock" };
         var zone = Zone(warehouse.Id, "AV", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1, allowsMultipleSkus: true);

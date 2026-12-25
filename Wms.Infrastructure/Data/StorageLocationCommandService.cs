@@ -136,7 +136,7 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
         }
 
         if (location.Warehouse is null
-            || location.Warehouse.DeletionMark
+            || !location.Warehouse.IsAddressed
             || (!location.IsFolder && (location.Zone is null || location.Zone.DeletionMark))
             || (location.Zone is not null && location.Zone.DeletionMark))
         {
@@ -167,7 +167,7 @@ public class StorageLocationCommandService(IDbContextFactory<ApplicationDbContex
         bool isFolder,
         CancellationToken ct)
     {
-        if (!await dbContext.Warehouses.AnyAsync(x => x.Id == warehouseId && !x.DeletionMark, ct))
+        if (!await dbContext.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive && !x.DeletionMark && x.Type == WarehouseType.Addressed, ct))
             return OperationError.Invalid("Выберите активный склад.");
 
         if (!isFolder && zoneId is null)

@@ -19,7 +19,7 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Rescan_checks_current_stock_preserves_reserves_on_error_and_replaces_the_previous_choice()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Rescan" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Rescan");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picked" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var original = Location(warehouse.Id, zone, 1);
@@ -93,7 +93,7 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
     [InlineData(7, 5)]
     public async Task Selection_covers_a_gap_before_replacing_own_reserve(int oldReserve, int count)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Selection reserve" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Selection reserve");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Selected SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var original = Location(warehouse.Id, zone, 1);
@@ -137,7 +137,7 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
     [InlineData(true)]
     public async Task Added_reservations_preserve_the_original_selection_and_shortage_threshold(bool reportShortage)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Selection revisions" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Selection revisions");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Selected SKU" };
         var otherSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Newly available SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
@@ -232,7 +232,7 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Failed_replacement_rolls_back_released_reserve_when_another_group_is_locked()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Selection rollback" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Selection rollback");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Selected SKU" };
         var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var locked = Location(warehouse.Id, zone, 1);
@@ -269,7 +269,7 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Holding_a_pallet_reserves_all_date_groups_and_protects_them_until_return()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Selection pallet" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Selection pallet");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Pallet SKU" };
         var storage = Zone(warehouse.Id, "PK", ZoneType.Storage);
         var reserve = Zone(warehouse.Id, "RS", ZoneType.Reserve);

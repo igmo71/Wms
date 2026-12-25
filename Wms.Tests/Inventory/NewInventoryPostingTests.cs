@@ -19,7 +19,7 @@ public sealed class NewInventoryPostingTests(SqlDatabase database)
     public async Task Putaway_cannot_occupy_a_location_held_by_outbound_work(StorageLocationLockOwnerType ownerType)
     {
         var now = DateTimeOffset.UtcNow;
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Held putaway destination" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Held putaway destination");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Putaway SKU" };
         var receivingZone = Zone(warehouse.Id, "HC", ZoneType.Receiving);
         var reserveZone = Zone(warehouse.Id, "HR", ZoneType.Reserve);
@@ -63,7 +63,7 @@ public sealed class NewInventoryPostingTests(SqlDatabase database)
         ZoneType destinationPurpose)
     {
         var now = DateTimeOffset.UtcNow;
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Restricted putaway" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Restricted putaway");
         var firstSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First SKU" };
         var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second SKU" };
         var receivingZone = Zone(warehouse.Id, "MR", ZoneType.Receiving);
@@ -113,7 +113,7 @@ public sealed class NewInventoryPostingTests(SqlDatabase database)
     [Fact]
     public async Task Putaway_recommendations_include_reserve_but_skip_restricted_mixed_cells()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Reserve recommendations" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Reserve recommendations");
         var selectedSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Selected" };
         var otherSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Other" };
         var reserveZone = Zone(warehouse.Id, "RR", ZoneType.Reserve);
@@ -148,7 +148,7 @@ public sealed class NewInventoryPostingTests(SqlDatabase database)
     public async Task Two_movements_in_one_command_share_the_staged_balance()
     {
         var now = DateTimeOffset.UtcNow;
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Batch posting" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Batch posting");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Batch SKU" };
         var zone = Zone(warehouse.Id, "NB", ZoneType.Receiving);
         var location = Location(warehouse.Id, zone, 1);
@@ -210,7 +210,7 @@ public sealed class NewInventoryPostingTests(SqlDatabase database)
     {
         var now = DateTimeOffset.UtcNow;
         var date = new DateOnly(2027, 1, 15);
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "New posting" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "New posting");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Dated SKU" };
         var receivingZone = Zone(warehouse.Id, "NR", ZoneType.Receiving);
         var storageZone = Zone(warehouse.Id, "NS", ZoneType.Storage);

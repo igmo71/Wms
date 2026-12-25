@@ -14,12 +14,14 @@ internal static class MobileReplenishmentEndpoints
     {
         var assemblies = endpoints.MapGroup(MobileApiRoutes.PickingAssemblies)
             .WithTags("Mobile Picking Replenishments")
+            .AddEndpointFilter<MobileWarehouseFilter>()
             .RequireAuthorization(MobileAuthorization.PickingWorkerPolicy);
         assemblies.MapGet("/{assemblyId:guid}/replenishments", GetAssemblyAsync)
             .WithMobileResponses<MobilePickingReplenishmentsResponse>();
 
         var tasks = endpoints.MapGroup(MobileApiRoutes.ReplenishmentTasks)
             .WithTags("Mobile Replenishment Tasks")
+            .AddEndpointFilter<MobileWarehouseFilter>()
             .RequireAuthorization(MobileAuthorization.PickingWorkerPolicy);
         tasks.MapGet("", ListAsync)
             .WithMobileResponses<IReadOnlyList<MobileReplenishmentQueueItemResponse>>();

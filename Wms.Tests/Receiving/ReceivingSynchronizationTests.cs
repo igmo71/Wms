@@ -36,7 +36,7 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
         var lpnId = batch.Labels.Single().Id;
         await using (var seed = database.CreateDbContext())
         {
-            seed.AddRange(new Warehouse { Id = warehouseId, Name = "Source changes" },
+            seed.AddRange(AddressedWarehouse(warehouseId, "Source changes"),
                 new StockKeepingUnit { Id = skuId, Name = "Source SKU" },
                 zone, location, batch);
             await seed.SaveChangesAsync();

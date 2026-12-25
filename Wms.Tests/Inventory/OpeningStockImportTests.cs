@@ -29,7 +29,7 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
     [Fact]
     public async Task Stock_import_uses_current_mixing_permissions_and_rejects_stale_preview()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Opening stock with edited topology" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Opening stock with edited topology");
         var firstSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First" };
         var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second" };
         const string allowedAddress = "1A01A1";
@@ -83,7 +83,7 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
     [Fact]
     public async Task Signed_dated_duplicates_and_mixed_cells_post_once_without_inflow_bypass()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Opening stock" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Opening stock");
         var firstSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "First" };
         var secondSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Second" };
         var date = new DateOnly(2027, 1, 15);
@@ -259,7 +259,7 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
     [Fact]
     public async Task Failed_final_save_leaves_topology_stage_and_no_stock_effects()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Atomic opening" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Atomic opening");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Dated" };
         var other = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Other" };
         var rows = new[]
@@ -293,7 +293,7 @@ public sealed class OpeningStockImportTests(SqlDatabase database)
     [Fact]
     public async Task Concurrent_administrators_confirm_one_snapshot_and_sql_rejects_duplicate_import_and_line()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Concurrent opening" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Concurrent opening");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Concurrent SKU" };
         var other = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Other" };
         var rows = new[] { Row(2, "1A01A1", "Комплектация", sku.Id, 2m) };

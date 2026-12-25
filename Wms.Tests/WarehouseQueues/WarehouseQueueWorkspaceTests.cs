@@ -2,6 +2,7 @@ using Wms.Application.Authorization;
 using Wms.Application.WarehouseQueues;
 using Wms.Common;
 using Wms.Domain;
+using Wms.Domain.Enums;
 using Xunit;
 
 namespace Wms.Tests.WarehouseQueues;
@@ -9,30 +10,39 @@ namespace Wms.Tests.WarehouseQueues;
 public sealed class WarehouseQueueWorkspaceTests
 {
     [Fact]
-    public async Task Unassigned_operator_gets_warehouse_overview_with_monitor_fallback()
+    public async Task Unassigned_operator_sees_only_available_warehouses_with_their_own_modes()
     {
         var shop = new Warehouse { Id = Guid.NewGuid(), Name = "Магазин" };
         var depot = new Warehouse { Id = Guid.NewGuid(), Name = "Склад" };
+        var inactive = new Warehouse { Id = Guid.NewGuid() };
+        var deleted = new Warehouse { Id = Guid.NewGuid(), DeletionMark = true };
+        Assert.True(shop.ConfigureOperations(true, WarehouseType.Store).IsSuccess);
+        Assert.True(depot.ConfigureOperations(true, WarehouseType.Addressed).IsSuccess);
+        Assert.True(deleted.ConfigureOperations(true, WarehouseType.Store).IsSuccess);
         var workspace = new WarehouseQueueWorkspace(new WarehousePermission(new OperatorPermission()),
-            new WorkspaceStore(new WarehouseQueueUserWarehouse(null, null), [shop, depot]),
-            new Dictionary<Guid, WarehouseQueueMode> { [shop.Id] = WarehouseQueueMode.Store }, TimeProvider.System);
+            new WorkspaceStore(new WarehouseQueueUserWarehouse(null, null), [shop, depot, inactive, deleted]),
+            TimeProvider.System);
 
         var result = await workspace.ResolveAsync("operator");
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Null(result.Value!.DefaultWarehouse);
+        Assert.Equal(2, result.Value.Warehouses.Count);
         Assert.Equal(WarehouseQueueMode.Store, Assert.Single(result.Value.Warehouses, warehouse => warehouse.Id == shop.Id).Mode);
         Assert.Equal(WarehouseQueueMode.Monitor, Assert.Single(result.Value.Warehouses, warehouse => warehouse.Id == depot.Id).Mode);
     }
 
-    [Fact]
-    public async Task Deleted_assigned_warehouse_does_not_grant_an_overview()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Unavailable_assigned_warehouse_does_not_grant_an_overview(bool deleted)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), DeletionMark = true };
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), DeletionMark = deleted };
+        Assert.True(warehouse.ConfigureOperations(deleted, WarehouseType.Store).IsSuccess);
         var assignment = new WarehouseQueueUserWarehouse(warehouse.Id, warehouse);
 
         var workspace = new WarehouseQueueWorkspace(new WarehousePermission(new OperatorPermission()),
-            new WorkspaceStore(assignment), new Dictionary<Guid, WarehouseQueueMode>(), TimeProvider.System);
+            new WorkspaceStore(assignment), TimeProvider.System);
 
         var result = await workspace.ResolveAsync("operator");
 

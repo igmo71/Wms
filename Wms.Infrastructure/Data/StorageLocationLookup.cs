@@ -19,7 +19,7 @@ public sealed class StorageLocationLookup(IDbContextFactory<ApplicationDbContext
             .Include(x => x.Zone)
             .Where(x => x.WarehouseId == warehouseId
                 && !x.DeletionMark && !x.IsFolder && x.ActiveLock == null
-                && x.Warehouse != null && !x.Warehouse.DeletionMark
+                && x.Warehouse != null && x.Warehouse.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed
                 && x.Zone != null && !x.Zone.DeletionMark
                 && x.Zone.Type == ZoneType.Receiving);
 
@@ -46,12 +46,14 @@ public sealed class StorageLocationLookup(IDbContextFactory<ApplicationDbContext
 
         var code = address.Value!;
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(ct);
+        var addressed = dbContext.Warehouses.Addressed();
         var locations = await dbContext.StorageLocations
             .AsNoTracking()
             .Include(x => x.Warehouse)
             .Include(x => x.Zone)
             .Include(x => x.ActiveLock)
             .Where(x => x.Code == code
+                && addressed.Any(w => w.Id == x.WarehouseId)
                 && (expectedWarehouseId == null || x.WarehouseId == expectedWarehouseId))
             .Take(2)
             .ToListAsync(ct);
@@ -68,7 +70,7 @@ public sealed class StorageLocationLookup(IDbContextFactory<ApplicationDbContext
 
         if (location.DeletionMark
             || location.Warehouse is null
-            || location.Warehouse.DeletionMark
+            || !location.Warehouse.IsAddressed
             || location.Zone is null
             || location.Zone.DeletionMark)
         {
@@ -142,7 +144,7 @@ public sealed class StorageLocationLookup(IDbContextFactory<ApplicationDbContext
         }
 
         if (query.PhysicalTransferCells)
-            locations = locations.Where(x => !x.IsFolder && !x.DeletionMark && !x.Warehouse!.DeletionMark
+            locations = locations.Where(x => !x.IsFolder && !x.DeletionMark && x.Warehouse!.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed
                 && x.Zone != null && !x.Zone.DeletionMark && x.Zone.WarehouseId == x.WarehouseId
                 && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve));
 

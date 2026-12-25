@@ -1,0 +1,74 @@
+@using System.Security.Claims
+@using Wms.Data
+@using Wms.Domain
+@using Wms.Domain.Enums
+@inject WarehouseSettingsService Settings
+@inject AuthenticationStateProvider Authentication
+
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            @if (Original.DeletionMark)
+            {
+                <MudAlert Severity="Severity.Warning">В 1С склад помечен на удаление. Работа заблокирована.</MudAlert>
+            }
+            <MudSelect T="WarehouseType?" Label="Тип склада" @bind-Value="_type" Disabled="_busy" Clearable="true">
+                <MudSelectItem T="WarehouseType?" Value="@WarehouseType.Addressed">Адресный склад</MudSelectItem>
+                <MudSelectItem T="WarehouseType?" Value="@WarehouseType.Store">Магазин</MudSelectItem>
+            </MudSelect>
+            <MudSwitch T="bool" @bind-Value="_active" Color="Color.Primary" Label="Активен в WMS"
+                       Disabled="@(_busy || Original.DeletionMark && !_active)" />
+            <MudText Typo="Typo.body2">
+                @(!_active ? "Склад недоступен на ТСД и в очередях."
+                    : _type == WarehouseType.Addressed ? "Работа на ТСД. В очередях доступен мониторинг."
+                    : _type == WarehouseType.Store ? "Работа в очередях магазина. ТСД недоступен."
+                    : "Для активации выберите тип склада.")
+            </MudText>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error">@_error</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton Disabled="_busy" OnClick="Cancel">Отмена</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" OnClick="SaveAsync"
+                   Disabled="@(_busy || _active && (_type is null || Original.DeletionMark)
+                       || _active == Original.IsActive && _type == Original.Type)">Сохранить</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = null!;
+    [Parameter, EditorRequired] public Warehouse Original { get; set; } = null!;
+    private WarehouseType? _type;
+    private bool _active;
+    private bool _busy;
+    private string? _error;
+
+    protected override void OnInitialized()
+    {
+        _type = Original.Type;
+        _active = Original.IsActive;
+    }
+
+    private void Cancel() => Dialog.Cancel();
+
+    private async Task SaveAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        try
+        {
+            var actor = (await Authentication.GetAuthenticationStateAsync()).User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var result = await Settings.UpdateAsync(actor, Original, _active, _type);
+            if (result.IsSuccess) Dialog.Close(DialogResult.Ok(true));
+            else _error = result.Error!.Message;
+        }
+        catch
+        {
+            _error = "Не удалось подтвердить изменение. Обновите справочник.";
+        }
+        finally { _busy = false; }
+    }
+}

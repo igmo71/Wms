@@ -57,7 +57,7 @@ public partial class UserDialog
 
         try
         {
-            var result = await WarehouseQueries.ListAsync(new ListQuery
+            var result = await WarehouseQueries.ListAvailableAsync(new ListQuery
             {
                 SortBy = "Name",
                 Take = int.MaxValue

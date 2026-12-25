@@ -26,7 +26,8 @@ public sealed class ReceivingOrderSourceChangeStore(
         var order = await db.ReceivingOrders.Include(x => x.Items)
             .Include(x => x.LicensePlateNumbers).ThenInclude(x => x.Items)
             .AsSplitQuery()
-            .SingleOrDefaultAsync(x => x.Id == orderId, ct);
+            .SingleOrDefaultAsync(x => x.Id == orderId
+                && x.Warehouse!.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed, ct);
         if (order is null)
             return new(null, null, null, null, [], false);
 

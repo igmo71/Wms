@@ -99,7 +99,7 @@ public sealed class WarehouseEventStore(IDbContextFactory<ApplicationDbContext> 
         var from = cursor.LastLocalDate < localDate ? cursor.LastLocalDate : localDate;
         var until = cursor.LastLocalDate > localDate ? cursor.LastLocalDate : localDate;
         var cells = db.StorageLocations.AsNoTracking().Where(x => !x.IsFolder && !x.DeletionMark
-                && x.Zone != null && !x.Zone.DeletionMark && x.Warehouse != null && !x.Warehouse.DeletionMark
+                && x.Zone != null && !x.Zone.DeletionMark && x.Warehouse != null && x.Warehouse.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed
                 && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve))
             .Select(x => x.Id);
         var affected = await db.InventoryBalances.AsNoTracking()

@@ -16,6 +16,8 @@ public interface IWarehouseQueueTransitionStore
 
     Task<bool> HasSourceReturnAsync(Guid transitionId, CancellationToken ct);
 
+    Task<bool> IsActiveStoreAsync(Guid warehouseId, CancellationToken ct);
+
     Task<bool> HasActiveAddressLinkAsync(WarehouseQueueOrderKind kind, Guid refKey, CancellationToken ct);
 
     Task<OperationResult<WarehouseQueueTransition>> SaveIntentAsync(WarehouseQueueTransition transition, CancellationToken ct);

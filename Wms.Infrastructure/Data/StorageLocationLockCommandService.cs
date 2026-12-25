@@ -27,7 +27,7 @@ public sealed class StorageLocationLockCommandService(
         if (location.DeletionMark
             || location.IsFolder
             || location.Warehouse is null
-            || location.Warehouse.DeletionMark
+            || !location.Warehouse.IsAddressed
             || location.Zone is null
             || location.Zone.DeletionMark)
         {

@@ -46,6 +46,7 @@ public partial class InventoryTransferPage : ContentPage
             await RunAsync(async () =>
             {
                 var warehouses = await _reference.GetWarehousesAsync();
+                WarehousePicker.IsVisible = warehouses.Count > 1;
                 WarehousePicker.ItemsSource = warehouses.ToList();
                 var (index, warning) = _warehouseSelection.Resolve(warehouses);
                 var saved = _transfers.Pending;

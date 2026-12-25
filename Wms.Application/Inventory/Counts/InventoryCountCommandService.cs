@@ -327,7 +327,7 @@ public sealed class InventoryCountCommandService(CommandExecutor executor, IInve
         OperationError.Conflict("Черновик инвентаризации не найден, закрыт или потерял удержание ячейки.");
 
     private static bool IsCountLocation(StorageLocation location) =>
-        !location.IsFolder && !location.DeletionMark && location.Warehouse is { DeletionMark: false }
+        !location.IsFolder && !location.DeletionMark && location.Warehouse is { IsAddressed: true }
         && location.Zone is { DeletionMark: false, Type: ZoneType.Storage or ZoneType.Reserve }
         && location.Zone.WarehouseId == location.WarehouseId;
 

@@ -1,6 +1,7 @@
 using Wms.Application.Authorization;
 using Wms.Common;
 using Wms.Domain;
+using Wms.Domain.Enums;
 
 namespace Wms.Application.WarehouseQueues;
 
@@ -30,7 +31,6 @@ public interface IWarehouseQueueWorkspaceStore
 public sealed class WarehouseQueueWorkspace(
     WarehousePermission permission,
     IWarehouseQueueWorkspaceStore store,
-    IReadOnlyDictionary<Guid, WarehouseQueueMode> modes,
     TimeProvider clock)
 {
     public async Task<OperationResult<WarehouseQueueWorkspaceInfo>> ResolveAsync(
@@ -48,18 +48,14 @@ public sealed class WarehouseQueueWorkspace(
         if (userWarehouse.DefaultWarehouseId is null)
         {
             var warehouses = await store.ReadActiveWarehousesAsync(ct);
-            var overview = warehouses.Select(item => new WarehouseQueueWarehouse(
-                item.Id, item.Name, ReadMode(item.Id) ?? WarehouseQueueMode.Monitor)).ToArray();
+            var overview = warehouses.Where(x => x.IsAvailable).Select(MapWarehouse).ToArray();
             return new WarehouseQueueWorkspaceInfo(null, overview);
         }
 
-        if (userWarehouse.Warehouse is not { DeletionMark: false } warehouse)
+        if (userWarehouse.Warehouse is not { IsAvailable: true } warehouse)
             return OperationError.Conflict("Склад по умолчанию недоступен. Проверьте назначение склада в настройках пользователя.");
 
-        if (ReadMode(warehouse.Id) is not { } mode)
-            return OperationError.Conflict("Для вашего склада по умолчанию не настроены складские очереди.");
-
-        var assigned = new WarehouseQueueWarehouse(warehouse.Id, warehouse.Name, mode);
+        var assigned = MapWarehouse(warehouse);
         return new WarehouseQueueWorkspaceInfo(assigned, [assigned]);
     }
 
@@ -84,13 +80,13 @@ public sealed class WarehouseQueueWorkspace(
             return OperationError.Conflict("Бейдж должен принадлежать активному пользователю с ролью Operator.");
         if (owner.DefaultWarehouseId is null)
             return OperationError.Conflict("Владельцу бейджа не назначен склад по умолчанию.");
-        if (owner.DefaultWarehouseId != warehouse.Id || owner.Warehouse is not { DeletionMark: false })
+        if (owner.DefaultWarehouseId != warehouse.Id || owner.Warehouse is not { IsAvailable: true, Type: WarehouseType.Store })
             return OperationError.Conflict("Склад по умолчанию владельца бейджа не совпадает со складом сессии.");
 
         return warehouse;
     }
 
-    private WarehouseQueueMode? ReadMode(Guid warehouseId) =>
-        modes.TryGetValue(warehouseId, out var mode) && mode is (WarehouseQueueMode.Store or WarehouseQueueMode.Monitor)
-            ? mode : null;
+    private static WarehouseQueueWarehouse MapWarehouse(Warehouse warehouse) =>
+        new(warehouse.Id, warehouse.Name,
+            warehouse.Type == WarehouseType.Store ? WarehouseQueueMode.Store : WarehouseQueueMode.Monitor);
 }

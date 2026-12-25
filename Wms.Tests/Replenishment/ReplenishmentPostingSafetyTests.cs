@@ -20,7 +20,7 @@ public sealed class ReplenishmentPostingSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Failed_post_rolls_back_progress_and_replayed_dated_transfers_post_once()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Replenishment posting" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Replenishment posting");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Requested SKU" };
         var otherSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Other pallet SKU" };
         var reserve = Zone(warehouse.Id, "RES", ZoneType.Reserve);

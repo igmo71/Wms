@@ -111,6 +111,8 @@ public sealed class WarehouseQueueOrderExchange(IWarehouseQueueTransitionStore s
                 return target.Error!;
             patchJson = target.Value!.PatchJson;
         }
+        if (!await store.IsActiveStoreAsync(attempt.WarehouseId, ct))
+            return OperationError.Conflict("Переход разрешён только для действующего магазина.");
         if (await store.HasActiveAddressLinkAsync(attempt.Kind, attempt.RefKey, ct))
             return OperationError.Conflict("Ордер уже связан с адресным процессом WMS.");
 

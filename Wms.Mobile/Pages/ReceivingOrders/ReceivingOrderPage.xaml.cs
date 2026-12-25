@@ -46,6 +46,7 @@ public partial class ReceivingOrderPage : ContentPage
             try
             {
                 var warehouses = await _reference.GetWarehousesAsync();
+                WarehousePicker.IsVisible = warehouses.Count > 1;
                 WarehousePicker.ItemsSource = warehouses.ToList();
                 var (index, warning) = _selection.Resolve(warehouses);
                 if (index >= 0) WarehousePicker.SelectedIndex = index;

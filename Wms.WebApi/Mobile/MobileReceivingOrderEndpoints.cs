@@ -16,6 +16,7 @@ internal static class MobileReceivingOrderEndpoints
     {
         var group = endpoints.MapGroup(MobileApiRoutes.ReceivingOrders)
             .WithTags("Mobile Receiving Orders")
+            .AddEndpointFilter<MobileWarehouseFilter>()
             .RequireAuthorization(MobileAuthorization.ReceivingWorkerPolicy);
 
         group.MapPost("/sources/resolve", ResolveDocumentAsync)

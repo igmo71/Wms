@@ -399,7 +399,7 @@ public sealed class InventorySafetyTests(SqlDatabase database)
     private async Task<CountSetup> CreateCountSetup(decimal quantity, bool allowsMultipleSkus = false,
         ZoneType zoneType = ZoneType.Storage, DateOnly? expirationDate = null)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Count safety" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Count safety");
         var expectedSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Expected SKU" };
         var unexpectedSku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Unexpected SKU" };
         var zone = Zone(warehouse.Id, "CS", zoneType);

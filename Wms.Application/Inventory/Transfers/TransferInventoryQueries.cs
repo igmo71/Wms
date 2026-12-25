@@ -13,7 +13,7 @@ public sealed record TransferStockGroup(StockKeepingUnit Sku, DateOnly? Expirati
 public sealed record TransferSource(StorageLocation Location, IReadOnlyList<TransferStockGroup> Groups)
 {
     internal static bool IsPhysical(StorageLocation? location, Guid warehouseId) =>
-        location is { IsFolder: false, DeletionMark: false, Warehouse.DeletionMark: false,
+        location is { IsFolder: false, DeletionMark: false, Warehouse.IsAddressed: true,
             Zone: { DeletionMark: false, Type: ZoneType.Storage or ZoneType.Reserve } }
         && location.WarehouseId == warehouseId && location.Zone.WarehouseId == warehouseId;
 

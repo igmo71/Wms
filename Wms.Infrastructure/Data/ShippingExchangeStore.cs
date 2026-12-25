@@ -22,9 +22,11 @@ public sealed class ShippingExchangeStore(
         Guid shippingOrderId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
+        var addressed = db.Warehouses.Addressed();
         var assembly = await db.PickingAssemblies.AsNoTracking()
-            .Where(x => x.Id == pickingAssemblyId)
+            .Where(x => x.Id == pickingAssemblyId && addressed.Any(w => w.Id == x.WarehouseId))
             .Select(x => (int?)x.Status).SingleOrDefaultAsync(ct);
+        if (assembly is null) return new ShippingExchangeState(null, null, null);
         var target = await db.ShippingExchangeTargets.AsNoTracking()
             .SingleOrDefaultAsync(x => x.PickingAssemblyId == pickingAssemblyId
                 && x.ShippingOrderId == shippingOrderId, ct);

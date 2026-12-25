@@ -405,7 +405,7 @@ public sealed class PickingAssemblyQueryStore(
         return locations.Select(x => new PickingRouteLocation(x.Id, x.Code,
             x.Zone?.Type ?? ZoneType.Receiving,
             !x.IsFolder && !x.DeletionMark && x.Zone is { DeletionMark: false }
-                && x.Warehouse is { DeletionMark: false },
+                && x.Warehouse is { IsAddressed: true },
             counts.GetValueOrDefault(x.Id)) { Name = x.Name }).ToArray();
     }
 

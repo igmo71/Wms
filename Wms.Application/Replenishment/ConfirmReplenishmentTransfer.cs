@@ -67,7 +67,7 @@ public sealed class ConfirmReplenishmentTransfer(
                 if (source is null || source.Id != cycle.SourceStorageLocationId
                     || source.IsFolder || source.DeletionMark
                     || source.WarehouseId != task.WarehouseId
-                    || source.Warehouse?.DeletionMark != false
+                    || source.Warehouse?.IsAddressed != true
                     || source.Zone is null || source.Zone.DeletionMark
                     || source.Zone.WarehouseId != task.WarehouseId
                     || source.Zone.Type != ZoneType.Reserve
@@ -77,7 +77,7 @@ public sealed class ConfirmReplenishmentTransfer(
                         "Исходный поддон больше не удерживается этим заданием.");
                 var destination = state.Destination;
                 if (destination is null || destination.IsFolder || destination.DeletionMark
-                    || destination.Warehouse?.DeletionMark != false
+                    || destination.Warehouse?.IsAddressed != true
                     || destination.Zone is null || destination.Zone.DeletionMark
                     || destination.Zone.WarehouseId != task.WarehouseId
                     || destination.Zone.Type != ZoneType.Storage

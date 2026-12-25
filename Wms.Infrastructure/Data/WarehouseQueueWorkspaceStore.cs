@@ -21,7 +21,7 @@ internal sealed class WarehouseQueueWorkspaceStore(IDbContextFactory<Application
     {
         await using var context = await contextFactory.CreateDbContextAsync(ct);
         return await context.Warehouses.AsNoTracking()
-            .Where(warehouse => !warehouse.DeletionMark)
+            .Where(warehouse => warehouse.IsActive && !warehouse.DeletionMark && warehouse.Type != null)
             .OrderBy(warehouse => warehouse.Name).ThenBy(warehouse => warehouse.Id)
             .ToArrayAsync(ct);
     }

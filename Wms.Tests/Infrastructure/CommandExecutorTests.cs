@@ -34,7 +34,7 @@ public sealed class CommandExecutorTests(SqlDatabase database)
         {
             calls++;
             var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Replay audit target" };
-            session.Stage(new Warehouse { Id = resourceId, Name = "Replay effect" });
+            session.Stage(AddressedWarehouse(resourceId, "Replay effect"));
             session.Stage(sku);
             return Task.FromResult<OperationResult<CommandExecutionResult>>(new CommandExecutionResult(
                 resourceId, [Audit("test.command", request.UserId, request.RequestId, sku.Id)]));
@@ -88,7 +88,7 @@ public sealed class CommandExecutorTests(SqlDatabase database)
         const string commandType = "test.stock-with-audit";
         var request = Command("stock-audit");
         var requestHash = CommandExecutor.ComputeHash("receipt 5");
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Stock audit" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Stock audit");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Audited SKU" };
         var zone = Zone(warehouse.Id, "AU", ZoneType.Receiving);
         var location = Location(warehouse.Id, zone, 1);

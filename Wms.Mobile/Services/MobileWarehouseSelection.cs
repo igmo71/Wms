@@ -37,6 +37,15 @@ public sealed class MobileWarehouseSelection
 
     public (int Index, string? Warning) Resolve(IReadOnlyList<MobileWarehouseResponse> warehouses)
     {
+        if (warehouses.Count == 0)
+            return (-1, "Нет доступных адресных складов.");
+
+        if (warehouses.Count == 1)
+        {
+            Select(warehouses[0].Id);
+            return (0, null);
+        }
+
         if (_selectedWarehouseId is Guid selectedWarehouseId)
         {
             for (var index = 0; index < warehouses.Count; index++)
@@ -61,12 +70,6 @@ public sealed class MobileWarehouseSelection
 
         if (_defaultWarehouseId is not null)
             return (-1, "Склад по умолчанию недоступен. Выберите другой склад.");
-
-        if (warehouses.Count == 1)
-        {
-            Select(warehouses[0].Id);
-            return (0, null);
-        }
 
         return (-1, null);
     }

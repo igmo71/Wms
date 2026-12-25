@@ -782,7 +782,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
 
     private async Task<Seed> SeedAsync(StockKeepingUnit? existingSku = null)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Shared replenishment lifecycle" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Shared replenishment lifecycle");
         var sku = existingSku ?? new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Replenished SKU" };
         var reserve = Zone(warehouse.Id, "RES", ZoneType.Reserve);
         var storage = Zone(warehouse.Id, "CMP", ZoneType.Storage);

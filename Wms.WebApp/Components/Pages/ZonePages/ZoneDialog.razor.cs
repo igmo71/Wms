@@ -34,7 +34,7 @@ public partial class ZoneDialog
 
     protected override async Task OnInitializedAsync()
     {
-        _warehouse = Zone is null ? await CurrentUserWarehouse.ReadAsync() : Zone.Warehouse;
+        _warehouse = Zone is null ? await CurrentUserWarehouse.ReadAddressedAsync() : Zone.Warehouse;
         _zoneType = Zone?.Type;
         _code = Zone?.Code ?? string.Empty;
         _name = Zone?.Name ?? string.Empty;
@@ -43,7 +43,7 @@ public partial class ZoneDialog
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseQueries.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAddressedAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

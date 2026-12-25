@@ -71,6 +71,7 @@ public partial class StockInformationPage : ContentPage
             if (ct.IsCancellationRequested)
                 return;
 
+            WarehousePicker.IsVisible = warehouses.Count > 1;
             WarehousePicker.ItemsSource = warehouses.ToList();
             _warehousesLoaded = true;
             var (index, warning) = _warehouseSelection.Resolve(warehouses);

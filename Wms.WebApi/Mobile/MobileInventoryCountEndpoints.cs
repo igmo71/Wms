@@ -15,6 +15,7 @@ internal static class MobileInventoryCountEndpoints
     {
         var group = endpoints.MapGroup(MobileApiRoutes.Base + "/inventory-counts")
             .WithTags("Mobile Inventory Counts")
+            .AddEndpointFilter<MobileWarehouseFilter>()
             .RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator));
 
         group.MapGet("", ListDraftsAsync)

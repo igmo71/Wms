@@ -21,6 +21,20 @@ public partial class Index
     [Inject]
     private ImportCatalog<Warehouse> CatalogImportService { get; set; } = null!;
 
+    [Inject] private IDialogService Dialogs { get; set; } = null!;
+
+    private async Task EditAsync(Warehouse warehouse)
+    {
+        var dialog = await Dialogs.ShowAsync<WarehouseSettingsDialog>(
+            warehouse.Name ?? "Настройки склада",
+            new DialogParameters<WarehouseSettingsDialog> { { x => x.Original, warehouse } });
+        if (await dialog.Result is { Canceled: false })
+        {
+            _importFailed = _importSucceeded = false;
+            await _dataGrid.ReloadServerData();
+        }
+    }
+
     private MudDataGrid<Warehouse> _dataGrid = null!;
     private string? _searchString;
     private bool _includeDeleted;

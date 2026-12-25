@@ -29,7 +29,7 @@ public sealed class StockInformationQueryService(IDbContextFactory<ApplicationDb
             return OperationError.Invalid("Штрихкод не распознан.");
 
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && !x.DeletionMark, ct))
+        if (!await db.Warehouses.AnyAsync(x => x.Id == warehouseId && x.IsActive && !x.DeletionMark && x.Type == WarehouseType.Addressed, ct))
             return OperationError.NotFound("Склад недоступен. Выберите другой склад.");
 
         var locations = db.StorageLocations.AsNoTracking().Where(x => x.WarehouseId == warehouseId

@@ -37,7 +37,7 @@ public partial class Index
 
     protected override async Task OnInitializedAsync()
     {
-        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouse = await CurrentUserWarehouse.ReadAddressedAsync();
         _warehouseInitialized = true;
     }
 
@@ -45,7 +45,7 @@ public partial class Index
     private DateOnly? Expiration => _expiration is DateTime date ? DateOnly.FromDateTime(date) : null;
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct) =>
-        (await WarehouseQueries.ListAsync(new ListQuery
+        (await WarehouseQueries.ListAddressedAsync(new ListQuery
         {
             SearchString = searchText,
             ExcludeDeleted = true,

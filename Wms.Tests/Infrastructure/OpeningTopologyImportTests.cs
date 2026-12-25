@@ -17,7 +17,7 @@ public sealed class OpeningTopologyImportTests(SqlDatabase database)
     [Fact]
     public async Task Audit_failure_rolls_back_topology_and_conflicting_existing_address_blocks_import()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Opening topology" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Opening topology");
         await using (var seed = database.CreateDbContext())
         {
             seed.Warehouses.Add(warehouse);
@@ -75,7 +75,7 @@ public sealed class OpeningTopologyImportTests(SqlDatabase database)
         Assert.Equal(1, exclusion.Count);
         Assert.Null(exclusion.Quantity);
 
-        var conflictingWarehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Conflict" };
+        var conflictingWarehouse = AddressedWarehouse(Guid.NewGuid(), "Conflict");
         var wrongZone = Zone(conflictingWarehouse.Id, "WRONG", ZoneType.Reserve);
         var occupied = Value(StorageLocation.Create(Guid.NewGuid(), conflictingWarehouse.Id,
             wrongZone.Id, null, "1A01A1", Value(StorageLocationDetails.Create(

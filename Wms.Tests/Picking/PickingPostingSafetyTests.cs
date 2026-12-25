@@ -25,7 +25,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Failed_second_issue_rolls_back_first_and_same_request_can_retry_once()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Picking closure" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Picking closure");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picked SKU" };
         var zone = Zone(warehouse.Id, "STOCK", ZoneType.Storage);
         var first = Location(warehouse.Id, zone, 1);
@@ -166,7 +166,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
     [InlineData(true)]
     public async Task Stale_revision_or_coverage_cannot_close_a_zero_fact_assembly(bool stockArrives)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Zero picking close" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Zero picking close");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Unpicked SKU" };
         var zone = Zone(warehouse.Id, "CMP", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);
@@ -318,7 +318,7 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Missing_basis_rows_block_closure_before_stock_posting()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Unbuildable exchange" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Unbuildable exchange");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picked SKU" };
         var zone = Zone(warehouse.Id, "STOCK", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);

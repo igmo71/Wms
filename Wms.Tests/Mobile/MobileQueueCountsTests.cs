@@ -31,13 +31,14 @@ public sealed class MobileQueueCountsTests
     }
 
     [Fact]
-    public async Task Unavailable_warehouse_does_not_request_counts_for_a_fallback()
+    public async Task Only_addressed_warehouse_replaces_unavailable_default()
     {
         await Login(Guid.NewGuid());
-        using var handler = new QueueHandler(_ => Task.FromResult(Warehouses()));
-        using var http = handler.Client();
-        await Menu(http).RefreshAsync(_ => Assert.Fail("Unexpected counts"), default);
-        Assert.Equal(MobileApiRoutes.Warehouses, Assert.Single(handler.Paths));
+        var available = new MobileWarehouseResponse(_warehouse, "Склад");
+        var another = new MobileWarehouseResponse(Guid.NewGuid(), "Другой склад");
+        Assert.Equal(-1, _selection.Resolve([available, another]).Index);
+        Assert.Equal(0, _selection.Resolve([available]).Index);
+        Assert.Equal(1, _selection.Resolve([another, available]).Index);
     }
 
     [Theory]

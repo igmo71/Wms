@@ -19,6 +19,34 @@ namespace Wms.Tests.Receiving;
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class ReceivingOrderCreationTests(SqlDatabase database)
 {
+    [Theory]
+    [InlineData(true, WarehouseType.Store)]
+    [InlineData(false, WarehouseType.Addressed)]
+    public async Task Direct_order_creation_requires_active_addressed_source(bool active, WarehouseType type)
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid() };
+        Success(warehouse.ConfigureOperations(active, type));
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "SKU" };
+        await using var db = database.CreateDbContext();
+        db.AddRange(warehouse, sku);
+        await db.SaveChangesAsync();
+        var key = Guid.NewGuid();
+        var reader = new StubReader(new Dictionary<Guid, string>
+        {
+            [key] = Source(key, warehouse.Id, $$"""
+                [{"LineNumber":"1","Номенклатура_Key":"{{sku.Id}}","Количество":1}]
+                """)
+        });
+        var parser = new ReceivingSourceParser();
+        Value(await new SynchronizeReceivingSource(reader, parser, new ReceivingSourceStore(database, parser),
+            TimeProvider.System).ExecuteAsync(key));
+        var create = new CreateReceivingOrder(new ReceivingOrderStore(database), parser, TimeProvider.System);
+        var request = new CreateReceivingOrderRequest(Guid.NewGuid(), [key], "manager");
+        Error(await create.ExecuteAsync(request), OperationErrorType.Conflict);
+        Assert.False(await db.ReceivingOrders.AnyAsync(x => x.WarehouseId == warehouse.Id));
+        Assert.False(await db.CommandReceipts.AnyAsync(x => x.RequestId == request.RequestId));
+    }
+
     [Fact]
     public async Task Concurrent_creation_uses_adjacent_numbers_and_replay_keeps_original_number()
     {
@@ -29,7 +57,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         var createdAtUtc = new DateTimeOffset(2048, 1, 2, 12, 34, 56, TimeSpan.Zero);
         await using (var seed = database.CreateDbContext())
         {
-            seed.Warehouses.Add(new Warehouse { Id = warehouseId, Name = "Number collision" });
+            seed.Warehouses.Add(AddressedWarehouse(warehouseId, "Number collision"));
             seed.StockKeepingUnits.Add(new StockKeepingUnit { Id = skuId, Name = "Number SKU" });
             await seed.SaveChangesAsync();
         }
@@ -141,7 +169,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         var secondLocation = Location(warehouseId, zone, 2);
         await using (var seed = database.CreateDbContext())
         {
-            seed.Warehouses.Add(new Warehouse { Id = warehouseId, Name = "Receiving cycles" });
+            seed.Warehouses.Add(AddressedWarehouse(warehouseId, "Receiving cycles"));
             seed.Zones.Add(zone);
             seed.StorageLocations.AddRange(firstLocation, secondLocation);
             seed.StockKeepingUnits.Add(new StockKeepingUnit { Id = skuId, Name = "Cycle SKU" });
@@ -226,7 +254,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         var secondKey = Guid.NewGuid();
         await using (var seed = database.CreateDbContext())
         {
-            seed.Warehouses.Add(new Warehouse { Id = warehouseId, Name = "Changing sources" });
+            seed.Warehouses.Add(AddressedWarehouse(warehouseId, "Changing sources"));
             seed.StockKeepingUnits.Add(new StockKeepingUnit { Id = skuId, Name = "Source SKU" });
             await seed.SaveChangesAsync();
         }
@@ -297,7 +325,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         var thirdKey = Guid.NewGuid();
         await using (var seed = database.CreateDbContext())
         {
-            seed.AddRange(new Warehouse { Id = warehouseId, Name = "Source preview" },
+            seed.AddRange(AddressedWarehouse(warehouseId, "Source preview"),
                 new StockKeepingUnit { Id = skuId, Name = "Source SKU" });
             await seed.SaveChangesAsync();
         }
@@ -381,7 +409,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         var lpnId = batch.Labels.Single().Id;
         await using (var seed = database.CreateDbContext())
         {
-            seed.AddRange(new Warehouse { Id = warehouseId, Name = "Posted source change" },
+            seed.AddRange(AddressedWarehouse(warehouseId, "Posted source change"),
                 new StockKeepingUnit { Id = skuId, Name = "Source SKU" },
                 zone, location, batch);
             await seed.SaveChangesAsync();
@@ -527,8 +555,8 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         await using (var seed = database.CreateDbContext())
         {
             seed.Warehouses.AddRange(
-                new Warehouse { Id = warehouseId, Name = "Receiving creation" },
-                new Warehouse { Id = otherWarehouseId, Name = "Other warehouse" });
+                AddressedWarehouse(warehouseId, "Receiving creation"),
+                AddressedWarehouse(otherWarehouseId, "Other warehouse"));
             seed.StockKeepingUnits.AddRange(
                 new StockKeepingUnit { Id = skuId, Name = "Repeated SKU" },
                 new StockKeepingUnit { Id = uncertainSkuId, Name = "Uncertain SKU" });
@@ -641,7 +669,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         var secondSender = Guid.NewGuid();
         await using (var seed = database.CreateDbContext())
         {
-            seed.Warehouses.Add(new Warehouse { Id = warehouseId, Name = "Sender warehouse" });
+            seed.Warehouses.Add(AddressedWarehouse(warehouseId, "Sender warehouse"));
             seed.StockKeepingUnits.Add(new StockKeepingUnit { Id = skuId, Name = "Sender SKU" });
             await seed.SaveChangesAsync();
         }

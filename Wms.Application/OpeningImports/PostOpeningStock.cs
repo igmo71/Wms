@@ -68,7 +68,7 @@ public sealed class PostOpeningStock(IOpeningInventoryPostingStore store)
                 || location.Code != row.Address
                 || location.IsFolder || location.DeletionMark
                 || location.ActiveLock is not null
-                || location.Warehouse is null || location.Warehouse.DeletionMark
+                || location.Warehouse is null || !location.Warehouse.IsAddressed
                 || location.Zone is null || location.Zone.DeletionMark
                 || location.Zone.Type != row.Purpose
                 || location.AllowsMultipleSkus != snapshotLocations[row.Address!].AllowsMultipleSkus)

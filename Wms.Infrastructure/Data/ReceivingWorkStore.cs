@@ -30,6 +30,7 @@ public sealed class ReceivingWorkStore(IDbContextFactory<ApplicationDbContext> c
         CancellationToken ct, Guid? skuId = null, bool includeClosedLpns = false)
     {
         var query = Db(session).ReceivingOrders
+            .Where(x => x.Warehouse!.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed)
             .Include(x => x.Cycles.Where(c => c.CompletedAtUtc == null))
             .Include(x => x.Participants)
             .AsSplitQuery();
@@ -48,6 +49,7 @@ public sealed class ReceivingWorkStore(IDbContextFactory<ApplicationDbContext> c
     public Task<ReceivingOrder?> LoadOrderAsync(
         ICommandExecutionContext session, Guid orderId, CancellationToken ct) =>
         Db(session).ReceivingOrders
+            .Where(x => x.Warehouse!.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed)
             .Include(x => x.Cycles)
             .Include(x => x.Participants)
             .Include(x => x.Items)

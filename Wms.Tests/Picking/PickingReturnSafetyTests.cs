@@ -23,7 +23,7 @@ public sealed class PickingReturnSafetyTests(SqlDatabase database)
     [Fact]
     public async Task Corrected_shortage_preserves_picked_reserve_until_scanned_return()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Return after shortage" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Return after shortage");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picked SKU" };
         var zone = Zone(warehouse.Id, "STOCK", ZoneType.Storage);
         var location = Location(warehouse.Id, zone, 1);

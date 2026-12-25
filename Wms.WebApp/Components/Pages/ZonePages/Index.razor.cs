@@ -33,7 +33,7 @@ public partial class Index
 
     protected override async Task OnInitializedAsync()
     {
-        _warehouse = await CurrentUserWarehouse.ReadAsync();
+        _warehouse = await CurrentUserWarehouse.ReadAddressedAsync();
         _warehouseInitialized = true;
     }
 
@@ -65,7 +65,7 @@ public partial class Index
 
     private async Task<IEnumerable<Warehouse>> SearchWarehousesAsync(string? searchText, CancellationToken ct)
     {
-        var result = await WarehouseQueries.ListAsync(new ListQuery
+        var result = await WarehouseQueries.ListAddressedAsync(new ListQuery
         {
             SearchString = searchText,
             SortBy = "Name",

@@ -131,6 +131,10 @@
                                 <MudLink Href="@($"receiving-orders/{orderId}")">@(context.LinkedOrderNumber ?? "Открыть ордер")</MudLink>
                             </span>
                         }
+                        else if (!CanSelect(context))
+                        {
+                            <MudText Typo="Typo.caption">Нет доступного адресного склада</MudText>
+                        }
                         else if (_canManage)
                         {
                             <div @onclick:stopPropagation="true">

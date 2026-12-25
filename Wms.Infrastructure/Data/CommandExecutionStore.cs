@@ -120,6 +120,7 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
             // SaveChanges uses one database transaction for the staged effect, audit and receipt.
             try
             {
+                await GuardWarehouseModesAsync(ct);
                 if (ReceivingSources is not null && db.Database.CurrentTransaction is null)
                     await db.Database.BeginTransactionAsync(ct);
                 await db.SaveChangesAsync(ct);
@@ -136,6 +137,49 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
                     throw new CommandCommitConflictException(
                         "Складское состояние изменилось. Обновите данные и повторите операцию.", exception);
                 throw;
+            }
+        }
+
+        private async Task GuardWarehouseModesAsync(CancellationToken ct)
+        {
+            // Validate actual owners in the transaction that persists the operation and its receipt.
+            var warehouses = new HashSet<(Guid Id, WarehouseType Type)>();
+            foreach (var entry in db.ChangeTracker.Entries())
+            {
+                if (entry.State == EntityState.Unchanged) continue;
+                if (entry.Entity is WarehouseQueueTransition transition)
+                {
+                    warehouses.Add((transition.WarehouseId, WarehouseType.Store));
+                    continue;
+                }
+
+                Guid? id = entry.Entity switch
+                {
+                    InventoryMovement movement => movement.WarehouseId,
+                    InventoryCount count => count.WarehouseId,
+                    InventoryTransfer transfer => transfer.WarehouseId,
+                    PickingAssembly assembly => assembly.WarehouseId,
+                    PickingEntry pick => pick.WarehouseId,
+                    ReceivingOrder order => order.WarehouseId,
+                    StockShortage shortage => shortage.WarehouseId,
+                    ReplenishmentTask task => task.WarehouseId,
+                    WarehouseOpeningImport import => import.WarehouseId,
+                    _ => null
+                };
+                if (id.HasValue) warehouses.Add((id.Value, WarehouseType.Addressed));
+            }
+
+            if (warehouses.Count == 0) return;
+            if (db.Database.CurrentTransaction is null)
+                await db.Database.BeginTransactionAsync(ct);
+            foreach (var (id, type) in warehouses.OrderBy(x => x.Id))
+            {
+                if (!await db.Warehouses.FromSqlInterpolated(
+                        $"SELECT * FROM [Warehouses] WITH (HOLDLOCK) WHERE [Id] = {id}")
+                    .AnyAsync(x => x.IsActive && !x.DeletionMark && x.Type == type, ct))
+                    throw new CommandCommitConflictException(
+                        "Склад недоступен для этой операции. Обновите данные.",
+                        new InvalidOperationException($"Warehouse {id} is not active in mode {type}."));
             }
         }
 

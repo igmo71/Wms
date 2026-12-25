@@ -14,8 +14,8 @@ public sealed class StorageLocationAddressTests(SqlDatabase database)
     [Fact]
     public async Task Address_is_unique_across_zones_and_old_code39_value_resolves_in_warehouse()
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Address test" };
-        var otherWarehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Other address test" };
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Address test");
+        var otherWarehouse = AddressedWarehouse(Guid.NewGuid(), "Other address test");
         var storageZone = Zone(warehouse.Id, "ST", ZoneType.Storage);
         var reserveZone = Zone(warehouse.Id, "RS", ZoneType.Reserve);
         var otherZone = Zone(otherWarehouse.Id, "ST", ZoneType.Storage);

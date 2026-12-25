@@ -46,8 +46,10 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         using var activity = PickingTracing.Source.StartActivity("Read picking start state");
         activity?.SetTag("AssemblyId", assemblyId);
         await using var db = await contextFactory.CreateDbContextAsync(ct);
+        var addressed = db.Warehouses.Addressed();
         return await db.PickingAssemblies.AsNoTracking().Include(x => x.SourceLinks)
-            .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
+            .SingleOrDefaultAsync(x => x.Id == assemblyId
+                && addressed.Any(w => w.Id == x.WarehouseId), ct);
     }
 
     public async Task<PickingAssembly?> ReadStartPlanAsync(Guid assemblyId, CancellationToken ct)
@@ -90,8 +92,10 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         await WarehouseScopeLock.LockAssembliesAsync(session, [assemblyId], ct);
         using var activity = PickingTracing.Source.StartActivity("Load picking start state for update");
         activity?.SetTag("AssemblyId", assemblyId);
+        var addressed = session.Db.Warehouses.Addressed();
         return await session.Db.PickingAssemblies.Include(x => x.SourceLinks)
-            .SingleOrDefaultAsync(x => x.Id == assemblyId, ct);
+            .SingleOrDefaultAsync(x => x.Id == assemblyId
+                && addressed.Any(w => w.Id == x.WarehouseId), ct);
     }
 
     public async Task<OperationResult<PickingStartSelection>> LoadNextReadyStartAsync(
@@ -598,8 +602,10 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
         var session = Session(context);
         await session.BeginSerializableAsync(ct);
         var db = session.Db;
+        var addressed = db.Warehouses.Addressed();
         var source = await db.ShippingOrders.Include(x => x.Items)
-            .SingleOrDefaultAsync(x => x.Id == sourceId, ct);
+            .SingleOrDefaultAsync(x => x.Id == sourceId
+                && addressed.Any(w => w.Id == x.WarehouseId), ct);
         var linkedId = await db.PickingAssemblySourceLinks.AsNoTracking()
             .Where(x => x.ShippingOrderId == sourceId && x.DetachedAtUtc == null)
             .Select(x => (Guid?)x.PickingAssemblyId)
@@ -609,7 +615,8 @@ public sealed class PickingAssemblyStore(IDbContextFactory<ApplicationDbContext>
             await WarehouseScopeLock.LockAssembliesAsync(session, [selected], ct);
         var assembly = selectedId is Guid id
             ? await db.PickingAssemblies.Include(x => x.SourceLinks)
-                .Include(x => x.PlanLines).AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id, ct)
+                .Include(x => x.PlanLines).AsSplitQuery().SingleOrDefaultAsync(x => x.Id == id
+                    && addressed.Any(w => w.Id == x.WarehouseId), ct)
             : null;
         return new PickingAssemblyChangeState(source, assembly, linkedId);
     }

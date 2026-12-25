@@ -142,6 +142,9 @@ public sealed class ReceivingOrderStore(IDbContextFactory<ApplicationDbContext> 
                 ? existingReceipt.ResultResourceId
                 : OperationError.Conflict("Этот идентификатор запроса уже использован с другими данными.");
 
+        if (!await context.Warehouses.Addressed().AnyAsync(x => x.Id == order.WarehouseId, ct))
+            return OperationError.Conflict("Для приёмки нужен активный адресный склад.");
+
         var sourceIds = expectedSources.Select(x => x.SourceId).ToArray();
         var activeLinks = await context.ReceivingOrderSourceLinks.AsNoTracking()
             .Where(x => sourceIds.Contains(x.ReceivingSourceDocumentId)
@@ -176,9 +179,6 @@ public sealed class ReceivingOrderStore(IDbContextFactory<ApplicationDbContext> 
                 && source.LastSuccessfulVersionId == expected.VersionId
                 && source.LastSuccessfulCheckAtUtc == expected.CheckedAtUtc)))
             return OperationError.Conflict("Источник изменился после просмотра; повторите создание ордера.");
-
-        if (!await context.Warehouses.AnyAsync(x => x.Id == order.WarehouseId, ct))
-            return OperationError.NotFound("Склад источников не найден в WMS.");
 
         var assignedNumber = await AssignNextNumberAsync(context, order, ct);
         if (!assignedNumber.IsSuccess)

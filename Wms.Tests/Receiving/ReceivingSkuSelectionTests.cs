@@ -23,7 +23,7 @@ public sealed class ReceivingSkuSelectionTests(SqlDatabase database)
         AssignTestReceivingOrderNumber(order);
         await using (var seed = database.CreateDbContext())
         {
-            seed.Warehouses.Add(new Warehouse { Id = warehouseId, Name = "SKU selection" });
+            seed.Warehouses.Add(AddressedWarehouse(warehouseId, "SKU selection"));
             seed.StockKeepingUnits.AddRange(
                 new StockKeepingUnit { Id = plannedSkuId, Name = "Planned item" },
                 new StockKeepingUnit { Id = manualSkuId, Name = "Manual item without barcode" },

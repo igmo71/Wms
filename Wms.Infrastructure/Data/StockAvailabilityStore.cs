@@ -72,7 +72,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
         await using var db = await factory.CreateDbContextAsync(ct);
         var locations = db.StorageLocations.AsNoTracking().Include(x => x.Zone)
             .Where(x => x.WarehouseId == warehouseId && !x.DeletionMark && !x.IsFolder
-                && !x.Warehouse!.DeletionMark && !x.Zone!.DeletionMark
+                && x.Warehouse!.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed && !x.Zone!.DeletionMark
                 && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve));
         if (!string.IsNullOrWhiteSpace(searchText))
         {
@@ -115,7 +115,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
             .SingleOrDefaultAsync(x => x.WarehouseId == warehouseId && x.Code == address.Value, ct);
         if (location is null)
             return OperationError.NotFound("Ячейка не найдена на выбранном складе.");
-        if (location.IsFolder || location.DeletionMark || location.Warehouse is not { DeletionMark: false }
+        if (location.IsFolder || location.DeletionMark || location.Warehouse is not { IsAddressed: true }
             || location.Zone is not { DeletionMark: false, Type: ZoneType.Storage or ZoneType.Reserve }
             || location.Zone.WarehouseId != warehouseId)
             return OperationError.Conflict("Корректировка проводится в активной ячейке Комплектации или Хранения.");
@@ -380,7 +380,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
 
     private static bool IsOperational(StorageLocation location) =>
         !location.IsFolder && !location.DeletionMark
-        && location.Warehouse is { DeletionMark: false }
+        && location.Warehouse is { IsAddressed: true }
         && location.Zone is { DeletionMark: false }
         && location.Zone.WarehouseId == location.WarehouseId;
 
@@ -533,7 +533,7 @@ public sealed class StockAvailabilityStore(IDbContextFactory<ApplicationDbContex
     private static readonly Expression<Func<StorageLocation, LocationRow>> LocationProjection =
         x => new LocationRow(x.Id, x.Code, x.Name,
             x.Zone == null ? null : x.Zone.Type,
-            !x.IsFolder && !x.DeletionMark && !x.Warehouse!.DeletionMark
+            !x.IsFolder && !x.DeletionMark && x.Warehouse!.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed
                 && x.Zone != null && !x.Zone.DeletionMark && x.Zone.WarehouseId == x.WarehouseId
                 && (x.Zone.Type == ZoneType.Storage || x.Zone.Type == ZoneType.Reserve));
     private static readonly Func<StorageLocation, LocationRow> ProjectLocation = LocationProjection.Compile();

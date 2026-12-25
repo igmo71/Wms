@@ -585,7 +585,7 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
                 x.Id, x.Code, x.Name, x.AllowsMultipleSkus,
                 ZoneType = x.Zone == null ? ZoneType.Receiving : x.Zone.Type,
                 IsActive = !x.DeletionMark && x.Zone != null && !x.Zone.DeletionMark
-                    && x.Warehouse != null && !x.Warehouse.DeletionMark,
+                    && x.Warehouse != null && x.Warehouse.IsActive && !x.Warehouse.DeletionMark && x.Warehouse.Type == WarehouseType.Addressed,
                 IsHeld = x.ActiveLock != null,
                 HasPickingCommitment = x.Zone != null && x.Zone.Type == ZoneType.Reserve
                     && (db.PickingReservations.Any(row => row.StorageLocationId == x.Id && row.CompletedAtUtc == null)

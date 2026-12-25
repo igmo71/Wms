@@ -69,7 +69,7 @@ internal static class PickingSourceRules
             return OperationError.NotFound($"Ячейка {scannedCode} не найдена на складе сборки.");
         if (scannedSkuId is Guid scanned && scanned != skuId)
             return OperationError.Conflict($"Сканированный SKU {scanned} не совпадает с выбранным {skuId}.");
-        if (location.IsFolder || location.DeletionMark || location.Warehouse?.DeletionMark != false
+        if (location.IsFolder || location.DeletionMark || location.Warehouse?.IsAddressed != true
             || location.Zone is null || location.Zone.DeletionMark
             || location.Zone.WarehouseId != assembly.WarehouseId
             || location.Zone.Type is not (ZoneType.Storage or ZoneType.Reserve))

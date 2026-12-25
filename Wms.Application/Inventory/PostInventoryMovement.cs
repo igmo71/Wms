@@ -135,7 +135,7 @@ public static class PostInventoryMovement
                 }
                 if (location.IsFolder || location.DeletionMark || locationHold is not null && !owned
                     || command.Kind == InventoryPostingKind.InventoryCount && !owned
-                    || location.Warehouse is null || location.Warehouse.DeletionMark
+                    || location.Warehouse is null || !location.Warehouse.IsAddressed
                     || location.Zone is null || location.Zone.DeletionMark
                     || location.Zone.WarehouseId != movement.WarehouseId)
                     return OperationError.Conflict("Складская позиция недоступна для проведения.");

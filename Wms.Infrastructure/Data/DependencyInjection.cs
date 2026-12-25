@@ -58,6 +58,7 @@ public static class DependencyInjection
         services.AddScoped<StorageLocationQueryService>();
         services.AddScoped<UnitOfMeasureQueries>();
         services.AddScoped<WarehouseQueries>();
+        services.AddScoped<WarehouseSettingsService>();
         services.AddScoped<ICatalogStore<DeliveryDirection>, CatalogStore>();
         services.AddScoped<ICatalogStore<Individual>, CatalogStore>();
         services.AddScoped<ICatalogStore<OrganizationalUnit>, CatalogStore>();
