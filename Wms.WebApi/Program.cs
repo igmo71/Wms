@@ -72,7 +72,7 @@ public class Program
         builder.Services.AddOneCCatalogImports(builder.Configuration);
         builder.Services.AddReceivingSourceReader(builder.Configuration);
         builder.Services.AddShippingSourceReader(builder.Configuration);
-        builder.Services.AddOneCNotifications(builder.Configuration);
+        builder.Services.AddOneCNotifications();
 
         var app = builder.Build();
         app.Logger.LogInformation(

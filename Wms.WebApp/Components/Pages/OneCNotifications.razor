@@ -1,0 +1,105 @@
+@page "/one-c-notifications"
+@attribute [Authorize(Roles = ApplicationRoles.Administrator)]
+@using System.Security.Claims
+@using Wms.Application.OneCNotifications
+@inject AuthenticationStateProvider Authentication
+@inject ManageOneCNotifications Queue
+@inject TimeProvider Clock
+
+<PageTitle>Уведомления 1С</PageTitle>
+<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4 mb-6">
+    <MudText Typo="Typo.h5">Уведомления 1С</MudText>
+    <MudText Class="mb-4">Общая очередь всех складов. Повторные уведомления одного объекта учитываются один раз.</MudText>
+    @if (_status is { } status)
+    {
+        <MudPaper Class="pa-4 mb-4">
+            <MudText>Ожидают обработки, включая ошибки — @status.Pending</MudText>
+            <MudText>Из них с ошибкой — @status.Failed</MudText>
+            @if (status.OldestAtUtc is { } oldest)
+            {
+                <MudText>Самое старое уведомление ожидает @Age(oldest)</MudText>
+            }
+            @if (status.LastError is { } error)
+            {
+                <MudAlert Severity="Severity.Warning" Class="mt-3">
+                    <MudText>Последняя ошибка в очереди · @Utc(error.AtUtc)</MudText>
+                    <MudText>@error.Resource · @error.RefKey</MudText>
+                    <MudText>@error.Description</MudText>
+                    <MudText>Неудачных попыток — @error.Attempts</MudText>
+                    <MudText>@(error.RetryAtUtc is { } retry ? $"Срок повтора — {Utc(retry)}" : "Автоматический повтор приостановлен.")</MudText>
+                </MudAlert>
+            }
+            <MudText Typo="Typo.caption">Данные на @Utc(_asOf)</MudText>
+        </MudPaper>
+    }
+    @if (_busy)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    @if (_message is not null)
+    {
+        <MudAlert Severity="@_severity" Class="mb-3">@_message</MudAlert>
+    }
+    <MudButton Disabled="_busy" OnClick="@(() => LoadAsync(false))" Variant="Variant.Outlined">Обновить</MudButton>
+    <MudButton Disabled="@(_busy || _status is not { Failed: > 0 })" OnClick="@(() => LoadAsync(true))"
+               Color="Color.Primary" Variant="Variant.Filled">Повторить все с ошибкой</MudButton>
+    <MudText Class="mt-2">Повтор касается всех складов. Работающие обработчики продолжат текущую попытку. При простое WebApi проверит очередь в течение 30 секунд.</MudText>
+</MudContainer>
+
+@code {
+    private OneCNotificationStatus? _status;
+    private DateTimeOffset _asOf;
+    private bool _busy;
+    private string? _message;
+    private Severity _severity;
+
+    protected override Task OnInitializedAsync() => LoadAsync(false);
+
+    private static string Utc(DateTimeOffset time) => time.UtcDateTime.ToString("dd.MM.yyyy HH:mm:ss 'UTC'");
+
+    private string Age(DateTimeOffset oldest)
+    {
+        var age = _asOf > oldest ? _asOf - oldest : TimeSpan.Zero;
+        return $"{age.Days} дн. {age.Hours} ч {age.Minutes} мин {age.Seconds} с";
+    }
+
+    private async Task LoadAsync(bool retry)
+    {
+        if (_busy) return;
+        _busy = true;
+        _message = null;
+        _severity = Severity.Error;
+        try
+        {
+            var state = await Authentication.GetAuthenticationStateAsync();
+            var id = state.User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (retry)
+            {
+                var result = await Queue.RetryFailedAsync(id);
+                if (!result.IsSuccess)
+                {
+                    _status = null;
+                    _message = result.Error!.Message;
+                    return;
+                }
+                _message = $"Поставлено на повтор — {result.Value}.";
+                _severity = Severity.Info;
+            }
+            var read = await Queue.StatusAsync(id);
+            _asOf = Clock.GetUtcNow();
+            _status = read.Value;
+            if (!read.IsSuccess)
+            {
+                _severity = Severity.Error;
+                _message = read.Error!.Message;
+            }
+        }
+        catch (Exception)
+        {
+            _status = null;
+            _severity = Severity.Error;
+            _message = "Не удалось получить состояние очереди. Обновите страницу для проверки результата.";
+        }
+        finally { _busy = false; }
+    }
+}

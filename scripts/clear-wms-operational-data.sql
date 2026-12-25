@@ -54,6 +54,9 @@ BEGIN TRY
     DELETE FROM [dbo].[PickingReplenishmentResults];
     DELETE FROM [dbo].[ReplenishmentSourceCycles];
     DELETE FROM [dbo].[ReplenishmentTasks];
+    -- Сохраняем очередь справочников и штрихкодов вместе с их данными.
+    DELETE FROM [dbo].[OneCNotifications]
+    WHERE [Resource] IN (N'Document_ПриходныйОрдерНаТовары', N'Document_РасходныйОрдерНаТовары');
     DELETE FROM [dbo].[WarehouseEventProcessing];
     DELETE FROM [dbo].[WarehouseEvents];
     DELETE FROM [dbo].[WarehouseEventCalendars];

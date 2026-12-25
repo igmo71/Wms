@@ -1,13 +1,13 @@
 using System.Net;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Inventory;
+using Wms.Application.OneCNotifications;
 using Wms.Application.Receiving;
 using Wms.Common;
 using Wms.Data;
@@ -137,21 +137,25 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
             .AddLogging(logging => logging.AddProvider(log))
             .AddScoped(_ => new SynchronizeReceivingSource(new ReceivingSourceReader(httpClient), parser,
                 new ReceivingSourceStore(database, parser), TimeProvider.System))
-            .AddOneCNotifications(new ConfigurationBuilder().Build());
+            .AddSingleton(TimeProvider.System)
+            .AddSingleton<IOneCNotificationStore>(new OneCNotificationStore(database, TimeProvider.System))
+            .AddOneCNotifications();
         await using var provider = services.BuildServiceProvider(validateScopes: true);
         var worker = provider.GetRequiredService<IHostedService>();
-        var queue = provider.GetRequiredService<NotifyChannel>();
+        var queue = provider.GetRequiredService<IOneCNotificationStore>();
+        var signal = provider.GetRequiredService<OneCNotificationSignal>();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         var ct = deadline.Token;
 
         await worker.StartAsync(ct);
         try
         {
-            await queue.EnqueueAsync(notificationType, firstRef, ct);
+            await queue.EnqueueAsync(notificationType, [firstKey], ct);
+            signal.Pulse();
             var error = await log.Error.Task.WaitAsync(ct);
             Assert.Equal(notificationType, error["Type"]);
             Assert.Equal(firstRef, error["RefKey"]);
-            Assert.Contains("HTTP 503", Assert.IsType<string>(error["Error"]));
+            Assert.Equal(OneCNotificationFailure.Temporary, error["Error"]);
             Assert.Equal(1, source.FirstOrderRequests);
             await AssertCurrentPlanAsync(3m);
             await using (var failedCheck = database.CreateDbContext())
@@ -162,10 +166,14 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
                 Assert.Equal(lastGoodVersion, failedSource.LastSuccessfulVersionId);
             }
 
-            await queue.EnqueueAsync(notificationType, firstRef, ct);
-            // The single reader starts this next order only after completing the retry.
-            await queue.EnqueueAsync(notificationType, secondRef, ct);
+            await queue.EnqueueAsync(notificationType, [firstKey], ct);
+            signal.Pulse();
+            await queue.EnqueueAsync(notificationType, [secondKey], ct);
+            signal.Pulse();
             await source.NextOrderStarted.Task.WaitAsync(ct);
+            // Equal deadlines do not guarantee which of the two documents is read first.
+            while ((await queue.StatusAsync(ct)).Pending > 0)
+                await Task.Delay(25, ct);
             Assert.Equal(2, source.FirstOrderRequests);
             await AssertCurrentPlanAsync(7m);
         }

@@ -6,12 +6,14 @@ namespace Wms.Data;
 
 internal static class OneSDocumentExchangeLock
 {
-    internal static async Task<OperationResult<IAsyncDisposable>> AcquireAsync(
-        IDbContextFactory<ApplicationDbContext> contextFactory, Guid refKey, string busyMessage, CancellationToken ct)
+    internal static Task<OperationResult<IAsyncDisposable>> AcquireAsync(
+        IDbContextFactory<ApplicationDbContext> contextFactory, Guid refKey, string busyMessage, CancellationToken ct) =>
+        AcquireSessionAsync(contextFactory, $"wms:shipping:{refKey:N}", busyMessage, ct);
+
+    internal static async Task<OperationResult<IAsyncDisposable>> AcquireSessionAsync(
+        IDbContextFactory<ApplicationDbContext> contextFactory, string resource, string busyMessage, CancellationToken ct)
     {
         var db = await contextFactory.CreateDbContextAsync(ct);
-        // Use the existing shipping lock key so both exchange paths serialize on the same Ref_Key.
-        var resource = $"wms:shipping:{refKey:N}";
         try
         {
             await db.Database.OpenConnectionAsync(ct);

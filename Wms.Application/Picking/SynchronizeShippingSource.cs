@@ -5,6 +5,8 @@ namespace Wms.Application.Picking;
 
 public interface IShippingSourceStore
 {
+    Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct);
+
     Task<OperationResult<Guid>> SaveAsync(
         ShippingOrderImportSnapshot source,
         string rawDocumentJson,
@@ -23,16 +25,18 @@ public sealed class SynchronizeShippingSource(
 {
     public async Task<OperationResult<Guid>> ExecuteAsync(Guid refKey, CancellationToken ct = default)
     {
-        var read = await ReadAndSaveAsync(refKey, ct);
+        if (refKey == Guid.Empty)
+            return OperationError.Invalid("Ref_Key расходного документа 1С обязателен.");
+        var acquired = await store.AcquireAsync(refKey, ct);
+        if (!acquired.IsSuccess) return acquired.Error!;
+        await using var lease = acquired.Value!;
+        var read = await ReadAndSaveUnderLockAsync(refKey, ct);
         return read.IsSuccess ? read.Value!.RefKey : read.Error!;
     }
 
-    internal async Task<OperationResult<ShippingSourceSnapshot>> ReadAndSaveAsync(
+    internal async Task<OperationResult<ShippingSourceSnapshot>> ReadAndSaveUnderLockAsync(
         Guid refKey, CancellationToken ct, PickingStartDatabaseWrites? databaseWrites = null)
     {
-        if (refKey == Guid.Empty)
-            return OperationError.Invalid("Ref_Key расходного документа 1С обязателен.");
-
         var read = await reader.ReadAsync(refKey, ct);
         return databaseWrites is null
             ? await SaveReadResultAsync(refKey, read, ct)
@@ -52,34 +56,34 @@ public sealed class SynchronizeShippingSource(
         var current = read.Value!;
         if (current.RefKey != refKey)
             return (await FailAsync(refKey, null,
-                "1С вернула другой расходный документ.", ct)).Error!;
+                OperationError.Failure("1С вернула другой расходный документ."), ct)).Error!;
 
-        var saved = await SaveReadAsync(current, ct);
+        var saved = await SaveReadUnderLockAsync(current, ct);
         return saved.IsSuccess ? current : saved.Error!;
     }
 
-    internal async Task<OperationResult<Guid>> SaveReadAsync(ShippingSourceSnapshot current, CancellationToken ct)
+    internal async Task<OperationResult<Guid>> SaveReadUnderLockAsync(ShippingSourceSnapshot current, CancellationToken ct)
     {
         var projection = Project(current);
         if (!projection.IsSuccess)
             return await FailAsync(current.RefKey, current.RawDocumentJson,
-                projection.Error!.Message, ct);
+                projection.Error!, ct);
 
         var (source, plan) = projection.Value!;
         var saved = await store.SaveAsync(source, current.RawDocumentJson,
             plan, clock.GetUtcNow(), ct);
         if (!saved.IsSuccess)
             return await FailAsync(current.RefKey, current.RawDocumentJson,
-                saved.Error!.Message, ct);
+                saved.Error!, ct);
         return saved;
     }
 
     private async Task<OperationResult<Guid>> FailAsync(Guid refKey,
-        string? rawDocumentJson, string error, CancellationToken ct)
+        string? rawDocumentJson, OperationError error, CancellationToken ct)
     {
-        await store.RecordFailureAsync(refKey, rawDocumentJson, error,
+        await store.RecordFailureAsync(refKey, rawDocumentJson, error.Message,
             clock.GetUtcNow(), ct);
-        return OperationError.Failure(error);
+        return error;
     }
 
     internal static OperationResult<(
@@ -92,27 +96,27 @@ public sealed class SynchronizeShippingSource(
             || current.DeletionMark is not bool deletionMark
             || current.ReceiverId is not Guid receiverId || receiverId == Guid.Empty
             || current.ReceiverType is not { } receiverType)
-            return OperationError.Failure("Реквизиты расходного документа 1С не прочитаны полностью.");
+            return OperationError.Invalid("Реквизиты расходного документа 1С не прочитаны полностью.");
 
         var items = new List<ShippingOrderItemImportSnapshot>();
         var plan = new Dictionary<Guid, decimal>();
         foreach (var line in current.Items)
         {
             if (line.IsPackagingList is null || line.IsServiceLine is null)
-                return OperationError.Failure("Тип строки отгружаемых товаров 1С не определён.");
+                return OperationError.Invalid("Тип строки отгружаемых товаров 1С не определён.");
             if (!line.IsRegular)
                 continue;
             if (line.StockKeepingUnitId is not Guid skuId || skuId == Guid.Empty
                 || line.Quantity is not decimal quantity
                 || line.PackageQuantity is not decimal packageQuantity
                 || line.Action == Wms.Domain.Enums.ShippingOrderAction.Unknown)
-                return OperationError.Failure("Строка отгружаемых товаров 1С содержит неизвестный SKU, количество или действие.");
+                return OperationError.Invalid("Строка отгружаемых товаров 1С содержит неизвестный SKU, количество или действие.");
 
             items.Add(new ShippingOrderItemImportSnapshot(
                 line.LineNumber, skuId, packageQuantity, quantity, line.Action));
             var total = plan.GetValueOrDefault(skuId) + packageQuantity;
             if (!WarehouseQuantity.IsNonNegative(total))
-                return OperationError.Failure("Суммарное количество SKU в документе 1С превышает допустимое.");
+                return OperationError.Invalid("Суммарное количество SKU в документе 1С превышает допустимое.");
             plan[skuId] = total;
         }
 
@@ -121,7 +125,7 @@ public sealed class SynchronizeShippingSource(
         {
             if (line.StockKeepingUnitId is not Guid skuId || skuId == Guid.Empty
                 || line.Quantity is not decimal quantity)
-                return OperationError.Failure("Строка товаров по распоряжениям 1С содержит неизвестный SKU или количество.");
+                return OperationError.Invalid("Строка товаров по распоряжениям 1С содержит неизвестный SKU или количество.");
             basisItems.Add(new ShippingOrderBaseItemImportSnapshot(
                 line.LineNumber, skuId, quantity,
                 line.BasisOrderId ?? Guid.Empty, line.BasisOrderType));

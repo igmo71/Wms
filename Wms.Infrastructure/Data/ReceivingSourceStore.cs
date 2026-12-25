@@ -13,6 +13,10 @@ public sealed class ReceivingSourceStore(
     IReceivingSourceParser parser)
     : IReceivingSourceStore
 {
+    public Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct) =>
+        OneSDocumentExchangeLock.AcquireAsync(contextFactory, refKey,
+            "Сверка этого ордера 1С уже выполняется. Повторите позже.", ct);
+
     public async Task<OperationResult<ReceivingSourceVersion>> SaveSuccessfulAsync(
         ParsedReceivingSource parsed, string snapshotJson, string fingerprint,
         DateTimeOffset checkedAtUtc, ReceivingSourceCheckAudit? audit, CancellationToken ct)

@@ -16,6 +16,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<InventoryTurnover> InventoryTurnovers => Set<InventoryTurnover>();
     public DbSet<CommandReceipt> CommandReceipts => Set<CommandReceipt>();
     public DbSet<WarehouseAuditEvent> WarehouseAuditEvents => Set<WarehouseAuditEvent>();
+    public DbSet<OneCNotification> OneCNotifications => Set<OneCNotification>();
     public DbSet<WarehouseEvent> WarehouseEvents => Set<WarehouseEvent>();
     public DbSet<WarehouseEventProcessing> WarehouseEventProcessings => Set<WarehouseEventProcessing>();
     public DbSet<WarehouseEventCalendar> WarehouseEventCalendars => Set<WarehouseEventCalendar>();

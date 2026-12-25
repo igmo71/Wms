@@ -8,6 +8,7 @@ using Wms.Application.Inventory;
 using Wms.Application.Inventory.Counts;
 using Wms.Application.Inventory.Transfers;
 using Wms.Application.LicensePlateNumbers;
+using Wms.Application.OneCNotifications;
 using Wms.Application.OpeningImports;
 using Wms.Application.Picking;
 using Wms.Application.Queries;
@@ -116,6 +117,8 @@ public static class DependencyInjection
         services.AddScoped<GetStockAvailability>();
         services.AddScoped<StockInformationQueryService>();
         services.AddScoped<CorrectCellStock>();
+        services.AddScoped<IOneCNotificationStore, OneCNotificationStore>();
+        services.AddScoped<ManageOneCNotifications>();
         services.AddScoped<IReceivingSourceStore, ReceivingSourceStore>();
         services.AddScoped<SynchronizeReceivingSource>();
         services.AddScoped<IShippingSourceStore, ShippingSourceStore>();

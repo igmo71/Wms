@@ -89,7 +89,7 @@ public static class ShippingSourceParser
             if (item.ValueKind != JsonValueKind.Object
                 || ReadPositiveLineNumber(item) is not int lineNumber
                 || !lineNumbers.Add(lineNumber))
-                return OperationError.Failure("Строки отгружаемых товаров 1С имеют неверные или повторные номера.");
+                return OperationError.Invalid("Строки отгружаемых товаров 1С имеют неверные или повторные номера.");
 
             var rawAction = ReadScalar(item, "Действие");
             var serviceNumber = ReadInt(item, "ЭтоСлужебнаяСтрокаПустогоУпаковочногоЛиста");
@@ -118,7 +118,7 @@ public static class ShippingSourceParser
             if (item.ValueKind != JsonValueKind.Object
                 || ReadPositiveLineNumber(item) is not int lineNumber
                 || !lineNumbers.Add(lineNumber))
-                return OperationError.Failure("Строки товаров по распоряжениям 1С имеют неверные или повторные номера.");
+                return OperationError.Invalid("Строки товаров по распоряжениям 1С имеют неверные или повторные номера.");
 
             result.Add(new ShippingSourceBasisItem(
                 lineNumber, ReadGuid(item, "Номенклатура_Key"),

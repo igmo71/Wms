@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Wms.Application.Catalogs;
+using Wms.Application.OneCNotifications;
 using Wms.Application.StockKeepingUnits;
 using Wms.Common;
 using Wms.Data;
@@ -30,19 +31,16 @@ internal static class OneCEndpoints
         MapCatalog<ImportCatalog<UnitOfMeasure>>(root, "Catalog_УпаковкиЕдиницыИзмерения",
             (import, ct) => import.ImportListAsync(ct));
 
-        MapDocumentNotification(root, "Document_ПриходныйОрдерНаТовары");
-        MapDocumentNotification(root, "Document_РасходныйОрдерНаТовары");
+        MapDocumentNotification(root, OneCNotification.Receiving);
+        MapDocumentNotification(root, OneCNotification.Shipping);
 
         var barcodeGroup = root.MapGroup($"/{barcodes}").WithTags(barcodes);
         MapImport<ImportOneCSkuBarcodes>(barcodeGroup, async (import, ct) => await import.ImportListAsync(ct));
-        barcodeGroup.MapPost("/notify", async (
-            [FromServices] NotifyChannel queue, [FromBody] NotifyRequest[] requests, CancellationToken ct) =>
-        {
-            foreach (var request in requests)
-                await queue.EnqueueAsync(barcodes, request.Ref_Key, ct);
-
-            return TypedResults.Ok();
-        });
+        barcodeGroup.MapPost("/notify", (
+            [FromServices] IOneCNotificationStore store, [FromServices] OneCNotificationSignal signal,
+            [FromBody] NotifyRequest[] requests, CancellationToken ct) =>
+            OneCNotificationEndpoint.AcceptAsync(barcodes, requests.Select(request => request?.Ref_Key),
+                store, signal, ct));
     }
 
     private static void MapCatalog<TImport>(
@@ -73,11 +71,9 @@ internal static class OneCEndpoints
         MapNotification(root.MapGroup($"/{type}").WithTags(type), type);
 
     private static void MapNotification(RouteGroupBuilder group, string type) =>
-        group.MapPost("/notify", async (
-            [FromServices] NotifyChannel queue, [FromBody] NotifyRequest request, CancellationToken ct) =>
-        {
-            await queue.EnqueueAsync(type, request.Ref_Key, ct);
-            return TypedResults.Ok();
-        })
+        group.MapPost("/notify", (
+            [FromServices] IOneCNotificationStore store, [FromServices] OneCNotificationSignal signal,
+            [FromBody] NotifyRequest request, CancellationToken ct) =>
+            OneCNotificationEndpoint.AcceptAsync(type, [request.Ref_Key], store, signal, ct))
         .WithName($"{type}.Notify");
 }

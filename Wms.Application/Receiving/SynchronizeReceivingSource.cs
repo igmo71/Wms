@@ -33,6 +33,8 @@ public interface IReceivingSourceParser
 
 public interface IReceivingSourceStore
 {
+    Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct);
+
     Task<OperationResult<ReceivingSourceVersion>> SaveSuccessfulAsync(
         ParsedReceivingSource source, string snapshotJson, string fingerprint,
         DateTimeOffset checkedAtUtc, ReceivingSourceCheckAudit? audit, CancellationToken ct);
@@ -49,6 +51,9 @@ public sealed class SynchronizeReceivingSource(
     IReceivingSourceStore store,
     TimeProvider clock)
 {
+    internal Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct) =>
+        store.AcquireAsync(refKey, ct);
+
     public async Task<OperationResult<ReceivingSourceVersion>> ExecuteAsync(
         Guid refKey, CancellationToken ct = default) =>
         await ExecuteAsync(refKey, null, ct);
@@ -59,6 +64,9 @@ public sealed class SynchronizeReceivingSource(
         if (refKey == Guid.Empty)
             return OperationError.Invalid("Ref_Key приходного документа 1С обязателен.");
 
+        var acquired = await AcquireAsync(refKey, ct);
+        if (!acquired.IsSuccess) return acquired.Error!;
+        await using var lease = acquired.Value!;
         var read = await reader.ReadAsync(refKey, ct);
         if (!read.IsSuccess)
             return await FailAsync(refKey, read.Error!, audit, ct);
@@ -72,10 +80,10 @@ public sealed class SynchronizeReceivingSource(
         if (!parsed.IsSuccess)
             return await FailAsync(refKey, parsed.Error!, audit, ct);
 
-        return await SaveReadAsync(parsed.Value!, response.RawResponseJson, ct, audit);
+        return await SaveReadUnderLockAsync(parsed.Value!, response.RawResponseJson, ct, audit);
     }
 
-    internal async Task<OperationResult<ReceivingSourceVersion>> SaveReadAsync(
+    internal async Task<OperationResult<ReceivingSourceVersion>> SaveReadUnderLockAsync(
         ParsedReceivingSource source, string rawResponseJson, CancellationToken ct,
         ReceivingSourceCheckAudit? audit = null)
     {

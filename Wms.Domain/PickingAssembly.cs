@@ -101,12 +101,18 @@ public sealed class PickingAssembly
         var validation = ValidatePlan(planBySku);
         if (!validation.IsSuccess)
             return validation.Error!;
+        var sameSnapshot = link.PlanSourceSnapshotJson == sourceSnapshotJson;
         var refresh = link.RefreshPlanSource(sourceSnapshotJson);
         if (!refresh.IsSuccess)
             return refresh;
 
         var existing = _planLines.Where(x => x.ShippingOrderId == shippingOrderId)
             .ToDictionary(x => x.StockKeepingUnitId);
+        if (sameSnapshot && existing.Count == planBySku.Count
+            && existing.Values.All(line => planBySku.TryGetValue(line.StockKeepingUnitId, out var quantity)
+                && line.Quantity == quantity))
+            return OperationResult.Success();
+
         foreach (var line in existing.Values)
         {
             if (planBySku.TryGetValue(line.StockKeepingUnitId, out var quantity))

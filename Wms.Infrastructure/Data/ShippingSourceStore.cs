@@ -12,6 +12,10 @@ namespace Wms.Data;
 public sealed class ShippingSourceStore(IDbContextFactory<ApplicationDbContext> contextFactory)
     : IShippingSourceStore
 {
+    public Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct) =>
+        OneSDocumentExchangeLock.AcquireAsync(contextFactory, refKey,
+            "Сверка этого ордера 1С уже выполняется. Повторите позже.", ct);
+
     public async Task<OperationResult<Guid>> SaveAsync(
         ShippingOrderImportSnapshot source, string rawDocumentJson,
         IReadOnlyDictionary<Guid, decimal> planBySku,

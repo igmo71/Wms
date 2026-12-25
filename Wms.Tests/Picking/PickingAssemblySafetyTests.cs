@@ -314,6 +314,26 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
     }
 
     [Fact]
+    public void Replayed_draft_import_preserves_plan_identity_and_revision_unless_projection_changes()
+    {
+        var orderId = Guid.NewGuid();
+        var skuId = Guid.NewGuid();
+        var assembly = PickingAssembly(Guid.NewGuid(), "operator");
+        var plan = new Dictionary<Guid, decimal> { [skuId] = 2m };
+        Value(assembly.AttachSource(orderId, "{}", plan, "operator", DateTimeOffset.UtcNow));
+        var revision = assembly.OperationalRevision;
+        var line = Assert.Single(assembly.PlanLines);
+        Success(assembly.RefreshDraftSourcePlan(orderId, "{}", plan));
+        Assert.Equal(revision, assembly.OperationalRevision);
+        Assert.Same(line, Assert.Single(assembly.PlanLines));
+
+        plan[skuId] = 4m;
+        Success(assembly.RefreshDraftSourcePlan(orderId, "{}", plan));
+        Assert.NotEqual(revision, assembly.OperationalRevision);
+        Assert.Equal(4m, Assert.Single(assembly.PlanLines).Quantity);
+    }
+
+    [Fact]
     public async Task Partial_start_replays_without_writes_then_resumes_only_failed_source_and_keeps_frozen_plan()
     {
         var warehouseId = Guid.NewGuid();
@@ -647,6 +667,9 @@ public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 
     private sealed class NoOpSourceStore : IShippingSourceStore
     {
+        public Task<OperationResult<IAsyncDisposable>> AcquireAsync(Guid refKey, CancellationToken ct) =>
+            Task.FromResult(OperationResult<IAsyncDisposable>.Success(new MemoryStream()));
+
         public Task<OperationResult<Guid>> SaveAsync(ShippingOrderImportSnapshot source,
             string rawDocumentJson, IReadOnlyDictionary<Guid, decimal> planBySku,
             DateTimeOffset checkedAtUtc, CancellationToken ct) =>

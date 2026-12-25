@@ -758,6 +758,10 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             {
                 seed.AddRange(warehouse, user, zone, cell, reason, transition, audit,
                     sku, assembly, shippingOrder, task, result, warehouseEvent,
+                    new OneCNotification(OneCNotification.Receiving, Guid.NewGuid(), now),
+                    new OneCNotification(OneCNotification.Shipping, Guid.NewGuid(), now),
+                    new OneCNotification("Catalog_Номенклатура", sku.Id, now),
+                    new OneCNotification("InformationRegister_ШтрихкодыНоменклатуры", sku.Id, now),
                     new WarehouseEventCalendar(DateOnly.FromDateTime(now.DateTime)));
                 await seed.SaveChangesAsync();
                 seed.Add(selection);
@@ -776,6 +780,8 @@ public sealed class ReceivingSafetyTests(SqlDatabase database)
             Assert.False(await verify.WarehouseEvents.AnyAsync());
             Assert.False(await verify.WarehouseEventProcessings.AnyAsync());
             Assert.False(await verify.WarehouseEventCalendars.AnyAsync());
+            Assert.Equal(keepsConfiguration ? 2 : 0, await verify.OneCNotifications.CountAsync());
+            Assert.False(await verify.OneCNotifications.AnyAsync(x => x.RefKey != sku.Id));
             Assert.False(await verify.PickingSourceSelections.AnyAsync());
             Assert.False(await verify.ReplenishmentTasks.AnyAsync(x => x.Id == task.Id));
             Assert.False(await verify.PickingAssemblies.AnyAsync(x => x.Id == assembly.Id));

@@ -227,7 +227,7 @@ public sealed class StartPickingAssembly(
             return acquired.Error!.Message;
         await using var exchangeLease = acquired.Value!;
 
-        var fresh = await synchronize.ReadAndSaveAsync(sourceId, ct, databaseWrites);
+        var fresh = await synchronize.ReadAndSaveUnderLockAsync(sourceId, ct, databaseWrites);
         if (!fresh.IsSuccess)
             return fresh.Error!.Message;
         var source = fresh.Value!;
@@ -257,7 +257,7 @@ public sealed class StartPickingAssembly(
             {
                 using var activity = PickingTracing.Source.StartActivity("Recheck picking source after PATCH");
                 activity?.SetTag("RefKey", sourceId);
-                var verified = await synchronize.ReadAndSaveAsync(sourceId, ct, databaseWrites);
+                var verified = await synchronize.ReadAndSaveUnderLockAsync(sourceId, ct, databaseWrites);
                 if (!verified.IsSuccess)
                 {
                     activity?.SetTag("Result", verified.Error!.Type.ToString());
@@ -296,7 +296,7 @@ public sealed class StartPickingAssembly(
         await RecordExchangeProgressAsync(request, leaseId, sourceId,
             PickingSourceStartMilestone.PostAccepted, databaseWrites, ct);
 
-        var saved = await databaseWrites.ExecuteAsync(() => synchronize.SaveReadAsync(source, ct), ct);
+        var saved = await databaseWrites.ExecuteAsync(() => synchronize.SaveReadUnderLockAsync(source, ct), ct);
         return saved.Error?.Message;
     }
 

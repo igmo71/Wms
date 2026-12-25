@@ -363,6 +363,54 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         await AssertStockAndAllocationAsync(scenario, 1);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Shipping_refresh_cannot_overtake_a_slow_read_or_its_failure(bool fails)
+    {
+        var scenario = await CreateAsync(2);
+        var key = scenario.SourceIds[0];
+        var reader = new DelayedReader();
+        var background = new SynchronizeShippingSource(reader, new ShippingSourceStore(database), TimeProvider.System);
+        var manual = new SynchronizeShippingSource(scenario.Transport,
+            new ShippingSourceStore(database), TimeProvider.System);
+        var old = await scenario.Transport.ReadAsync(key, default);
+        var pending = background.ExecuteAsync(key);
+        await reader.Entered.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        const string latest = """{"source":2}""";
+        try
+        {
+            scenario.Transport.ChangeSource(key, latest);
+            Assert.Equal(OperationErrorType.Conflict, (await manual.ExecuteAsync(key)).Error?.Type);
+            Assert.True((await manual.ExecuteAsync(scenario.SourceIds[1])).IsSuccess);
+        }
+        finally
+        {
+            reader.Response.TrySetResult(fails
+                ? OperationResult<ShippingSourceSnapshot>.Failure(OperationError.Failure("Сбой чтения"))
+                : old);
+        }
+        Assert.Equal(!fails, (await pending).IsSuccess);
+        Assert.True((await manual.ExecuteAsync(key)).IsSuccess);
+        await using var verify = database.CreateDbContext();
+        var saved = await verify.ShippingOrders.SingleAsync(x => x.Id == key);
+        Assert.Equal(latest, saved.CurrentSourceJson);
+        Assert.Null(saved.LastSourceCheckError);
+    }
+
+    private sealed class DelayedReader : IShippingSourceReader
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource<OperationResult<ShippingSourceSnapshot>> Response { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<OperationResult<ShippingSourceSnapshot>> ReadAsync(Guid refKey, CancellationToken ct)
+        {
+            Entered.TrySetResult();
+            return Response.Task.WaitAsync(TimeSpan.FromSeconds(30), ct);
+        }
+    }
+
     [Fact]
     public async Task Concurrent_retry_does_not_write_one_document_twice()
     {
@@ -373,6 +421,14 @@ public sealed class ShippingExchangeSafetyTests(SqlDatabase database)
         await scenario.Transport.PatchEntered.WaitAsync(TimeSpan.FromSeconds(20));
         try
         {
+            var sync = new SynchronizeShippingSource(scenario.Transport,
+                new ShippingSourceStore(database), TimeProvider.System);
+            var busy = await sync.ExecuteAsync(sourceId);
+            Assert.Equal(OperationErrorType.Conflict, busy.Error?.Type);
+            await using var db = database.CreateDbContext();
+            var locked = await db.ShippingOrders.SingleAsync(x => x.Id == sourceId);
+            Assert.Null(locked.LastSourceCheckError);
+
             var other = Value(await scenario.Command.ExecuteAsync(
                 scenario.Request with { RequestId = Guid.NewGuid() }));
             Assert.False(other.AllConfirmed);

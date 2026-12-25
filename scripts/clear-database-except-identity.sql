@@ -37,6 +37,7 @@ BEGIN TRY
     DELETE FROM [dbo].[PickingReplenishmentResults];
     DELETE FROM [dbo].[ReplenishmentSourceCycles];
     DELETE FROM [dbo].[ReplenishmentTasks];
+    DELETE FROM [dbo].[OneCNotifications];
     DELETE FROM [dbo].[WarehouseEventProcessing];
     DELETE FROM [dbo].[WarehouseEvents];
     DELETE FROM [dbo].[WarehouseEventCalendars];

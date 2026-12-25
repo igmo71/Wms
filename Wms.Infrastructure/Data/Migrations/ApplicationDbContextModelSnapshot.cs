@@ -888,6 +888,54 @@ namespace Wms.Data.Migrations
                     b.ToTable("LicensePlateNumberPutaways");
                 });
 
+            modelBuilder.Entity("Wms.Domain.OneCNotification", b =>
+                {
+                    b.Property<string>("Resource")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("RefKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("AvailableAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("ClaimId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("FailedAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("Failure")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("FirstPendingAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastErrorAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset>("LastReceivedAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("ReceivedDuringClaim")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Resource", "RefKey");
+
+                    b.HasIndex("AvailableAtUtc", "FirstPendingAtUtc")
+                        .HasFilter("[AvailableAtUtc] IS NOT NULL");
+
+                    b.ToTable("OneCNotifications", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OneCNotifications_Claim", "[FirstPendingAtUtc] <= [LastReceivedAtUtc] AND ([ReceivedDuringClaim] = 0 OR [ClaimId] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_OneCNotifications_Identity", "LEN([Resource]) > 0 AND [RefKey] <> '00000000-0000-0000-0000-000000000000'");
+
+                            t.HasCheckConstraint("CK_OneCNotifications_Retry", "([Failure] IS NULL AND [FailedAttempts] = 0 AND [LastErrorAtUtc] IS NULL AND [AvailableAtUtc] IS NOT NULL)\nOR ([Failure] IS NOT NULL AND [FailedAttempts] > 0 AND [LastErrorAtUtc] IS NOT NULL\n    AND (([Failure] IN (0,1,2) AND [AvailableAtUtc] IS NOT NULL)\n        OR ([Failure] = 3 AND [AvailableAtUtc] IS NULL AND [ClaimId] IS NULL)))");
+                        });
+                });
+
             modelBuilder.Entity("Wms.Domain.OrganizationalUnit", b =>
                 {
                     b.Property<Guid>("Id")

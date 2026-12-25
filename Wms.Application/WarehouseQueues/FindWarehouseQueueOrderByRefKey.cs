@@ -37,6 +37,10 @@ public sealed class FindWarehouseQueueOrderByRefKey(
         if ((receivingInWms ?? shippingInWms) is { Order: var order })
             return new WarehouseQueueOrderReference(order.Kind, order.RefKey);
 
+        // Both document types share the lock for this Ref_Key until the identified source is saved.
+        var acquired = await synchronizeReceiving.AcquireAsync(refKey, ct);
+        if (!acquired.IsSuccess) return acquired.Error!;
+        await using var lease = acquired.Value!;
         var receivingReadTask = receivingReader.ReadAsync(refKey, ct);
         var shippingReadTask = shippingReader.ReadAsync(refKey, ct);
         await Task.WhenAll(receivingReadTask, shippingReadTask);
@@ -64,7 +68,7 @@ public sealed class FindWarehouseQueueOrderByRefKey(
 
         if (hasReceiving)
         {
-            var saved = await synchronizeReceiving.SaveReadAsync(receiving.Value!, receivingRead.Value!.RawResponseJson, ct);
+            var saved = await synchronizeReceiving.SaveReadUnderLockAsync(receiving.Value!, receivingRead.Value!.RawResponseJson, ct);
             if (!saved.IsSuccess)
                 return saved.Error!;
             return new WarehouseQueueOrderReference(WarehouseQueueOrderKind.Receiving, refKey);
@@ -72,7 +76,7 @@ public sealed class FindWarehouseQueueOrderByRefKey(
 
         if (hasShipping)
         {
-            var saved = await synchronizeShipping.SaveReadAsync(shipping.Value!, ct);
+            var saved = await synchronizeShipping.SaveReadUnderLockAsync(shipping.Value!, ct);
             if (!saved.IsSuccess)
                 return saved.Error!;
             return new WarehouseQueueOrderReference(WarehouseQueueOrderKind.Shipping, refKey);
