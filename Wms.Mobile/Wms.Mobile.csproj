@@ -51,7 +51,7 @@
 				<ApplicationTitle>WMS</ApplicationTitle>
 				<ApplicationId>ru.igmo.wms.mobile</ApplicationId>
 				<WmsMobileApiBaseAddress>https://api.wms.dobroga.ru/</WmsMobileApiBaseAddress>
-				<WmsMobileEnvironmentLabel>РАБОЧАЯ СРЕДА</WmsMobileEnvironmentLabel>
+				<WmsMobileEnvironmentLabel>PROD</WmsMobileEnvironmentLabel>
 			</PropertyGroup>
 		</When>
 	</Choose>

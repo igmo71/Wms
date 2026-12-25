@@ -6,11 +6,11 @@ internal static class DocumentPageTitle
         bool highlightReplenishmentNumber = false)
     {
         var title = new FormattedString();
-        if (Shell.Current is AppShell shell)
+        if (Shell.Current is AppShell shell && shell.VisibleEnvironmentLabel is { } environmentLabel)
         {
             title.Spans.Add(new Span
             {
-                Text = shell.EnvironmentLabel + " · ",
+                Text = environmentLabel + " · ",
                 FontSize = 12,
                 FontAttributes = FontAttributes.Bold
             });

@@ -32,7 +32,8 @@ public partial class MainPage : ContentPage
         _services = services;
 
         var settings = services.GetRequiredService<MobileApiSettings>();
-        EnvironmentLabel.Text = settings.EnvironmentLabel;
+        EnvironmentLabel.Text = settings.VisibleEnvironmentLabel ?? string.Empty;
+        EnvironmentLabel.IsVisible = settings.VisibleEnvironmentLabel is not null;
         ScannerDiagnosticsButton.IsVisible = settings.ShowDiagnostics;
         ConnectionDiagnosticsButton.IsVisible = settings.ShowDiagnostics;
     }

@@ -9,6 +9,7 @@ internal sealed record MobileApiSettings
     public bool ShowDiagnostics { get; init; }
     public string BaseAddress { get; private init; } = string.Empty;
     public string EnvironmentLabel { get; private init; } = string.Empty;
+    public string? VisibleEnvironmentLabel => EnvironmentLabel == "PROD" ? null : EnvironmentLabel;
 
     public static MobileApiSettings Load()
     {
