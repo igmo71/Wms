@@ -56,7 +56,7 @@
                                             <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
                                         </VerticalStackLayout>
                                         <VerticalStackLayout Grid.Column="1" Spacing="2">
-                                            <Label Text="{Binding PlanText}" HorizontalTextAlignment="End"
+                                            <Label FormattedText="{Binding PlanFormattedText}" HorizontalTextAlignment="End"
                                                    MaxLines="1" LineBreakMode="NoWrap" />
                                             <HorizontalStackLayout Spacing="3" HorizontalOptions="End">
                                                 <Label Text="{Binding ReservedText}" HorizontalTextAlignment="End"
@@ -79,16 +79,20 @@
                                            TextColor="{AppThemeBinding Light=#A12622, Dark=#FFB4AB}"
                                            IsVisible="{Binding StockSummary.HasShortage}" />
                                 </VerticalStackLayout>
-                                <HorizontalStackLayout Spacing="4" VerticalOptions="Start"
-                                                       IsVisible="{Binding Replenishment.IsVisible}">
-                                    <Button WidthRequest="36" HeightRequest="36" MinimumWidthRequest="36" MinimumHeightRequest="36"
-                                            Padding="6" CornerRadius="6" ImageSource="material_move_to_inbox.png"
-                                            HorizontalOptions="Start" BackgroundColor="{Binding Replenishment.BackgroundColor}"
-                                            CommandParameter="{Binding .}" Clicked="OnReplenishmentClicked"
-                                            ToolTipProperties.Text="{Binding Replenishment.Hint}"
-                                            SemanticProperties.Description="{Binding Replenishment.Hint}" />
-                                    <Label FormattedText="{Binding Replenishment.FormattedNumber}"
-                                           IsVisible="{Binding Replenishment.HasNumber}" FontSize="12" VerticalOptions="Center" />
+                                <HorizontalStackLayout Spacing="4" VerticalOptions="Start">
+                                    <Button Style="{StaticResource WorkflowInfoButton}" Clicked="OnSkuInfoClicked"
+                                            ToolTipProperties.Text="Остатки SKU по ячейкам"
+                                            SemanticProperties.Description="Остатки SKU по ячейкам" />
+                                    <HorizontalStackLayout Spacing="4" IsVisible="{Binding Replenishment.IsVisible}">
+                                        <Button WidthRequest="36" HeightRequest="36" MinimumWidthRequest="36" MinimumHeightRequest="36"
+                                                Padding="6" CornerRadius="6" ImageSource="material_move_to_inbox.png"
+                                                HorizontalOptions="Start" BackgroundColor="{Binding Replenishment.BackgroundColor}"
+                                                CommandParameter="{Binding .}" Clicked="OnReplenishmentClicked"
+                                                ToolTipProperties.Text="{Binding Replenishment.Hint}"
+                                                SemanticProperties.Description="{Binding Replenishment.Hint}" />
+                                        <Label FormattedText="{Binding Replenishment.FormattedNumber}"
+                                               IsVisible="{Binding Replenishment.HasNumber}" FontSize="12" VerticalOptions="Center" />
+                                    </HorizontalStackLayout>
                                 </HorizontalStackLayout>
                                 <Button Text="Выбрать ячейку" HorizontalOptions="Start" FontSize="13" Padding="8,4"
                                         IsVisible="{Binding CanChooseCell}" CommandParameter="{Binding .}" Clicked="OnChooseCellClicked" />

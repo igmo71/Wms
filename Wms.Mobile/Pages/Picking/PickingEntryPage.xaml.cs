@@ -149,7 +149,7 @@ public partial class PickingEntryPage : ContentPage
         SkuLabel.Text = sku?.Name ?? sku?.Code ?? _skuId.ToString();
         SkuCodeLabel.Code = sku?.Code;
         var unit = sku?.Unit ?? "—";
-        PlanLabel.Text = sku is null ? $"— {unit}" : $"{sku.PlannedQuantity:0.###} {unit}";
+        PlanLabel.FormattedText = PickingQuantityText.Format(sku is null ? "—" : $"{sku.PlannedQuantity:0.###}", unit);
         FactLabel.Text = sku is null ? "—" : $"{sku.ConfirmedQuantity:0.###}";
         var receivingQuantity = sku?.ReceivingAccountingQuantity ?? 0;
         ReceivingStockLabel.Text = $"Ожидает размещения {receivingQuantity:0.###}";
@@ -173,7 +173,8 @@ public partial class PickingEntryPage : ContentPage
         ReturnPalletButton.IsEnabled = canInteract;
         ShortageHintLabel.IsVisible = Selection is not null;
         SelectedQuantityLabel.IsVisible = Selection is not null;
-        SelectedQuantityLabel.Text = Selection is { } selected ? $"Закреплено для отбора {selected.SelectedQuantity:0.###} {unit}" : string.Empty;
+        SelectedQuantityLabel.FormattedText = Selection is { } selected
+            ? PickingQuantityText.Format($"Закреплено для отбора {selected.SelectedQuantity:0.###}", unit) : null;
         SelectQuantityButton.IsVisible = Selection is { } accepted && _source is { FromReserve: false } shelf
             && shelf.MaximumQuantity > accepted.SelectedQuantity;
         SelectQuantityButton.IsEnabled = canInteract;
@@ -188,10 +189,10 @@ public partial class PickingEntryPage : ContentPage
             ? _source?.SuggestedQuantity ?? _recommendedQuantity : null;
         var scannedOtherAddress = _source is not null && _recommendedCode is not null
             && !string.Equals(_source.LocationCode, _recommendedCode, StringComparison.OrdinalIgnoreCase);
-        var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###} {sku?.Unit}".TrimEnd() : string.Empty;
-        RecommendedTakeLabel.Text = takeText;
+        var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
+        RecommendedTakeLabel.FormattedText = takeQuantity.HasValue ? PickingQuantityText.Format(takeText, sku?.Unit) : null;
         RecommendedTakeLabel.IsVisible = takeQuantity.HasValue && !scannedOtherAddress;
-        ScannedTakeLabel.Text = takeText;
+        ScannedTakeLabel.FormattedText = takeQuantity.HasValue ? PickingQuantityText.Format(takeText, sku?.Unit) : null;
         ScannedTakeLabel.IsVisible = takeQuantity.HasValue && scannedOtherAddress;
         if (_returnEntry is { } entry)
         {
@@ -235,9 +236,7 @@ public partial class PickingEntryPage : ContentPage
             if (_recommendedPalletPick && _recommendedCode is not null)
                 RecommendationCaptionLabel.Text += " · снять весь поддон";
             StockLabel.Text = _source is null
-                ? choosingLocation && _entry?.Locations.Any(IsOfferedForSelection) == true
-                    ? "Выберите или сканируйте ячейку."
-                    : "Сканируйте ячейку."
+                ? "Сканируйте ячейку."
                 : $"Остаток {_source.AccountingQuantity:0.###}, резерв {_source.ReservedQuantity:0.###}, "
                     + $"спорное {_source.BlockedQuantity:0.###}";
             ExpiryLabel.Text = _source?.ExpirationDate is DateOnly expiry
@@ -265,12 +264,6 @@ public partial class PickingEntryPage : ContentPage
     private static bool IsOfferedForSelection(MobilePickingAvailabilityResponse location) =>
         location.OfferedForSelection ?? (!location.FromReserve || location.CanPickNow);
 
-    private async void OnLocationTapped(object? sender, TappedEventArgs e)
-    {
-        if (e.Parameter is PickingLocationChoice choice)
-            await CheckLocationAsync(choice.Location.LocationCode, choice.Location);
-    }
-
     private void OnScanReceived(object? sender, BarcodeScanEvent scan)
     {
         var generation = Volatile.Read(ref _scanGeneration);
@@ -281,7 +274,7 @@ public partial class PickingEntryPage : ContentPage
         });
     }
 
-    private async Task CheckLocationAsync(string? code, MobilePickingAvailabilityResponse? choice = null)
+    private async Task CheckLocationAsync(string? code)
     {
         if (!_visible || _busy || _process.HasPendingAction || _assembly is null
             || _entry is null || string.IsNullOrWhiteSpace(code)) return;
@@ -298,7 +291,7 @@ public partial class PickingEntryPage : ContentPage
         using var measurement = MobilePerformanceDiagnostics.Load("Проверка ячейки");
         ClearSelection();
         await RunActionAsync(PendingAction.Select,
-            () => _process.ChooseLocationAsync(_assembly, _entry, scanned, choice));
+            () => _process.ChooseLocationAsync(_assembly, _entry, scanned));
     }
 
     private Task SelectSourceAsync(MobilePickingScannedSourceResponse source, decimal? quantity = null) =>
@@ -486,8 +479,6 @@ public partial class PickingEntryPage : ContentPage
         if (action == PendingAction.Select)
         {
             _source = Selection?.Source ?? _process.PalletPreview;
-            if (Selection is { } accepted)
-                QuantityEntry.Text = accepted.SelectedQuantity.ToString("0.###", CultureInfo.CurrentCulture);
             Apply();
             return;
         }

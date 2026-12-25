@@ -18,6 +18,7 @@ public partial class PickingRoutePage : ContentPage
     private MobilePickingReplenishmentsResponse? _replenishmentList;
     private bool _busy;
     private bool _visible;
+    private bool _returningFromSkuInfo;
     private long _scanGeneration;
 
     public PickingRoutePage(MobilePickingClient client,
@@ -53,7 +54,10 @@ public partial class PickingRoutePage : ContentPage
         base.OnAppearing();
         _visible = true;
         _scanner.ScanReceived += OnScanReceived;
-        await RefreshAsync();
+        if (_returningFromSkuInfo)
+            _returningFromSkuInfo = false;
+        else
+            await RefreshAsync();
         await UpdateCameraAsync();
     }
 
@@ -146,12 +150,13 @@ public partial class PickingRoutePage : ContentPage
             var pallet = step?.DirectPalletPick == true;
             var detail = pallet ? string.Join(" · ", new[] { expiry, "снять весь поддон" }.Where(x => x.Length > 0)) : expiry;
             return new(skuId, step?.LocationCode, pallet, isCurrent, sku?.Name ?? sku?.Code ?? skuId.ToString(),
-                $"План {plan} {sku?.Unit ?? "—"}", $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
+                PickingQuantityText.Format($"План {plan}", sku?.Unit), $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
                 factMatches ? $"Факт ✓ {fact}" : $"Факт {fact}",
                 step?.Quantity, detail)
             {
                 FactMatches = factMatches,
                 SkuCode = sku?.Code,
+                Unit = sku?.Unit,
                 FactDescription = factMatches ? $"Факт {fact}, совпадает с планом" : $"Факт {fact}",
                 Address = string.IsNullOrWhiteSpace(locationName) ? step?.LocationCode : locationName,
                 HasExpiredStock = step?.CellAvailability?.HasExpiredStock == true,
@@ -205,6 +210,16 @@ public partial class PickingRoutePage : ContentPage
         if (_busy || _process.HasPendingAction || _assembly is null
             || e.Parameter is not PickingRouteRow row) return;
         await OpenStepAsync(row, null);
+    }
+
+    private async void OnSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (!_visible || _busy || _returningFromSkuInfo || _process.HasPendingAction || _assembly is null
+            || sender is not Button { BindingContext: PickingRouteRow row }) return;
+        var page = _services.GetRequiredService<SkuLocationsPage>();
+        page.Show(_assembly.WarehouseId, row.SkuId, row.Heading, row.SkuCode, row.Unit, fromPicking: true);
+        _returningFromSkuInfo = true;
+        await Navigation.PushAsync(page);
     }
 
     private async void OnChooseCellClicked(object? sender, EventArgs e)
@@ -347,6 +362,7 @@ public partial class PickingRoutePage : ContentPage
         RetryButton.IsVisible = !busy && _process.HasPendingAction;
         if (_process.HasPendingAction) RetryButton.Text = _process.RecoveryButtonText;
         var canNavigate = !busy && !_process.HasPendingAction && _assembly is not null;
+        RouteCards.IsEnabled = canNavigate;
         SectionBar.Update(PickingSection.Route, canNavigate, CanWork, CanViewShortages);
         CloseButton.IsVisible = CanWork;
         CloseButton.IsEnabled = canNavigate && CanWork;
@@ -372,13 +388,14 @@ public partial class PickingRoutePage : ContentPage
 
 public sealed record PickingRouteRow(Guid SkuId, string? LocationCode,
     bool DirectPalletPick, bool IsCurrent, string Heading,
-    string PlanText, string ReservedText, string FactText,
+    FormattedString PlanFormattedText, string ReservedText, string FactText,
     decimal? Quantity, string Detail)
 {
     public string StepQuantity => Quantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
     public string? Address { get; init; } = LocationCode;
     public bool FactMatches { get; init; }
     public string? SkuCode { get; init; }
+    public string? Unit { get; init; }
     public string FactDescription { get; init; } = FactText;
     public Color FactColor => DocumentStatusSymbols.ColorFor(
         FactMatches ? DocumentStatusTone.Success : DocumentStatusTone.Neutral);

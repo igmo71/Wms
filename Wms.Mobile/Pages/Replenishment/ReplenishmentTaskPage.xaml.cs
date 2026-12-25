@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.Extensions.DependencyInjection;
 using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Scanning;
 using Wms.Mobile.Services;
@@ -11,6 +12,7 @@ public partial class ReplenishmentTaskPage : ContentPage
     private readonly MobileWarehouseSelection _selection;
     private readonly IOperationalBarcodeScanner _scanner;
     private readonly ReplenishmentTaskProcess _process;
+    private readonly IServiceProvider _services;
     private MobileReplenishmentTaskResponse? _task;
     private Guid _taskId;
     private Guid _warehouseId;
@@ -18,17 +20,19 @@ public partial class ReplenishmentTaskPage : ContentPage
     private bool _busy;
     private bool _confirmingAddress;
     private bool _cameraRequested;
+    private bool _returningFromSkuInfo;
     private long _scanGeneration;
 
     public ReplenishmentTaskPage(MobileReplenishmentClient client,
         MobileWarehouseSelection selection, IOperationalBarcodeScanner scanner,
-        ReplenishmentTaskProcess process)
+        ReplenishmentTaskProcess process, IServiceProvider services)
     {
         InitializeComponent();
         _client = client;
         _selection = selection;
         _scanner = scanner;
         _process = process;
+        _services = services;
         BindingContext = this;
         CameraScannerView.Configure(scanner);
     }
@@ -56,14 +60,18 @@ public partial class ReplenishmentTaskPage : ContentPage
         _visible = true;
         _scanner.ScanReceived += OnScanReceived;
         CameraButton.IsVisible = _scanner.ActiveSource == BarcodeScanSource.Camera;
-        await RefreshAsync();
+        if (_returningFromSkuInfo)
+            _returningFromSkuInfo = false;
+        else
+            await RefreshAsync();
         await UpdateCameraAsync();
     }
 
     protected override void OnDisappearing()
     {
         _visible = false;
-        _cameraRequested = false;
+        if (!_returningFromSkuInfo)
+            _cameraRequested = false;
         Interlocked.Increment(ref _scanGeneration);
         _scanner.ScanReceived -= OnScanReceived;
         CameraScannerView.Stop();
@@ -98,6 +106,7 @@ public partial class ReplenishmentTaskPage : ContentPage
         var cycle = ActiveCycle;
         SkuLabel.Text = _task.SkuName ?? _task.SkuId.ToString();
         SkuCodeLabel.Code = _task.SkuCode;
+        InfoButton.IsVisible = true;
         var progress = $"Заказано {_task.OrderedQuantity:0.###} · Перенесено {_task.TransferredQuantity:0.###}"
             + $" · Осталось {Remaining:0.###}";
         var match = _task.Status == MobileReplenishmentTaskStatus.Completed;
@@ -146,8 +155,11 @@ public partial class ReplenishmentTaskPage : ContentPage
             QuantityInputView.Maximum = SelectedGroup?.Available ?? 0;
             StockRows = _task.ActiveSourceStock
                 .Where(x => x.SkuId != _task.SkuId && x.AvailableQuantity > 0)
-                .Select(x => new ReplenishmentStockRow(x.SkuName ?? x.SkuId.ToString(), x.SkuCode,
-                    x.ExpirationDate, x.AvailableQuantity)).ToArray();
+                .GroupBy(x => x.SkuId)
+                .Select(sku => new ReplenishmentStockRow(sku.Key,
+                    sku.First().SkuName ?? sku.Key.ToString(), sku.First().SkuCode,
+                    sku.Select(x => new ReplenishmentGroupRow(x.ExpirationDate, x.AvailableQuantity)).ToArray()))
+                .ToArray();
             OnPropertyChanged(nameof(StockRows));
             OtherStockPanel.IsVisible = StockRows.Count > 0;
             if (string.IsNullOrWhiteSpace(QuantityEntry.Text) && SelectedGroup is { } group)
@@ -167,6 +179,28 @@ public partial class ReplenishmentTaskPage : ContentPage
                 string.IsNullOrWhiteSpace(t.DestinationName) ? t.DestinationCode : t.DestinationName,
                 t.ExpirationDate, t.EffectiveQuantity))).ToArray();
         OnPropertyChanged(nameof(TransferRows));
+    }
+
+    private async void OnSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (_task is { } task)
+            await OpenSkuInfoAsync(task.SkuId, task.SkuName, task.SkuCode);
+    }
+
+    private async void OnOtherSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (sender is Button { BindingContext: ReplenishmentStockRow row })
+            await OpenSkuInfoAsync(row.SkuId, row.SkuName, row.SkuCode);
+    }
+
+    private async Task OpenSkuInfoAsync(Guid skuId, string? name, string? code)
+    {
+        if (!_visible || _busy || _returningFromSkuInfo || _confirmingAddress
+            || _process.HasPendingAction || _task is null) return;
+        var page = _services.GetRequiredService<SkuLocationsPage>();
+        page.Show(_task.WarehouseId, skuId, name, code);
+        _returningFromSkuInfo = true;
+        await Navigation.PushAsync(page);
     }
 
     private void OnGroupChanged(object? sender, EventArgs e)
@@ -331,6 +365,7 @@ public partial class ReplenishmentTaskPage : ContentPage
         var canSelectAddress = !busy && !_process.HasPendingAction && CanOperate;
         ReserveAddressButton.IsEnabled = DestinationAddressButton.IsEnabled = canSelectAddress;
         GroupPicker.IsEnabled = QuantityEntry.IsEnabled = canSelectAddress;
+        InfoButton.IsEnabled = OtherStockPanel.IsEnabled = !busy && !_process.HasPendingAction;
         ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
         RetryButton.IsVisible = !busy && _process.HasPendingAction;
@@ -360,12 +395,8 @@ public sealed record ReplenishmentGroupRow(DateOnly? ExpirationDate, decimal Ava
         + $" · доступно {Available.ToString("0.###", CultureInfo.CurrentCulture)}";
 }
 
-public sealed record ReplenishmentStockRow(string SkuName, string? SkuCode,
-    DateOnly? ExpirationDate, decimal AvailableQuantity)
-{
-    public string Text => (ExpirationDate is DateOnly date ? $"до {date:dd.MM.yyyy}" : "без срока")
-        + $" · {AvailableQuantity:0.###}";
-}
+public sealed record ReplenishmentStockRow(Guid SkuId, string SkuName, string? SkuCode,
+    IReadOnlyList<ReplenishmentGroupRow> Groups);
 
 public sealed record ReplenishmentTransferRow(string SourceCode,
     string DestinationCode, DateOnly? ExpirationDate, decimal Quantity)

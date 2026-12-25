@@ -128,7 +128,7 @@ public sealed class MobilePickingEntryTests(SqlDatabase database)
     }
 
     [Fact]
-    public async Task Sku_list_choice_and_larger_quantity_retry_only_the_uncertain_selection()
+    public async Task Sku_scan_and_larger_quantity_retry_only_the_uncertain_selection()
     {
         var id = Guid.NewGuid();
         var warehouse = Guid.NewGuid();
@@ -144,7 +144,7 @@ public sealed class MobilePickingEntryTests(SqlDatabase database)
         var process = new PickingAssemblyProcess(new MobilePickingClient(new MobileApiTransport(http)));
         var card = await process.ReadEntryAsync(assembly, sku);
         var cell = Assert.Single(card.Locations);
-        assembly = await process.ChooseLocationAsync(assembly, card, cell.LocationCode, cell);
+        assembly = await process.ChooseLocationAsync(assembly, card, cell.LocationCode);
         Assert.Equal(2m, process.ActiveSelection!.SelectedQuantity);
         await Assert.ThrowsAsync<HttpRequestException>(() =>
             process.SelectSourceAsync(assembly, "PK1", sku, null, dateGroupSelected: true, quantity: 4));
@@ -154,7 +154,9 @@ public sealed class MobilePickingEntryTests(SqlDatabase database)
         Assert.Equal(4m, process.ActiveSelection!.SelectedQuantity);
         Assert.Equal(accepted, process.ActiveSelection.SelectionId);
         Assert.Equal(3, selections.Count);
-        Assert.All(selections, x => Assert.True(x.DateGroupSelected));
+        Assert.False(selections[0].DateGroupSelected);
+        Assert.Null(selections[0].DesiredQuantity);
+        Assert.True(selections[1].DateGroupSelected);
         Assert.Equal(selections[1], selections[2]);
         Assert.NotEqual(selections[0].ClientRequestId, selections[1].ClientRequestId);
         Assert.Equal(4m, selections[1].DesiredQuantity);

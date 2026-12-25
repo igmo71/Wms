@@ -223,11 +223,11 @@ public sealed partial class EmployeeMotivationReportStore
             .Select(count => new
             {
                 count.Id, count.WarehouseId, count.Number, count.PostedBy, count.PostedAtUtc, count.StorageLocationId,
-                HasStock = count.Items.Any(item => item.CountedQuantity > 0)
+                IsEmpty = count.Items.All(item => item.ExpectedQuantity == 0 && item.CountedQuantity == 0)
             }).ToListAsync(ct);
 
         return counts.Select(count => new EmployeeMotivationOperation(
-            count.HasStock ? EmployeeMotivationMetric.InventoryCount : EmployeeMotivationMetric.EmptyInventoryCount,
+            count.IsEmpty ? EmployeeMotivationMetric.EmptyInventoryCount : EmployeeMotivationMetric.InventoryCount,
             count.Id, count.WarehouseId, count.PostedBy!, count.PostedAtUtc!.Value,
             EmployeeMotivationDocumentKind.InventoryCount, count.Id)
         {

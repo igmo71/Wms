@@ -84,20 +84,19 @@ public sealed class PickingAssemblyProcess(
     }
 
     public async Task<MobilePickingAssemblyResponse> ChooseLocationAsync(MobilePickingAssemblyResponse assembly,
-        MobilePickingEntryResponse entry, string code, MobilePickingAvailabilityResponse? choice = null)
+        MobilePickingEntryResponse entry, string code)
     {
         EnsureReady();
         ClearSelection();
         var skuId = entry.Sku!.SkuId;
-        var location = choice ?? entry.Locations.FirstOrDefault(x =>
+        var location = entry.Locations.FirstOrDefault(x =>
             string.Equals(x.LocationCode, code, StringComparison.OrdinalIgnoreCase));
         if (location is { FromReserve: false })
-            return await SelectSourceAsync(assembly, code, skuId, choice?.ExpirationDate, choice is not null);
+            return await SelectSourceAsync(assembly, code, skuId);
 
         // A pallet or an address missing from the snapshot needs a fresh check before a possible hold.
         var source = await client.ScanSourceAsync(assembly.Id,
-            new(assembly.WarehouseId, skuId, code, ExpirationDate: choice?.ExpirationDate,
-                DateGroupSelected: choice is not null));
+            new(assembly.WarehouseId, skuId, code));
         if (!source.FromReserve || source.PalletHeld)
             return await SelectSourceAsync(assembly, source.LocationCode, skuId, source.ExpirationDate, true);
         PalletPreview = source;

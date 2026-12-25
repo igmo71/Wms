@@ -243,6 +243,18 @@ public partial class ReceivingOrderLpnListPage : ContentPage
             await Navigation.PopAsync();
     }
 
+    private async void OnSkuInfoClicked(object? sender, EventArgs e)
+    {
+        if (!_visible || _busy || _process.HasPendingAction || _order is null
+            || sender is not Button { CommandParameter: Guid lpnId }) return;
+        var item = _order.Lpns.FirstOrDefault(x => x.Id == lpnId)?.Items.SingleOrDefault();
+        if (item is null) return;
+        var page = _services.GetRequiredService<SkuLocationsPage>();
+        page.Show(_order.WarehouseId, item.SkuId, item.SkuName, item.SkuCode, item.UnitOfMeasure);
+        _useSuppliedOrderOnNextAppearance = true;
+        await Navigation.PushAsync(page);
+    }
+
     private async void OnLpnTapped(object? sender, TappedEventArgs e)
     {
         if (e.Parameter is Guid id && LpnRows.Any(x => x.Id == id && x.CanOpen))
@@ -343,6 +355,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
         CompleteButton.IsEnabled = !_busy && !_process.HasPendingAction
             && _order is { MayCompleteOrder: true } order && !HasOpenLpn(order);
         SkuButton.IsEnabled = !_busy && !_process.HasPendingAction;
+        LpnCards.IsEnabled = !_busy && !_process.HasPendingAction;
         SourcesButton.IsEnabled = !_busy && !_process.HasPendingAction;
         NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingAction);
     }

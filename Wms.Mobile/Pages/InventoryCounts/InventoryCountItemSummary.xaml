@@ -9,7 +9,7 @@
         <x:Double x:Key="CountCaptionFontSize">12</x:Double>
     </ContentView.Resources>
     <VerticalStackLayout Spacing="5">
-        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+        <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
             <VerticalStackLayout Spacing="2">
                 <Label Text="{Binding SkuName}" FontFamily="OpenSansSemibold" LineBreakMode="WordWrap"
                        FontSize="{DynamicResource CountFontSize}" />
@@ -17,6 +17,8 @@
             </VerticalStackLayout>
             <Label Grid.Column="1" Text="{Binding UnitText}" FontSize="{DynamicResource CountCaptionFontSize}"
                    HorizontalTextAlignment="End" VerticalOptions="Start" />
+            <Button x:Name="InfoButton" Grid.Column="2" Style="{StaticResource WorkflowInfoButton}"
+                    Clicked="OnSkuInfoClicked" SemanticProperties.Description="Остатки SKU по ячейкам" />
         </Grid>
         <Label Text="{Binding ExpirationText}" FontSize="{DynamicResource CountCaptionFontSize}"
                IsVisible="{Binding HasExpirationText}" />

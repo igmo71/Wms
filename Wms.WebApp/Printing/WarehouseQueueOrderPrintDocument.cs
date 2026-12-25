@@ -3,9 +3,8 @@ using System.Text;
 using Wms.Application.WarehouseQueues;
 using Wms.Domain;
 using Wms.Integration.OneS;
+using Wms.WebApp.Barcodes;
 using Wms.WebApp.Components.Pages.WarehouseQueuePages;
-using ZXing;
-using ZXing.Common;
 
 namespace Wms.WebApp.Printing;
 
@@ -16,13 +15,7 @@ internal static class WarehouseQueueOrderPrintDocument
         var order = details.Order;
         var title = HtmlText(WarehouseQueueView.OrderTitle(order));
         var barcode = OneSDocumentBarcodeCodec.Encode(order.RefKey);
-        var writer = new BarcodeWriterSvg
-        {
-            Format = BarcodeFormat.CODE_128,
-            Options = new EncodingOptions { Width = 1000, Height = 150, Margin = 20, PureBarcode = true }
-        };
-        var svg = writer.Write(barcode).Content;
-        svg = svg[svg.IndexOf("<svg", StringComparison.Ordinal)..];
+        var svg = OneSDocumentBarcode.RenderSvg(order.RefKey, width: 1000, height: 150);
 
         var html = new StringBuilder($$"""
             <!doctype html>
