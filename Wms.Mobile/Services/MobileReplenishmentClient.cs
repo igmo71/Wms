@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Wms.Contracts.Mobile.V1;
 
 namespace Wms.Mobile.Services;
@@ -23,9 +22,8 @@ public sealed class MobileReplenishmentClient
     {
         using var response = await transport.GetAsync(
             $"{TasksRoute}?warehouseId={warehouseId:D}", ct).ConfigureAwait(false);
-        return await response.Content.ReadFromJsonAsync<List<MobileReplenishmentQueueItemResponse>>(ct).ConfigureAwait(false)
-            ?? throw MobileApiTransport.InvalidResponse(response,
-                "Сервер вернул некорректную очередь Подпитки.");
+        return await MobileApiTransport.ReadResponseAsync<List<MobileReplenishmentQueueItemResponse>>(
+            response, "Сервер вернул некорректную очередь Подпитки.", ct).ConfigureAwait(false);
     }
 
     public async Task<MobileReplenishmentTaskResponse> TaskAsync(
@@ -33,7 +31,7 @@ public sealed class MobileReplenishmentClient
     {
         using var response = await transport.GetAsync(
             $"{TasksRoute}/{taskId:D}?warehouseId={warehouseId:D}", ct).ConfigureAwait(false);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileReplenishmentTaskResponse>(
+        return await MobileApiTransport.ReadResponseAsync<MobileReplenishmentTaskResponse>(
             response, "Сервер вернул некорректные данные задания Подпитки.", ct).ConfigureAwait(false);
     }
 
@@ -58,16 +56,15 @@ public sealed class MobileReplenishmentClient
     private async Task<T> GetAsync<T>(string route, CancellationToken ct)
     {
         using var response = await transport.GetAsync(route, ct).ConfigureAwait(false);
-        return await response.Content.ReadFromJsonAsync<T>(ct).ConfigureAwait(false)
-            ?? throw MobileApiTransport.InvalidResponse(response,
-                "Сервер вернул некорректные данные Подпитки.");
+        return await MobileApiTransport.ReadResponseAsync<T>(
+            response, "Сервер вернул некорректные данные Подпитки.", ct).ConfigureAwait(false);
     }
 
     private async Task<TResult> PostAsync<T, TResult>(
         string route, T request, CancellationToken ct)
     {
         using var response = await transport.PostAsync(route, request, ct).ConfigureAwait(false);
-        return await MobileApiTransport.ReadCommandResponseAsync<TResult>(
+        return await MobileApiTransport.ReadResponseAsync<TResult>(
             response, "Сервер вернул некорректный результат команды Подпитки.", ct).ConfigureAwait(false);
     }
 }

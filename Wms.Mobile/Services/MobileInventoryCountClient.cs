@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Wms.Contracts.Mobile.V1;
 
 namespace Wms.Mobile.Services;
@@ -18,10 +17,8 @@ public sealed class MobileInventoryCountClient
     {
         var route = $"{MobileApiRoutes.InventoryCounts}?warehouseId={warehouseId:D}";
         using HttpResponseMessage response = await _transport.GetAsync(route, ct);
-        return await response.Content.ReadFromJsonAsync<List<MobileInventoryCountSummaryResponse>>(ct)
-            ?? throw MobileApiTransport.InvalidResponse(
-                response,
-                "Сервер вернул некорректный список инвентаризаций.");
+        return await MobileApiTransport.ReadResponseAsync<List<MobileInventoryCountSummaryResponse>>(
+            response, "Сервер вернул некорректный список инвентаризаций.", ct).ConfigureAwait(false);
     }
 
     public Task<MobileInventoryCountDetailsResponse> GetAsync(
@@ -52,7 +49,7 @@ public sealed class MobileInventoryCountClient
             route,
             request,
             ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryCountScanResponse>(
+        return await MobileApiTransport.ReadResponseAsync<MobileInventoryCountScanResponse>(
             response,
             "Сервер вернул некорректный результат сканирования.",
             ct);
@@ -66,11 +63,8 @@ public sealed class MobileInventoryCountClient
         var route = $"{MobileApiRoutes.InventoryCounts}/{inventoryCountId:D}/skus"
             + $"?query={Uri.EscapeDataString(query)}";
         using HttpResponseMessage response = await _transport.GetAsync(route, ct);
-        return await response.Content
-            .ReadFromJsonAsync<List<MobileInventoryCountSkuSearchResponse>>(ct)
-            ?? throw MobileApiTransport.InvalidResponse(
-                response,
-                "Сервер вернул некорректные результаты поиска товара.");
+        return await MobileApiTransport.ReadResponseAsync<List<MobileInventoryCountSkuSearchResponse>>(
+            response, "Сервер вернул некорректные результаты поиска товара.", ct).ConfigureAwait(false);
     }
 
     public Task<MobileInventoryCountDetailsResponse> SetSkuQuantityAsync(
@@ -132,7 +126,7 @@ public sealed class MobileInventoryCountClient
             route,
             new MobileInventoryCountCommandRequest(clientRequestId),
             ct);
-        await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryCountDeletedResponse>(
+        await MobileApiTransport.ReadResponseAsync<MobileInventoryCountDeletedResponse>(
             response,
             "Сервер вернул некорректный результат удаления инвентаризации.",
             ct);
@@ -143,10 +137,8 @@ public sealed class MobileInventoryCountClient
         CancellationToken ct)
     {
         using HttpResponseMessage response = await _transport.GetAsync(route, ct);
-        return await response.Content.ReadFromJsonAsync<MobileInventoryCountDetailsResponse>(ct)
-            ?? throw MobileApiTransport.InvalidResponse(
-                response,
-                "Сервер вернул некорректную инвентаризацию.");
+        return await MobileApiTransport.ReadResponseAsync<MobileInventoryCountDetailsResponse>(
+            response, "Сервер вернул некорректную инвентаризацию.", ct).ConfigureAwait(false);
     }
 
     private async Task<MobileInventoryCountDetailsResponse> PostDetailsAsync<TRequest>(
@@ -155,7 +147,7 @@ public sealed class MobileInventoryCountClient
         CancellationToken ct)
     {
         using HttpResponseMessage response = await _transport.PostAsync(route, request, ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryCountDetailsResponse>(
+        return await MobileApiTransport.ReadResponseAsync<MobileInventoryCountDetailsResponse>(
             response,
             "Сервер вернул некорректную инвентаризацию.",
             ct);

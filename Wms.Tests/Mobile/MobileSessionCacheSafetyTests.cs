@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.Http.Json;
+using Wms.Contracts.Mobile.V1;
 using Wms.Mobile.Services;
 
 namespace Wms.Tests.Mobile;
@@ -88,6 +91,59 @@ public sealed class MobileSessionCacheSafetyTests
         cache.ClearIfCurrent(oldSession);
         Assert.Same(newSession, await cache.GetAsync());
         Assert.Same(newSession, storage.Session);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("{\"tokenType\":\"Bearer\",\"accessToken\":\"\",\"refreshToken\":\"x\",\"expiresIn\":1000}")]
+    [InlineData("{\"tokenType\":\"Bearer\",\"accessToken\":\"x\",\"refreshToken\":\"x\",\"expiresIn\":9223372036854775807}")]
+    public async Task Invalid_login_or_refresh_does_not_replace_tokens_or_send_the_protected_request(string body)
+    {
+        var original = Session("old") with { ExpiresAtUtc = DateTimeOffset.UtcNow };
+        var storage = new ControlledSessionStore(original);
+        var cache = new CachedMobileSessionStore(storage);
+        using var handler = new ScriptedHandler(_ => new(System.Net.HttpStatusCode.OK) { Content = new StringContent(body) });
+        using var auth = new MobileAuthenticationHandler(cache) { InnerHandler = handler };
+        using var http = new HttpClient(auth) { BaseAddress = new Uri("https://wms.invalid/") };
+        var identity = new MobileIdentityClient(new MobileApiTransport(http), cache);
+        await Assert.ThrowsAsync<HttpRequestException>(() => identity.LoginAsync("wms", "test"));
+        Assert.Same(original, storage.Session);
+        Assert.Equal(1, handler.Calls);
+        await Assert.ThrowsAsync<HttpRequestException>(() => identity.GetCurrentUserAsync());
+        Assert.Same(original, await cache.GetAsync());
+        Assert.Same(original, storage.Session);
+        Assert.Equal(2, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Unreadable_profile_after_login_or_renewal_can_be_read_again_without_another_post(bool login)
+    {
+        var original = login ? null : Session("old") with { ExpiresAtUtc = DateTimeOffset.UtcNow };
+        var storage = new ControlledSessionStore(original);
+        var cache = new CachedMobileSessionStore(storage);
+        var user = new MobileCurrentUserResponse("worker", "Worker", "worker@example.test", null);
+        using var handler = new ScriptedHandler(n => new(HttpStatusCode.OK)
+        {
+            Content = n switch
+            {
+                1 => JsonContent.Create(new MobileSessionResponse("Bearer", "renewed", 3600, "refresh")),
+                2 => new StringContent("{"),
+                _ => JsonContent.Create(user)
+            }
+        });
+        using var auth = new MobileAuthenticationHandler(cache) { InnerHandler = handler };
+        using var http = new HttpClient(auth) { BaseAddress = new Uri("https://wms.invalid/") };
+        var identity = new MobileIdentityClient(new MobileApiTransport(http), cache);
+        await Assert.ThrowsAsync<HttpRequestException>(() =>
+            login ? identity.LoginAsync(user.Email, "test") : identity.GetCurrentUserAsync());
+        Assert.Equal("renewed", storage.Session!.AccessToken);
+        Assert.Equal(user, await identity.GetCurrentUserAsync());
+        Assert.Equal([HttpMethod.Post, HttpMethod.Get, HttpMethod.Get], handler.Methods);
     }
 
     private static MobileSession Session(string token) =>

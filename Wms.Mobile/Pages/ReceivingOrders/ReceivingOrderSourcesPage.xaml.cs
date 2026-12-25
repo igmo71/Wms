@@ -15,7 +15,6 @@ public partial class ReceivingOrderSourcesPage : ContentPage
     private Guid? _warehouseId;
     private Guid? _initialSourceRefKey;
     private bool _creating;
-    private (Guid RequestId, Guid SourceRefKey)? _pendingCreate;
     private IReadOnlyList<MobileReceivingLinkedSourceResponse> _sources = [];
     private HashSet<Guid> _beforeChange = [];
     private Guid? _newSourceRefKey;
@@ -86,14 +85,15 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         ErrorLabel.Text = string.Empty;
         try
         {
-            _pendingCreate = (Guid.NewGuid(), sourceRefKey);
-            await RetryCreateAsync();
+            _order = await _process.CreateAsync(sourceRefKey);
+            _newSourceRefKey = sourceRefKey;
+            await RefreshAfterChangeAsync();
         }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = HasPendingCommand
-                ? "Ответ не подтверждён. Повторите создание ордера."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : _order is not null
                     ? "Ордер создан, но список документов не обновился. Потяните вниз для обновления."
                     : "Сервер WMS недоступен. Повторите сканирование.";
@@ -192,7 +192,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private async Task HandleScanAsync(string barcode)
     {
-        if (!_visible || _busy || HasPendingCommand || !CanAttach)
+        if (!_visible || _busy || _process.HasPendingAction || !CanAttach)
             return;
         if (_order is null)
         {
@@ -204,7 +204,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         {
             _order = await _process.AttachSourceAsync(_order.Id, barcode);
             MarkNewSource();
-            await RefreshSourcesAsync();
+            await RefreshAfterChangeAsync();
         });
     }
 
@@ -225,14 +225,15 @@ public partial class ReceivingOrderSourcesPage : ContentPage
                 return;
             }
             if (resolved.Source is not { } source) return;
-            _pendingCreate = (Guid.NewGuid(), source.RefKey);
-            await RetryCreateAsync();
+            _order = await _process.CreateAsync(source.RefKey);
+            _newSourceRefKey = source.RefKey;
+            await RefreshAfterChangeAsync();
         }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = HasPendingCommand
-                ? "Ответ не подтверждён. Повторите создание ордера."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : _order is not null
                     ? "Ордер создан, но список документов не обновился. Потяните вниз для обновления."
                     : "Сервер WMS недоступен. Повторите сканирование.";
@@ -240,23 +241,10 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
-    private async Task RetryCreateAsync()
+    private Task RefreshAfterChangeAsync()
     {
-        if (_pendingCreate is not { } pending) return;
-        try
-        {
-            var created = await _orders.CreateOrderAsync(
-                pending.RequestId, [pending.SourceRefKey]);
-            _order = await _orders.GetAsync(created.ResourceId);
-            _pendingCreate = null;
-            _newSourceRefKey = pending.SourceRefKey;
-            await RefreshSourcesAsync();
-        }
-        catch (MobileApiException)
-        {
-            _pendingCreate = null;
-            throw;
-        }
+        var orderId = _order!.Id;
+        return _process.UpdateScreenAsync(RefreshSourcesAsync, () => _orders.GetAsync(orderId));
     }
 
     private async Task OpenOrderAsync(MobileReceivingWorkOrderResponse order)
@@ -275,7 +263,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private async void OnDetachClicked(object? sender, EventArgs e)
     {
-        if (_busy || HasPendingCommand || _order is null
+        if (_busy || _process.HasPendingAction || _order is null
             || sender is not Button { CommandParameter: Guid refKey }
             || !SourceRows.Any(x => x.RefKey == refKey && x.CanDetach)) return;
         if (!await DisplayAlertAsync("Открепить документ 1С",
@@ -285,7 +273,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         {
             _order = await _process.DetachSourceAsync(_order.Id, refKey);
             if (_newSourceRefKey == refKey) _newSourceRefKey = null;
-            await RefreshSourcesAsync();
+            await RefreshAfterChangeAsync();
         });
     }
 
@@ -308,34 +296,19 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !HasPendingCommand) return;
-        if (_pendingCreate is not null)
-        {
-            SetBusy(true);
-            ErrorLabel.Text = string.Empty;
-            try { await RetryCreateAsync(); }
-            catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
-            catch (HttpRequestException)
-            {
-                ErrorLabel.Text = HasPendingCommand
-                    ? "Ответ не подтверждён. Повторите создание ордера."
-                    : "Ордер создан, но список документов не обновился. Потяните вниз для обновления.";
-            }
-            finally { SetBusy(false); await UpdateCameraAsync(); }
-            return;
-        }
+        if (_busy || !_process.HasPendingAction) return;
         await ExecuteAsync(async () =>
         {
-            var attaching = _process.PendingLabel == "Добавить источник";
+            var attaching = _process.PendingLabel is "Добавить источник" or "Создать ордер";
             _order = await _process.RetryAsync();
             if (attaching) MarkNewSource();
-            await RefreshSourcesAsync();
+            await RefreshAfterChangeAsync();
         }, retry: true);
     }
 
     private async void OnJoinClicked(object? sender, EventArgs e)
     {
-        if (_order is null || _busy || HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         var page = _services.GetRequiredService<ReceivingOrderJoinPage>();
         page.Show(_order, _process);
         await Navigation.PushAsync(page);
@@ -343,7 +316,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private async void OnSkuClicked(object? sender, EventArgs e)
     {
-        if (_order is null || _busy || HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         var page = _services.GetRequiredService<ReceivingOrderSkuPage>();
         page.Show(_order, _process);
         await Navigation.PushAsync(page);
@@ -352,7 +325,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private async void OnLpnsClicked(object? sender, EventArgs e)
     {
-        if (_order is null || _busy || HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         var page = _services.GetRequiredService<ReceivingOrderLpnListPage>();
         page.Show(_order, _process);
         await Navigation.PushAsync(page);
@@ -361,15 +334,15 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private async Task ExecuteAsync(Func<Task> action, bool retry = false)
     {
-        if (_busy || HasPendingCommand && !retry) return;
+        if (_busy || _process.HasPendingAction && !retry) return;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         try { await action(); }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = HasPendingCommand
-                ? "Ответ не подтверждён. Повторите ту же команду."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : "Изменение выполнено, но список документов не обновился. Потяните вниз для обновления.";
         }
         catch (InvalidOperationException ex) { ErrorLabel.Text = ex.Message; }
@@ -390,25 +363,21 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         UpdateHeader();
         JoinButton.Text = _order?.Status == MobileReceivingOrderStatus.ReadyForReceiving
             ? "Начать" : "Присоединиться";
-        RetryButton.IsVisible = HasPendingCommand;
-        if (RetryButton.IsVisible) RetryButton.Text = _pendingCreate is not null
-            ? "Повторить создание ордера"
-            : $"Повторить: {_process.PendingLabel}";
+        RetryButton.IsVisible = _process.HasPendingAction;
+        if (RetryButton.IsVisible) RetryButton.Text = _process.RecoveryButtonText;
         SectionsGrid.IsVisible = _order is not null;
-        SkuButton.IsEnabled = !_busy && !HasPendingCommand;
-        LpnsButton.IsEnabled = !_busy && !HasPendingCommand;
+        SkuButton.IsEnabled = !_busy && !_process.HasPendingAction;
+        LpnsButton.IsEnabled = !_busy && !_process.HasPendingAction;
         JoinButton.IsVisible = _order is { IsParticipant: false,
             Status: MobileReceivingOrderStatus.ReadyForReceiving or MobileReceivingOrderStatus.InReceiving };
-        JoinButton.IsEnabled = !_busy && !HasPendingCommand;
-        NavigationPage.SetHasBackButton(this, !_busy && !HasPendingCommand);
+        JoinButton.IsEnabled = !_busy && !_process.HasPendingAction;
+        NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingAction);
     }
-
-    private bool HasPendingCommand => _pendingCreate is not null || _process.HasPendingCommand;
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 
@@ -423,7 +392,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
 
     private async Task UpdateCameraAsync()
     {
-        if (_visible && !_busy && !HasPendingCommand && CanAttach
+        if (_visible && !_busy && !_process.HasPendingAction && CanAttach
             && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();

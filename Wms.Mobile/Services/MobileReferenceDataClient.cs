@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Wms.Contracts.Mobile.V1;
 
 namespace Wms.Mobile.Services;
@@ -22,11 +21,8 @@ public sealed class MobileReferenceDataClient
             MobileApiRoutes.ResolveStorageLocation,
             new MobileResolveStorageLocationRequest(barcode, expectedWarehouseId, context),
             ct);
-        return await response.Content.ReadFromJsonAsync<MobileStorageLocationResponse>(ct)
-            ?? throw new MobileApiException(
-                response.StatusCode,
-                "invalid_storage_location_response",
-                "Сервер вернул некорректные сведения о ячейке.");
+        return await MobileApiTransport.ReadResponseAsync<MobileStorageLocationResponse>(
+            response, "Сервер вернул некорректные сведения о ячейке.", ct).ConfigureAwait(false);
     }
 
     public async Task<MobileStorageLocationSearchResponse> FindReceivingLocationsAsync(
@@ -38,11 +34,8 @@ public sealed class MobileReferenceDataClient
         if (!string.IsNullOrWhiteSpace(search))
             route += $"&search={Uri.EscapeDataString(search.Trim())}";
         using HttpResponseMessage response = await _transport.GetAsync(route, ct);
-        return await response.Content.ReadFromJsonAsync<MobileStorageLocationSearchResponse>(ct)
-            ?? throw new MobileApiException(
-                response.StatusCode,
-                "invalid_receiving_locations_response",
-                "Сервер вернул некорректный список ячеек приёмки.");
+        return await MobileApiTransport.ReadResponseAsync<MobileStorageLocationSearchResponse>(
+            response, "Сервер вернул некорректный список ячеек приёмки.", ct).ConfigureAwait(false);
     }
 
     public async Task<MobileSkuResponse> ResolveSkuAsync(
@@ -53,21 +46,15 @@ public sealed class MobileReferenceDataClient
             MobileApiRoutes.ResolveSku,
             new MobileResolveSkuRequest(barcode),
             ct);
-        return await response.Content.ReadFromJsonAsync<MobileSkuResponse>(ct)
-            ?? throw new MobileApiException(
-                response.StatusCode,
-                "invalid_sku_response",
-                "Сервер вернул некорректные сведения о товаре.");
+        return await MobileApiTransport.ReadResponseAsync<MobileSkuResponse>(
+            response, "Сервер вернул некорректные сведения о товаре.", ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<MobileWarehouseResponse>> GetWarehousesAsync(
         CancellationToken ct = default)
     {
         using HttpResponseMessage response = await _transport.GetAsync(MobileApiRoutes.Warehouses, ct);
-        return await response.Content.ReadFromJsonAsync<List<MobileWarehouseResponse>>(ct)
-            ?? throw new MobileApiException(
-                response.StatusCode,
-                "invalid_warehouses_response",
-                "Сервер вернул некорректный список складов.");
+        return await MobileApiTransport.ReadResponseAsync<List<MobileWarehouseResponse>>(
+            response, "Сервер вернул некорректный список складов.", ct).ConfigureAwait(false);
     }
 }

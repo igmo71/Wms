@@ -3,14 +3,9 @@ using Wms.Contracts.Mobile.V1;
 namespace Wms.Mobile.Services;
 
 public sealed class PickingAssemblyProcess(
-    MobilePickingClient client)
+    MobilePickingClient client) : MobileCommandProcess<MobilePickingAssemblyResponse>
 {
-    private PendingCommand? _pending;
     private (Guid AssemblyId, MobilePickingClosureCheckRequest Request)? _pendingClosureCheck;
-    private bool _executing;
-
-    public bool HasPendingCommand => _pending is not null;
-    public string? PendingLabel => _pending?.Label;
     public MobilePickingStartResponse? LastStartResult { get; private set; }
     public MobilePickingCloseResponse? LastCloseResult { get; private set; }
     public MobilePickingSourceSelectionResponse? LastSelectionResult { get; private set; }
@@ -108,6 +103,7 @@ public sealed class PickingAssemblyProcess(
 
     public async Task<MobilePickingClosureCheckResponse> CheckClosureAsync(Guid assemblyId, Guid warehouseId)
     {
+        EnsureReady();
         var request = _pendingClosureCheck is { } pending && pending.AssemblyId == assemblyId
             && pending.Request.WarehouseId == warehouseId
             ? pending.Request : new MobilePickingClosureCheckRequest(Guid.NewGuid(), warehouseId);
@@ -137,37 +133,20 @@ public sealed class PickingAssemblyProcess(
     private Task<MobilePickingAssemblyResponse> Begin(
         string label, Guid warehouseId, Func<Guid, Task<Guid>> execute)
     {
-        if (_pending is not null)
-            throw new InvalidOperationException("Сначала повторите незавершённую команду.");
+        EnsureReady();
         LastStartResult = null;
         LastCloseResult = null;
         LastSelectionResult = null;
         _pendingClosureCheck = null;
-        _pending = new PendingCommand(Guid.NewGuid(), label, warehouseId, execute);
-        return RetryAsync();
+        return BeginCommandAsync(label, execute, id => client.GetAsync(id, warehouseId));
     }
 
-    public async Task<MobilePickingAssemblyResponse> RetryAsync()
-    {
-        if (_executing)
-            throw new InvalidOperationException("Дождитесь результата текущей команды.");
-        var pending = _pending ?? throw new InvalidOperationException("Нет команды для повтора.");
-        _executing = true;
-        try
-        {
-            var assemblyId = await pending.Execute(pending.RequestId);
-            var assembly = await client.GetAsync(assemblyId, pending.WarehouseId);
-            _pending = null;
-            return assembly;
-        }
-        catch (MobileApiException)
-        {
-            _pending = null;
-            throw;
-        }
-        finally { _executing = false; }
-    }
+    public MobilePickingSourceSelectionResponse? ActiveSelection =>
+        !HasPendingAction && LastSelectionResult is { State: MobilePickingSourceSelectionState.Active } active
+            ? active : null;
 
-    private sealed record PendingCommand(Guid RequestId, string Label,
-        Guid WarehouseId, Func<Guid, Task<Guid>> Execute);
+    internal void ClearSelection() => LastSelectionResult = null;
+
+    internal Task RefreshEntryAsync(MobilePickingAssemblyResponse assembly, Func<Task> update) =>
+        UpdateScreenAsync(update, () => client.GetAsync(assembly.Id, assembly.WarehouseId));
 }

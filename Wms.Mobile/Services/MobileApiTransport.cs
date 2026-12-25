@@ -92,6 +92,10 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
                 "Время ожидания ответа WMS истекло. Результат запроса не подтверждён.",
                 exception);
         }
+        catch (IOException exception)
+        {
+            throw new HttpRequestException("Соединение с WMS прервано.", exception, null);
+        }
         finally
         {
             operation?.RecordHttp(method.Method, route, started,
@@ -111,18 +115,24 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
         return TimeSpan.FromTicks((long)(milliseconds * TimeSpan.TicksPerMillisecond));
     }
 
-    public static async Task<TResponse> ReadCommandResponseAsync<TResponse>(
+    private static readonly JsonSerializerOptions ResponseOptions = new(JsonSerializerDefaults.Web)
+    {
+        RespectRequiredConstructorParameters = true,
+        RespectNullableAnnotations = true
+    };
+
+    public static async Task<TResponse> ReadResponseAsync<TResponse>(
         HttpResponseMessage response,
         string message,
         CancellationToken ct)
     {
         try
         {
-            return await response.Content.ReadFromJsonAsync<TResponse>(ct).ConfigureAwait(false)
+            return await response.Content.ReadFromJsonAsync<TResponse>(ResponseOptions, ct).ConfigureAwait(false)
                 ?? throw InvalidResponse(response, message);
         }
         catch (Exception exception) when (
-            exception is JsonException or NotSupportedException or IOException)
+            exception is JsonException or NotSupportedException or IOException or InvalidOperationException)
         {
             throw new HttpRequestException(message, exception, response.StatusCode);
         }
@@ -146,7 +156,7 @@ internal sealed class MobileApiTransport(HttpClient httpClient)
             problem = await response.Content.ReadFromJsonAsync<MobileProblemResponse>(ct).ConfigureAwait(false);
         }
         catch (Exception exception) when (
-            exception is JsonException or NotSupportedException)
+            exception is JsonException or NotSupportedException or IOException or InvalidOperationException)
         {
             // The fallback below deliberately avoids exposing a raw server response.
         }

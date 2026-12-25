@@ -125,7 +125,7 @@ public partial class PickingAssemblyPage : ContentPage
 
     private async Task ResolveAsync(string barcode)
     {
-        if (!_visible || _busy || _process.HasPendingCommand
+        if (!_visible || _busy || _process.HasPendingAction
             || Warehouse is not { } warehouse) return;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
@@ -148,8 +148,8 @@ public partial class PickingAssemblyPage : ContentPage
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? "Ответ не подтверждён. Повторите создание той же сборки."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : "Сервер WMS недоступен. Повторите сканирование.";
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
@@ -157,7 +157,7 @@ public partial class PickingAssemblyPage : ContentPage
 
     private async void OnAssemblyTapped(object? sender, TappedEventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || Warehouse is not { } warehouse
+        if (_busy || _process.HasPendingAction || Warehouse is not { } warehouse
             || e.Parameter is not Guid id) return;
         using var measurement = MobilePerformanceDiagnostics.Load("Открытие сборки");
         SetBusy(true);
@@ -169,7 +169,7 @@ public partial class PickingAssemblyPage : ContentPage
 
     private async void OnCreateClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || Warehouse is not { } warehouse) return;
+        if (_busy || _process.HasPendingAction || Warehouse is not { } warehouse) return;
         var page = _services.GetRequiredService<PickingSourcesPage>();
         page.ShowForCreation(warehouse.Id, _process);
         await Navigation.PushAsync(page);
@@ -177,12 +177,12 @@ public partial class PickingAssemblyPage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         SetBusy(true);
         try { await OpenSourcesAsync(await _process.RetryAsync()); }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException)
-        { ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду."; }
+        { ErrorLabel.Text = _process.RecoveryMessage; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
@@ -211,7 +211,7 @@ public partial class PickingAssemblyPage : ContentPage
     private async Task UpdateCameraAsync()
     {
         CameraButton.Text = _cameraRequested ? "Закрыть камеру" : "Сканировать РО 1С";
-        if (_visible && !_busy && !_process.HasPendingCommand && _cameraRequested
+        if (_visible && !_busy && !_process.HasPendingAction && _cameraRequested
             && Warehouse is not null && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();
@@ -223,18 +223,19 @@ public partial class PickingAssemblyPage : ContentPage
         _busy = busy;
         ProgressIndicator.IsRunning = busy && !QueueRefreshView.IsRefreshing;
         ProgressIndicator.IsVisible = ProgressIndicator.IsRunning;
-        RetryButton.IsVisible = !busy && _process.HasPendingCommand;
-        CreateButton.IsEnabled = !busy && !_process.HasPendingCommand && Warehouse is not null;
-        WarehousePicker.IsEnabled = !busy && !_process.HasPendingCommand;
-        CameraButton.IsEnabled = !busy && !_process.HasPendingCommand && Warehouse is not null;
-        NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingCommand);
+        RetryButton.IsVisible = !busy && _process.HasPendingAction;
+        if (RetryButton.IsVisible) RetryButton.Text = _process.RecoveryButtonText;
+        CreateButton.IsEnabled = !busy && !_process.HasPendingAction && Warehouse is not null;
+        WarehousePicker.IsEnabled = !busy && !_process.HasPendingAction;
+        CameraButton.IsEnabled = !busy && !_process.HasPendingAction && Warehouse is not null;
+        NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingAction);
         if (busy) CameraScannerView.Stop();
     }
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 

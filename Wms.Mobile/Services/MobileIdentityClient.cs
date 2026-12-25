@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Wms.Contracts.Mobile.V1;
 
 namespace Wms.Mobile.Services;
@@ -19,7 +18,7 @@ public sealed class MobileIdentityClient
     public async Task<MobileLoginAccount[]> GetLoginAccountsAsync(CancellationToken ct = default)
     {
         using HttpResponseMessage response = await _transport.GetAsync(MobileApiRoutes.LoginAccounts, ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileLoginAccount[]>(
+        return await MobileApiTransport.ReadResponseAsync<MobileLoginAccount[]>(
             response, "Сервер вернул некорректный список пользователей.", ct);
     }
 
@@ -32,14 +31,8 @@ public sealed class MobileIdentityClient
             MobileApiRoutes.Login,
             new MobileLoginRequest(email, password),
             ct);
-        MobileSessionResponse tokenResponse = await response.Content
-            .ReadFromJsonAsync<MobileSessionResponse>(ct)
-            ?? throw new MobileApiException(
-                response.StatusCode,
-                "invalid_session_response",
-                "Сервер вернул некорректный ответ сессии.");
-
-        await _sessionStore.SaveAsync(MobileAuthenticationHandler.ToSession(tokenResponse));
+        var session = await MobileAuthenticationHandler.ReadSessionAsync(response, ct);
+        await _sessionStore.SaveAsync(session);
         return await GetCurrentUserAsync(ct);
     }
 
@@ -47,11 +40,8 @@ public sealed class MobileIdentityClient
         CancellationToken ct = default)
     {
         using HttpResponseMessage response = await _transport.GetAsync(MobileApiRoutes.Me, ct);
-        return await response.Content.ReadFromJsonAsync<MobileCurrentUserResponse>(ct)
-            ?? throw new MobileApiException(
-                response.StatusCode,
-                "invalid_current_user_response",
-                "Сервер вернул некорректные сведения о пользователе.");
+        return await MobileApiTransport.ReadResponseAsync<MobileCurrentUserResponse>(
+            response, "Сервер вернул некорректные сведения о пользователе.", ct).ConfigureAwait(false);
     }
 
     public void Logout() => _sessionStore.Clear();

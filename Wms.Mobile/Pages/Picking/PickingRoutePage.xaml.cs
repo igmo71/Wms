@@ -45,7 +45,7 @@ public partial class PickingRoutePage : ContentPage
     {
         _process = process;
         ApplyAssembly(assembly);
-        SectionBar.Update(PickingSection.Route, !_process.HasPendingCommand, CanWork, CanViewShortages);
+        SectionBar.Update(PickingSection.Route, !_process.HasPendingAction, CanWork, CanViewShortages);
     }
 
     protected override async void OnAppearing()
@@ -201,7 +201,7 @@ public partial class PickingRoutePage : ContentPage
 
     private async void OnStepTapped(object? sender, TappedEventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || e.Parameter is not PickingRouteRow row) return;
         await OpenStepAsync(row, null);
     }
@@ -224,7 +224,7 @@ public partial class PickingRoutePage : ContentPage
 
     private async Task OpenScannedStepAsync(string? code)
     {
-        if (!_visible || _busy || _process.HasPendingCommand || !CanWork || !RouteHint.IsVisible
+        if (!_visible || _busy || _process.HasPendingAction || !CanWork || !RouteHint.IsVisible
             || string.IsNullOrWhiteSpace(code)) return;
         var scannedCode = code.Trim();
         var row = Rows.FirstOrDefault(x => string.Equals(x.LocationCode,
@@ -240,7 +240,7 @@ public partial class PickingRoutePage : ContentPage
 
     private async Task OpenStepAsync(PickingRouteRow row, string? scannedCode)
     {
-        if (_assembly is null || !CanWork || _busy || _process.HasPendingCommand) return;
+        if (_assembly is null || !CanWork || _busy || _process.HasPendingAction) return;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         try
@@ -265,7 +265,7 @@ public partial class PickingRoutePage : ContentPage
 
     private async void OnSectionSelected(object? sender, PickingSection section)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || (section == PickingSection.Shortages && !CanViewShortages)) return;
         SetBusy(true);
         try
@@ -278,7 +278,7 @@ public partial class PickingRoutePage : ContentPage
 
     private async void OnCloseClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null || !CanWork) return;
+        if (_busy || _process.HasPendingAction || _assembly is null || !CanWork) return;
         SetBusy(true);
         try
         {
@@ -307,7 +307,7 @@ public partial class PickingRoutePage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         await RunWorkAsync(_process.RetryAsync);
     }
 
@@ -329,8 +329,8 @@ public partial class PickingRoutePage : ContentPage
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? "Ответ не подтверждён. Повторите ту же команду."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : "Команда выполнена, но экран не обновился. Потяните вниз.";
         }
         finally { SetBusy(false); }
@@ -343,19 +343,19 @@ public partial class PickingRoutePage : ContentPage
         Interlocked.Increment(ref _scanGeneration);
         ProgressIndicator.IsVisible = busy && !RouteRefreshView.IsRefreshing;
         ProgressIndicator.IsRunning = ProgressIndicator.IsVisible;
-        RetryButton.IsVisible = !busy && _process.HasPendingCommand;
-        if (_process.HasPendingCommand) RetryButton.Text = $"Повторить: {_process.PendingLabel}";
-        var canNavigate = !busy && !_process.HasPendingCommand && _assembly is not null;
+        RetryButton.IsVisible = !busy && _process.HasPendingAction;
+        if (_process.HasPendingAction) RetryButton.Text = _process.RecoveryButtonText;
+        var canNavigate = !busy && !_process.HasPendingAction && _assembly is not null;
         SectionBar.Update(PickingSection.Route, canNavigate, CanWork, CanViewShortages);
         CloseButton.IsVisible = CanWork;
         CloseButton.IsEnabled = canNavigate && CanWork;
-        NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingCommand);
+        NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingAction);
         if (busy) CameraScannerView.Stop();
     }
 
     private async Task UpdateCameraAsync()
     {
-        if (_visible && !_busy && !_process.HasPendingCommand && CanWork && RouteHint.IsVisible
+        if (_visible && !_busy && !_process.HasPendingAction && CanWork && RouteHint.IsVisible
             && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();
@@ -363,8 +363,8 @@ public partial class PickingRoutePage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите текущую команду.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 }

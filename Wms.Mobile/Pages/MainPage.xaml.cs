@@ -140,8 +140,13 @@ public partial class MainPage : ContentPage
         catch (HttpRequestException exception)
         {
             _connectionDiagnostics.RecordFailure("Вход", exception);
-            ShowLoggedOut();
-            StatusLabel.Text = "Сервер WMS недоступен.";
+            if (await _sessionStore.GetAsync() is not null)
+                ShowSessionUnavailable();
+            else
+            {
+                ShowLoggedOut();
+                StatusLabel.Text = "Не удалось подтвердить вход. Повторите попытку.";
+            }
         }
         finally
         {
@@ -220,6 +225,14 @@ public partial class MainPage : ContentPage
         }
     }
 
+    private async void OnRefreshProfileClicked(object? sender, EventArgs e)
+    {
+        if (ProgressIndicator.IsRunning) return;
+        await RestoreCurrentUserAsync();
+        if (LoginPanel.IsVisible) await LoadLoginAccountsAsync();
+        else await RefreshMenuCountsAsync();
+    }
+
     private async Task RestoreCurrentUserAsync()
     {
         SetBusy(true);
@@ -251,6 +264,7 @@ public partial class MainPage : ContentPage
     private void ShowLoggedIn(MobileCurrentUserResponse user)
     {
         _warehouseSelection.Initialize(user);
+        ProfileRecoveryPanel.IsVisible = false;
         _currentUserLoaded = true;
         CurrentUserLabel.Text = user.DisplayName;
         LoginPanel.IsVisible = false;
@@ -262,6 +276,7 @@ public partial class MainPage : ContentPage
         ClearMenuCounts();
         _warehouseSelection.Clear();
         _currentUserLoaded = false;
+        ProfileRecoveryPanel.IsVisible = false;
         LoginPanel.IsVisible = true;
         SessionPanel.IsVisible = false;
         CurrentUserLabel.Text = string.Empty;
@@ -271,9 +286,10 @@ public partial class MainPage : ContentPage
     {
         _currentUserLoaded = false;
         LoginPanel.IsVisible = false;
-        SessionPanel.IsVisible = true;
+        SessionPanel.IsVisible = false;
+        ProfileRecoveryPanel.IsVisible = true;
         CurrentUserLabel.Text = "Сессия сохранена";
-        StatusLabel.Text = "Сервер WMS недоступен. Повторите действие позже.";
+        StatusLabel.Text = "Не удалось загрузить данные пользователя. Обновите данные.";
     }
 
     private async Task RefreshMenuCountsAsync()
@@ -350,6 +366,7 @@ public partial class MainPage : ContentPage
     {
         ProgressIndicator.IsVisible = isBusy;
         ProgressIndicator.IsRunning = isBusy;
+        ProfileRecoveryPanel.IsEnabled = !isBusy;
         AccountPicker.IsEnabled = !isBusy && AccountPicker.Items.Count > 0;
         PasswordEntry.IsEnabled = AccountPicker.IsEnabled;
         LoginButton.IsEnabled = AccountPicker.IsEnabled;

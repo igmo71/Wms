@@ -23,14 +23,14 @@ public sealed class MobileLicensePlateNumberPutawayClient
     {
         using var response = await transport.PostAsync($"{Route}/{lpnId:D}/putaways",
             new MobileReceivingPutawayRequest(requestId, itemId, locationId, quantity), ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileReceivingCommandIdResponse>(
+        return await MobileApiTransport.ReadResponseAsync<MobileReceivingCommandIdResponse>(
             response, "Сервер вернул некорректный результат размещения.", ct);
     }
 
     private async Task<MobileReceivingPutawayResponse> GetAsync(string route, CancellationToken ct)
     {
         using var response = await transport.GetAsync(route, ct);
-        var result = await MobileApiTransport.ReadCommandResponseAsync<MobileReceivingPutawayResponse>(
+        var result = await MobileApiTransport.ReadResponseAsync<MobileReceivingPutawayResponse>(
             response, "Сервер вернул некорректный LPN.", ct);
         if (result.Lpn is null || result.Recommendations is null)
             throw MobileApiTransport.InvalidResponse(response, "Сервер вернул некорректный LPN.");

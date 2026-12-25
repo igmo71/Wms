@@ -3,12 +3,8 @@ using Wms.Contracts.Mobile.V1;
 namespace Wms.Mobile.Services;
 
 public sealed class ReplenishmentTaskProcess(MobileReplenishmentClient client)
+    : MobileCommandProcess<MobileReplenishmentTaskResponse>
 {
-    private PendingCommand? _pending;
-    private bool _executing;
-
-    public bool HasPendingCommand => _pending is not null;
-    public string? PendingLabel => _pending?.Label;
     public bool SourceNotStarted { get; private set; }
 
     public Task<MobileReplenishmentTaskResponse> StartSourceAsync(
@@ -38,35 +34,12 @@ public sealed class ReplenishmentTaskProcess(MobileReplenishmentClient client)
         Guid taskId, Guid warehouseId,
         Func<Guid, Task<bool>> execute)
     {
-        if (_pending is not null)
-            throw new InvalidOperationException("Сначала повторите незавершённую команду.");
-        _pending = new PendingCommand(Guid.NewGuid(), label, taskId,
-            warehouseId, execute);
-        return RetryAsync();
-    }
-
-    public async Task<MobileReplenishmentTaskResponse> RetryAsync()
-    {
-        if (_executing)
-            throw new InvalidOperationException("Дождитесь результата текущей команды.");
-        var pending = _pending ?? throw new InvalidOperationException("Нет команды для повтора.");
-        _executing = true;
-        try
+        EnsureReady();
+        SourceNotStarted = false;
+        return BeginCommandAsync(label, async id =>
         {
-            try { SourceNotStarted = !await pending.Execute(pending.RequestId); }
-            catch (MobileApiException)
-            {
-                _pending = null;
-                throw;
-            }
-            var detail = await client.TaskAsync(pending.TaskId, pending.WarehouseId);
-            _pending = null;
-            return detail;
-        }
-        finally { _executing = false; }
+            SourceNotStarted = !await execute(id);
+            return taskId;
+        }, id => client.TaskAsync(id, warehouseId));
     }
-
-    private sealed record PendingCommand(Guid RequestId, string Label,
-        Guid TaskId, Guid WarehouseId,
-        Func<Guid, Task<bool>> Execute);
 }

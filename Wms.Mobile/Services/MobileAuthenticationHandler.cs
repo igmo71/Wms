@@ -100,29 +100,7 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
                     response.StatusCode);
             }
 
-            MobileSessionResponse? refreshed;
-            try
-            {
-                refreshed = await response.Content.ReadFromJsonAsync<MobileSessionResponse>(ct).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (
-                exception is System.Text.Json.JsonException
-                    or NotSupportedException
-                    or IOException)
-            {
-                throw new HttpRequestException(
-                    "Сервер WMS вернул некорректный результат обновления сессии.",
-                    exception,
-                    response.StatusCode);
-            }
-
-            if (refreshed is null)
-                throw new HttpRequestException(
-                    "Сервер WMS вернул некорректный результат обновления сессии.",
-                    null,
-                    response.StatusCode);
-
-            var renewed = ToSession(refreshed);
+            var renewed = await ReadSessionAsync(response, ct).ConfigureAwait(false);
             return await sessionStore.TryRefreshAsync(session, renewed).ConfigureAwait(false) ? renewed : null;
         }
         finally
@@ -131,11 +109,18 @@ internal sealed class MobileAuthenticationHandler(CachedMobileSessionStore sessi
         }
     }
 
-    internal static MobileSession ToSession(MobileSessionResponse response) => new(
-        response.TokenType,
-        response.AccessToken,
-        response.RefreshToken,
-        DateTimeOffset.UtcNow.AddSeconds(response.ExpiresIn));
+    internal static async Task<MobileSession> ReadSessionAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        const string message = "Сервер WMS вернул некорректные данные сессии.";
+        var token = await MobileApiTransport.ReadResponseAsync<MobileSessionResponse>(
+            response, message, ct).ConfigureAwait(false);
+        var now = DateTimeOffset.UtcNow;
+        if (!string.Equals(token.TokenType, "Bearer", StringComparison.OrdinalIgnoreCase)
+            || string.IsNullOrWhiteSpace(token.AccessToken) || string.IsNullOrWhiteSpace(token.RefreshToken)
+            || token.ExpiresIn <= 0 || token.ExpiresIn > (DateTimeOffset.MaxValue - now).Ticks / TimeSpan.TicksPerSecond)
+            throw MobileApiTransport.InvalidResponse(response, message);
+        return new MobileSession(token.TokenType, token.AccessToken, token.RefreshToken, now.AddSeconds(token.ExpiresIn));
+    }
 
     private static bool IsAnonymousRoute(Uri? uri) =>
         uri?.AbsolutePath is MobileApiRoutes.LoginAccounts or MobileApiRoutes.Login or MobileApiRoutes.Refresh;

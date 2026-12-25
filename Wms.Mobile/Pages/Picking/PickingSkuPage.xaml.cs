@@ -140,12 +140,12 @@ public partial class PickingSkuPage : ContentPage
                 }
             }
             Apply(assembly, openShortagesAfterStart);
-            if (!_process.HasPendingCommand)
+            if (!_process.HasPendingAction)
                 ErrorLabel.Text = replenishmentError ?? string.Empty;
         }
         catch (Exception exception) when (exception is MobileApiException or HttpRequestException)
         {
-            if (!_hasDisplayedRows) Apply(assembly);
+            if (!_hasDisplayedRows || useSuppliedAssembly) Apply(assembly);
             SectionBar.SetShortageCount(null);
             EmptyShortagesLabel.IsVisible = false;
             ErrorLabel.Text = exception is MobileApiException
@@ -238,7 +238,7 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnSkuTapped(object? sender, TappedEventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || _assembly.Status != MobilePickingAssemblyStatus.InProgress
             || !IsOwner || e.Parameter is not Guid skuId) return;
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
@@ -250,7 +250,7 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnSkuInfoClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null || IsClosed
+        if (_busy || _process.HasPendingAction || _assembly is null || IsClosed
             || sender is not Button { CommandParameter: Guid skuId }) return;
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
         if (row is null) return;
@@ -261,7 +261,7 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnReturnClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || _assembly.Status != MobilePickingAssemblyStatus.InProgress
             || !IsOwner || sender is not Button { CommandParameter: Guid entryId }) return;
         var entry = _work?.Entries.SingleOrDefault(x => x.Id == entryId);
@@ -281,7 +281,7 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnCloseClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || _assembly.Status is not (MobilePickingAssemblyStatus.InProgress
                 or MobilePickingAssemblyStatus.Closed)
             || _assembly.Status == MobilePickingAssemblyStatus.InProgress && !IsOwner)
@@ -325,7 +325,7 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnSectionSelected(object? sender, PickingSection section)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || section == PickingSection.Route && !CanWork
             || section == PickingSection.Shortages && !CanViewShortages) return;
         SetBusy(true);
@@ -339,14 +339,14 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnStartClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null || !IsOwner) return;
+        if (_busy || _process.HasPendingAction || _assembly is null || !IsOwner) return;
         await RunCommandAsync(() => _process.StartAsync(
             _assembly.Id, _assembly.WarehouseId), operation: "Начало отбора");
     }
 
     private async void OnTakeOverClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null || IsOwner) return;
+        if (_busy || _process.HasPendingAction || _assembly is null || IsOwner) return;
         if (!await DisplayAlertAsync("Принять сборку",
             $"Сейчас за сборку отвечает {_assembly.ResponsibleDisplayName}. Принять её на себя?",
             "Принять", "Отмена")) return;
@@ -356,15 +356,15 @@ public partial class PickingSkuPage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         await RunCommandAsync(_process.RetryAsync, retry: true,
-            operation: $"Повтор: {_process.PendingLabel}");
+            operation: _process.RecoveryButtonText);
     }
 
     private async Task RunCommandAsync(Func<Task<MobilePickingAssemblyResponse>> action,
         bool retry = false, string operation = "Команда")
     {
-        if (_busy || _process.HasPendingCommand && !retry) return;
+        if (_busy || _process.HasPendingAction && !retry) return;
         using var measurement = MobilePerformanceDiagnostics.Action(operation);
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
@@ -388,7 +388,10 @@ public partial class PickingSkuPage : ContentPage
             openShortagesAfterStart = !closedAssembly && refreshWork && _process.LastStartResult is not null;
             if (!hasClosingSnapshot)
             {
-                _work = refreshWork ? null : await _client.WorkAsync(assembly.Id, assembly.WarehouseId);
+                _work = null;
+                if (!refreshWork)
+                    await _process.UpdateScreenAsync(async () => _work = await _client.WorkAsync(assembly.Id, assembly.WarehouseId),
+                        () => _client.GetAsync(assembly.Id, assembly.WarehouseId));
                 _replenishmentList = null;
             }
             Apply(assembly);
@@ -403,8 +406,8 @@ public partial class PickingSkuPage : ContentPage
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? "Ответ не подтверждён. Повторите ту же команду."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : "Действие выполнено, но экран не обновился. Потяните вниз.";
         }
         finally { SetBusy(false); }
@@ -414,9 +417,9 @@ public partial class PickingSkuPage : ContentPage
 
     private void UpdateActions()
     {
-        var pending = _process.HasPendingCommand;
+        var pending = _process.HasPendingAction;
         RetryButton.IsVisible = !_busy && pending;
-        if (pending) RetryButton.Text = $"Повторить: {_process.PendingLabel}";
+        if (pending) RetryButton.Text = _process.RecoveryButtonText;
         StartButton.IsVisible = _assembly is { Status: MobilePickingAssemblyStatus.Draft
             or MobilePickingAssemblyStatus.Preparing } && IsOwner;
         if (_assembly is not null)
@@ -447,8 +450,8 @@ public partial class PickingSkuPage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 }

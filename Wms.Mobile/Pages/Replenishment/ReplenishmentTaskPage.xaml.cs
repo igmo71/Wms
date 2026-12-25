@@ -84,7 +84,7 @@ public partial class ReplenishmentTaskPage : ContentPage
         {
             _task = await _client.TaskAsync(_taskId, _warehouseId);
             await ShowTaskOrReturnAsync();
-            if (!_process.HasPendingCommand) ErrorLabel.Text = string.Empty;
+            if (!_process.HasPendingAction) ErrorLabel.Text = string.Empty;
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException) { ErrorLabel.Text = "Не удалось обновить задание Подпитки. Потяните вниз для повтора."; }
@@ -200,7 +200,7 @@ public partial class ReplenishmentTaskPage : ContentPage
 
     private async void OnCameraClicked(object? sender, EventArgs e)
     {
-        if (_busy || _confirmingAddress || _process.HasPendingCommand
+        if (_busy || _confirmingAddress || _process.HasPendingAction
             || _scanner.ActiveSource != BarcodeScanSource.Camera) return;
         _cameraRequested = !_cameraRequested;
         await UpdateCameraAsync();
@@ -209,7 +209,7 @@ public partial class ReplenishmentTaskPage : ContentPage
     private async Task UpdateCameraAsync()
     {
         CameraButton.Text = _cameraRequested ? "Закрыть камеру" : "Сканировать ячейку";
-        if (_visible && !_busy && !_confirmingAddress && !_process.HasPendingCommand && _cameraRequested
+        if (_visible && !_busy && !_confirmingAddress && !_process.HasPendingAction && _cameraRequested
             && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();
@@ -217,7 +217,7 @@ public partial class ReplenishmentTaskPage : ContentPage
 
     private Task ConfirmAddressAsync(string? address)
     {
-        if (!_visible || _busy || _confirmingAddress || _process.HasPendingCommand
+        if (!_visible || _busy || _confirmingAddress || _process.HasPendingAction
             || !CanOperate || _task is not { } task || string.IsNullOrWhiteSpace(address))
             return Task.CompletedTask;
 
@@ -278,14 +278,14 @@ public partial class ReplenishmentTaskPage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         await RunCommandAsync(_process.RetryAsync, retry: true);
     }
 
     private async Task RunCommandAsync(Func<Task<MobileReplenishmentTaskResponse>> action,
         bool retry = false)
     {
-        if (_busy || _process.HasPendingCommand && !retry) return;
+        if (_busy || _process.HasPendingAction && !retry) return;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         try
@@ -298,23 +298,24 @@ public partial class ReplenishmentTaskPage : ContentPage
         }
         catch (MobileApiException exception)
         {
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? $"Команда подтверждена, но задание не удалось обновить. Повторите ту же команду.\n{exception.Message}"
-                : exception.Message;
+            ErrorLabel.Text = exception.Message;
         }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? "Не удалось подтвердить состояние задания. Повторите ту же команду."
-                : "Команда выполнена, но карточка не обновилась. Потяните вниз.";
+            ErrorLabel.Text = _process.RecoveryMessage;
         }
-        finally { SetBusy(false); await UpdateCameraAsync(); }
+        finally
+        {
+            if (_process.NeedsRefresh) QuantityEntry.Text = string.Empty;
+            SetBusy(false);
+            await UpdateCameraAsync();
+        }
     }
 
     private async Task ShowTaskOrReturnAsync()
     {
         if (_task?.Status is MobileReplenishmentTaskStatus.Completed or MobileReplenishmentTaskStatus.Cancelled
-            && !_process.HasPendingCommand
+            && !_process.HasPendingAction
             && _visible && Navigation.NavigationStack.LastOrDefault() == this)
         {
             await Navigation.PopAsync();
@@ -327,22 +328,22 @@ public partial class ReplenishmentTaskPage : ContentPage
     {
         Interlocked.Increment(ref _scanGeneration);
         _busy = busy;
-        var canSelectAddress = !busy && !_process.HasPendingCommand && CanOperate;
+        var canSelectAddress = !busy && !_process.HasPendingAction && CanOperate;
         ReserveAddressButton.IsEnabled = DestinationAddressButton.IsEnabled = canSelectAddress;
         GroupPicker.IsEnabled = QuantityEntry.IsEnabled = canSelectAddress;
         ProgressIndicator.IsRunning = busy;
         ProgressIndicator.IsVisible = busy;
-        RetryButton.IsVisible = !busy && _process.HasPendingCommand;
-        if (RetryButton.IsVisible) RetryButton.Text = $"Повторить: {_process.PendingLabel}";
-        NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingCommand);
+        RetryButton.IsVisible = !busy && _process.HasPendingAction;
+        if (RetryButton.IsVisible) RetryButton.Text = _process.RecoveryButtonText;
+        NavigationPage.SetHasBackButton(this, !busy && !_process.HasPendingAction);
         if (busy) CameraScannerView.Stop();
-        else if (_task is not null) Apply();
+        else if (_task is not null && !_process.NeedsRefresh) Apply();
     }
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 

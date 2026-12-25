@@ -13,7 +13,7 @@ public sealed class MobileInventoryTransferClient
     {
         var route = $"{MobileApiRoutes.InventoryTransfers}/source?warehouseId={warehouseId:D}&locationCode={Uri.EscapeDataString(code)}";
         using var response = await _transport.GetAsync(route, ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryTransferSource>(
+        return await MobileApiTransport.ReadResponseAsync<MobileInventoryTransferSource>(
             response, "Сервер вернул некорректный состав ячейки.", ct);
     }
 
@@ -21,7 +21,7 @@ public sealed class MobileInventoryTransferClient
         CancellationToken ct = default)
     {
         using var response = await _transport.PostAsync($"{MobileApiRoutes.InventoryTransfers}/confirm", request, ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileInventoryTransferReferenceResponse>(
+        return await MobileApiTransport.ReadResponseAsync<MobileInventoryTransferReferenceResponse>(
             response, "Сервер вернул некорректный результат перемещения.", ct);
     }
 }

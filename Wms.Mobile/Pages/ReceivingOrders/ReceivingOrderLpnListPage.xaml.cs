@@ -146,7 +146,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async Task HandleScanAsync(string code)
     {
-        if (!_visible || _busy || _process.HasPendingCommand || _order is null) return;
+        if (!_visible || _busy || _process.HasPendingAction || _order is null) return;
         var scannedCode = code.Trim();
         if (!scannedCode.StartsWith("LPN", StringComparison.OrdinalIgnoreCase))
         {
@@ -167,7 +167,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
             return;
         }
         await ExecuteAsync(async () => Apply(await _process.OpenLpnAsync(_order.Id, scannedCode)));
-        if (!_process.HasPendingCommand && _process.LastResourceId is Guid id)
+        if (!_process.HasPendingAction && _process.LastResourceId is Guid id)
             await OpenLpnPageAsync(id);
     }
 
@@ -193,7 +193,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
                     : !string.IsNullOrWhiteSpace(sku.Code) ? sku.Code : sku.SkuId.ToString();
                 if (!await DisplayAlertAsync("Нет в ордере", skuName,
                         "Добавить с планом 0", "Назад")) return;
-                if (!_visible || _process.HasPendingCommand) return;
+                if (!_visible || _process.HasPendingAction) return;
                 _pendingSkuId = sku.SkuId;
                 Apply(await _process.AddSkuAsync(_order.Id, sku.SkuId));
                 _pendingSkuId = null;
@@ -202,14 +202,14 @@ public partial class ReceivingOrderLpnListPage : ContentPage
         }
         catch (MobileApiException ex)
         {
-            _pendingSkuId = null;
+            if (!_process.NeedsRefresh) _pendingSkuId = null;
             ErrorLabel.Text = ex.Message;
         }
         catch (HttpRequestException)
         {
-            if (!_process.HasPendingCommand) _pendingSkuId = null;
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? "Ответ не подтверждён. Повторите ту же команду."
+            if (!_process.HasPendingAction) _pendingSkuId = null;
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : "Не удалось определить SKU. Повторите сканирование.";
         }
         catch (InvalidOperationException ex)
@@ -223,7 +223,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async void OnJoinClicked(object? sender, EventArgs e)
     {
-        if (_order is null || _busy || _process.HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         var page = _services.GetRequiredService<ReceivingOrderJoinPage>();
         page.Show(_order, _process);
         await Navigation.PushAsync(page);
@@ -232,11 +232,11 @@ public partial class ReceivingOrderLpnListPage : ContentPage
     private async void OnCompleteClicked(object? sender, EventArgs e)
     {
         if (_order is not { MayCompleteOrder: true } order || HasOpenLpn(order)
-            || _busy || _process.HasPendingCommand) return;
+            || _busy || _process.HasPendingAction) return;
         if (!await DisplayAlertAsync(ReceivingOrderReceivingProcess.CompleteOrderLabel,
             $"Завершить приёмку ордера {order.Number}? Текущий план и факт будут сохранены.",
             "Завершить", "Отмена")) return;
-        if (_busy || _process.HasPendingCommand
+        if (_busy || _process.HasPendingAction
             || _order is not { MayCompleteOrder: true } current || HasOpenLpn(current)) return;
         await ExecuteAsync(async () => Apply(await _process.CompleteOrderAsync(current.Id)));
         if (_order?.Status == MobileReceivingOrderStatus.Received)
@@ -251,7 +251,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async Task OpenLpnPageAsync(Guid id)
     {
-        if (_order is null || _busy || _process.HasPendingCommand
+        if (_order is null || _busy || _process.HasPendingAction
             || !LpnRows.Any(x => x.Id == id && x.CanOpen)) return;
         var page = _services.GetRequiredService<ReceivingOrderLicensePlateNumberPage>();
         page.Show(_order.Id, id, _process);
@@ -260,7 +260,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async Task OpenSkuDetailsAsync(Guid skuId)
     {
-        if (_order is null || _busy || _process.HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         var page = _services.GetRequiredService<ReceivingOrderSkuDistributionPage>();
         page.Show(_order.Id, skuId, _process);
         await Navigation.PushAsync(page);
@@ -268,7 +268,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async void OnSkuClicked(object? sender, EventArgs e)
     {
-        if (_order is null || _busy || _process.HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         await ReturnToSkuListAsync();
     }
 
@@ -283,7 +283,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async void OnSourcesClicked(object? sender, EventArgs e)
     {
-        if (_order is null || _busy || _process.HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         var page = _services.GetRequiredService<ReceivingOrderSourcesPage>();
         page.Show(_order, _process);
         await Navigation.PushAsync(page);
@@ -292,19 +292,19 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async Task ExecuteAsync(Func<Task> action)
     {
-        if (_busy || _process.HasPendingCommand) return;
+        if (_busy || _process.HasPendingAction) return;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         try { await action(); }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
-        catch (HttpRequestException) { ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду."; }
+        catch (HttpRequestException) { ErrorLabel.Text = _process.RecoveryMessage; }
         catch (InvalidOperationException ex) { ErrorLabel.Text = ex.Message; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         SetBusy(true);
         Guid? openedId = null;
         var completing = _process.PendingLabel == ReceivingOrderReceivingProcess.CompleteOrderLabel;
@@ -320,10 +320,10 @@ public partial class ReceivingOrderLpnListPage : ContentPage
         }
         catch (MobileApiException ex)
         {
-            _pendingSkuId = null;
+            if (!_process.NeedsRefresh) _pendingSkuId = null;
             ErrorLabel.Text = ex.Message;
         }
-        catch (HttpRequestException) { ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду."; }
+        catch (HttpRequestException) { ErrorLabel.Text = _process.RecoveryMessage; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
         if (succeeded && completing && _order?.Status == MobileReceivingOrderStatus.Received)
             await Navigation.PopAsync();
@@ -337,20 +337,20 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private void UpdateRecovery()
     {
-        RetryButton.IsVisible = _process.HasPendingCommand;
-        RetryButton.Text = $"Повторить: {_process.PendingLabel}";
-        JoinButton.IsEnabled = !_busy && !_process.HasPendingCommand;
-        CompleteButton.IsEnabled = !_busy && !_process.HasPendingCommand
+        RetryButton.IsVisible = _process.HasPendingAction;
+        RetryButton.Text = _process.RecoveryButtonText;
+        JoinButton.IsEnabled = !_busy && !_process.HasPendingAction;
+        CompleteButton.IsEnabled = !_busy && !_process.HasPendingAction
             && _order is { MayCompleteOrder: true } order && !HasOpenLpn(order);
-        SkuButton.IsEnabled = !_busy && !_process.HasPendingCommand;
-        SourcesButton.IsEnabled = !_busy && !_process.HasPendingCommand;
-        NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingCommand);
+        SkuButton.IsEnabled = !_busy && !_process.HasPendingAction;
+        SourcesButton.IsEnabled = !_busy && !_process.HasPendingAction;
+        NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingAction);
     }
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 
@@ -365,7 +365,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 
     private async Task UpdateCameraAsync()
     {
-        if (_visible && !_busy && !_process.HasPendingCommand
+        if (_visible && !_busy && !_process.HasPendingAction
             && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();

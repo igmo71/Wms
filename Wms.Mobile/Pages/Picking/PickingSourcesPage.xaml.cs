@@ -102,7 +102,7 @@ public partial class PickingSourcesPage : ContentPage
         try
         {
             if (!useSuppliedAssembly) Apply(await _client.GetAsync(_assembly.Id, _warehouseId));
-            if (!_process.HasPendingCommand) ErrorLabel.Text = string.Empty;
+            if (!_process.HasPendingAction) ErrorLabel.Text = string.Empty;
             await RefreshShortageCountAsync();
         }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
@@ -164,7 +164,7 @@ public partial class PickingSourcesPage : ContentPage
 
     private async Task HandleScanAsync(string barcode)
     {
-        if (!_visible || _busy || _process.HasPendingCommand || !CanAttach) return;
+        if (!_visible || _busy || _process.HasPendingAction || !CanAttach) return;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         try
@@ -193,8 +193,8 @@ public partial class PickingSourcesPage : ContentPage
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? "Ответ не подтверждён. Повторите ту же команду."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : "Сервер WMS недоступен. Повторите сканирование.";
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
@@ -202,7 +202,7 @@ public partial class PickingSourcesPage : ContentPage
 
     private async void OnDetachClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || _assembly.Status != MobilePickingAssemblyStatus.Draft || !IsOwner
             || sender is not Button { CommandParameter: Guid sourceRefKey }) return;
         if (!await DisplayAlertAsync("Открепить РО 1С",
@@ -214,14 +214,14 @@ public partial class PickingSourcesPage : ContentPage
 
     private async void OnStartClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null || !IsOwner) return;
+        if (_busy || _process.HasPendingAction || _assembly is null || !IsOwner) return;
         await RunCommandAsync(() => _process.StartAsync(_assembly.Id, _warehouseId),
             openWorkAfterStart: true, operation: "Начало отбора");
     }
 
     private async void OnTakeOverClicked(object? sender, EventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null || IsOwner) return;
+        if (_busy || _process.HasPendingAction || _assembly is null || IsOwner) return;
         if (!await DisplayAlertAsync("Принять сборку",
             $"Сейчас за сборку отвечает {_assembly.ResponsibleDisplayName}. Принять её на себя?",
             "Принять", "Отмена")) return;
@@ -231,16 +231,16 @@ public partial class PickingSourcesPage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         var wasStart = _process.PendingLabel == "Начать Отбор";
         await RunCommandAsync(_process.RetryAsync, wasStart, retry: true,
-            operation: $"Повтор: {_process.PendingLabel}");
+            operation: _process.RecoveryButtonText);
     }
 
     private async Task RunCommandAsync(Func<Task<MobilePickingAssemblyResponse>> action,
         bool openWorkAfterStart = false, bool retry = false, string operation = "Команда")
     {
-        if (_busy || _process.HasPendingCommand && !retry) return;
+        if (_busy || _process.HasPendingAction && !retry) return;
         using var measurement = MobilePerformanceDiagnostics.Action(operation);
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
@@ -260,8 +260,8 @@ public partial class PickingSourcesPage : ContentPage
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = _process.HasPendingCommand
-                ? "Ответ не подтверждён. Повторите ту же команду."
+            ErrorLabel.Text = _process.HasPendingAction
+                ? _process.RecoveryMessage
                 : "Действие выполнено, но экран не обновился. Потяните вниз.";
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
@@ -269,7 +269,7 @@ public partial class PickingSourcesPage : ContentPage
 
     private async void OnSectionSelected(object? sender, PickingSection section)
     {
-        if (_busy || _process.HasPendingCommand || _assembly is null
+        if (_busy || _process.HasPendingAction || _assembly is null
             || section == PickingSection.Route && !CanWork
             || section == PickingSection.Shortages && !CanViewShortages) return;
         SetBusy(true);
@@ -283,9 +283,9 @@ public partial class PickingSourcesPage : ContentPage
 
     private void UpdateActions()
     {
-        var pending = _process.HasPendingCommand;
+        var pending = _process.HasPendingAction;
         RetryButton.IsVisible = !_busy && pending;
-        if (pending) RetryButton.Text = $"Повторить: {_process.PendingLabel}";
+        if (pending) RetryButton.Text = _process.RecoveryButtonText;
         StartButton.IsVisible = _assembly is { Status: MobilePickingAssemblyStatus.Draft
             or MobilePickingAssemblyStatus.Preparing } && IsOwner;
         if (_assembly is not null)
@@ -311,7 +311,7 @@ public partial class PickingSourcesPage : ContentPage
 
     private async Task UpdateCameraAsync()
     {
-        if (_visible && !_busy && !_process.HasPendingCommand && CanAttach
+        if (_visible && !_busy && !_process.HasPendingAction && CanAttach
             && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();
@@ -319,8 +319,8 @@ public partial class PickingSourcesPage : ContentPage
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 }

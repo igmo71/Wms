@@ -66,8 +66,62 @@ public sealed class MobileTransportSafetyTests
         };
 
         await Assert.ThrowsAsync<HttpRequestException>(() =>
-            MobileApiTransport.ReadCommandResponseAsync<object>(
+            MobileApiTransport.ReadResponseAsync<object>(
                 response, "Результат не подтверждён.", CancellationToken.None));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("null")]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    public async Task Required_response_is_checked_for_both_reads_and_writes(string json)
+    {
+        using var handler = new ScriptedHandler(_ => new(HttpStatusCode.OK) { Content = new StringContent(json) });
+        using var http = handler.Client();
+        var api = new MobileApiTransport(http);
+        var picking = new MobilePickingClient(api);
+        var receiving = new MobileReceivingOrderClient(api);
+        var id = Guid.NewGuid();
+        var calls = new Func<Task>[]
+        {
+            () => picking.GetAsync(id, id),
+            () => picking.CreateAsync(id, "scan", id),
+            () => new MobileReplenishmentClient(api).TaskAsync(id, id),
+            () => receiving.GetAsync(id),
+            () => receiving.OpenLpnAsync(id, "lpn", id),
+            () => new MobileReferenceDataClient(api).ResolveSkuAsync("scan"),
+            () => new MobileInventoryCountClient(api).GetAsync(id)
+        };
+        foreach (var call in calls)
+            Assert.Equal(HttpStatusCode.OK, (await Assert.ThrowsAsync<HttpRequestException>(call)).StatusCode);
+        Assert.Equal(calls.Length, handler.Calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Broken_connection_and_http_errors_do_not_retry_or_hide_rejection(bool post)
+    {
+        using var handler = new ScriptedHandler(n => n switch
+        {
+            1 => throw new IOException("disconnected"),
+            2 => new(HttpStatusCode.Conflict) { Content = new StringContent("<html>") },
+            3 => new(HttpStatusCode.RequestTimeout),
+            4 => new(HttpStatusCode.BadGateway),
+            _ => new(HttpStatusCode.OK) { Content = new StringContent(post ? "{\"resourceId\":\"11111111-1111-1111-1111-111111111111\"}" : "[]") }
+        });
+        using var http = handler.Client();
+        var api = new MobileReceivingOrderClient(new MobileApiTransport(http));
+        var id = Guid.NewGuid();
+        Task Call() => post ? api.OpenLpnAsync(id, "LPN", id) : api.GetOrdersAsync(id);
+        await Assert.ThrowsAsync<HttpRequestException>(Call);
+        Assert.Equal(HttpStatusCode.Conflict, (await Assert.ThrowsAsync<MobileApiException>(Call)).StatusCode);
+        Assert.Equal(HttpStatusCode.RequestTimeout, (await Assert.ThrowsAsync<HttpRequestException>(Call)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadGateway, (await Assert.ThrowsAsync<HttpRequestException>(Call)).StatusCode);
+        await Call();
+        Assert.Equal(5, handler.Calls);
     }
 
     private sealed class CancelledRequestHandler(Action? cancelCaller = null) : HttpMessageHandler

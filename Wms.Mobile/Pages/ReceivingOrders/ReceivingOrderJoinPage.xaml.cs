@@ -58,7 +58,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
 
     private async Task LoadAsync()
     {
-        if (_order is null || _busy || _process.HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         SetBusy(true);
         try
         {
@@ -104,7 +104,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
 
     private async Task SearchLocationsAsync()
     {
-        if (_order is null || _busy || _process.HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         SetBusy(true);
         try
         {
@@ -132,7 +132,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
 
     private async Task ResolveLocationAsync(string barcode)
     {
-        if (!_visible || _order is null || _busy || _process.HasPendingCommand
+        if (!_visible || _order is null || _busy || _process.HasPendingAction
             || !LocationPanel.IsVisible) return;
         SetBusy(true);
         try
@@ -159,7 +159,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
 
     private async Task JoinAsync(Guid? locationId)
     {
-        if (_order is null || _busy || _process.HasPendingCommand) return;
+        if (_order is null || _busy || _process.HasPendingAction) return;
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         var success = false;
@@ -171,7 +171,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду.";
+            ErrorLabel.Text = _process.RecoveryMessage;
         }
         catch (InvalidOperationException ex) { ErrorLabel.Text = ex.Message; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
@@ -180,7 +180,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         SetBusy(true);
         var success = false;
         try
@@ -192,7 +192,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
         catch (HttpRequestException)
         {
-            ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду.";
+            ErrorLabel.Text = _process.RecoveryMessage;
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
         if (success) await Navigation.PopAsync();
@@ -200,19 +200,19 @@ public partial class ReceivingOrderJoinPage : ContentPage
 
     private void UpdateRecovery()
     {
-        RetryButton.IsVisible = _process.HasPendingCommand;
-        RetryButton.Text = $"Повторить: {_process.PendingLabel}";
+        RetryButton.IsVisible = _process.HasPendingAction;
+        RetryButton.Text = _process.RecoveryButtonText;
         JoinExistingButton.IsVisible = _order is { Status: MobileReceivingOrderStatus.InReceiving,
-            IsParticipant: false } && !_process.HasPendingCommand;
+            IsParticipant: false } && !_process.HasPendingAction;
         JoinExistingButton.IsEnabled = !_busy;
-        LocationPanel.IsEnabled = !_busy && !_process.HasPendingCommand;
-        NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingCommand);
+        LocationPanel.IsEnabled = !_busy && !_process.HasPendingAction;
+        NavigationPage.SetHasBackButton(this, !_busy && !_process.HasPendingAction);
     }
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 
@@ -227,7 +227,7 @@ public partial class ReceivingOrderJoinPage : ContentPage
 
     private async Task UpdateCameraAsync()
     {
-        if (_visible && !_busy && !_process.HasPendingCommand
+        if (_visible && !_busy && !_process.HasPendingAction
             && LocationPanel.IsVisible && _scanner.ActiveSource == BarcodeScanSource.Camera)
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();

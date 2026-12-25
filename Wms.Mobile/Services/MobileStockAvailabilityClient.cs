@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Wms.Contracts.Mobile.V1;
 
 namespace Wms.Mobile.Services;
@@ -14,8 +13,7 @@ public sealed class MobileStockAvailabilityClient
     {
         using var response = await transport.GetAsync(
             $"{MobileApiRoutes.StockAvailability}/{warehouseId:D}/skus/{skuId:D}", ct);
-        return await response.Content.ReadFromJsonAsync<MobileStockAvailabilityResponse>(ct)
-            ?? throw MobileApiTransport.InvalidResponse(response,
-                "Сервер вернул некорректные остатки SKU.");
+        return await MobileApiTransport.ReadResponseAsync<MobileStockAvailabilityResponse>(
+            response, "Сервер вернул некорректные остатки SKU.", ct).ConfigureAwait(false);
     }
 }

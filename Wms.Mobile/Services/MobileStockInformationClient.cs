@@ -12,7 +12,7 @@ public sealed class MobileStockInformationClient
     {
         using var response = await _transport.PostAsync(MobileApiRoutes.StockInformation,
             new MobileStockInformationRequest(warehouseId, barcode), ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<MobileStockInformationResponse>(response,
+        return await MobileApiTransport.ReadResponseAsync<MobileStockInformationResponse>(response,
             "Сервер вернул некорректные сведения об остатках.", ct);
     }
 }

@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using Wms.Contracts.Mobile.V1;
 
 namespace Wms.Mobile.Services;
@@ -118,22 +117,22 @@ public sealed class MobileReceivingOrderClient
     private async Task<IReadOnlyList<T>> GetListAsync<T>(string route, CancellationToken ct)
     {
         using var response = await transport.GetAsync(route, ct);
-        return await response.Content.ReadFromJsonAsync<List<T>>(ct)
-            ?? throw MobileApiTransport.InvalidResponse(response, "Сервер вернул некорректный список приёмки.");
+        return await MobileApiTransport.ReadResponseAsync<List<T>>(
+            response, "Сервер вернул некорректный список приёмки.", ct).ConfigureAwait(false);
     }
 
     private async Task<T> GetAsync<T>(string route, CancellationToken ct)
     {
         using var response = await transport.GetAsync(route, ct);
-        return await response.Content.ReadFromJsonAsync<T>(ct)
-            ?? throw MobileApiTransport.InvalidResponse(response, "Сервер вернул некорректное состояние приёмки.");
+        return await MobileApiTransport.ReadResponseAsync<T>(
+            response, "Сервер вернул некорректное состояние приёмки.", ct).ConfigureAwait(false);
     }
 
     private async Task<TResponse> PostAsync<TRequest, TResponse>(
         string route, TRequest request, CancellationToken ct)
     {
         using var response = await transport.PostAsync(route, request, ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<TResponse>(
+        return await MobileApiTransport.ReadResponseAsync<TResponse>(
             response, "Сервер вернул некорректный результат команды приёмки.", ct);
     }
 
@@ -141,7 +140,7 @@ public sealed class MobileReceivingOrderClient
         string route, TRequest request, CancellationToken ct)
     {
         using var response = await transport.PutAsync(route, request, ct);
-        return await MobileApiTransport.ReadCommandResponseAsync<TResponse>(
+        return await MobileApiTransport.ReadResponseAsync<TResponse>(
             response, "Сервер вернул некорректный результат команды приёмки.", ct);
     }
 }

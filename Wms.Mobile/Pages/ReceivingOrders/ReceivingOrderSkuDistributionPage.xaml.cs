@@ -79,7 +79,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
     private async void OnInfoClicked(object? sender, EventArgs e)
     {
         if (_order is null || _skuId == Guid.Empty || _busy
-            || _process.HasPendingCommand) return;
+            || _process.HasPendingAction) return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
         page.Show(_order.WarehouseId, _skuId, SkuNameLabel.Text, SkuCodeLabel.Code,
             _order.Items.FirstOrDefault(x => x.SkuId == _skuId)?.UnitOfMeasure);
@@ -138,7 +138,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
 
     private async Task HandleScanAsync(string code)
     {
-        if (!_visible || _busy || _process.HasPendingCommand || _order is null) return;
+        if (!_visible || _busy || _process.HasPendingAction || _order is null) return;
         code = code.Trim();
         if (!code.StartsWith("LPN", StringComparison.OrdinalIgnoreCase))
         {
@@ -183,7 +183,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
                 await OpenScannedLpnAsync(lpnId);
         }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
-        catch (HttpRequestException) { ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду."; }
+        catch (HttpRequestException) { ErrorLabel.Text = _process.RecoveryMessage; }
         catch (InvalidOperationException ex) { ErrorLabel.Text = ex.Message; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
@@ -207,7 +207,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
 
     private async void OnRetryClicked(object? sender, EventArgs e)
     {
-        if (_busy || !_process.HasPendingCommand) return;
+        if (_busy || !_process.HasPendingAction) return;
         SetBusy(true);
         try
         {
@@ -217,22 +217,22 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
                 await OpenScannedLpnAsync(lpnId);
         }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }
-        catch (HttpRequestException) { ErrorLabel.Text = "Ответ не подтверждён. Повторите ту же команду."; }
+        catch (HttpRequestException) { ErrorLabel.Text = _process.RecoveryMessage; }
         catch (InvalidOperationException ex) { ErrorLabel.Text = ex.Message; }
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
     private void UpdateRecovery()
     {
-        RetryButton.IsVisible = _process?.HasPendingCommand == true;
-        RetryButton.Text = $"Повторить: {_process?.PendingLabel}";
-        NavigationPage.SetHasBackButton(this, !_busy && _process?.HasPendingCommand != true);
+        RetryButton.IsVisible = _process?.HasPendingAction == true;
+        RetryButton.Text = _process?.RecoveryButtonText;
+        NavigationPage.SetHasBackButton(this, !_busy && _process?.HasPendingAction != true);
     }
 
     protected override bool OnBackButtonPressed()
     {
-        if (!_busy && !_process.HasPendingCommand) return base.OnBackButtonPressed();
-        ErrorLabel.Text = "Сначала завершите повтор команды.";
+        if (!_busy && !_process.HasPendingAction) return base.OnBackButtonPressed();
+        ErrorLabel.Text = _busy ? "Дождитесь завершения операции." : _process.RecoveryMessage;
         return true;
     }
 
@@ -247,7 +247,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
 
     private async Task UpdateCameraAsync()
     {
-        if (_visible && !_busy && !_process.HasPendingCommand
+        if (_visible && !_busy && !_process.HasPendingAction
             && ((_order is { IsParticipant: true, Status: MobileReceivingOrderStatus.InReceiving })
                 || LpnRows.Any(x => x.CanOpen))
             && _scanner.ActiveSource == BarcodeScanSource.Camera)
@@ -257,7 +257,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
 
     private async void OnLpnTapped(object? sender, TappedEventArgs e)
     {
-        if (_busy || _process.HasPendingCommand || e.Parameter is not Guid id
+        if (_busy || _process.HasPendingAction || e.Parameter is not Guid id
             || !LpnRows.Any(x => x.LicensePlateNumberId == id && x.CanOpen)) return;
         await OpenLpnDetailsAsync(id);
     }

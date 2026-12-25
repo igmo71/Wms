@@ -3,16 +3,16 @@ using Wms.Contracts.Mobile.V1;
 namespace Wms.Mobile.Services;
 
 public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient client)
+    : MobileCommandProcess<MobileReceivingWorkOrderResponse>
 {
     public const string CompleteOrderLabel = "Завершить приемку";
 
-    private PendingCommand? _pending;
-    private bool _executing;
-
-    public bool HasPendingCommand => _pending is not null;
-    public string? PendingLabel => _pending?.Label;
     public Guid? LastResourceId { get; private set; }
     public MobileReceivingCloseResultResponse? LastCloseResult { get; private set; }
+
+    public Task<MobileReceivingWorkOrderResponse> CreateAsync(Guid sourceRefKey) =>
+        StartAsync("Создать ордер", null, async id =>
+            (await client.CreateOrderAsync(id, [sourceRefKey])).ResourceId);
 
     public Task<MobileReceivingWorkOrderResponse> JoinAsync(Guid orderId, Guid? locationId) =>
         StartAsync("Присоединиться к приёмке", orderId, async id =>
@@ -73,37 +73,16 @@ public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient cl
         });
 
     private Task<MobileReceivingWorkOrderResponse> StartAsync(
-        string label, Guid orderId, Func<Guid, Task<Guid>> execute)
+        string label, Guid? orderId, Func<Guid, Task<Guid>> execute)
     {
-        if (_pending is not null)
-            throw new InvalidOperationException("Сначала повторите незавершённую команду.");
+        EnsureReady();
         LastResourceId = null;
         LastCloseResult = null;
-        _pending = new PendingCommand(Guid.NewGuid(), label, orderId, execute);
-        return RetryAsync();
-    }
-
-    public async Task<MobileReceivingWorkOrderResponse> RetryAsync()
-    {
-        if (_executing)
-            throw new InvalidOperationException("Дождитесь результата текущей команды.");
-        var pending = _pending ?? throw new InvalidOperationException("Нет команды для повтора.");
-        _executing = true;
-        try
+        return BeginCommandAsync(label, async id =>
         {
-            LastResourceId = await pending.Execute(pending.RequestId);
-            var order = await client.GetAsync(pending.OrderId);
-            _pending = null;
-            return order;
-        }
-        catch (MobileApiException)
-        {
-            _pending = null;
-            throw;
-        }
-        finally { _executing = false; }
+            var resourceId = await execute(id);
+            LastResourceId = resourceId;
+            return orderId ?? resourceId;
+        }, id => client.GetAsync(id));
     }
-
-    private sealed record PendingCommand(Guid RequestId, string Label, Guid OrderId,
-        Func<Guid, Task<Guid>> Execute);
 }
