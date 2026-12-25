@@ -68,7 +68,7 @@ public abstract class MobileCommandProcess<T>
         finally { _executing = false; }
     }
 
-    // A page may need more data after the control GET, e.g. the route and the next SKU.
+    // A page may need more data after the control GET, e.g. the status of a held pallet.
     internal async Task UpdateScreenAsync(Func<Task> update, Func<Task<T>> reload)
     {
         EnsureReady();

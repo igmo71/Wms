@@ -21,6 +21,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Wms.WebApi\Mobile\MobilePickingEndpoints.Mapping.cs" Link="Mobile\MobilePickingEndpoints.Mapping.cs" />
     <!-- Exercise the actual platform-independent Mobile services without loading MAUI. -->
     <Compile Include="..\Wms.Mobile\Services\MobileApiTransport.cs" Link="Mobile\MobileApiTransport.cs" />
     <Compile Include="..\Wms.Mobile\Services\MobilePerformanceDiagnostics.cs" Link="Mobile\MobilePerformanceDiagnostics.cs" />

@@ -12,7 +12,7 @@ namespace Wms.Application.Picking;
 
 public sealed record SelectPickingSourceRequest(Guid RequestId, Guid PickingAssemblyId,
     long ExpectedRevision, string LocationCode, Guid StockKeepingUnitId, DateOnly? ExpirationDate,
-    decimal? DesiredQuantity, string UserId, Guid? ScannedSkuId = null);
+    decimal? DesiredQuantity, string UserId, Guid? ScannedSkuId = null, bool DateGroupSelected = true);
 
 public enum PickingSourceSelectionState { Active, Consumed, Superseded }
 
@@ -40,8 +40,9 @@ public sealed class SelectPickingSource(CommandExecutor executor, IPickingAssemb
         var user = request.UserId.Trim();
         var access = await permission.RequireOperatorAsync(user, ct);
         if (!access.IsSuccess) return access.Error!;
+        var dateMode = request.DateGroupSelected ? string.Empty : ":auto";
         var hash = CommandExecutor.ComputeHash(FormattableString.Invariant(
-            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:{code}:{request.StockKeepingUnitId:N}:{request.ExpirationDate:yyyy-MM-dd}:{request.DesiredQuantity?.ToString("G29", CultureInfo.InvariantCulture)}:{request.ScannedSkuId:N}"));
+            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:{code}:{request.StockKeepingUnitId:N}:{request.ExpirationDate:yyyy-MM-dd}:{request.DesiredQuantity?.ToString("G29", CultureInfo.InvariantCulture)}:{request.ScannedSkuId:N}{dateMode}"));
         var recorded = await executor.ExecuteAsync(CommandType, request.RequestId, hash, user,
             async (session, token) =>
             {
@@ -62,7 +63,7 @@ public sealed class SelectPickingSource(CommandExecutor executor, IPickingAssemb
                 var availability = await stock.ReadPickingSkuAsync(session, owner.WarehouseId, sku, token);
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
                 var checkedSource = PickingSourceRules.Check(work, sku, code, request.ScannedSkuId,
-                    request.ExpirationDate, true, availability, today);
+                    request.ExpirationDate, request.DateGroupSelected, availability, today);
                 if (!checkedSource.IsSuccess) return checkedSource.Error!;
                 var source = checkedSource.Value!;
                 if (source.FromReserve && !source.PalletHeld)

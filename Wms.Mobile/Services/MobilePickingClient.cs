@@ -94,11 +94,13 @@ public sealed class MobilePickingClient
         GetAsync<MobilePickingRouteResponse>(
             $"{Route}/{assemblyId:D}/route?warehouseId={warehouseId:D}", ct);
 
-    public Task<MobilePickingSkuResponse> SkuAsync(
-        Guid assemblyId, Guid warehouseId, Guid skuId,
-        CancellationToken ct = default) =>
-        GetAsync<MobilePickingSkuResponse>(
-            $"{Route}/{assemblyId:D}/skus/{skuId:D}?warehouseId={warehouseId:D}", ct);
+    public Task<MobilePickingEntryResponse> EntryAsync(
+        Guid assemblyId, Guid warehouseId, Guid? skuId, CancellationToken ct = default)
+    {
+        var sku = skuId is Guid id ? $"&skuId={id:D}" : string.Empty;
+        return GetAsync<MobilePickingEntryResponse>(
+            $"{Route}/{assemblyId:D}/entry?warehouseId={warehouseId:D}{sku}", ct);
+    }
 
     public Task<MobilePickingScannedSourceResponse> ScanSourceAsync(
         Guid assemblyId, MobilePickingScanSourceRequest request,

@@ -8,7 +8,7 @@ using Wms.Integration.OneS;
 
 namespace Wms.WebApi.Mobile;
 
-internal static class MobilePickingEndpoints
+internal static partial class MobilePickingEndpoints
 {
     public static IEndpointRouteBuilder MapMobilePickingEndpoints(
         this IEndpointRouteBuilder endpoints)
@@ -39,8 +39,8 @@ internal static class MobilePickingEndpoints
             .WithMobileResponses<MobilePickingWorkResponse>();
         group.MapGet("/{assemblyId:guid}/route", GetRouteAsync)
             .WithMobileResponses<MobilePickingRouteResponse>();
-        group.MapGet("/{assemblyId:guid}/skus/{skuId:guid}", GetSkuAsync)
-            .WithMobileResponses<MobilePickingSkuResponse>();
+        group.MapGet("/{assemblyId:guid}/entry", GetEntryAsync)
+            .WithMobileResponses<MobilePickingEntryResponse>();
         group.MapPost("/{assemblyId:guid}/source/scan", ScanSourceAsync)
             .WithMobileResponses<MobilePickingScannedSourceResponse>();
         group.MapPost("/{assemblyId:guid}/source/select", SelectSourceAsync)
@@ -244,38 +244,21 @@ internal static class MobilePickingEndpoints
                 assemblyId, request.ExpectedRevision, userId), ct));
     }
 
-    private static async Task<IResult> GetSkuAsync(
-        Guid assemblyId, Guid skuId, Guid warehouseId,
-        ClaimsPrincipal principal, IPickingAssemblyStore assemblies,
-        GetPickingSku get, CancellationToken ct)
+    private static async Task<IResult> GetEntryAsync(
+        Guid assemblyId, Guid? skuId, Guid warehouseId,
+        ClaimsPrincipal principal, GetPickingSku get, CancellationToken ct)
     {
         var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
         if (userId is null) return TypedResults.Unauthorized();
-        var warehouse = await CheckWarehouseAsync(assemblies, assemblyId, warehouseId, ct);
-        if (!warehouse.IsSuccess)
-            return MobileEndpointResults.CommandProblem(warehouse.Error!);
+        if (warehouseId == Guid.Empty)
+            return MobileEndpointResults.CommandProblem(OperationError.Invalid("Выберите склад."));
         var result = await get.ExecuteAsync(assemblyId, skuId, userId, ct);
-        if (!result.IsSuccess)
-            return MobileEndpointResults.CommandProblem(result.Error!);
-        var sku = result.Value!;
-        return TypedResults.Ok(new MobilePickingSkuResponse(sku.StockKeepingUnitId,
-            sku.PlannedQuantity, sku.ConfirmedQuantity, sku.RemainingQuantity,
-            sku.Locations.Select(row =>
-            {
-                var x = row.Stock;
-                return new MobilePickingAvailabilityResponse(
-                    x.Group.StorageLocationId, x.LocationCode,
-                    x.Group.ExpirationDate, x.AccountingQuantity,
-                    row.FreeStock.Quantity, x.ReservedQuantity,
-                    x.BlockedQuantity, x.Hold is not null)
-                {
-                    LocationName = x.LocationName,
-                    CanPickNow = row.CanPickNow,
-                    FromReserve = row.FromReserve,
-                    HasExpiredStock = row.FreeStock.HasExpiredStock,
-                    OfferedForSelection = row.OfferedForSelection
-                };
-            }).ToArray()) { Revision = sku.Revision, RouteRevision = sku.RouteRevision });
+        if (!result.IsSuccess) return MobileEndpointResults.CommandProblem(result.Error!);
+        var entry = result.Value!;
+        var work = entry.Work;
+        if (work.WarehouseId != warehouseId)
+            return MobileEndpointResults.CommandProblem(OperationError.Conflict("Сборка относится к другому складу."));
+        return TypedResults.Ok(MapCard(entry));
     }
 
     private static async Task<IResult> GetWorkAsync(
@@ -300,15 +283,8 @@ internal static class MobilePickingEndpoints
     internal static MobilePickingWorkResponse MapWork(PickingWorkView work) => new(work.Id,
             (MobilePickingAssemblyStatus)work.Status, work.Revision,
             work.ResponsibleUserId,
-            work.Skus.Select(x => new MobilePickingWorkSkuResponse(x.SkuId,
-                x.Code, x.Name, x.Unit, x.TracksExpirationDate,
-                x.PlannedQuantity, x.ConfirmedQuantity)
-            { ReceivingAccountingQuantity = x.ReceivingAccountingQuantity }).ToArray(),
-            work.Entries.Select(x => new MobilePickingWorkEntryResponse(x.Id,
-                x.StorageLocationId, x.LocationCode, x.SkuId,
-                x.ExpirationDate, x.Quantity, x.ConfirmedBy,
-                x.ConfirmedAtUtc, x.FromReserve)
-            { LocationName = x.LocationName }).ToArray()) { RouteRevision = work.RouteRevision };
+            work.Skus.Select(MapSku).ToArray(), work.Entries.Select(MapEntry).ToArray())
+        { RouteRevision = work.RouteRevision };
 
     internal static MobilePickingFreeStockResponse MapFreeStock(PickingFreeStock stock) =>
         new(stock.Quantity, stock.HasExpiredStock);
@@ -330,19 +306,14 @@ internal static class MobilePickingEndpoints
             return MobileEndpointResults.CommandProblem(result.Error!);
         var route = result.Value!;
         return TypedResults.Ok(new MobilePickingRouteResponse(route.Revision,
-            route.Steps.Select(x => new MobilePickingRouteStepResponse(
-                x.StorageLocationId, x.LocationCode, x.StockKeepingUnitId,
-                x.ExpirationDate, x.Quantity, x.DirectPalletPick)
+            route.Steps.Select(x => MapStep(x) with
             {
-                LocationName = x.LocationName,
                 CellAvailability = MapFreeStock(route.StockByCell[(x.StorageLocationId, x.StockKeepingUnitId)])
             }).ToArray(),
             route.Gaps.Select(x => new MobilePickingRouteGapResponse(
-                x.StockKeepingUnitId, x.ExpirationDate, x.Quantity)).ToArray(), MapWork(route.Work))
-        {
-            RouteRevision = route.RouteRevision,
-            Replenishments = MobileReplenishmentEndpoints.MapPickingReplenishments(route.Replenishments)
-        });
+                x.StockKeepingUnitId, x.ExpirationDate, x.Quantity)).ToArray(),
+            MobileReplenishmentEndpoints.MapPickingReplenishments(route.Replenishments))
+        { RouteRevision = route.RouteRevision });
     }
 
     private static async Task<IResult> ScanSourceAsync(
@@ -374,28 +345,10 @@ internal static class MobilePickingEndpoints
         if (!warehouse.IsSuccess) return MobileEndpointResults.CommandProblem(warehouse.Error!);
         var result = await select.ExecuteAsync(new SelectPickingSourceRequest(request.ClientRequestId,
             assemblyId, request.ExpectedRevision, request.LocationCode, request.SkuId, request.ExpirationDate,
-            request.DesiredQuantity, userId, request.ScannedSkuId), ct);
+            request.DesiredQuantity, userId, request.ScannedSkuId, request.DateGroupSelected), ct);
         if (!result.IsSuccess) return MobileEndpointResults.CommandProblem(result.Error!);
-        var view = result.Value!;
-        return TypedResults.Ok(new MobilePickingSourceSelectionResponse(view.SelectionId,
-            (MobilePickingSourceSelectionState)view.State, view.Revision, view.RouteRevision,
-            MapPickingSource(view.Source), view.SelectedQuantity));
+        return TypedResults.Ok(MapSelection(result.Value!));
     }
-
-    private static MobilePickingScannedSourceResponse MapPickingSource(PickingSourceView source) =>
-        new(
-            source.StorageLocationId, source.LocationCode,
-            source.StockKeepingUnitId, source.ExpirationDate,
-            source.AccountingQuantity, source.AvailableQuantity,
-            source.SuggestedQuantity, source.ReservedQuantity,
-            source.BlockedQuantity, source.RequiresVisualExpiryCheck)
-        {
-            LocationName = source.LocationName,
-            FromReserve = source.FromReserve,
-            PalletHeld = source.PalletHeld,
-            ExpectedPhysicalQuantity = source.ExpectedPhysicalQuantity,
-            MaximumQuantity = source.MaximumQuantity
-        };
 
     private static async Task<IResult> HoldPalletAsync(
         Guid assemblyId, MobilePickingHoldPalletRequest request,

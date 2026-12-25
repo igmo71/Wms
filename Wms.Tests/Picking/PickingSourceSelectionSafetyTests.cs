@@ -16,6 +16,78 @@ namespace Wms.Tests.Picking;
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
 {
+    [Fact]
+    public async Task Rescan_checks_current_stock_preserves_reserves_on_error_and_replaces_the_previous_choice()
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Rescan" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picked" };
+        var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
+        var original = Location(warehouse.Id, zone, 1);
+        var empty = Location(warehouse.Id, zone, 2);
+        var alternate = Location(warehouse.Id, zone, 3);
+        var (owner, order) = ActiveAssembly(warehouse.Id, sku.Id, 4);
+        var date = DateOnly.FromDateTime(DateTime.Today.AddDays(10));
+        var now = DateTimeOffset.UtcNow;
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, sku, zone, original, empty, alternate, owner, order,
+                Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, original.Id, sku.Id, 4, now, date)),
+                Value(InventoryBalance.Create(Guid.NewGuid(), warehouse.Id, alternate.Id, sku.Id, 4, now, date)),
+                Value(PickingRouteReservation.Create(owner.Id, warehouse.Id, original.Id, sku.Id, date, 4)));
+            await seed.SaveChangesAsync();
+        }
+
+        var command = SelectionCommand(database);
+        var request = new SelectPickingSourceRequest(Guid.NewGuid(), owner.Id, owner.OperationalRevision,
+            original.Code, sku.Id, null, null, Worker, DateGroupSelected: false);
+        var first = Value(await command.ExecuteAsync(request));
+        Assert.Equal(date, first.Source.ExpirationDate);
+        Assert.Equal(4m, first.SelectedQuantity);
+        Error(await command.ExecuteAsync(request with { RequestId = Guid.NewGuid(), LocationCode = empty.Code }),
+            OperationErrorType.Conflict);
+        Error(await command.ExecuteAsync(request with { RequestId = Guid.NewGuid(), DateGroupSelected = true }),
+            OperationErrorType.Conflict);
+        Error(await command.ExecuteAsync(request with { RequestId = Guid.NewGuid(), DesiredQuantity = 5 }),
+            OperationErrorType.Conflict);
+        await using (var verify = database.CreateDbContext())
+        {
+            var reservation = await verify.PickingRouteReservations.SingleAsync(x => x.PickingAssemblyId == owner.Id);
+            Assert.Equal((original.Id, 4m), (reservation.StorageLocationId, reservation.Quantity));
+            Assert.Equal(1, await verify.PickingSourceSelections.CountAsync(x => x.PickingAssemblyId == owner.Id));
+            Assert.False(await verify.PickingEntries.AnyAsync(x => x.PickingAssemblyId == owner.Id));
+            Assert.False(await verify.PickingReservations.AnyAsync(x => x.PickingAssemblyId == owner.Id));
+        }
+
+        var other = Value(await command.ExecuteAsync(request with
+            { RequestId = Guid.NewGuid(), LocationCode = alternate.Code }));
+        Assert.Equal(alternate.Id, other.Source.StorageLocationId);
+        Assert.Equal(first.Revision, other.Revision);
+        Assert.True(other.RouteRevision > first.RouteRevision);
+        Assert.Equal(PickingSourceSelectionState.Superseded, Value(await command.ExecuteAsync(request)).State);
+        var assemblies = new PickingAssemblyStore(database);
+        var stock = new StockAvailabilityStore(database);
+        var confirm = new ConfirmPick(new CommandExecutor(new CommandExecutionStore(database)), assemblies, stock,
+            stock, Permission(), new AdjustPickingRouteStock(assemblies, stock, new BuildPickingRoute()), TimeProvider.System);
+        var pick = new ConfirmPickRequest(Guid.NewGuid(), owner.Id, first.Revision, original.Code,
+            sku.Id, date, 4, Worker, SelectionId: first.SelectionId);
+        Error(await confirm.ExecuteAsync(pick), OperationErrorType.Conflict);
+
+        // Only the route changed. The original source is still eligible at this expiration date.
+        var again = Value(await command.ExecuteAsync(request with { RequestId = Guid.NewGuid() }));
+        Assert.NotEqual(first.SelectionId, again.SelectionId);
+        Error(await confirm.ExecuteAsync(pick with { RequestId = Guid.NewGuid(), SelectionId = other.SelectionId,
+            ScannedLocationCode = alternate.Code }), OperationErrorType.Conflict);
+        pick = pick with { RequestId = Guid.NewGuid(), SelectionId = again.SelectionId };
+        Error(await confirm.ExecuteAsync(pick with { RequestId = Guid.NewGuid(), ExpirationDate = null }),
+            OperationErrorType.Conflict);
+        Error(await confirm.ExecuteAsync(pick with { RequestId = Guid.NewGuid(), Quantity = 5 }),
+            OperationErrorType.Conflict);
+        var entry = Value(await confirm.ExecuteAsync(pick));
+        Assert.Equal(entry, Value(await confirm.ExecuteAsync(pick)));
+        await using var final = database.CreateDbContext();
+        Assert.Equal(entry, (await final.PickingEntries.SingleAsync(x => x.PickingAssemblyId == owner.Id)).Id);
+    }
+
     [Theory]
     [InlineData(10, 5)]
     [InlineData(7, 5)]
@@ -109,6 +181,10 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
         Assert.True(replay.RouteRevision > choice.RouteRevision);
         Assert.Equal(PickingSourceSelectionState.Active, replay.State);
         Error(await command.ExecuteAsync(request with { RequestId = Guid.NewGuid() }), OperationErrorType.Conflict);
+        var later = await command.ExecuteAsync(request with
+            { RequestId = Guid.NewGuid(), ExpirationDate = null, DateGroupSelected = false });
+        Error(later, OperationErrorType.Conflict);
+        Assert.Contains("ранним сроком", later.Error!.Message);
 
         var assemblies = new PickingAssemblyStore(database);
         var stock = new StockAvailabilityStore(database);

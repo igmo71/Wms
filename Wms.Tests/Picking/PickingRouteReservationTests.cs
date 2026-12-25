@@ -286,7 +286,8 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
                 OperationErrorType.Conflict);
         var earlierStockAvailable = earlierStockZone == ZoneType.Storage;
         var choices = Value(await new GetPickingSku(new StockAvailabilityStore(database), Permission(),
-            new PickingAssemblyQueryStore(database), TimeProvider.System).ExecuteAsync(assembly.Id, sku.Id, Worker));
+            new PickingAssemblyQueryStore(database), TimeProvider.System, new BuildPickingRoute())
+            .ExecuteAsync(assembly.Id, sku.Id, Worker));
         Assert.Equal(!earlierStockAvailable, Assert.Single(choices.Locations,
             x => x.Stock.Group.StorageLocationId == cell.Id).CanPickNow);
         if (earlierStockAvailable)

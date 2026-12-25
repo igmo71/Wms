@@ -94,7 +94,7 @@ public partial class PickingRoutePage : ContentPage
                 return;
             }
             _replenishmentList = route.Replenishments;
-            ApplyAssembly(await _client.MatchWorkAsync(assembly, route.Work));
+            ApplyAssembly(await _client.MatchWorkAsync(assembly, route.Replenishments.Work));
             SectionBar.SetShortageCount(PickingStockSummary.CountShortages(_replenishmentList));
             ApplyRoute(route);
         }
@@ -113,22 +113,23 @@ public partial class PickingRoutePage : ContentPage
 
     private void ApplyRoute(MobilePickingRouteResponse route)
     {
-        var skus = route.Work.Skus.ToDictionary(x => x.SkuId);
+        var work = route.Replenishments.Work;
+        var skus = work.Skus.ToDictionary(x => x.SkuId);
         var reservedBySku = route.Steps.GroupBy(x => x.SkuId)
             .ToDictionary(x => x.Key, x => x.Sum(step => step.Quantity));
         var uncoveredBySku = route.Gaps.GroupBy(x => x.SkuId)
             .ToDictionary(x => x.Key, x => x.Sum(gap => gap.Quantity));
-        var countedSkus = route.Work.Entries.Select(entry => entry.SkuId).ToHashSet();
+        var countedSkus = work.Entries.Select(entry => entry.SkuId).ToHashSet();
         var shownSkus = new HashSet<Guid>();
         var rows = route.Steps.Select((step, index) =>
             CreateRow(step.SkuId, step, index == 0, shownSkus.Add(step.SkuId))).ToList();
-        foreach (var sku in route.Work.Skus.Where(x => uncoveredBySku.ContainsKey(x.SkuId) && !shownSkus.Contains(x.SkuId)))
+        foreach (var sku in work.Skus.Where(x => uncoveredBySku.ContainsKey(x.SkuId) && !shownSkus.Contains(x.SkuId)))
             rows.Add(CreateRow(sku.SkuId, null, false, true));
 
         Rows = rows;
         RouteCards.ItemsSource = Rows;
         RouteHint.IsVisible = route.Steps.Count > 0;
-        EmptyLabel.Text = route.Work.Skus.All(x => x.ConfirmedQuantity >= x.PlannedQuantity)
+        EmptyLabel.Text = work.Skus.All(x => x.ConfirmedQuantity >= x.PlannedQuantity)
             ? "Отбор по маршруту завершён." : "Шагов маршрута нет.";
         EmptyLabel.IsVisible = Rows.Count == 0;
 

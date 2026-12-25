@@ -27,7 +27,8 @@ public sealed class MobileCommandRecoveryTests
         if (action == "pick")
         {
             var process = new PickingAssemblyProcess(new MobilePickingClient(api));
-            await Check(process, () => process.ConfirmPickAsync(_id, _warehouse, 7, "PK1", _sku, null, 2, Guid.NewGuid()));
+            var assembly = await process.SelectSourceAsync(Assembly(), "PK1", _sku);
+            await Check(process, () => process.ConfirmPickAsync(assembly, 2, followRoute: false));
         }
         else if (action == "transfer")
         {
@@ -74,56 +75,158 @@ public sealed class MobileCommandRecoveryTests
         }
     }
 
+    private MobilePickingAssemblyResponse Assembly() => new(_id, "P", _warehouse,
+        MobilePickingAssemblyStatus.InProgress, 7, "u", "u", "User", DateTimeOffset.UtcNow,
+        null, null, null, [], []);
+
+    private HttpResponseMessage Selected() => new(HttpStatusCode.OK)
+    {
+        Content = JsonContent.Create(new MobilePickingSourceSelectionResponse(Guid.NewGuid(),
+            MobilePickingSourceSelectionState.Active, 7, 3,
+            new(Guid.NewGuid(), "PK1", _sku, null, 2, 2, 2, 0, 0, false)
+            { ExpectedPhysicalQuantity = 2, MaximumQuantity = 2 }, 2))
+    };
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true)]
-    public async Task Confirmed_selection_is_retired_before_route_or_next_sku_can_fail(bool shortage, bool failSku)
+    public async Task Confirmed_selection_is_retired_before_next_entry_can_fail(bool shortage, bool staleRevision)
     {
-        var selectionId = Guid.NewGuid();
-        var source = new MobilePickingScannedSourceResponse(Guid.NewGuid(), "PK1", _sku, null, 2, 2, 2, 0, 0, false);
-        var selected = new MobilePickingSourceSelectionResponse(selectionId, MobilePickingSourceSelectionState.Active,
-            8, 0, source, 2);
-        var work = new MobilePickingWorkResponse(_id, MobilePickingAssemblyStatus.InProgress, 8, "u", [], []);
-        var step = new MobilePickingRouteStepResponse(Guid.NewGuid(), "PK2", _sku, null, 1, false);
-        var route = new MobilePickingRouteResponse(8, [step], [], work);
+        var next = new MobilePickingEntryResponse(_id, _warehouse, "u", 8, 4,
+            new(_sku, null, null, null, false, 3, 2), [], [],
+            new(Guid.NewGuid(), "PK2", _sku, null, 1, false), false, false);
         static HttpResponseMessage Ok<T>(T value) => new(HttpStatusCode.OK) { Content = JsonContent.Create(value) };
         using var handler = new ScriptedHandler(n => n switch
         {
-            1 => Ok(selected),
-            2 or 4 => Detail("pick"),
-            3 => Ok(new MobilePickingResourceIdResponse(_id)),
-            5 when !failSku => new(HttpStatusCode.OK) { Content = new StringContent("{") },
-            5 => Ok(route),
-            6 when failSku => throw new HttpRequestException("dropped"),
-            _ when n == (failSku ? 7 : 6) => Detail("pick"),
-            _ when n == (failSku ? 8 : 7) => Ok(route),
-            _ => Ok(new MobilePickingSkuResponse(_sku, 3, 2, 1, []))
+            1 => Selected(),
+            2 => Ok(new MobilePickingResourceIdResponse(_id)),
+            3 when staleRevision => Ok(next with { Revision = 7 }),
+            3 => new(HttpStatusCode.OK) { Content = new StringContent("{") },
+            4 => Ok(next with { Sku = null }),
+            5 => Ok(next with { RouteRevision = 2 }),
+            6 => throw new HttpRequestException("dropped"),
+            _ => Ok(next)
         });
         using var http = handler.Client();
-        var client = new MobilePickingClient(new MobileApiTransport(http));
-        var process = new PickingAssemblyProcess(client);
-        await process.SelectSourceAsync(_id, _warehouse, 8, "PK1", _sku, null, 2);
-        Assert.Equal(selectionId, process.ActiveSelection!.SelectionId);
-        var assembly = shortage
-            ? await process.ReportShortageAsync(_id, _warehouse, 8, "PK1", _sku, null, 2, 1, selectionId, null)
-            : await process.ConfirmPickAsync(_id, _warehouse, 8, "PK1", _sku, null, 2, selectionId);
-        async Task Next()
-        {
-            Assert.Null(process.ActiveSelection);
-            var next = await client.RouteAsync(_id, _warehouse);
-            await client.SkuAsync(_id, _warehouse, next.Steps[0].SkuId);
-        }
-        await Assert.ThrowsAsync<HttpRequestException>(() => process.RefreshEntryAsync(assembly, Next));
+        var process = new PickingAssemblyProcess(new MobilePickingClient(new MobileApiTransport(http)));
+        var assembly = await process.SelectSourceAsync(Assembly(), "PK1", _sku);
+        Assert.NotNull(process.ActiveSelection);
+        await Assert.ThrowsAsync<HttpRequestException>(() => shortage
+            ? process.ReportShortageAsync(assembly, 1, followRoute: true)
+            : process.ConfirmPickAsync(assembly, 2, followRoute: true));
         Assert.False(process.HasPendingCommand);
         Assert.True(process.NeedsRefresh);
         Assert.Null(process.ActiveSelection);
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            process.ConfirmPickAsync(_id, _warehouse, 8, "PK1", _sku, null, 2, selectionId));
-        await process.RefreshEntryAsync(await process.RetryAsync(), Next);
+        Assert.Null(process.NextEntry);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => process.ConfirmPickAsync(assembly, 2, true));
+        for (var attempt = 0; attempt < 3; attempt++)
+            await Assert.ThrowsAsync<HttpRequestException>(process.RetryAsync);
+        Assert.Equal(8, (await process.RetryAsync()).Revision);
+        Assert.Equal("PK2", process.NextEntry!.Next!.LocationCode);
         Assert.False(process.HasPendingAction);
-        Assert.All(handler.Methods.Skip(3), method => Assert.Equal(HttpMethod.Get, method));
+        Assert.All(handler.Methods.Skip(2), method => Assert.Equal(HttpMethod.Get, method));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.Conflict)]
+    [InlineData(HttpStatusCode.NotFound)]
+    public async Task Rejected_neighbor_requires_a_new_scan_before_confirmation(HttpStatusCode rejection)
+    {
+        using var handler = new ScriptedHandler(n => n switch
+        {
+            1 or 3 => Selected(),
+            2 => new(rejection),
+            _ => throw new InvalidOperationException("Unexpected request")
+        });
+        using var http = handler.Client();
+        var process = new PickingAssemblyProcess(new MobilePickingClient(new MobileApiTransport(http)));
+        var assembly = await process.SelectSourceAsync(Assembly(), "PK1", _sku);
+        var original = process.ActiveSelection!.SelectionId;
+        var card = new MobilePickingEntryResponse(_id, _warehouse, "u", 7, 3,
+            new(_sku, null, null, null, false, 2, 0),
+            [new(Guid.NewGuid(), "PK1", null, 2, 2, 0, 0, false)], [], null, false, false);
+        await Assert.ThrowsAsync<MobileApiException>(() => process.ChooseLocationAsync(assembly, card, "PK2"));
+        Assert.False(process.HasPendingAction);
+        Assert.Null(process.ActiveSelection);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => process.ConfirmPickAsync(assembly, 2, true));
+        Assert.Equal(2, handler.Calls);
+        await process.ChooseLocationAsync(assembly, card, "PK1");
+        Assert.NotEqual(original, process.ActiveSelection!.SelectionId);
+    }
+
+    [Fact]
+    public async Task Whole_pallet_scan_is_only_a_preview_until_explicit_hold()
+    {
+        var pallet = new MobilePickingAvailabilityResponse(Guid.NewGuid(), "RS1", null, 2, 2, 0, 0, false)
+            { FromReserve = true };
+        var card = new MobilePickingEntryResponse(_id, _warehouse, "u", 7, 0,
+            new(_sku, null, null, null, false, 2, 0), [pallet], [], null, false, false);
+        var source = new MobilePickingScannedSourceResponse(pallet.StorageLocationId, "RS1", _sku, null,
+            2, 2, 2, 0, 0, false) { FromReserve = true, ExpectedPhysicalQuantity = 2, MaximumQuantity = 2 };
+        using var handler = new ScriptedHandler(n => n switch
+        {
+            1 => Selected(),
+            2 => new(HttpStatusCode.OK) { Content = JsonContent.Create(source) },
+            3 => new(HttpStatusCode.OK) { Content = JsonContent.Create(new MobilePickingResourceIdResponse(_id)) },
+            4 => Detail("pick"),
+            _ => throw new InvalidOperationException("Unexpected request")
+        });
+        using var http = handler.Client();
+        var process = new PickingAssemblyProcess(new MobilePickingClient(new MobileApiTransport(http)));
+        var assembly = await process.SelectSourceAsync(Assembly(), "PK1", _sku);
+        await process.ChooseLocationAsync(assembly, card, pallet.LocationCode);
+        Assert.Null(process.ActiveSelection);
+        Assert.Equal(source, process.PalletPreview);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => process.ConfirmPickAsync(assembly, 2, true));
+        Assert.Equal(2, handler.Calls);
+        await process.HoldPalletAsync(_id, _warehouse, assembly.Revision, pallet.LocationCode, _sku);
+        Assert.Null(process.PalletPreview);
+        Assert.Equal(4, handler.Calls);
+    }
+
+    [Fact]
+    public async Task Takeover_between_pick_and_next_read_leaves_no_choice_or_retry()
+    {
+        using var handler = new ScriptedHandler(n => n switch
+        {
+            1 => Selected(),
+            2 => new(HttpStatusCode.OK) { Content = JsonContent.Create(new MobilePickingResourceIdResponse(_id)) },
+            3 => new(HttpStatusCode.Conflict),
+            4 => new(HttpStatusCode.OK) { Content = JsonContent.Create(Assembly() with
+                { Revision = 9, RouteRevision = 4, ResponsibleUserId = "other" }) },
+            _ => throw new InvalidOperationException("Unexpected request")
+        });
+        using var http = handler.Client();
+        var process = new PickingAssemblyProcess(new MobilePickingClient(new MobileApiTransport(http)));
+        var assembly = await process.SelectSourceAsync(Assembly(), "PK1", _sku);
+        var current = await process.ConfirmPickAsync(assembly, 2, followRoute: true);
+        Assert.Equal("other", current.ResponsibleUserId);
+        Assert.Null(process.NextEntry);
+        Assert.Null(process.ActiveSelection);
+        Assert.False(process.HasPendingAction);
+        Assert.Equal(new[] { HttpMethod.Post, HttpMethod.Post, HttpMethod.Get, HttpMethod.Get }, handler.Methods);
+    }
+
+    [Fact]
+    public async Task Refresh_preserves_selection_only_for_same_operational_revision()
+    {
+        var card = new MobilePickingEntryResponse(_id, _warehouse, "u", 7, 4,
+            new(_sku, null, null, null, false, 3, 0), [], [], null, false, false);
+        using var handler = new ScriptedHandler(n => n switch
+        {
+            1 => Selected(),
+            2 => new(HttpStatusCode.OK) { Content = JsonContent.Create(card) },
+            _ => new(HttpStatusCode.OK) { Content = JsonContent.Create(card with { Revision = 8 }) }
+        });
+        using var http = handler.Client();
+        var process = new PickingAssemblyProcess(new MobilePickingClient(new MobileApiTransport(http)));
+        var assembly = await process.SelectSourceAsync(Assembly(), "PK1", _sku);
+        await process.ReadEntryAsync(assembly, _sku);
+        Assert.NotNull(process.ActiveSelection);
+        await process.ReadEntryAsync(assembly, _sku);
+        Assert.Null(process.ActiveSelection);
     }
 
     [Fact]
@@ -220,6 +323,8 @@ public sealed class MobileCommandRecoveryTests
                 };
             }
             Assert.Equal(HttpMethod.Post, request.Method);
+            if (action == "pick" && request.RequestUri!.AbsolutePath.EndsWith("/source/select", StringComparison.Ordinal))
+                return test.Selected();
             Writes.Add((request.RequestUri!.PathAndQuery, await request.Content!.ReadAsStringAsync(ct)));
             if (lost && Writes.Count == 1) throw new HttpRequestException("response lost");
             if (action == "reject") return new(HttpStatusCode.Conflict);
@@ -240,8 +345,7 @@ public sealed class MobileCommandRecoveryTests
     {
         Content = action switch
         {
-            "pick" => JsonContent.Create(new MobilePickingAssemblyResponse(_id, "P", _warehouse,
-                MobilePickingAssemblyStatus.InProgress, 8, "u", "u", "User", DateTimeOffset.UtcNow, null, null, null, [], [])),
+            "pick" => JsonContent.Create(Assembly() with { Revision = 8, RouteRevision = 3 }),
             "transfer" => JsonContent.Create(new MobileReplenishmentTaskResponse(_id, "T", _warehouse, _sku, null,
                 4, 2, 2, MobileReplenishmentTaskStatus.InProgress, "u", DateTimeOffset.UtcNow, null, null, null, null, [], [])),
             _ => JsonContent.Create(new MobileReceivingWorkOrderResponse(_id, "R", DateTimeOffset.UtcNow, _warehouse,

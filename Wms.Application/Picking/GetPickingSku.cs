@@ -5,23 +5,19 @@ using Wms.Domain.Enums;
 
 namespace Wms.Application.Picking;
 
-public sealed record PickingSkuView(Guid PickingAssemblyId, Guid StockKeepingUnitId,
-    decimal PlannedQuantity, decimal ConfirmedQuantity, decimal RemainingQuantity,
-    IReadOnlyList<PickingSkuLocation> Locations)
-{
-    public long Revision { get; init; }
-    public long RouteRevision { get; init; }
-}
+public sealed record PickingEntryView(PickingWorkView Work, PickingWorkSkuView? Sku,
+    IReadOnlyList<PickingSkuLocation> Locations, PickingRouteStep? Next, bool HasGaps);
 
 public sealed record PickingSkuLocation(StockAvailability Stock, PickingFreeStock FreeStock,
     bool CanPickNow, bool FromReserve, bool OfferedForSelection);
 
 public sealed class GetPickingSku(
     IStockAvailabilityStore stock,
-    WarehousePermission permission, IPickingAssemblyQueryStore queries, TimeProvider clock)
+    WarehousePermission permission, IPickingAssemblyQueryStore queries, TimeProvider clock,
+    BuildPickingRoute routes)
 {
-    public async Task<OperationResult<PickingSkuView>> ExecuteAsync(
-        Guid assemblyId, Guid skuId, string userId, CancellationToken ct = default)
+    public async Task<OperationResult<PickingEntryView>> ExecuteAsync(
+        Guid assemblyId, Guid? skuId, string userId, CancellationToken ct = default)
     {
         if (assemblyId == Guid.Empty || skuId == Guid.Empty || string.IsNullOrWhiteSpace(userId))
             return OperationError.Invalid("Укажите сборку, SKU и сотрудника.");
@@ -34,17 +30,36 @@ public sealed class GetPickingSku(
         if (assembly.Status != PickingAssemblyStatus.InProgress
             || assembly.ResponsibleUserId != userId.Trim())
             return OperationError.Conflict("Для Отбора примите начатую сборку на себя.");
-        var sku = assembly.Skus.SingleOrDefault(x => x.SkuId == skuId);
-        var planned = sku?.PlannedQuantity ?? 0;
-        if (planned <= 0)
-            return OperationError.Conflict("SKU не входит в текущий план сборки.");
-        var confirmed = sku!.ConfirmedQuantity;
-        var remaining = Math.Max(0, planned - confirmed);
-        var availability = await stock.ReadPickingSkuAsync(session, assembly.WarehouseId, skuId, ct);
+        var remaining = assembly.Skus.Where(x => x.PlannedQuantity > x.ConfirmedQuantity)
+            .ToDictionary(x => x.SkuId, x => x.PlannedQuantity - x.ConfirmedQuantity);
+        if (skuId is null && remaining.Count == 0)
+            return new PickingEntryView(assembly, null, [], null, false);
+        if (skuId is Guid requested && !assembly.Skus.Any(x => x.SkuId == requested))
+            return OperationError.Conflict("SKU отсутствует в плане и факте сборки.");
+
+        // Reuse the same stock and location snapshot for the route and its first SKU.
+        var availability = skuId is Guid id
+            ? await stock.ReadPickingSkuAsync(session, assembly.WarehouseId, id, ct)
+            : await stock.ReadSkusAsync(session, assembly.WarehouseId, remaining.Keys, ct);
         var locations = await queries.GetRouteLocationsAsync(session, assembly.WarehouseId,
             availability.Where(x => x.AccountingQuantity > 0)
                 .Select(x => x.Group.StorageLocationId).Distinct().ToArray(), ct);
-        var choices = GetLocations(assemblyId, remaining, today, availability,
+        PickingRouteStep? next = null;
+        var hasGaps = false;
+        if (skuId is null)
+        {
+            var route = routes.ExecuteReserved(new PickingRouteRequest(assemblyId, assembly.WarehouseId,
+                today, remaining, availability, locations));
+            if (!route.IsSuccess) return route.Error!;
+            hasGaps = route.Value!.Gaps.Count > 0;
+            next = route.Value.Steps.FirstOrDefault();
+            if (next is null) return new PickingEntryView(assembly, null, [], null, hasGaps);
+            skuId = next.StockKeepingUnitId;
+            availability = availability.Where(x => x.Group.StockKeepingUnitId == skuId
+                && x.IsActivePickingLocation).ToArray();
+        }
+        var sku = assembly.Skus.Single(x => x.SkuId == skuId);
+        var choices = GetLocations(assemblyId, remaining.GetValueOrDefault(sku.SkuId), today, availability,
                 locations.ToDictionary(x => x.Id))
             .OrderBy(x => x.Stock.Group.ExpirationDate is null)
             .ThenBy(x => x.Stock.Group.ExpirationDate)
@@ -52,8 +67,7 @@ public sealed class GetPickingSku(
             .ThenByDescending(x => new PickingAddress(x.Stock.Group.StorageLocationId,
                 x.Stock.LocationCode), PickingAddressComparer.Instance)
             .ToArray();
-        return new PickingSkuView(assemblyId, skuId, planned, confirmed, remaining, choices)
-        { Revision = assembly.Revision, RouteRevision = assembly.RouteRevision };
+        return new PickingEntryView(assembly, sku, choices, next, hasGaps);
     }
 
     internal static IEnumerable<PickingSkuLocation> GetLocations(Guid assemblyId,

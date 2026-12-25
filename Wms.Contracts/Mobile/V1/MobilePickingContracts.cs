@@ -150,10 +150,10 @@ public sealed record MobilePickingRouteGapResponse(
 
 public sealed record MobilePickingRouteResponse(
     long Revision, IReadOnlyList<MobilePickingRouteStepResponse> Steps,
-    IReadOnlyList<MobilePickingRouteGapResponse> Gaps, MobilePickingWorkResponse Work)
+    IReadOnlyList<MobilePickingRouteGapResponse> Gaps,
+    MobilePickingReplenishmentsResponse Replenishments)
 {
     public long RouteRevision { get; init; }
-    public MobilePickingReplenishmentsResponse? Replenishments { get; init; }
 }
 
 public sealed record MobilePickingAvailabilityResponse(
@@ -168,14 +168,11 @@ public sealed record MobilePickingAvailabilityResponse(
     public bool? OfferedForSelection { get; init; }
 }
 
-public sealed record MobilePickingSkuResponse(
-    Guid SkuId, decimal PlannedQuantity, decimal ConfirmedQuantity,
-    decimal RemainingQuantity,
-    IReadOnlyList<MobilePickingAvailabilityResponse> Locations)
-{
-    public long Revision { get; init; }
-    public long RouteRevision { get; init; }
-}
+public sealed record MobilePickingEntryResponse(
+    Guid AssemblyId, Guid WarehouseId, string ResponsibleUserId, long Revision, long RouteRevision,
+    MobilePickingWorkSkuResponse? Sku, IReadOnlyList<MobilePickingAvailabilityResponse> Locations,
+    IReadOnlyList<MobilePickingWorkEntryResponse> Entries, MobilePickingRouteStepResponse? Next,
+    bool HasGaps, bool AllPicked);
 
 public sealed record MobilePickingScanSourceRequest(
     Guid WarehouseId, Guid SkuId, string LocationCode,
@@ -197,7 +194,8 @@ public sealed record MobilePickingScannedSourceResponse(
 }
 
 public sealed record MobilePickingSelectSourceRequest(Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
-    string LocationCode, Guid SkuId, DateOnly? ExpirationDate, decimal? DesiredQuantity = null, Guid? ScannedSkuId = null);
+    string LocationCode, Guid SkuId, DateOnly? ExpirationDate, decimal? DesiredQuantity = null, Guid? ScannedSkuId = null,
+    bool DateGroupSelected = true);
 
 public enum MobilePickingSourceSelectionState { Active, Consumed, Superseded }
 

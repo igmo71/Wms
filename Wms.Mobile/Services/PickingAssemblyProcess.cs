@@ -8,7 +8,9 @@ public sealed class PickingAssemblyProcess(
     private (Guid AssemblyId, MobilePickingClosureCheckRequest Request)? _pendingClosureCheck;
     public MobilePickingStartResponse? LastStartResult { get; private set; }
     public MobilePickingCloseResponse? LastCloseResult { get; private set; }
-    public MobilePickingSourceSelectionResponse? LastSelectionResult { get; private set; }
+    private MobilePickingSourceSelectionResponse? _selection;
+    public MobilePickingScannedSourceResponse? PalletPreview { get; private set; }
+    public MobilePickingEntryResponse? NextEntry { get; private set; }
 
     public Task<MobilePickingAssemblyResponse> CreateAsync(Guid warehouseId, string barcode) =>
         Begin("Создать сборку", warehouseId, async id =>
@@ -56,26 +58,86 @@ public sealed class PickingAssemblyProcess(
             return assemblyId;
         });
 
-    public Task<MobilePickingAssemblyResponse> SelectSourceAsync(Guid assemblyId, Guid warehouseId, long revision,
-        string locationCode, Guid skuId, DateOnly? expirationDate, decimal? quantity) =>
-        Begin("Закрепить количество", warehouseId, async id =>
-        {
-            LastSelectionResult = await client.SelectSourceAsync(assemblyId,
-                new(id, warehouseId, revision, locationCode, skuId, expirationDate, quantity));
-            return assemblyId;
-        });
+    public async Task<MobilePickingEntryResponse> ReadEntryAsync(MobilePickingAssemblyResponse assembly, Guid skuId)
+    {
+        EnsureReady();
+        var entry = await LoadEntryAsync(assembly, skuId);
+        if (_selection is null || _selection.Revision != entry.Revision || _selection.Source.SkuId != skuId)
+            ClearSelection();
+        return entry;
+    }
 
-    public Task<MobilePickingAssemblyResponse> ConfirmPickAsync(
-        Guid assemblyId, Guid warehouseId, long revision,
-        string locationCode, Guid skuId, DateOnly? expirationDate,
-        decimal quantity, Guid selectionId) =>
-        Begin("Подтвердить Отбор", warehouseId, async id =>
+    private async Task<MobilePickingEntryResponse> LoadEntryAsync(MobilePickingAssemblyResponse assembly, Guid? skuId)
+    {
+        var entry = await client.EntryAsync(assembly.Id, assembly.WarehouseId, skuId);
+        if (entry.AssemblyId != assembly.Id || entry.WarehouseId != assembly.WarehouseId
+            || entry.ResponsibleUserId != assembly.ResponsibleUserId
+            || entry.Revision < assembly.Revision || entry.RouteRevision < assembly.RouteRevision
+            || skuId is null && entry.Revision == assembly.Revision
+            || entry.Sku?.SkuId != (skuId ?? entry.Next?.SkuId)
+            || skuId is not null && entry.Next is not null
+            || skuId is null && entry.Next is null && !entry.HasGaps && !entry.AllPicked
+            || entry.Entries.Any(x => x is null || x.SkuId != entry.Sku?.SkuId)
+            || entry.Locations.Any(x => x is null))
+            throw new HttpRequestException("Сервер вернул несогласованную карточку Отбора.");
+        return entry;
+    }
+
+    public async Task<MobilePickingAssemblyResponse> ChooseLocationAsync(MobilePickingAssemblyResponse assembly,
+        MobilePickingEntryResponse entry, string code, MobilePickingAvailabilityResponse? choice = null)
+    {
+        EnsureReady();
+        ClearSelection();
+        var skuId = entry.Sku!.SkuId;
+        var location = choice ?? entry.Locations.FirstOrDefault(x =>
+            string.Equals(x.LocationCode, code, StringComparison.OrdinalIgnoreCase));
+        if (location is { FromReserve: false })
+            return await SelectSourceAsync(assembly, code, skuId, choice?.ExpirationDate, choice is not null);
+
+        // A pallet or an address missing from the snapshot needs a fresh check before a possible hold.
+        var source = await client.ScanSourceAsync(assembly.Id,
+            new(assembly.WarehouseId, skuId, code, ExpirationDate: choice?.ExpirationDate,
+                DateGroupSelected: choice is not null));
+        if (!source.FromReserve || source.PalletHeld)
+            return await SelectSourceAsync(assembly, source.LocationCode, skuId, source.ExpirationDate, true);
+        PalletPreview = source;
+        return assembly;
+    }
+
+    public Task<MobilePickingAssemblyResponse> SelectSourceAsync(MobilePickingAssemblyResponse assembly,
+        string locationCode, Guid skuId, DateOnly? expirationDate = null, bool dateGroupSelected = false,
+        decimal? quantity = null) =>
+        Begin("Закрепить количество", assembly.WarehouseId, async id =>
         {
-            await client.ConfirmPickAsync(assemblyId,
-                new(id, warehouseId, revision, locationCode, skuId,
-                    expirationDate, quantity, selectionId));
-            return assemblyId;
-        });
+            var selected = await client.SelectSourceAsync(assembly.Id,
+                new(id, assembly.WarehouseId, assembly.Revision, locationCode, skuId, expirationDate,
+                    quantity, DateGroupSelected: dateGroupSelected));
+            if (selected.State != MobilePickingSourceSelectionState.Active || selected.Revision != assembly.Revision)
+                throw new MobileApiException(System.Net.HttpStatusCode.Conflict, "picking-selection-changed",
+                    "Рабочий выбор завершён или изменился. Сканируйте ячейку заново.");
+            if (selected.SelectionId == Guid.Empty || selected.Source.SkuId != skuId
+                || !string.Equals(selected.Source.LocationCode, locationCode, StringComparison.OrdinalIgnoreCase)
+                || selected.SelectedQuantity <= 0 || selected.RouteRevision < assembly.RouteRevision
+                || quantity is not null && selected.SelectedQuantity != quantity
+                || dateGroupSelected && selected.Source.ExpirationDate != expirationDate)
+                throw new HttpRequestException("Сервер вернул несогласованный выбор источника.");
+            _selection = selected;
+            return assembly.Id;
+        }, _ => Task.FromResult(assembly with { RouteRevision = _selection!.RouteRevision }));
+
+    public Task<MobilePickingAssemblyResponse> ConfirmPickAsync(MobilePickingAssemblyResponse assembly,
+        decimal quantity, bool followRoute)
+    {
+        var choice = RequireSelection(assembly);
+        var source = choice.Source;
+        return Begin("Подтвердить Отбор", assembly.WarehouseId, async id =>
+        {
+            await client.ConfirmPickAsync(assembly.Id,
+                new(id, assembly.WarehouseId, choice.Revision, source.LocationCode, source.SkuId,
+                    source.ExpirationDate, quantity, choice.SelectionId));
+            return assembly.Id;
+        }, _ => AfterPickAsync(assembly, followRoute));
+    }
 
     public Task<MobilePickingAssemblyResponse> ReducePickAsync(
         Guid assemblyId, Guid warehouseId, Guid entryId, long revision,
@@ -88,18 +150,54 @@ public sealed class PickingAssemblyProcess(
             return assemblyId;
         });
 
-    public Task<MobilePickingAssemblyResponse> ReportShortageAsync(
-        Guid assemblyId, Guid warehouseId, long revision,
-        string locationCode, Guid skuId, DateOnly? expirationDate,
-        decimal expectedQuantity, decimal foundQuantity, Guid selectionId, string? comment) =>
-        Begin("Сообщить о недостаче", warehouseId, async id =>
+    public Task<MobilePickingAssemblyResponse> ReportShortageAsync(MobilePickingAssemblyResponse assembly,
+        decimal foundQuantity, bool followRoute)
+    {
+        var choice = RequireSelection(assembly);
+        var source = choice.Source;
+        return Begin("Сообщить о недостаче", assembly.WarehouseId, async id =>
         {
-            await client.ReportShortageAsync(assemblyId,
-                new(id, warehouseId, revision, locationCode, skuId,
-                    expirationDate, expectedQuantity, foundQuantity, selectionId,
-                    Comment: comment));
-            return assemblyId;
-        });
+            await client.ReportShortageAsync(assembly.Id,
+                new(id, assembly.WarehouseId, choice.Revision, source.LocationCode, source.SkuId,
+                    source.ExpirationDate, source.ExpectedPhysicalQuantity, foundQuantity, choice.SelectionId));
+            return assembly.Id;
+        }, _ => AfterPickAsync(assembly, followRoute));
+    }
+
+    private MobilePickingSourceSelectionResponse RequireSelection(MobilePickingAssemblyResponse assembly)
+    {
+        EnsureReady();
+        if (ActiveSelection is not { } choice || choice.Revision != assembly.Revision)
+            throw new InvalidOperationException("Сканируйте ячейку заново.");
+        return choice;
+    }
+
+    private async Task<MobilePickingAssemblyResponse> AfterPickAsync(MobilePickingAssemblyResponse assembly,
+        bool followRoute)
+    {
+        if (!followRoute)
+        {
+            var updated = await client.GetAsync(assembly.Id, assembly.WarehouseId);
+            if (updated.Id != assembly.Id || updated.WarehouseId != assembly.WarehouseId
+                || updated.Revision <= assembly.Revision || updated.RouteRevision < assembly.RouteRevision)
+                throw new HttpRequestException("После отбора получена устаревшая сборка.");
+            return updated;
+        }
+        try
+        {
+            var entry = await LoadEntryAsync(assembly, null);
+            NextEntry = entry;
+            return assembly with { Revision = entry.Revision, RouteRevision = entry.RouteRevision };
+        }
+        catch (MobileApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.Conflict)
+        {
+            // A transfer or closure can make the route permanently unavailable after a successful pick.
+            var current = await client.GetAsync(assembly.Id, assembly.WarehouseId);
+            if (current.Status == MobilePickingAssemblyStatus.InProgress
+                && current.ResponsibleUserId == assembly.ResponsibleUserId) throw;
+            return current;
+        }
+    }
 
     public async Task<MobilePickingClosureCheckResponse> CheckClosureAsync(Guid assemblyId, Guid warehouseId)
     {
@@ -131,21 +229,27 @@ public sealed class PickingAssemblyProcess(
         });
 
     private Task<MobilePickingAssemblyResponse> Begin(
-        string label, Guid warehouseId, Func<Guid, Task<Guid>> execute)
+        string label, Guid warehouseId, Func<Guid, Task<Guid>> execute,
+        Func<Guid, Task<MobilePickingAssemblyResponse>>? read = null)
     {
         EnsureReady();
         LastStartResult = null;
         LastCloseResult = null;
-        LastSelectionResult = null;
+        ClearSelection();
+        NextEntry = null;
         _pendingClosureCheck = null;
-        return BeginCommandAsync(label, execute, id => client.GetAsync(id, warehouseId));
+        return BeginCommandAsync(label, execute, read ?? (id => client.GetAsync(id, warehouseId)));
     }
 
     public MobilePickingSourceSelectionResponse? ActiveSelection =>
-        !HasPendingAction && LastSelectionResult is { State: MobilePickingSourceSelectionState.Active } active
+        !HasPendingAction && _selection is { State: MobilePickingSourceSelectionState.Active } active
             ? active : null;
 
-    internal void ClearSelection() => LastSelectionResult = null;
+    internal void ClearSelection()
+    {
+        _selection = null;
+        PalletPreview = null;
+    }
 
     internal Task RefreshEntryAsync(MobilePickingAssemblyResponse assembly, Func<Task> update) =>
         UpdateScreenAsync(update, () => client.GetAsync(assembly.Id, assembly.WarehouseId));
