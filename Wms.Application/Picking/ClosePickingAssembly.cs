@@ -72,7 +72,7 @@ public sealed class ClosePickingAssembly(CommandExecutor executor,
                         "Документы 1С изменились после просмотра руководителем. Откройте их заново.");
 
                 var state = await assemblies.LoadWorkAsync(session,
-                    request.PickingAssemblyId, null, token);
+                    request.PickingAssemblyId, null, includeSources: true, token);
                 var assembly = state.Assembly;
                 if (assembly is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");

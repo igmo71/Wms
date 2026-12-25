@@ -46,7 +46,7 @@ public sealed class ChangePickingPlan(CommandExecutor executor,
                 var access = await permission.RequireManagerAsync(request.UserId, token);
                 if (!access.IsSuccess) return access.Error!;
                 var work = await assemblies.LoadWorkAsync(session,
-                    request.PickingAssemblyId, null, token, request.PlanBySku.Keys.ToArray());
+                    request.PickingAssemblyId, null, includeSources: true, token, request.PlanBySku.Keys.ToArray());
                 var assembly = work.Assembly;
                 if (assembly is null)
                     return OperationError.NotFound("Сборка WMS не найдена.");

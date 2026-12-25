@@ -14,7 +14,10 @@ public sealed record PickingCellSku(Guid Id, string? Code, string? Name,
 
 public sealed record PickingWorkState(
     PickingAssembly? Assembly, IReadOnlyList<PickingEntry> Entries,
-    StorageLocation? Location, IReadOnlyList<PickingCellSku> CellSkus);
+    StorageLocation? Location, IReadOnlyList<PickingCellSku> CellSkus)
+{
+    public ShippingOrderQueue PriorityQueue { get; init; } = ShippingOrderQueue.Unknown;
+}
 
 public sealed record PickingSelectionReadState(PickingSourceSelection Selection, PickingAssembly Assembly,
     string? SourceJson);
@@ -75,7 +78,7 @@ public interface IPickingAssemblyStore
     Task<PickingWorkState> ReadWorkAsync(Guid assemblyId, string? locationCode,
         CancellationToken ct);
     Task<PickingWorkState> LoadWorkAsync(ICommandExecutionContext session,
-        Guid assemblyId, string? locationCode, CancellationToken ct,
+        Guid assemblyId, string? locationCode, bool includeSources, CancellationToken ct,
         IReadOnlyCollection<Guid>? additionalSkuIds = null);
     Task<PickingCancellationState> LoadCancellationAsync(
         ICommandExecutionContext session, Guid assemblyId, CancellationToken ct);

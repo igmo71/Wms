@@ -16,7 +16,7 @@ public sealed class PreparePickingClosure(CommandExecutor executor, IPickingAsse
         executor.ExecuteAsync(CommandType, requestId, CommandExecutor.ComputeHash(assemblyId.ToString("N")),
             userId, async (session, token) =>
             {
-                var work = await assemblies.LoadWorkAsync(session, assemblyId, null, token);
+                var work = await assemblies.LoadWorkAsync(session, assemblyId, null, includeSources: false, token);
                 var assembly = work.Assembly;
                 if (assembly is null || assembly.Status != PickingAssemblyStatus.InProgress
                     || assembly.OperationalRevision != expectedRevision)

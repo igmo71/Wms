@@ -1,6 +1,9 @@
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Wms.Application.Authorization;
 using Wms.Application.CommandExecution;
 using Wms.Application.Picking;
@@ -19,6 +22,146 @@ namespace Wms.Tests.Picking;
 [Collection(SqlDatabaseCollection.Name)]
 public sealed class PickingAssemblySafetyTests(SqlDatabase database)
 {
+    [Theory]
+    [InlineData(1, false, ShippingOrderQueue.OwnDelivery)]
+    [InlineData(3, false, ShippingOrderQueue.LiveQueue)]
+    [InlineData(3, true, ShippingOrderQueue.CollectByDate)]
+    public async Task Physical_work_keeps_plan_fact_and_priority_without_loading_source_snapshots(
+        int sourceCount, bool detachUrgent, ShippingOrderQueue expected)
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Picking reads" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
+        var zone = Zone(warehouse.Id, "PK", ZoneType.Storage);
+        var cell = Location(warehouse.Id, zone, 1);
+        var assembly = PickingAssembly(warehouse.Id, Worker);
+        var now = DateTimeOffset.UtcNow;
+        var lease = Guid.NewGuid();
+        ShippingOrderQueue[] queues = [ShippingOrderQueue.OwnDelivery, ShippingOrderQueue.CollectByDate,
+            ShippingOrderQueue.LiveQueue];
+        var sources = queues.Take(sourceCount).Select((queue, i) =>
+            ShippingOrder(Guid.NewGuid(), warehouse.Id, sku.Id, i + 2, queue)).ToArray();
+        for (var i = 0; i < sources.Length; i++)
+            Value(assembly.AttachSource(sources[i].Id, $"{{\"version\":{i + 1}}}",
+                new Dictionary<Guid, decimal> { [sku.Id] = i + 2 }, Worker, now));
+        if (detachUrgent)
+            Success(assembly.DetachSource(sources[^1].Id, Worker, now));
+        Success(assembly.FreezeForStart(Worker, now));
+        Success(assembly.ClaimStart(lease, now, now.AddMinutes(10)));
+        foreach (var link in assembly.ActiveSources)
+            Success(assembly.RecordSourceStartResult(lease, link.ShippingOrderId, now, null));
+        Success(assembly.CompleteStart(now));
+        var entry = Value(PickingEntry.Create(assembly.Id, warehouse.Id, cell.Id, sku.Id, null, 1, Worker, now));
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(sources);
+            seed.AddRange(warehouse, zone, cell, sku, assembly, entry,
+                Balance(warehouse.Id, cell.Id, sku.Id, 10),
+                Value(PickingReservation.Create(entry.Id, assembly.Id, warehouse.Id, cell.Id, sku.Id, null, 1, Worker, now)));
+            await seed.SaveChangesAsync();
+        }
+
+        var sql = new PickingReads();
+        var factory = database.WithInterceptor(sql);
+        var store = new PickingAssemblyStore(factory);
+        var sessions = new CommandExecutionStore(factory);
+        var scan = await store.ReadWorkAsync(assembly.Id, cell.Code, default);
+        CheckWork(scan);
+        Assert.Equal(sku.Id, Assert.Single(scan.CellSkus).Id);
+        Assert.Equal(cell.Id, scan.Location!.Id);
+        Assert.Empty(scan.Assembly!.SourceLinks);
+        await using (var session = await sessions.OpenSessionAsync(default))
+        {
+            var change = Value(await store.LoadStockChangeAsync(session, assembly.Id, cell.Code, sku.Id, default));
+            CheckWork(change.Work);
+            Assert.Empty(change.Work.Assembly!.SourceLinks);
+            var owners = await store.LoadRouteOwnersAsync(session, [assembly.Id], sku.Id, default);
+            Assert.Equal(expected, Assert.Single(owners).PriorityQueue);
+            var demand = await new ReplenishmentStore(factory).LoadDemandAsync(session, warehouse.Id, sku.Id, default);
+            Assert.Equal(expected, Assert.Single(demand).PriorityQueue);
+        }
+        await using (var session = await sessions.OpenSessionAsync(default))
+        {
+            var returned = Value(await store.LoadReturnStockAsync(session, assembly.Id, entry.Id, cell.Code, default));
+            CheckWork(returned.Work);
+        }
+        Assert.Contains(sql.Commands, s => s.Contains("[PickingAssemblyPlanLines]"));
+        Assert.DoesNotContain(sql.Commands, s => s.Contains("[PlanSourceSnapshotJson]") || s.Contains("[CurrentSourceJson]"));
+
+        sql.Commands.Clear();
+        await using (var session = await sessions.OpenSessionAsync(default))
+        {
+            var closing = await store.LoadWorkAsync(session, assembly.Id, null, includeSources: true, ct: default);
+            CheckWork(closing);
+            Assert.Equal(assembly.SourceLinks.OrderBy(x => x.ShippingOrderId).Select(x => x.PlanSourceSnapshotJson),
+                closing.Assembly!.SourceLinks.OrderBy(x => x.ShippingOrderId).Select(x => x.PlanSourceSnapshotJson));
+            Assert.Equal(assembly.ActiveSources.Count, closing.Assembly.ActiveSources.Count);
+        }
+        Assert.Contains(sql.Commands, s => s.Contains("[PlanSourceSnapshotJson]"));
+        Assert.DoesNotContain(sql.Commands, s => s.Contains("[PlanSourceSnapshotJson]") && s.Contains("[PickingAssemblyPlanLines]"));
+
+        void CheckWork(PickingWorkState work)
+        {
+            Assert.Equal(assembly.OperationalRevision, work.Assembly!.OperationalRevision);
+            Assert.Equal(assembly.PlanLines.OrderBy(x => x.ShippingOrderId).Select(x => (x.ShippingOrderId, x.Quantity)),
+                work.Assembly.PlanLines.OrderBy(x => x.ShippingOrderId).Select(x => (x.ShippingOrderId, x.Quantity)));
+            Assert.Equal(entry.Id, Assert.Single(work.Entries).Id);
+        }
+    }
+
+    [Fact]
+    public async Task Full_read_holds_assembly_revision_until_both_collections_are_read()
+    {
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Split read" };
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking SKU" };
+        var (assembly, source) = ActiveAssembly(warehouse.Id, sku.Id, 5);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, sku, assembly, source);
+            await seed.SaveChangesAsync();
+        }
+
+        // Try a competing write from a different connection after the header has been read.
+        var attempted = false;
+        var sql = new PickingReads(async ct =>
+        {
+            await using var writer = database.CreateDbContext();
+            var error = await Assert.ThrowsAsync<SqlException>(() => writer.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE [PickingAssemblies] WITH (NOWAIT) SET [OperationalRevision] = [OperationalRevision] + 1 WHERE [Id] = {assembly.Id}", ct));
+            Assert.Equal(1222, error.Number);
+            attempted = true;
+        });
+        var store = new PickingAssemblyStore(database.WithInterceptor(sql));
+        var read = await store.ReadAssemblyAsync(assembly.Id, default);
+        Assert.True(attempted);
+        Assert.Equal(assembly.OperationalRevision, read!.OperationalRevision);
+        Assert.Equal(source.Id, Assert.Single(read.ActiveSources).ShippingOrderId);
+        Assert.Equal(5m, Assert.Single(read.PlanLines).Quantity);
+
+        await using var after = database.CreateDbContext();
+        var current = await after.PickingAssemblies.Include(x => x.SourceLinks).Include(x => x.PlanLines)
+            .AsSplitQuery().SingleAsync(x => x.Id == assembly.Id);
+        Success(current.ChangePlan(source.Id, new Dictionary<Guid, decimal> { [sku.Id] = 4 }, read.OperationalRevision));
+        await after.SaveChangesAsync();
+        var updated = await new PickingAssemblyStore(database).ReadAssemblyAsync(assembly.Id, default);
+        Assert.True(updated!.OperationalRevision > read.OperationalRevision);
+        Assert.Equal(4m, Assert.Single(updated.PlanLines).Quantity);
+    }
+
+    private sealed class PickingReads(Func<CancellationToken, Task>? afterHeader = null) : DbCommandInterceptor
+    {
+        public List<string> Commands { get; } = [];
+
+        public override async ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Commands.Add(command.CommandText);
+            if (Commands.Count == 2 && afterHeader is not null)
+                await afterHeader(cancellationToken);
+            return result;
+        }
+    }
+
     [Fact]
     public async Task Starting_before_stock_fact_delivery_first_reserves_for_active_assembly()
     {

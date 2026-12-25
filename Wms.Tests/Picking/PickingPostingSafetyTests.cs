@@ -120,6 +120,10 @@ public sealed class PickingPostingSafetyTests(SqlDatabase database)
             Value(balance.Adjust(1, DateTimeOffset.UtcNow));
             await repair.SaveChangesAsync();
         }
+        var retryState = await store.ReadWorkAsync(assembly.Id, null, default);
+        Assert.Equal(request.ExpectedRevision, retryState.Assembly!.OperationalRevision);
+        Assert.Equal(10m, retryState.Assembly.PlanLines.Sum(x => x.Quantity));
+        Assert.Equal(10m, retryState.Entries.Sum(x => x.Quantity));
         var reservedStock = await new StockAvailabilityStore(database).ReadSkuAsync(
             warehouse.Id, sku.Id, CancellationToken.None);
         Assert.Equal(10m, reservedStock.Sum(x => x.ReservedQuantity));

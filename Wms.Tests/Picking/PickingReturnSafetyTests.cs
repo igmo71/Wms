@@ -132,6 +132,11 @@ public sealed class PickingReturnSafetyTests(SqlDatabase database)
         var returnRequest = new ReducePickRequest(Guid.NewGuid(), assembly.Id,
             entryId, afterShortage.OperationalRevision, location.Code,
             2, true, NewWorker);
+        var staleReturn = returnRequest with { RequestId = Guid.NewGuid(), ExpectedRevision = afterTakeOver.OperationalRevision };
+        Error(await reduce.ExecuteAsync(staleReturn), OperationErrorType.Conflict);
+        var unchanged = await assemblyStore.ReadWorkAsync(assembly.Id, location.Code, default);
+        Assert.Equal(afterShortage.OperationalRevision, unchanged.Assembly!.OperationalRevision);
+        Assert.Equal(2m, Assert.Single(unchanged.Entries).Quantity);
         Assert.Equal(entryId, Value(await reduce.ExecuteAsync(returnRequest)));
         Assert.Equal(entryId, Value(await reduce.ExecuteAsync(returnRequest)));
 

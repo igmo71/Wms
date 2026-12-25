@@ -34,7 +34,7 @@ public sealed class ReturnPickingPallet(CommandExecutor executor, IPickingAssemb
                 var access = await permission.RequireOperatorAsync(request.UserId, token);
                 if (!access.IsSuccess) return access.Error!;
                 var state = await assemblies.LoadWorkAsync(session,
-                    request.PickingAssemblyId, code, token);
+                    request.PickingAssemblyId, code, includeSources: false, token);
                 var assembly = state.Assembly;
                 if (assembly is null) return OperationError.NotFound("Сборка WMS не найдена.");
                 var changed = assembly.RecordPhysicalWork(request.UserId,

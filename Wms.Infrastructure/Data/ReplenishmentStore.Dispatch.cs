@@ -34,20 +34,14 @@ public sealed partial class ReplenishmentStore : IReplenishmentDispatchStore
         var trackedIds = db.PickingAssemblies.Local.Where(x => x.WarehouseId == warehouseId)
             .Select(x => x.Id).ToArray();
         await db.PickingAssemblies.Include(x => x.PlanLines)
-            .Include(x => x.SourceLinks).ThenInclude(x => x.ShippingOrder)
             .Where(x => x.WarehouseId == warehouseId && (trackedIds.Contains(x.Id)
                 || x.Status == PickingAssemblyStatus.InProgress
                 && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId))))
-            .AsSplitQuery().LoadAsync(ct);
+            .LoadAsync(ct);
         var owners = db.PickingAssemblies.Local.Where(x => x.WarehouseId == warehouseId
             && x.Status == PickingAssemblyStatus.InProgress
             && x.PlanLines.Any(p => skuIds.Contains(p.StockKeepingUnitId))).ToArray();
-        var ids = owners.Select(x => x.Id).ToArray();
-        await db.PickingEntries.Where(x => ids.Contains(x.PickingAssemblyId)
-            && skuIds.Contains(x.StockKeepingUnitId)).LoadAsync(ct);
-        var entries = db.PickingEntries.Local.Where(x => ids.Contains(x.PickingAssemblyId)
-            && skuIds.Contains(x.StockKeepingUnitId)).ToLookup(x => x.PickingAssemblyId);
-        return owners.Select(x => new PickingWorkState(x, entries[x.Id].ToArray(), null, [])).ToArray();
+        return await PickingAssemblyStore.ReadDemandOwnersAsync(db, owners, skuIds, ct);
     }
 
     public async Task<ReplenishmentTask?> LoadOpenTaskAsync(ICommandExecutionContext context,

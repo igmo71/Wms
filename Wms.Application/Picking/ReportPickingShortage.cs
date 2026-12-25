@@ -115,10 +115,10 @@ public sealed class ReportPickingShortage(CommandExecutor executor,
                 var affected = await assemblies.LoadRouteOwnersAsync(session, quantities.Keys.ToArray(),
                     request.StockKeepingUnitId, token);
                 var reportingWork = newEntry is null ? state : state with { Entries = [.. state.Entries, newEntry] };
-                foreach (var work in PickingDemand.InPriorityOrder(
-                    affected.Select(x => x.Assembly!.Id == assembly.Id ? reportingWork : x)))
+                foreach (var affectedWork in PickingDemand.InPriorityOrder(affected))
                 {
-                    var owner = work.Assembly!;
+                    var owner = affectedWork.Assembly!;
+                    var work = owner.Id == assembly.Id ? reportingWork : affectedWork;
                     var replacement = await routeStock.ReplaceAsync(session, work, stockChange.Locations,
                         request.StockKeepingUnitId, quantities[owner.Id], today, token);
                     if (!replacement.IsSuccess) return replacement.Error!;

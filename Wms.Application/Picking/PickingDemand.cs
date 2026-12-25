@@ -1,7 +1,5 @@
 using Wms.Application.Inventory;
 using Wms.Common;
-using Wms.Domain;
-using Wms.Domain.Enums;
 
 namespace Wms.Application.Picking;
 
@@ -28,11 +26,7 @@ public sealed record PickingDemand(decimal Remaining, decimal Committed, decimal
             route.Value!.Steps.Sum(x => x.Quantity));
     }
 
-    public static int Priority(PickingAssembly assembly) => assembly.ActiveSources
-        .Select(x => ShippingQueuePriority.Rank(x.ShippingOrder?.Queue ?? ShippingOrderQueue.Unknown))
-        .DefaultIfEmpty(ShippingQueuePriority.Rank(ShippingOrderQueue.Unknown)).Min();
-
     public static IOrderedEnumerable<PickingWorkState> InPriorityOrder(IEnumerable<PickingWorkState> work) =>
-        work.OrderBy(x => Priority(x.Assembly!)).ThenBy(x => x.Assembly!.StartedAtUtc)
+        work.OrderBy(x => ShippingQueuePriority.Rank(x.PriorityQueue)).ThenBy(x => x.Assembly!.StartedAtUtc)
             .ThenBy(x => x.Assembly!.Id);
 }

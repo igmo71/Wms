@@ -135,6 +135,12 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
         Error(Assert.Single(results, x => !x.IsSuccess), OperationErrorType.Conflict);
         Assert.Equal(entry, Value(await pick.ExecuteAsync(results[0].IsSuccess ? pickRequest : competitor)));
         Assert.Equal(PickingSourceSelectionState.Consumed, Value(await command.ExecuteAsync(request)).State);
+        var work = await assemblies.ReadWorkAsync(owner.Id, selected.Code, default);
+        var confirmed = Assert.Single(work.Entries, x => x.StockKeepingUnitId == sku.Id);
+        Assert.Equal(entry, confirmed.Id);
+        Assert.Equal(5m, confirmed.Quantity);
+        Assert.Equal(date, confirmed.ExpirationDate);
+        Assert.Empty(work.Assembly!.SourceLinks);
         await using var verify = database.CreateDbContext();
         Assert.Equal(2m, (await verify.PickingRouteReservations.SingleAsync(x =>
             x.PickingAssemblyId == owner.Id && x.StorageLocationId == selected.Id)).Quantity);
