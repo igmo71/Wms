@@ -77,6 +77,27 @@ else
         }
         else
         {
+            <MudGrid Spacing="2" Class="mb-4">
+                <MudItem xs="12" sm="4">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudText Typo="Typo.body2">Всего ячеек</MudText>
+                        <MudText Typo="Typo.h5">@report.TotalCount</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudText Typo="Typo.body2">Занято ячеек</MudText>
+                        <MudText Typo="Typo.h5">@report.OccupiedCount</MudText>
+                    </MudPaper>
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudPaper Class="pa-4" Elevation="1">
+                        <MudText Typo="Typo.body2">Пустых ячеек</MudText>
+                        <MudText Typo="Typo.h5">@report.EmptyCount</MudText>
+                    </MudPaper>
+                </MudItem>
+            </MudGrid>
+
             <MudDataGrid T="CellStockEmptyCell" Items="report.Cells" SortMode="SortMode.Single"
                          Filterable="false" Hover="true" Striped="true" Dense="true" RowsPerPage="25">
                 <Columns>

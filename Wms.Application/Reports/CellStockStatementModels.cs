@@ -57,4 +57,9 @@ public sealed record CellStockStatementResult(
     IReadOnlyList<CellStockStatementRow> Rows,
     IReadOnlyList<CellStockStatementGroup> Groups);
 
-public sealed record EmptyCellsReportResult(bool IsBeforeHistoryStart, IReadOnlyList<CellStockEmptyCell> Cells);
+public sealed record EmptyCellsReportResult(
+    bool IsBeforeHistoryStart, int TotalCount, IReadOnlyList<CellStockEmptyCell> Cells)
+{
+    public int EmptyCount => Cells.Count;
+    public int OccupiedCount => TotalCount - EmptyCount;
+}

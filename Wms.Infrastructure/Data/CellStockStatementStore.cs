@@ -71,10 +71,12 @@ public sealed class CellStockStatementStore(
         ReadAsync(filter.WarehouseId, filter.LocationId, filter.ZoneTypes, toExclusiveUtc, async scope =>
         {
             if (scope.HistoryStartUtc is { } start && toExclusiveUtc <= start)
-                return new EmptyCellsReportResult(true, []);
+                return new EmptyCellsReportResult(true, 0, []);
 
-            var cells = await QueryEmptyCellsAsync(scope.Cells, scope.Turnovers, ct);
-            return new EmptyCellsReportResult(false, cells);
+            var activeCells = scope.Cells.Where(x => !x.DeletionMark && !x.Zone!.DeletionMark);
+            var totalCount = await activeCells.CountAsync(ct);
+            var cells = await QueryEmptyCellsAsync(activeCells, scope.Turnovers, ct);
+            return new EmptyCellsReportResult(false, totalCount, cells);
         }, ct);
 
     private async Task<OperationResult<T>> ReadAsync<T>(
@@ -209,9 +211,8 @@ public sealed class CellStockStatementStore(
     }
 
     private static Task<CellStockEmptyCell[]> QueryEmptyCellsAsync(
-        IQueryable<StorageLocation> cells, IQueryable<InventoryTurnover> turnovers, CancellationToken ct)
+        IQueryable<StorageLocation> activeCells, IQueryable<InventoryTurnover> turnovers, CancellationToken ct)
     {
-        var activeCells = cells.Where(x => !x.DeletionMark && !x.Zone!.DeletionMark);
         var occupied = turnovers.Where(x => activeCells.Select(cell => cell.Id).Contains(x.StorageLocationId))
             .GroupBy(x => new { x.StorageLocationId, x.StockKeepingUnitId, x.ExpirationDate })
             .Where(group => group.Sum(x => x.QuantityDelta) != 0m)
