@@ -42,8 +42,17 @@
                         <div @key="sku.Id" style="@ResultRowStyle">
                             <MudButton FullWidth="true" Class="justify-start" Style="height: 100%;"
                                        Disabled="@_selected.Any(x => x.Id == sku.Id)" OnClick="@(() => AddSku(sku))">
-                                <span style="min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;"
-                                      title="@Label(sku)">@Label(sku)</span>
+                                <div style="width: 100%; min-width: 0; text-align: left;" title="@Label(sku)">
+                                    <div style="overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">
+                                        @(sku.Name ?? sku.Code ?? sku.Id.ToString())
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(sku.Code) || !string.IsNullOrWhiteSpace(sku.ArticleNumber))
+                                    {
+                                        <MudText Typo="Typo.caption" Style="display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;">
+                                            @SkuDetails(sku)
+                                        </MudText>
+                                    }
+                                </div>
                             </MudButton>
                         </div>
                     </ChildContent>
@@ -71,7 +80,7 @@
     [Parameter] public string? UserId { get; set; }
     [Parameter, EditorRequired] public IReadOnlyList<CellStockSku> InitialSelection { get; set; } = [];
 
-    private const int ResultHeight = 36;
+    private const int ResultHeight = 52;
     private const int BlockSize = 96;
     private const int PrefetchDistance = 32;
     private const int MaxCachedBlocks = 6;
@@ -105,6 +114,13 @@
     internal static string Label(CellStockSku sku) =>
         string.Join(" · ", new[] { sku.Name ?? sku.Code ?? sku.Id.ToString(), sku.Name is null ? null : sku.Code,
             sku.ArticleNumber }.Where(x => !string.IsNullOrWhiteSpace(x)));
+
+    private static string SkuDetails(CellStockSku sku) =>
+        string.Join(" · ", new[]
+        {
+            string.IsNullOrWhiteSpace(sku.Code) ? null : $"Код: {sku.Code}",
+            string.IsNullOrWhiteSpace(sku.ArticleNumber) ? null : $"Артикул: {sku.ArticleNumber}"
+        }.Where(x => x is not null));
 
     private async Task ChangeTextAsync(string? value)
     {

@@ -21,7 +21,10 @@ public sealed record OpeningStockSku(
 public sealed record OpeningStockImportState(
     bool WarehouseExists, bool WarehouseDeleted, OpeningStockExistingImport? Import,
     IReadOnlyList<OpeningStockLocation> Locations, IReadOnlyList<OpeningStockSku> Skus,
-    bool HasOperationalStock, bool HasOperationalWork);
+    bool HasOperationalStock, bool HasOperationalWork)
+{
+    public IReadOnlyDictionary<Guid, string?> SkuCodes { get; init; } = new Dictionary<Guid, string?>();
+}
 
 public interface IOpeningStockStateStore
 {
@@ -75,6 +78,8 @@ public sealed record OpeningStockPlan(
     OpeningStockCounts Counts)
 {
     public bool CanConfirm => Counts.BlockingIssues == 0;
+
+    public IReadOnlyDictionary<Guid, string?> SkuCodes { get; init; } = new Dictionary<Guid, string?>();
 
     public OpeningStockPreview Page(int page = 1, int pageSize = 100) =>
         new(WarehouseId, SourceSha256, Signature, DeclaredSnapshotAt, CanConfirm,
@@ -308,7 +313,8 @@ public static class OpeningStockPlanBuilder
         var signature = Sign(warehouseId, sourceSha256, declaredSnapshotAt,
             state, decisions, counts);
         return new OpeningStockPlan(warehouseId, sourceSha256, signature,
-            declaredSnapshotAt, decisions, totals, excludedTotals, orderedIssues, counts);
+            declaredSnapshotAt, decisions, totals, excludedTotals, orderedIssues, counts)
+        { SkuCodes = state.SkuCodes };
     }
 
     private static bool HasStockPayload(OpeningExportRow row) =>

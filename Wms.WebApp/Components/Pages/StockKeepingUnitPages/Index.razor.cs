@@ -33,6 +33,7 @@ public partial class Index
     private string? _trackingMessage;
     private Guid? _historySkuId;
     private string? _historySkuName;
+    private string? _historySkuCode;
     private IReadOnlyList<ExpirationTrackingChange> _trackingHistory = [];
 
     private async Task ChangeTrackingAsync(StockKeepingUnit sku, bool enabled)
@@ -98,6 +99,7 @@ public partial class Index
     {
         _historySkuId = sku.Id;
         _historySkuName = sku.Name ?? sku.Code ?? sku.Id.ToString();
+        _historySkuCode = sku.Code;
         _trackingHistory = [];
         try
         {

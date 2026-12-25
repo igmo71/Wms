@@ -157,6 +157,7 @@
                 <MudTable T="SourcePlanRow" Items="SelectedPlan" Dense="true" Elevation="0" RowsPerPage="15">
                     <HeaderContent>
                         <MudTh>SKU</MudTh>
+                        <MudTh>Код SKU</MudTh>
                         <MudTh>План</MudTh>
                     </HeaderContent>
                     <RowTemplate>
@@ -164,9 +165,10 @@
                             @if (SelectedWarehouseId is Guid warehouseId)
                             {
                                 <SkuInfoButton WarehouseId="warehouseId" SkuId="context.SkuId"
-                                               SkuName="@SkuName(context.SkuId)" />
+                                               SkuName="@SkuName(context.SkuId)" SkuCode="@SkuCode(context.SkuId)" />
                             }
                         </MudTd>
+                        <MudTd DataLabel="Код SKU">@(SkuCode(context.SkuId) ?? "—")</MudTd>
                         <MudTd DataLabel="План">@(context.Quantity?.ToString("0.###") ?? "Неизвестно")</MudTd>
                     </RowTemplate>
                     <PagerContent><MudTablePager /></PagerContent>
@@ -213,6 +215,7 @@
                             <MudTh></MudTh>
                             <MudTh>№</MudTh>
                             <MudTh>SKU</MudTh>
+                            <MudTh>Код SKU</MudTh>
                             <MudTh>Количество 1С</MudTh>
                         </HeaderContent>
                         <RowTemplate>
@@ -221,7 +224,7 @@
                                     && context.StockKeepingUnitId is Guid skuId)
                                 {
                                     <SkuInfoButton WarehouseId="warehouseId" SkuId="skuId"
-                                                   SkuName="@SourceSkuName(source, context)" />
+                                                   SkuName="@SourceSkuName(source, context)" SkuCode="@(source.SkuCodes.GetValueOrDefault(skuId))" />
                                 }
                             </MudTd>
                             <MudTd DataLabel="№">@context.LineNumber</MudTd>
@@ -232,6 +235,7 @@
                                     <MudText Typo="Typo.caption" Color="Color.Error">@context.Error</MudText>
                                 }
                             </MudTd>
+                            <MudTd DataLabel="Код SKU">@((context.StockKeepingUnitId is Guid id ? source.SkuCodes.GetValueOrDefault(id) : null) ?? "—")</MudTd>
                             <MudTd DataLabel="Количество 1С">
                                 @(context.Quantity?.ToString("0.###") ?? "Неизвестно")
                                 @if (context.Quantity is null && context.RawQuantity is not null)

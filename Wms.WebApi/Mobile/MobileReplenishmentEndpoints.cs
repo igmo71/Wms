@@ -137,8 +137,8 @@ internal static class MobileReplenishmentEndpoints
                     { DestinationName = transfer.DestinationName }).ToArray())
                 { SourceName = cycle.SourceName }).ToArray(),
             detail.ActiveSourceStock.Select(x => new MobileReplenishmentSourceStockResponse(
-                x.SkuId, x.SkuName, x.ExpirationDate, x.AvailableQuantity)).ToArray())
-        { RecommendedSourceName = detail.RecommendedSourceName,
+                x.SkuId, x.SkuName, x.ExpirationDate, x.AvailableQuantity) { SkuCode = x.SkuCode }).ToArray())
+        { SkuCode = detail.SkuCode, RecommendedSourceName = detail.RecommendedSourceName,
             RecommendedDestinationName = detail.RecommendedDestinationName });
     }
 

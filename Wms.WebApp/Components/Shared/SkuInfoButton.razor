@@ -13,6 +13,7 @@
     [Parameter, EditorRequired] public Guid WarehouseId { get; set; }
     [Parameter, EditorRequired] public Guid SkuId { get; set; }
     [Parameter] public string? SkuName { get; set; }
+    [Parameter] public string? SkuCode { get; set; }
     [Parameter] public string? Unit { get; set; }
 
     private async Task OpenAsync()
@@ -22,6 +23,7 @@
             { x => x.WarehouseId, WarehouseId },
             { x => x.SkuId, SkuId },
             { x => x.SkuName, SkuName },
+            { x => x.SkuCode, SkuCode },
             { x => x.Unit, Unit }
         };
         await DialogService.ShowAsync<SkuLocationsDialog>("Остатки SKU", parameters,

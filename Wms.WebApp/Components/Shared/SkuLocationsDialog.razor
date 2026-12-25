@@ -9,6 +9,10 @@
     <DialogContent>
         <MudStack Spacing="2">
             <MudText Typo="Typo.h6">@(SkuName ?? "SKU") — остатки по ячейкам</MudText>
+            @if (!string.IsNullOrWhiteSpace(SkuCode))
+            {
+                <MudText Typo="Typo.caption">Код: @SkuCode</MudText>
+            }
             <MudText Typo="Typo.caption">@(string.IsNullOrWhiteSpace(Unit) ? "Ед. изм. неизвестна" : $"Ед. изм.: {Unit}")</MudText>
             @if (_error is not null) { <MudAlert Severity="Severity.Error">@_error</MudAlert> }
             @if (_loading) { <MudProgressLinear Indeterminate="true" /> }
@@ -35,6 +39,7 @@
     [Parameter, EditorRequired] public Guid WarehouseId { get; set; }
     [Parameter, EditorRequired] public Guid SkuId { get; set; }
     [Parameter] public string? SkuName { get; set; }
+    [Parameter] public string? SkuCode { get; set; }
     [Parameter] public string? Unit { get; set; }
 
     private IReadOnlyList<StockAvailability> _rows = [];

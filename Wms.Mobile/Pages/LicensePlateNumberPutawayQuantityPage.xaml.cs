@@ -67,6 +67,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
         OnPropertyChanged(nameof(EmptyWithSkuHistoryRecommendations));
         OnPropertyChanged(nameof(History));
         SelectedSkuLabel.Text = _item is null ? "SKU не выбран" : _item.SkuName ?? _item.SkuId.ToString();
+        SelectedSkuCodeLabel.Code = _item?.SkuCode;
         InfoButton.IsVisible = _item is not null;
         StatusLabel.Text = _details.Status switch
         {
@@ -93,7 +94,7 @@ public partial class LicensePlateNumberPutawayQuantityPage : ContentPage
     {
         if (_busy || _pending is not null || _refreshRequired || _details is null || _item is null) return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_details.WarehouseId, _item.SkuId, SelectedSkuLabel.Text,
+        page.Show(_details.WarehouseId, _item.SkuId, SelectedSkuLabel.Text, _item.SkuCode,
             _item.UnitOfMeasure);
         await Navigation.PushAsync(page);
     }

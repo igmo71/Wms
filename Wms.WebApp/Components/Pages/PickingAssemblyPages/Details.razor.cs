@@ -60,7 +60,7 @@ public partial class Details
     private string? _message;
     private bool _busy;
 
-    private sealed record SourceComparisonRow(Guid SkuId, string Name, decimal Plan,
+    private sealed record SourceComparisonRow(Guid SkuId, string Name, string? SkuCode, decimal Plan,
         decimal? Current, decimal? Allocated, bool RequiresAllocation,
         IReadOnlyList<PickingSourceLineView> CurrentLines);
 
@@ -488,6 +488,7 @@ public partial class Details
                 return new SourceComparisonRow(
                     id,
                     row?.SkuName ?? firstLine?.SkuName ?? row?.SkuCode ?? firstLine?.SkuCode ?? SkuName(id),
+                    row?.SkuCode ?? firstLine?.SkuCode ?? _work?.Skus.FirstOrDefault(x => x.SkuId == id)?.Code,
                     row?.Quantity ?? 0,
                     source.CurrentSourceJson is null ? null : lines.Sum(x => x.Quantity),
                     allocated.TryGetValue(id, out var quantity) ? quantity

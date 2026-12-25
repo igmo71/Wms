@@ -198,19 +198,26 @@ public sealed class OpeningImportStore(IDbContextFactory<ApplicationDbContext> c
                 x.ActiveLock != null, x.AllowsMultipleSkus, x.OperationalRevision))
             .ToArrayAsync(ct);
         var skus = new List<OpeningStockSku>();
+        var skuCodes = new Dictionary<Guid, string?>();
         foreach (var batch in skuIds.Distinct().Chunk(500))
         {
-            skus.AddRange(await db.StockKeepingUnits.AsNoTracking()
+            var catalog = await db.StockKeepingUnits.AsNoTracking()
                 .Where(x => batch.Contains(x.Id))
-                .Select(x => new OpeningStockSku(
-                    x.Id, x.Name ?? x.Code ?? string.Empty,
-                    x.BaseUnitOfMeasure == null ? null : x.BaseUnitOfMeasure.Name,
-                    x.BaseUnitOfMeasure == null ? null : x.BaseUnitOfMeasure.Description,
-                    x.BaseUnitOfMeasure == null ? null : x.BaseUnitOfMeasure.Abbreviation,
-                    x.DeletionMark,
-                    x.BaseUnitOfMeasure == null || x.BaseUnitOfMeasure.DeletionMark,
-                    x.TracksExpirationDate))
-                .ToArrayAsync(ct));
+                .Select(x => new
+                {
+                    x.Code,
+                    Sku = new OpeningStockSku(
+                        x.Id, x.Name ?? x.Code ?? string.Empty,
+                        x.BaseUnitOfMeasure == null ? null : x.BaseUnitOfMeasure.Name,
+                        x.BaseUnitOfMeasure == null ? null : x.BaseUnitOfMeasure.Description,
+                        x.BaseUnitOfMeasure == null ? null : x.BaseUnitOfMeasure.Abbreviation,
+                        x.DeletionMark,
+                        x.BaseUnitOfMeasure == null || x.BaseUnitOfMeasure.DeletionMark,
+                        x.TracksExpirationDate)
+                }).ToArrayAsync(ct);
+            skus.AddRange(catalog.Select(x => x.Sku));
+            foreach (var item in catalog)
+                skuCodes.Add(item.Sku.Id, item.Code);
         }
         var hasStock = await db.InventoryBalances.AsNoTracking()
                 .AnyAsync(x => x.WarehouseId == warehouseId, ct)
@@ -228,7 +235,7 @@ public sealed class OpeningImportStore(IDbContextFactory<ApplicationDbContext> c
                 .AnyAsync(x => x.WarehouseId == warehouseId, ct);
         return new OpeningStockImportState(
             warehouse is not null, warehouse?.DeletionMark ?? false,
-            import, locations, skus, hasStock, hasWork);
+            import, locations, skus, hasStock, hasWork) { SkuCodes = skuCodes };
     }
 
     private static async Task<OpeningTopologyImportState> LoadStateAsync(

@@ -150,6 +150,7 @@ public partial class PickingRoutePage : ContentPage
                 step?.Quantity, detail)
             {
                 FactMatches = factMatches,
+                SkuCode = sku?.Code,
                 FactDescription = factMatches ? $"Факт {fact}, совпадает с планом" : $"Факт {fact}",
                 Address = string.IsNullOrWhiteSpace(locationName) ? step?.LocationCode : locationName,
                 HasExpiredStock = step?.CellAvailability?.HasExpiredStock == true,
@@ -376,6 +377,7 @@ public sealed record PickingRouteRow(Guid SkuId, string? LocationCode,
     public string StepQuantity => Quantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
     public string? Address { get; init; } = LocationCode;
     public bool FactMatches { get; init; }
+    public string? SkuCode { get; init; }
     public string FactDescription { get; init; } = FactText;
     public Color FactColor => DocumentStatusSymbols.ColorFor(
         FactMatches ? DocumentStatusTone.Success : DocumentStatusTone.Neutral);

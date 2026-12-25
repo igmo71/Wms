@@ -4,6 +4,10 @@
     <DialogContent>
         <MudStack Spacing="2">
             <MudText Typo="Typo.h6">Недостача: <span class="sku-name">@(Shortage.SkuName ?? Shortage.SkuId.ToString())</span></MudText>
+            @if (!string.IsNullOrWhiteSpace(Shortage.SkuCode))
+            {
+                <MudText Typo="Typo.caption">Код: @Shortage.SkuCode</MudText>
+            }
             <MudText>Ячейка: @Shortage.LocationCode · Срок: @(Shortage.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudText>
             <MudText>Ожидалось: @Shortage.ExpectedQuantity.ToString("0.###") · Найдено при сообщении: @Shortage.FoundQuantity.ToString("0.###")</MudText>
             <MudText>Сейчас удержано фактом этой сборки в группе: @Shortage.HeldFactQuantity.ToString("0.###")</MudText>

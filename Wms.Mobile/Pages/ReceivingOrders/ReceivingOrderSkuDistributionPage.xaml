@@ -16,7 +16,7 @@
                         Clicked="OnInfoClicked"
                         SemanticProperties.Description="Остатки SKU по ячейкам" />
             </Grid>
-            <Label x:Name="SkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
+            <local:SkuCodeText x:Name="SkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
             <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" ColumnSpacing="6">
                 <Label FontSize="12" Text="План:" />
                 <Label x:Name="PlanLabel" Grid.Column="1" FontAttributes="Bold" FontSize="12" />

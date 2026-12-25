@@ -10,7 +10,7 @@
         @if (detail.Summary is { } selected)
         {
             <MudText Typo="Typo.h6">@(selected.SkuName ?? selected.SkuId.ToString())</MudText>
-            <MudText Typo="Typo.body2">Код @(selected.SkuCode ?? "—") · @(selected.Unit ?? "—")</MudText>
+            <MudText Typo="Typo.body2">Код: @(selected.SkuCode ?? "—") · @(selected.Unit ?? "—")</MudText>
         }
     </MudStack>
 
@@ -51,12 +51,12 @@ else if (Summary is { } result)
 {
     <MudTable T="InventoryCountDiscrepancyRow" Items="result.Rows" Dense="true" Hover="true" Striped="true">
         <HeaderContent>
-            <MudTh>Товар</MudTh><MudTh>Код</MudTh><MudTh>Ед.</MudTh><MudTh>Недостача</MudTh>
+            <MudTh>Товар</MudTh><MudTh>Код SKU</MudTh><MudTh>Ед.</MudTh><MudTh>Недостача</MudTh>
             <MudTh>Излишек</MudTh><MudTh>Итог</MudTh><MudTh>Ячеек с расхождениями</MudTh>
         </HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="Товар"><MudLink Href="@SkuHref(context.SkuId)">@(context.SkuName ?? context.SkuId.ToString())</MudLink></MudTd>
-            <MudTd DataLabel="Код">@(context.SkuCode ?? "—")</MudTd>
+            <MudTd DataLabel="Код SKU">@(context.SkuCode ?? "—")</MudTd>
             <MudTd DataLabel="Ед.">@(context.Unit ?? "—")</MudTd>
             <MudTd DataLabel="Недостача"><MudText Color="@(context.ShortageQuantity > 0 ? Color.Error : Color.Default)">@Quantity(context.ShortageQuantity)</MudText></MudTd>
             <MudTd DataLabel="Излишек"><MudText Color="@(context.SurplusQuantity > 0 ? Color.Success : Color.Default)">@Quantity(context.SurplusQuantity)</MudText></MudTd>

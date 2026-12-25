@@ -140,7 +140,7 @@ public partial class PickingEntryPage : ContentPage
         if (_busy || _assembly is null || _skuId == Guid.Empty || _process.HasPendingCommand)
             return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_assembly.WarehouseId, _skuId, SkuLabel.Text,
+        page.Show(_assembly.WarehouseId, _skuId, SkuLabel.Text, SkuCodeLabel.Code,
             _work?.Skus.FirstOrDefault(x => x.SkuId == _skuId)?.Unit, fromPicking: true);
         await Navigation.PushAsync(page);
     }
@@ -150,6 +150,7 @@ public partial class PickingEntryPage : ContentPage
         if (_assembly is null) return;
         var sku = _work?.Skus.FirstOrDefault(x => x.SkuId == _skuId);
         SkuLabel.Text = sku?.Name ?? sku?.Code ?? _skuId.ToString();
+        SkuCodeLabel.Code = sku?.Code;
         var unit = sku?.Unit ?? "—";
         PlanLabel.Text = sku is null ? $"— {unit}" : $"{sku.PlannedQuantity:0.###} {unit}";
         FactLabel.Text = sku is null ? "—" : $"{sku.ConfirmedQuantity:0.###}";

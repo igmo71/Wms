@@ -24,18 +24,18 @@
     }
     <MudTable T="ReceivingWorkItemView" Items="items" Dense="true" Hover="true" Elevation="0"
               RowStyleFunc="PlanRowStyle">
-        <HeaderContent><MudTh>SKU</MudTh><MudTh>Код</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh><MudTh>Расхождение</MudTh></HeaderContent>
+        <HeaderContent><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>План</MudTh><MudTh>Факт</MudTh><MudTh>Расхождение</MudTh></HeaderContent>
         <RowTemplate>
             <MudTd DataLabel="SKU">
                 <span class="sku-name">@(context.SkuName ?? context.SkuId.ToString())</span>
                 <SkuInfoButton WarehouseId="Order.WarehouseId" SkuId="context.SkuId"
-                               SkuName="context.SkuName" Unit="context.UnitOfMeasure" />
+                               SkuName="@context.SkuName" SkuCode="@context.SkuCode" Unit="@context.UnitOfMeasure" />
                 @if (!context.IsCurrent)
                 {
                     <MudText Typo="Typo.caption">Есть открытый LPN</MudText>
                 }
             </MudTd>
-            <MudTd DataLabel="Код">@context.SkuCode</MudTd>
+            <MudTd DataLabel="Код SKU">@context.SkuCode</MudTd>
             <MudTd DataLabel="План">@Format(context.PlanQuantity) @context.UnitOfMeasure</MudTd>
             <MudTd DataLabel="Факт">@(context.FactQuantity is null ? "Не проверено" : Format(context.FactQuantity) + " " + context.UnitOfMeasure)</MudTd>
             <MudTd DataLabel="Расхождение">

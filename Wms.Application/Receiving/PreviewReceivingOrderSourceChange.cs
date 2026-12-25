@@ -14,7 +14,10 @@ public sealed record PreviewReceivingOrderSourceChangeRequest(
 public sealed record ReceivingSourceCompositionPlanChange(
     Guid SkuId, string? SkuName, bool BeforePresent, decimal? BeforePlan,
     bool AfterPresent, decimal? AfterPlan, decimal? FactQuantity,
-    decimal? ProjectedExcess);
+    decimal? ProjectedExcess)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record ReceivingSourceCompositionPreview(
     Guid OrderId, string OrderNumber, ReceivingSourceChangeKind Kind,
@@ -148,7 +151,8 @@ public sealed class PreviewReceivingOrderSourceChange(
         var changes = changed.Select(change => new ReceivingSourceCompositionPlanChange(
             change.SkuId, referenceNames.Skus.GetValueOrDefault(change.SkuId),
             change.BeforePresent, change.BeforePlan, change.AfterPresent, change.AfterPlan,
-            change.Fact, change.ProjectedExcess))
+            change.Fact, change.ProjectedExcess)
+            { SkuCode = referenceNames.SkuCodes.GetValueOrDefault(change.SkuId) })
             .OrderBy(change => change.SkuName ?? change.SkuId.ToString(),
                 StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(change => change.SkuId)

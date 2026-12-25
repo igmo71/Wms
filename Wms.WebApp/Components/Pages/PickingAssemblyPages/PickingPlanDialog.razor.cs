@@ -16,6 +16,7 @@ public partial class PickingPlanDialog
     {
         public Guid SkuId { get; init; }
         public string Name { get; init; } = "";
+        public string? SkuCode { get; init; }
         public decimal SourceQuantity { get; init; }
         public decimal Quantity { get; set; }
         public bool Included { get; set; }
@@ -31,13 +32,14 @@ public partial class PickingPlanDialog
     {
         var sourceView = Assembly.Sources.Single(x => x.SourceRefKey == Source.ShippingOrderId);
         var names = Assembly.PlanLines.Where(x => x.SourceRefKey == Source.ShippingOrderId)
-            .ToDictionary(x => x.SkuId, x => x.SkuName ?? x.SkuCode ?? x.SkuId.ToString());
+            .ToDictionary(x => x.SkuId, x => (Name: x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(), Code: x.SkuCode));
         foreach (var line in sourceView.CurrentLines)
-            names[line.SkuId] = line.SkuName ?? line.SkuCode ?? line.SkuId.ToString();
+            names[line.SkuId] = (line.SkuName ?? line.SkuCode ?? line.SkuId.ToString(), line.SkuCode);
         _rows = Source.PlanBySku.Keys.Union(Source.CurrentBySku?.Keys ?? Array.Empty<Guid>())
             .Select(id => new PlanRow
             {
-                SkuId = id, Name = names.GetValueOrDefault(id, id.ToString()),
+                SkuId = id, Name = names.GetValueOrDefault(id).Name ?? id.ToString(),
+                SkuCode = names.GetValueOrDefault(id).Code,
                 SourceQuantity = Source.CurrentBySku?.GetValueOrDefault(id) ?? 0,
                 Quantity = Source.PlanBySku.GetValueOrDefault(id),
                 Included = Source.PlanBySku.ContainsKey(id)

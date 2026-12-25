@@ -60,7 +60,16 @@
             <MudItem xs="12" sm="6" md="3">
                 <MudAutocomplete T="CellStockSku" Label="Товар, код или штрихкод" @bind-Value="_sku"
                                  @bind-Value:after="ClearReport" SearchFunc="SearchSkusAsync"
-                                 ToStringFunc="SkuLabel" Clearable="true" Disabled="@_loading" />
+                                 ToStringFunc="SkuLabel" Clearable="true" Disabled="@_loading"
+                                 HelperText="@SelectedSkuCode">
+                    <ItemTemplate>
+                        <MudText>@SkuLabel(context)</MudText>
+                        @if (!string.IsNullOrWhiteSpace(context.Code))
+                        {
+                            <MudText Typo="Typo.caption">Код: @context.Code</MudText>
+                        }
+                    </ItemTemplate>
+                </MudAutocomplete>
             </MudItem>
         }
         @if (_view == InventoryCountReportView.History)

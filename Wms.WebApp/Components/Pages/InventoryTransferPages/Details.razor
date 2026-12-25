@@ -22,12 +22,13 @@ else
         </MudStack>
         <MudText>@details.Transfer.Warehouse?.Name · @details.OperatorName · @details.Transfer.CreatedAtUtc.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</MudText>
         <MudTable T="InventoryMovement" Items="details.Movements" Dense="true" Hover="true" Striped="true">
-            <HeaderContent><MudTh>№</MudTh><MudTh>Из ячейки</MudTh><MudTh>В ячейку</MudTh><MudTh>SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Ед. изм.</MudTh><MudTh>Вес</MudTh></HeaderContent>
+            <HeaderContent><MudTh>№</MudTh><MudTh>Из ячейки</MudTh><MudTh>В ячейку</MudTh><MudTh>SKU</MudTh><MudTh>Код SKU</MudTh><MudTh>Срок</MudTh><MudTh>Количество</MudTh><MudTh>Ед. изм.</MudTh><MudTh>Вес</MudTh></HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="№">@context.RecorderLineNumber</MudTd>
                 <MudTd DataLabel="Из ячейки">@StorageLocationDisplay.FormatOrDash(context.SourceStorageLocation)</MudTd>
                 <MudTd DataLabel="В ячейку">@StorageLocationDisplay.FormatOrDash(context.DestinationStorageLocation)</MudTd>
                 <MudTd DataLabel="SKU">@context.StockKeepingUnit?.Name</MudTd>
+                <MudTd DataLabel="Код SKU">@(context.StockKeepingUnit?.Code ?? "—")</MudTd>
                 <MudTd DataLabel="Срок">@(context.ExpirationDate?.ToString("dd.MM.yyyy") ?? "Не указан")</MudTd>
                 <MudTd DataLabel="Количество">@context.Quantity.ToString("0.###")</MudTd>
                 <MudTd DataLabel="Ед. изм.">@(context.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</MudTd>

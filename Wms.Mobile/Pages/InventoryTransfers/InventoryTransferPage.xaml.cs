@@ -138,7 +138,7 @@ public partial class InventoryTransferPage : ContentPage
             var groups = sku.Select(group => new InventoryTransferQuantityRow(group,
                 Format(group.AvailableQuantity))).ToArray();
             _rows.AddRange(groups);
-            cards.Add(new(first.SkuName, first.BaseUnit ?? "Ед. изм. не указана", groups));
+            cards.Add(new(first.SkuName, first.SkuCode, first.BaseUnit ?? "Ед. изм. не указана", groups));
         }
         BindableLayout.SetItemsSource(StockCards, cards);
 
@@ -333,7 +333,7 @@ public partial class InventoryTransferPage : ContentPage
     private static string Format(decimal quantity) => quantity.ToString("0.###", CultureInfo.CurrentCulture);
 }
 
-public sealed record InventoryTransferSkuCard(string SkuName, string Unit,
+public sealed record InventoryTransferSkuCard(string SkuName, string? SkuCode, string Unit,
     IReadOnlyList<InventoryTransferQuantityRow> Groups);
 
 public sealed class InventoryTransferQuantityRow(MobileInventoryTransferStockGroup group, string quantityText)

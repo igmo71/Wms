@@ -192,7 +192,7 @@ public partial class PickingSkuPage : ContentPage
         {
             var sku = row.Sku;
             var stock = _replenishmentList?.StockBySku.GetValueOrDefault(sku.SkuId);
-            return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(),
+            return new PickingSkuPlanRow(sku.SkuId, sku.Name ?? sku.Code ?? sku.SkuId.ToString(), sku.Code,
                 sku.PlannedQuantity, sku.ConfirmedQuantity, sku.Unit)
             {
                 HasRecordedFact = entriesBySku?.Contains(sku.SkuId) == true,
@@ -211,7 +211,7 @@ public partial class PickingSkuPage : ContentPage
         }).ToList()
             ?? (shortagesOnly || IsClosed ? [] : assembly.PlanLines.GroupBy(x => x.SkuId)
                 .Select(group => new PickingSkuPlanRow(group.Key,
-                    group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(),
+                    group.First().SkuName ?? group.First().SkuCode ?? group.Key.ToString(), group.First().SkuCode,
                     group.Sum(x => x.Quantity), 0, null))
                 .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ThenBy(x => x.SkuId).ToList());
@@ -220,7 +220,7 @@ public partial class PickingSkuPage : ContentPage
             var workSkuIds = work.Skus.Select(x => x.SkuId).ToHashSet();
             rows.AddRange(replenishments.ReplenishmentBySku
                 .Where(x => x.Value.CoveredTask is not null && !workSkuIds.Contains(x.Key))
-                .Select(x => new PickingSkuPlanRow(x.Key, x.Value.SkuName ?? x.Value.SkuCode ?? x.Key.ToString(),
+                .Select(x => new PickingSkuPlanRow(x.Key, x.Value.SkuName ?? x.Value.SkuCode ?? x.Key.ToString(), x.Value.SkuCode,
                     0, 0, x.Value.Unit)
                 {
                     CanViewStock = !IsClosed,
@@ -255,7 +255,7 @@ public partial class PickingSkuPage : ContentPage
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
         if (row is null) return;
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_assembly.WarehouseId, skuId, row.Name, row.Unit, fromPicking: true);
+        page.Show(_assembly.WarehouseId, skuId, row.Name, row.SkuCode, row.Unit, fromPicking: true);
         await Navigation.PushAsync(page);
     }
 
@@ -453,7 +453,7 @@ public partial class PickingSkuPage : ContentPage
     }
 }
 
-public sealed record PickingSkuPlanRow(Guid SkuId, string Name,
+public sealed record PickingSkuPlanRow(Guid SkuId, string Name, string? SkuCode,
     decimal PlannedQuantity, decimal ConfirmedQuantity, string? Unit)
 {
     public IReadOnlyList<PickingEntryListRow> Entries { get; init; } = [];

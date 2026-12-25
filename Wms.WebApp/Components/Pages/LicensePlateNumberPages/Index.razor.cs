@@ -177,15 +177,20 @@ public partial class Index
         try
         {
             var skuNames = new Dictionary<Guid, string>();
+            var skuCodes = new Dictionary<Guid, string?>();
             if (label.Item is { } item)
+            {
                 skuNames.Add(item.SkuId, SkuName(item));
+                skuCodes.Add(item.SkuId, item.SkuCode);
+            }
             var parameters = new DialogParameters<ReceivingLpnDeletionDialog>
             {
                 { x => x.OrderId, orderId },
                 { x => x.LpnId, label.Id },
                 { x => x.LpnCode, label.Code },
                 { x => x.UserId, _userId },
-                { x => x.SkuNames, skuNames }
+                { x => x.SkuNames, skuNames },
+                { x => x.SkuCodes, skuCodes }
             };
             var dialog = await DialogService.ShowAsync<ReceivingLpnDeletionDialog>(
                 $"Удалить LPN {label.Code}", parameters,

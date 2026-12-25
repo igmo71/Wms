@@ -362,14 +362,15 @@ public sealed class PickingAssemblyQueryStore(
             .ToDictionaryAsync(x => x.Id, x => x.Code, ct);
         var skus = await db.StockKeepingUnits.AsNoTracking()
             .Where(x => skuIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.Code, ct);
+            .Select(x => new { x.Id, Name = x.Name ?? x.Code, x.Code })
+            .ToDictionaryAsync(x => x.Id, ct);
         var reservations = await db.PickingReservations.AsNoTracking()
             .Where(x => x.PickingAssemblyId == assemblyId
                 && x.CompletedAtUtc == null && x.Quantity > 0)
             .Select(x => new { x.StorageLocationId, x.StockKeepingUnitId,
                 x.ExpirationDate, x.Quantity }).ToArrayAsync(ct);
         return shortages.Select(x => new PickingShortageView(x.Id,
-            x.StockKeepingUnitId, skus.GetValueOrDefault(x.StockKeepingUnitId),
+            x.StockKeepingUnitId, skus.GetValueOrDefault(x.StockKeepingUnitId)?.Name,
             locations.GetValueOrDefault(x.StorageLocationId, x.StorageLocationId.ToString()),
             x.ExpirationDate, x.ExpectedQuantity, x.FoundQuantity,
             reservations.Where(r => r.StorageLocationId == x.StorageLocationId
@@ -377,7 +378,8 @@ public sealed class PickingAssemblyQueryStore(
                 && r.ExpirationDate == x.ExpirationDate).Sum(r => r.Quantity),
             x.BlockedQuantity, x.Comment, x.ReportedBy, x.ReportedAtUtc,
             x.ResolvedAtUtc, x.ResolvedBy, x.ResolutionReason,
-            x.CorrectionMovementId)).ToArray();
+            x.CorrectionMovementId)
+        { SkuCode = skus.GetValueOrDefault(x.StockKeepingUnitId)?.Code }).ToArray();
     }
 
     public async Task<IReadOnlyList<PickingRouteLocation>> GetRouteLocationsAsync(

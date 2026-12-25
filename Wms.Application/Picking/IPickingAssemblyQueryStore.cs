@@ -59,7 +59,10 @@ public sealed record PickingShortageView(Guid Id, Guid SkuId, string? SkuName,
     decimal FoundQuantity, decimal HeldFactQuantity, decimal BlockedQuantity,
     string? Comment, string ReportedBy, DateTimeOffset ReportedAtUtc,
     DateTimeOffset? ResolvedAtUtc, string? ResolvedBy,
-    string? ResolutionReason, Guid? CorrectionMovementId);
+    string? ResolutionReason, Guid? CorrectionMovementId)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record PickingAssemblyPlanLineView(
     Guid SourceRefKey, Guid SkuId, string? SkuCode, string? SkuName,

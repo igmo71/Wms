@@ -69,9 +69,17 @@
                 <MudGrid Spacing="2">
                     <MudItem xs="12" md="5">
                         <MudAutocomplete T="StockKeepingUnit" Value="_sku" ValueChanged="SelectSku"
-                                         SearchFunc="SearchSkusAsync" ToStringFunc="GetSkuText"
+                                         SearchFunc="SearchSkusAsync" ToStringFunc="sku => sku?.Name ?? sku?.Code ?? string.Empty"
                                          Label="Товар по наименованию, коду или штрихкоду"
-                                         Disabled="@InputsLocked" Clearable="true" />
+                                         Disabled="@InputsLocked" Clearable="true" HelperText="@SelectedSkuCode">
+                            <ItemTemplate>
+                                <MudText>@(context.Name ?? context.Code)</MudText>
+                                @if (!string.IsNullOrWhiteSpace(context.Code))
+                                {
+                                    <MudText Typo="Typo.caption">Код: @context.Code</MudText>
+                                }
+                            </ItemTemplate>
+                        </MudAutocomplete>
                     </MudItem>
                     <MudItem xs="12" sm="6" md="3">
                         <MudDatePicker @bind-Date="_expiration" Label="Срок годности" DateFormat="dd.MM.yyyy"
@@ -104,6 +112,7 @@
         <MudTable T="CellStockGroup" Items="cell.Groups" Hover="true" Striped="true" Dense="true">
             <HeaderContent>
                 <MudTh>Товар</MudTh>
+                <MudTh>Код SKU</MudTh>
                 <MudTh>Срок годности</MudTh>
                 <MudTh>По учёту</MudTh>
                 <MudTh>Уже отобрано</MudTh>
@@ -114,9 +123,10 @@
             </HeaderContent>
             <RowTemplate>
                 <MudTd DataLabel="Товар">
-                    @GetSkuText(context.Sku)
+                    @(context.Sku.Name ?? context.Sku.Id.ToString())
                     <MudText Typo="Typo.caption">@GetUnitText(context.Sku)</MudText>
                 </MudTd>
+                <MudTd DataLabel="Код SKU">@(context.Sku.Code ?? "—")</MudTd>
                 <MudTd DataLabel="Срок годности">@FormatExpiration(context.Stock.Group.ExpirationDate)</MudTd>
                 <MudTd DataLabel="По учёту">@FormatQuantity(context.Stock.AccountingQuantity)</MudTd>
                 <MudTd DataLabel="Уже отобрано">@FormatQuantity(context.Stock.ConfirmedReservedQuantity)</MudTd>

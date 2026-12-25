@@ -70,7 +70,10 @@ public sealed record MobileReplenishmentSourceCycleResponse(
 }
 
 public sealed record MobileReplenishmentSourceStockResponse(
-    Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity);
+    Guid SkuId, string? SkuName, DateOnly? ExpirationDate, decimal AvailableQuantity)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record MobileReplenishmentTaskResponse(
     Guid Id, string Number, Guid WarehouseId,
@@ -82,6 +85,7 @@ public sealed record MobileReplenishmentTaskResponse(
     IReadOnlyList<MobileReplenishmentSourceCycleResponse> Cycles,
     IReadOnlyList<MobileReplenishmentSourceStockResponse> ActiveSourceStock)
 {
+    public string? SkuCode { get; init; }
     public string? RecommendedSourceName { get; init; }
     public string? RecommendedDestinationName { get; init; }
 }

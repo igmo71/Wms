@@ -15,6 +15,7 @@ public partial class PickingAllocationDialog
     {
         public Guid SkuId { get; init; }
         public string SkuName { get; init; } = "";
+        public string? SkuCode { get; init; }
         public Guid SourceId { get; init; }
         public string SourceName { get; init; } = "";
         public decimal Plan { get; init; }
@@ -33,6 +34,7 @@ public partial class PickingAllocationDialog
             {
                 SkuId = x.SkuId,
                 SkuName = x.SkuName ?? x.SkuCode ?? x.SkuId.ToString(),
+                SkuCode = x.SkuCode,
                 SourceId = x.SourceRefKey,
                 SourceName = Assembly.Sources.First(s => s.SourceRefKey == x.SourceRefKey).Number
                     ?? x.SourceRefKey.ToString(),

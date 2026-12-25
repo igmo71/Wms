@@ -43,8 +43,11 @@
                                     <Grid.GestureRecognizers>
                                         <TapGestureRecognizer CommandParameter="{Binding SkuId}" Tapped="OnSkuTapped" />
                                     </Grid.GestureRecognizers>
-                                    <Label Text="{Binding Name}" FontAttributes="Bold" TextColor="#202124"
-                                           LineBreakMode="WordWrap" />
+                                    <VerticalStackLayout Spacing="2">
+                                        <Label Text="{Binding Name}" FontAttributes="Bold" TextColor="#202124"
+                                               LineBreakMode="WordWrap" />
+                                        <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" TextColor="#505050" />
+                                    </VerticalStackLayout>
                                     <VerticalStackLayout Grid.Column="1" Spacing="2">
                                         <Label Text="{Binding PlanText}" TextColor="#202124"
                                                HorizontalTextAlignment="End" />

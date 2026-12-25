@@ -69,8 +69,9 @@
             </CellTemplate>
         </TemplateColumn>
         <TemplateColumn Title="SKU" Sortable="false">
-            <CellTemplate>@SkuText(context.Item)</CellTemplate>
+            <CellTemplate>@(context.Item.SkuName ?? context.Item.SkuId.ToString())</CellTemplate>
         </TemplateColumn>
+        <PropertyColumn Property="x => x.SkuCode" Title="Код SKU" Sortable="false" />
         <TemplateColumn Title="Количество" Sortable="false">
             <CellTemplate>@context.Item.Quantity.ToString("0.###") @(context.Item.UnitOfMeasure ?? "ед. изм. неизвестна")</CellTemplate>
         </TemplateColumn>

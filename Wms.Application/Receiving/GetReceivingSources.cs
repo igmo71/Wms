@@ -26,6 +26,7 @@ public sealed record ReceivingSourceView(
     public string? QueueType { get; init; }
     public string? Status { get; init; }
     public IReadOnlyDictionary<Guid, string> SkuNames { get; init; } = new Dictionary<Guid, string>();
+    public IReadOnlyDictionary<Guid, string> SkuCodes { get; init; } = new Dictionary<Guid, string>();
     public Guid? LinkedOrderId { get; init; }
     public string? LinkedOrderNumber { get; init; }
 }
@@ -77,7 +78,10 @@ public interface IReceivingReferenceNames
 public sealed record ReceivingReferenceNames(
     IReadOnlyDictionary<Guid, string> Warehouses,
     IReadOnlyDictionary<Guid, string> Skus,
-    IReadOnlyDictionary<Guid, string> Partners);
+    IReadOnlyDictionary<Guid, string> Partners)
+{
+    public IReadOnlyDictionary<Guid, string> SkuCodes { get; init; } = new Dictionary<Guid, string>();
+}
 
 public sealed class GetReceivingSources(
     IReceivingOrderStore store, IReceivingSourceParser parser,
@@ -228,7 +232,8 @@ public sealed class GetReceivingSources(
                 && references.Warehouses.TryGetValue(warehouseId, out var warehouseName)
                     ? warehouseName : null,
             SenderName = ResolveSenderName(source.SenderType, source.Sender, references),
-            SkuNames = references.Skus
+            SkuNames = references.Skus,
+            SkuCodes = references.SkuCodes
         }).ToArray();
     }
 }

@@ -65,7 +65,7 @@
                     }
                 </CellTemplate>
             </PropertyColumn>
-            <PropertyColumn Property="row => row.SkuCode" Title="Код" />
+            <PropertyColumn Property="row => row.SkuCode" Title="Код SKU" />
             <PropertyColumn Property="row => row.UnitOfMeasure" Title="Ед. изм.">
                 <CellTemplate>@(context.Item.UnitOfMeasure ?? "Неизвестно")</CellTemplate>
             </PropertyColumn>

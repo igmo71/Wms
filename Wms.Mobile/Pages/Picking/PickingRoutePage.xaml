@@ -51,7 +51,10 @@
                                                VerticalTextAlignment="Center" MaxLines="1" LineBreakMode="NoWrap" Margin="3,0,0,0" />
                                     </Grid>
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                                        <Label Text="{Binding Heading}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                        <VerticalStackLayout Spacing="2">
+                                            <Label Text="{Binding Heading}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                            <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
+                                        </VerticalStackLayout>
                                         <VerticalStackLayout Grid.Column="1" Spacing="2">
                                             <Label Text="{Binding PlanText}" HorizontalTextAlignment="End"
                                                    MaxLines="1" LineBreakMode="NoWrap" />

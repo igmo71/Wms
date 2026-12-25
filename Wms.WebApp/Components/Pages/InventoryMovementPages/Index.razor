@@ -45,7 +45,15 @@
                          Label="Ячейка хранения" Clearable="true" Class="ml-4" />
         <MudAutocomplete T="StockKeepingUnit" Value="_stockKeepingUnit" ValueChanged="OnStockKeepingUnitChangedAsync"
                          SearchFunc="SearchStockKeepingUnitsAsync" ToStringFunc="stockKeepingUnit => stockKeepingUnit?.Name ?? string.Empty"
-                         Label="SKU" Clearable="true" Class="ml-4" />
+                         Label="SKU" Clearable="true" Class="ml-4" HelperText="@SkuCodeHint">
+            <ItemTemplate>
+                <MudText>@context.Name</MudText>
+                @if (!string.IsNullOrWhiteSpace(context.Code))
+                {
+                    <MudText Typo="Typo.caption">Код: @context.Code</MudText>
+                }
+            </ItemTemplate>
+        </MudAutocomplete>
     </MudStack>
 </MudPaper>
 
@@ -80,6 +88,7 @@
             <CellTemplate>@StorageLocationDisplay.FormatOrDash(context.Item.DestinationStorageLocation)</CellTemplate>
         </PropertyColumn>
         <PropertyColumn Property="x => x.StockKeepingUnit!.Name" Title="SKU" Sortable="true" />
+        <PropertyColumn Property="x => x.StockKeepingUnit!.Code" Title="Код SKU" Sortable="false" />
         <TemplateColumn Title="Ед изм"><CellTemplate>@(context.Item.StockKeepingUnit?.BaseUnitOfMeasure?.Description ?? "—")</CellTemplate></TemplateColumn>
         <PropertyColumn Property="x => x.Quantity" Title="Количество" Format="0.###" Sortable="true" />
         <TemplateColumn Title="Вес" Sortable="false"><CellTemplate>@WeightDisplay.Format(context.Item.WeightKg)</CellTemplate></TemplateColumn>

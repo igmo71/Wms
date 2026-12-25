@@ -62,21 +62,21 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         if (_selectedSkuId is not Guid skuId || _order is null
             || _busy || _process.HasPendingCommand) return;
-        await OpenSkuLocationsAsync(skuId, SkuNameLabel.Text);
+        await OpenSkuLocationsAsync(skuId, SkuNameLabel.Text, SkuCodeLabel.Code);
     }
 
     private async void OnCandidateInfoClicked(object? sender, EventArgs e)
     {
         if (sender is not Button { CommandParameter: Guid skuId } || _order is null
             || _busy || _process.HasPendingCommand) return;
-        await OpenSkuLocationsAsync(skuId,
-            CandidateRows.FirstOrDefault(x => x.SkuId == skuId)?.Name);
+        var row = CandidateRows.FirstOrDefault(x => x.SkuId == skuId);
+        await OpenSkuLocationsAsync(skuId, row?.Name, row?.SkuCode);
     }
 
-    private async Task OpenSkuLocationsAsync(Guid skuId, string? name)
+    private async Task OpenSkuLocationsAsync(Guid skuId, string? name, string? skuCode)
     {
         var page = _services.GetRequiredService<SkuLocationsPage>();
-        page.Show(_order!.WarehouseId, skuId, name,
+        page.Show(_order!.WarehouseId, skuId, name, skuCode,
             _order.Items.FirstOrDefault(x => x.SkuId == skuId)?.UnitOfMeasure);
         await Navigation.PushAsync(page);
     }
@@ -175,7 +175,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
 
         var item = Lpn?.Items.SingleOrDefault(x => x.SkuId == sku.SkuId);
         SkuNameLabel.Text = sku.SkuName ?? sku.SkuCode ?? sku.SkuId.ToString();
-        SkuCodeLabel.Text = sku.SkuCode;
+        SkuCodeLabel.Code = sku.SkuCode;
         PlanLabel.Text = Format(sku.PlanQuantity);
         FactLabel.Text = DocumentStatusSymbols.FactText(sku.PlanQuantity, sku.FactQuantity);
         FactLabel.TextColor = DocumentStatusSymbols.FactColor(sku.PlanQuantity, sku.FactQuantity);
@@ -429,14 +429,13 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         var hasArticle = !string.IsNullOrWhiteSpace(articleNumber);
         var details = string.Join(" · ", new[]
         {
-            skuCode == name && !hasArticle ? null : skuCode,
             hasArticle ? $"Артикул: {articleNumber}" : null,
             inOrder ? null : "Вне плана"
         }.Where(part => !string.IsNullOrWhiteSpace(part)));
         var unit = inOrder && !string.IsNullOrWhiteSpace(unitOfMeasure)
             ? $" {unitOfMeasure}" : string.Empty;
         var currentPlan = inOrder ? plan : null;
-        return new ReceivingSkuChoiceRow(skuId, name, details,
+        return new ReceivingSkuChoiceRow(skuId, name, skuCode, details,
             $"{Format(currentPlan)}{unit}", DocumentStatusSymbols.FactText(currentPlan, fact),
             DocumentStatusSymbols.FactDescription(currentPlan, fact),
             DocumentStatusSymbols.FactColor(currentPlan, fact), inOrder,
@@ -779,7 +778,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     }
 }
 
-public sealed record ReceivingSkuChoiceRow(Guid SkuId, string Name, string Details,
+public sealed record ReceivingSkuChoiceRow(Guid SkuId, string Name, string? SkuCode, string Details,
     string PlanText, string FactText, string FactDescription, Color FactColor, bool IsInOrder,
     bool IsUnchecked, bool IsMatched, bool IsDifferent)
 {

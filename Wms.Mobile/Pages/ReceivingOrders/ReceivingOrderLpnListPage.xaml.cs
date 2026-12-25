@@ -111,6 +111,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
                     lpnStatus.Glyph, $"Статус LPN: {lpnStatus.Description}", lpnStatus.TextColor,
                     item is null ? "SKU не выбран"
                         : item.SkuName ?? item.SkuCode ?? item.SkuId.ToString(),
+                    item?.SkuCode,
                     item is null ? string.Empty : $"План: {Format(plan)} {unit}",
                     item is null ? string.Empty
                         : $"Факт: {DocumentStatusSymbols.FactText(plan, fact)}",
@@ -377,7 +378,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
 }
 
 public sealed record ReceivingWorkLpnRow(Guid Id, string Code,
-    string StatusGlyph, string StatusDescription, Color StatusColor, string SkuName,
+    string StatusGlyph, string StatusDescription, Color StatusColor, string SkuName, string? SkuCode,
     string PlanText, string FactText, Color FactColor, string QuantityText,
     string ExpirationText, bool ShowsExpiration, bool ShowsQuantities,
     bool IsEditable, bool IsClosed, bool IsUnchecked, bool IsMatched, bool IsDifferent,

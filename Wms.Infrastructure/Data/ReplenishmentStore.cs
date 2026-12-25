@@ -157,13 +157,14 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
             .ToDictionaryAsync(x => x.Id, x => x.Code, ct);
         var skus = await db.StockKeepingUnits.AsNoTracking()
             .Where(x => skuIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.Code, ct);
+            .Select(x => new { x.Id, Name = x.Name ?? x.Code, x.Code })
+            .ToDictionaryAsync(x => x.Id, ct);
         var byTransfer = corrections.ToLookup(x => x.RecorderId);
         var transfers = steps.OrderByDescending(x => x.transfer.ConfirmedAtUtc)
             .ThenBy(x => x.transfer.Id)
             .Select(x => new ReplenishmentTransferView(x.transfer.Id,
                 x.task.Id, x.task.StockKeepingUnitId,
-                skus.GetValueOrDefault(x.task.StockKeepingUnitId),
+                skus.GetValueOrDefault(x.task.StockKeepingUnitId)?.Name,
                 locations.GetValueOrDefault(x.cycle.SourceStorageLocationId)
                     ?? x.cycle.SourceStorageLocationId.ToString(),
                 locations.GetValueOrDefault(x.transfer.DestinationStorageLocationId)
@@ -173,16 +174,18 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
                     byTransfer[x.transfer.Id]),
                 x.transfer.ConfirmedBy, x.transfer.ConfirmedAtUtc)
                 {
+                    SkuCode = skus.GetValueOrDefault(x.task.StockKeepingUnitId)?.Code,
                     InventoryMovementId = x.transfer.InventoryMovementId,
                     AllocatedToAssembly = x.transfer.Allocations
                         .Where(a => a.PickingAssemblyId == assemblyId).Sum(a => a.Quantity)
                 })
             .ToLookup(x => x.TaskId);
         return tasks.Select(task => new ReplenishmentTaskSummary(task.Id,
-            task.StockKeepingUnitId, skus.GetValueOrDefault(task.StockKeepingUnitId),
+            task.StockKeepingUnitId, skus.GetValueOrDefault(task.StockKeepingUnitId)?.Name,
             task.Status, task.OrderedQuantity, task.TransferredQuantity,
             task.OrderedAtUtc, transfers[task.Id].ToArray())
         {
+            SkuCode = skus.GetValueOrDefault(task.StockKeepingUnitId)?.Code,
             AssemblyOrderedQuantity = task.Contributions.SingleOrDefault(c => c.PickingAssemblyId == assemblyId)?.OrderedQuantity ?? 0,
             AssemblyRemainingQuantity = task.Contributions.SingleOrDefault(c => c.PickingAssemblyId == assemblyId)?.RemainingQuantity ?? 0,
             OpenCyclesAwaitedByAssembly = task.SourceCycles.Count(x => awaitedCycles.Contains(x.Id))
@@ -229,11 +232,12 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
             .Append(task.StockKeepingUnitId).Distinct().ToArray();
         var skus = await db.StockKeepingUnits.AsNoTracking()
             .Where(x => skuIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.Code, ct);
+            .Select(x => new { x.Id, Name = x.Name ?? x.Code, x.Code })
+            .ToDictionaryAsync(x => x.Id, ct);
         var today = DateOnly.FromDateTime(DateTime.Today);
         return new ReplenishmentTaskDetail(task.Id, task.Number,
             task.WarehouseId, task.StockKeepingUnitId,
-            skus.GetValueOrDefault(task.StockKeepingUnitId),
+            skus.GetValueOrDefault(task.StockKeepingUnitId)?.Name,
             task.OrderedQuantity, task.TransferredQuantity, task.RemainingQuantity, task.Status,
             task.AssignedTo, task.OrderedAtUtc,
             task.RecommendedSourceStorageLocationId,
@@ -264,15 +268,17 @@ public sealed partial class ReplenishmentStore(IDbContextFactory<ApplicationDbCo
                 || balance.ExpirationDate is null || balance.ExpirationDate >= today)
                 .Select(balance => new ReplenishmentSourceStockView(
                 balance.StockKeepingUnitId,
-                skus.GetValueOrDefault(balance.StockKeepingUnitId),
+                skus.GetValueOrDefault(balance.StockKeepingUnitId)?.Name,
                 balance.ExpirationDate, Math.Max(0, balance.Quantity - shortages
                     .Where(x => x.StockKeepingUnitId == balance.StockKeepingUnitId
                         && x.ExpirationDate == balance.ExpirationDate)
-                    .Sum(x => x.BlockedQuantity))))
+                    .Sum(x => x.BlockedQuantity)))
+                { SkuCode = skus.GetValueOrDefault(balance.StockKeepingUnitId)?.Code })
                 .OrderBy(x => x.SkuId != task.StockKeepingUnitId)
                 .ThenBy(x => x.ExpirationDate is null)
                 .ThenBy(x => x.ExpirationDate).ToArray())
         {
+            SkuCode = skus.GetValueOrDefault(task.StockKeepingUnitId)?.Code,
             RecommendedSourceName = task.RecommendedSourceStorageLocationId is Guid sourceNameId
                 ? names.GetValueOrDefault(sourceNameId) : null,
             RecommendedDestinationName = task.RecommendedDestinationStorageLocationId is Guid destinationNameId

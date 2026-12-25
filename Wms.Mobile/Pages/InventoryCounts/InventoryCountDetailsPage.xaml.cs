@@ -251,9 +251,9 @@ public partial class InventoryCountDetailsPage : ContentPage
                 Text = sku.Name,
                 FontAttributes = sku.IsExactMatch ? FontAttributes.Bold : FontAttributes.None
             });
+            layout.Children.Add(new SkuCodeText { Code = sku.Code });
             var details = string.Join(" · ", new[]
             {
-                string.IsNullOrWhiteSpace(sku.Code) ? null : $"Код: {sku.Code}",
                 string.IsNullOrWhiteSpace(sku.ArticleNumber) ? null : $"Артикул: {sku.ArticleNumber}",
                 sku.UnitOfMeasure
             }.Where(part => !string.IsNullOrWhiteSpace(part)));

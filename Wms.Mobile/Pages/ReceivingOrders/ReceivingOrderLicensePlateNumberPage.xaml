@@ -30,7 +30,7 @@
                                         SemanticProperties.Description="Убрать SKU из LPN" />
                             </HorizontalStackLayout>
                         </Grid>
-                        <Label x:Name="SkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
+                        <local:SkuCodeText x:Name="SkuCodeLabel" Style="{StaticResource WorkflowCaption}" />
                         <Grid RowDefinitions="Auto,Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4">
                             <Label Text="План" />
                             <Label x:Name="PlanLabel" Grid.Column="1" FontAttributes="Bold" />
@@ -83,6 +83,7 @@
                                                     <TapGestureRecognizer CommandParameter="{Binding SkuId}" Tapped="OnCandidateTapped" />
                                                 </VerticalStackLayout.GestureRecognizers>
                                                 <Label Text="{Binding Name}" FontAttributes="Bold" LineBreakMode="WordWrap" />
+                                                <local:SkuCodeText Code="{Binding SkuCode}" Style="{StaticResource WorkflowCaption}" />
                                                 <Label Text="{Binding Details}" FontSize="12" IsVisible="{Binding HasDetails}" />
                                             </VerticalStackLayout>
                                             <VerticalStackLayout Grid.Column="1" Spacing="2" HorizontalOptions="End" VerticalOptions="Start">

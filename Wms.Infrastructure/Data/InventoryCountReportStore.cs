@@ -229,6 +229,7 @@ public sealed class InventoryCountReportStore(IDbContextFactory<ApplicationDbCon
                                    Item = new InventoryCountCoverageShortage(sku.Name ?? sku.Code ?? sku.Id.ToString(),
                                        shortage.ExpirationDate, shortage.ExpectedQuantity - shortage.FoundQuantity,
                                        sku.BaseUnitOfMeasure == null ? null : sku.BaseUnitOfMeasure.Description)
+                                   { SkuCode = sku.Code }
                                }).ToArrayAsync(ct);
         var shortagesByCell = shortages.ToLookup(x => x.StorageLocationId, x => x.Item);
 
@@ -481,11 +482,15 @@ public sealed class InventoryCountReportStore(IDbContextFactory<ApplicationDbCon
             .Concat(audit.Select(x => x.ActorId)).Concat(movements.Select(x => x.ConfirmedBy));
         var names = await ReadUserNamesAsync(db, userIds, ct);
         var skuIds = audit.Where(x => x.SkuId.HasValue).Select(x => x.SkuId!.Value).Distinct().ToArray();
-        var skuNames = skuIds.Length == 0 ? new Dictionary<Guid, string>()
+        var skus = skuIds.Length == 0 ? []
             : await db.StockKeepingUnits.AsNoTracking().Where(x => skuIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, x => x.Name ?? x.Code ?? x.Id.ToString(), ct);
+                .Select(x => new { x.Id, x.Name, x.Code }).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
-        return new InventoryCountReportDetail(count, details.RouteReservations, movements, audit, names, skuNames);
+        return new InventoryCountReportDetail(count, details.RouteReservations, movements, audit, names,
+            skus.ToDictionary(x => x.Id, x => x.Name ?? x.Code ?? x.Id.ToString()))
+        {
+            AuditSkuCodes = skus.ToDictionary(x => x.Id, x => x.Code)
+        };
     }
 
     private static InventoryCountReportAudit? ReadAudit(WarehouseAuditEvent entry, Guid id)

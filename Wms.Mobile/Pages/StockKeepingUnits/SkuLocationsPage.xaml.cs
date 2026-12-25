@@ -20,13 +20,14 @@ public partial class SkuLocationsPage : ContentPage
 
     public IReadOnlyList<SkuLocationRow> Locations { get; private set; } = [];
 
-    public void Show(Guid warehouseId, Guid skuId, string? skuName,
+    public void Show(Guid warehouseId, Guid skuId, string? skuName, string? skuCode,
         string? unit = null, bool fromPicking = false)
     {
         _warehouseId = warehouseId;
         _skuId = skuId;
         _fromPicking = fromPicking;
         SkuNameLabel.Text = skuName ?? skuId.ToString();
+        SkuCodeLabel.Code = skuCode;
         UnitLabel.Text = string.IsNullOrWhiteSpace(unit)
             ? "Ед. изм. неизвестна" : $"Ед. изм.: {unit}";
         Locations = [];

@@ -137,6 +137,7 @@
                 <MudTh>№</MudTh>
                 <MudTh>Артикул</MudTh>
                 <MudTh>Товар</MudTh>
+                <MudTh>Код SKU</MudTh>
                 <MudTh>План</MudTh>
                 <MudTh>Факт</MudTh>
                 @if (showReasons)
@@ -156,6 +157,7 @@
                         <MudText Typo="Typo.caption" Color="Color.Error">@context.Error</MudText>
                     }
                 </MudTd>
+                <MudTd DataLabel="Код SKU">@(context.SkuCode ?? "—")</MudTd>
                 <MudTd DataLabel="План">@FormatQuantity(context.PlanQuantity)</MudTd>
                 <MudTd DataLabel="Факт">
                     @if (editFact)

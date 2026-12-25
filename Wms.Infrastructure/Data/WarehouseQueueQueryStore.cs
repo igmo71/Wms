@@ -174,6 +174,7 @@ internal sealed class WarehouseQueueQueryStore(
                 string.IsNullOrWhiteSpace(unitLabel) ? null : unitLabel,
                 weightKg, line.Error)
             {
+                SkuCode = sku?.Code,
                 HasSourceLineNumber = line.HasSourceLineNumber,
                 PlanWeightKg = planWeightKg,
                 ReasonName = line.ReasonName

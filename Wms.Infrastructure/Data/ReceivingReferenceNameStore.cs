@@ -15,14 +15,17 @@ public sealed class ReceivingReferenceNameStore(
             : await db.Warehouses.AsNoTracking()
                 .Where(x => warehouseIds.Contains(x.Id) && x.Name != null && x.Name != "")
                 .Select(x => new { x.Id, x.Name }).ToDictionaryAsync(x => x.Id, x => x.Name!, ct);
-        var skus = skuIds.Count == 0 ? new Dictionary<Guid, string>()
-            : await db.StockKeepingUnits.AsNoTracking()
-                .Where(x => skuIds.Contains(x.Id) && x.Name != null && x.Name != "")
-                .Select(x => new { x.Id, x.Name }).ToDictionaryAsync(x => x.Id, x => x.Name!, ct);
+        var skus = skuIds.Count == 0 ? []
+            : await db.StockKeepingUnits.AsNoTracking().Where(x => skuIds.Contains(x.Id))
+                .Select(x => new { x.Id, x.Name, x.Code }).ToArrayAsync(ct);
         var partners = partnerIds.Count == 0 ? new Dictionary<Guid, string>()
             : await db.Partners.AsNoTracking()
                 .Where(x => partnerIds.Contains(x.Id) && x.Name != null && x.Name != "")
                 .Select(x => new { x.Id, x.Name }).ToDictionaryAsync(x => x.Id, x => x.Name!, ct);
-        return new Wms.Application.Receiving.ReceivingReferenceNames(warehouses, skus, partners);
+        return new ReceivingReferenceNames(warehouses,
+            skus.Where(x => !string.IsNullOrEmpty(x.Name)).ToDictionary(x => x.Id, x => x.Name!), partners)
+        {
+            SkuCodes = skus.Where(x => !string.IsNullOrWhiteSpace(x.Code)).ToDictionary(x => x.Id, x => x.Code!)
+        };
     }
 }

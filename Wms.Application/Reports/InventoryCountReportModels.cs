@@ -53,6 +53,8 @@ public sealed record InventoryCountReportDetail(InventoryCount Count,
     IReadOnlyList<InventoryMovement> Movements, IReadOnlyList<InventoryCountReportAudit> Audit,
     IReadOnlyDictionary<string, string> UserNames, IReadOnlyDictionary<Guid, string> AuditSkuNames)
 {
+    public IReadOnlyDictionary<Guid, string?> AuditSkuCodes { get; init; } = new Dictionary<Guid, string?>();
+
     public decimal? GetRouteReservedQuantity(InventoryCountItem item) =>
         RouteReservations?.GetValueOrDefault((item.StockKeepingUnitId, item.ExpirationDate));
 
@@ -72,7 +74,10 @@ public sealed record InventoryCountCoverageDraft(Guid Id, string Number, DateTim
     DateTimeOffset LastActionAtUtc, string LastActionBy);
 
 public sealed record InventoryCountCoverageShortage(string SkuName, DateOnly? ExpirationDate,
-    decimal Quantity, string? Unit);
+    decimal Quantity, string? Unit)
+{
+    public string? SkuCode { get; init; }
+}
 
 public sealed record InventoryCountCoverageRow(Guid LocationId, string LocationCode, string ZoneName,
     int PeriodPostedCount, DateTimeOffset? LastPostedAtUtc, string? LastPostedBy,

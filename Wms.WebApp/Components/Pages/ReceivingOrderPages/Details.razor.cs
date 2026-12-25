@@ -246,7 +246,7 @@ public partial class Details
             {
                 { x => x.OrderId, Id },
                 { x => x.LpnId, lpn.Id },
-                { x => x.CurrentQuantity, lpn.Items.Single().Quantity },
+                { x => x.Item, lpn.Items.Single() },
                 { x => x.UserId, _userId }
             };
             var dialog = await DialogService.ShowAsync<ReceivingLpnCorrectionDialog>(
@@ -282,7 +282,8 @@ public partial class Details
             return;
         }
         var name = item.SkuName ?? item.SkuCode ?? item.SkuId.ToString();
-        var message = $"LPN {lpn.Code}. SKU: {name}. Количество: {Format(item.Quantity)} {item.UnitOfMeasure ?? "ед."}. "
+        var skuCode = string.IsNullOrWhiteSpace(item.SkuCode) ? "" : $" Код: {item.SkuCode}.";
+        var message = $"LPN {lpn.Code}. SKU: {name}.{skuCode} Количество: {Format(item.Quantity)} {item.UnitOfMeasure ?? "ед."}. "
             + $"План по ордеру: {Format(orderItem?.PlanQuantity)}. "
             + $"Срок годности: {item.ExpirationDate?.ToString("dd.MM.yyyy") ?? "не указан"}. "
             + "Закрытие проведёт приход. Менеджер подтверждает приёмку сверх плана или без известного плана.";
@@ -341,6 +342,7 @@ public partial class Details
                 { x => x.LpnId, lpn.Id },
                 { x => x.LpnCode, lpn.Code },
                 { x => x.UserId, _userId },
+                { x => x.SkuCodes, _order.Items.ToDictionary(x => x.SkuId, x => x.SkuCode) },
                 { x => x.SkuNames, _order.Items.ToDictionary(x => x.SkuId,
                     x => x.SkuName ?? x.SkuCode ?? x.SkuId.ToString()) }
             };
@@ -386,6 +388,9 @@ public partial class Details
 
     private static string Format(decimal? quantity) =>
         quantity?.ToString("0.###") ?? "неизвестно";
+
+    private string? SkuCode(Guid skuId) =>
+        _order?.Items.FirstOrDefault(x => x.SkuId == skuId)?.SkuCode;
 
     private string SkuName(Guid skuId) =>
         _order?.Items.FirstOrDefault(x => x.SkuId == skuId)?.SkuName ?? skuId.ToString();

@@ -51,7 +51,7 @@ else if (_importWarning)
 
 <MudDataGrid T="StockKeepingUnit" @ref="_dataGrid" ServerData="LoadServerDataAsync" SortMode="SortMode.Single" Filterable="false" Hover="true" Striped="true" Dense="true" RowsPerPage="25">
     <Columns>
-        <PropertyColumn Property="x => x.Code" Title="Код" Sortable="true" />
+        <PropertyColumn Property="x => x.Code" Title="Код SKU" Sortable="true" />
         <PropertyColumn Property="x => x.Name" Title="Наименование" Sortable="true">
             <CellTemplate><span class="sku-name">@context.Item.Name</span></CellTemplate>
         </PropertyColumn>
@@ -89,6 +89,10 @@ else if (_importWarning)
 {
     <MudPaper Class="pa-3 mt-4" Elevation="1">
         <MudText Typo="Typo.h6">История учёта срока: <span class="sku-name">@_historySkuName</span></MudText>
+        @if (!string.IsNullOrWhiteSpace(_historySkuCode))
+        {
+            <MudText Typo="Typo.caption">Код: @_historySkuCode</MudText>
+        }
         @if (_trackingHistory.Count == 0)
         {
             <MudText>Переключений пока нет.</MudText>
