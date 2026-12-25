@@ -30,7 +30,7 @@ public sealed class CancelReceivingLpn(
                     return access.Error!;
                 var canManage = (await permission.RequireManagerAsync(
                     request.UserId, operationCt)).IsSuccess;
-                var order = await store.LoadOrderAsync(session, request.OrderId, operationCt);
+                var order = await store.LoadCycleOrderAsync(session, request.OrderId, operationCt);
                 if (order is null)
                     return OperationError.NotFound("Приходный ордер не найден.");
                 var lpn = await store.LoadLpnAsync(session, request.LpnId, operationCt);

@@ -201,6 +201,8 @@ public sealed class ReceivingWorkQueryStore(
         Guid orderId, string userId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
+        await using var snapshot = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, ct);
         var order = await OrderCoreQuery(db).AsSplitQuery()
             .SingleOrDefaultAsync(x => x.Id == orderId
                 && x.Status != ReceivingOrderStatus.Deleted, ct);
@@ -216,6 +218,7 @@ public sealed class ReceivingWorkQueryStore(
         var barcodeSkuIds = await db.SkuBarcodes.AsNoTracking()
             .Where(x => currentSkuIds.Contains(x.SkuId))
             .Select(x => x.SkuId).Distinct().ToArrayAsync(ct);
+        await snapshot.CommitAsync(ct);
         var withBarcodes = barcodeSkuIds.ToHashSet();
         return view with
         {
@@ -224,6 +227,62 @@ public sealed class ReceivingWorkQueryStore(
                 HasBarcode = withBarcodes.Contains(x.SkuId)
             }).ToArray()
         };
+    }
+
+    public async Task<ReceivingProgressView?> GetMobileProgressAsync(Guid orderId, string userId,
+        IReadOnlyDictionary<Guid, long> knownLpns, CancellationToken ct)
+    {
+        await using var db = await contextFactory.CreateDbContextAsync(ct);
+        // Headers and changed rows must describe the same revisions, including concurrent edits.
+        await using var snapshot = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, ct);
+        var order = await db.ReceivingOrders.AsNoTracking()
+            .Where(x => x.Id == orderId && x.Status != ReceivingOrderStatus.Deleted)
+            .Select(x => new
+            {
+                x.WarehouseId, x.Status, x.ActiveCycleNumber, x.ReceivingLocationId, x.OperationalRevision,
+                Joined = x.Participants.Any(p => p.UserId == userId && p.ReceivingCycle!.Number == x.ActiveCycleNumber),
+                Sources = x.SourceLinks.Where(l => l.DetachedAtUtc == null)
+                    .Select(l => l.ReceivingSourceDocument!.RefKey).ToArray()
+            }).SingleOrDefaultAsync(ct);
+        if (order is null) return null;
+
+        var sourceSkus = await LoadCurrentSourceSkusAsync(db, orderId, null, ct);
+        var current = sourceSkus[orderId].ToHashSet();
+        var lpns = db.LicensePlateNumbers.AsNoTracking()
+            .Where(x => x.ReceivingOrderId == orderId && x.ReceivingCycleId != null);
+        current.UnionWith(await lpns.Where(x => x.Status == LicensePlateNumberStatus.Closed)
+            .SelectMany(x => x.Items.Where(i => i.DeletedAtUtc == null),
+                (_, item) => item.StockKeepingUnitId)
+            .Distinct().ToListAsync(ct));
+        var items = await db.ReceivingOrderItems.AsNoTracking()
+            .Where(x => x.ReceivingOrderId == orderId)
+            .Select(x => new
+            {
+                x.StockKeepingUnitId, x.CurrentPlanQuantity, x.FactQuantity,
+                x.StockKeepingUnit!.TracksExpirationDate,
+                HasBarcode = db.SkuBarcodes.Any(b => b.SkuId == x.StockKeepingUnitId)
+            }).ToArrayAsync(ct);
+        var revisions = await lpns.Select(x => new { x.Id, x.OperationalRevision })
+            .ToDictionaryAsync(x => x.Id, x => x.OperationalRevision, ct);
+        var changed = revisions.Where(x => !knownLpns.TryGetValue(x.Key, out var previous)
+                || previous != x.Value)
+            .Select(x => x.Key).ToArray();
+        LicensePlateNumber[] details = changed.Length == 0 ? [] : await lpns
+            .Where(x => changed.Contains(x.Id))
+            .Include(x => x.Items.Where(i => i.DeletedAtUtc == null)).ThenInclude(x => x.StockKeepingUnit)
+                .ThenInclude(x => x!.BaseUnitOfMeasure)
+            .Include(x => x.Putaways)
+            .AsSplitQuery().ToArrayAsync(ct);
+        await snapshot.CommitAsync(ct);
+
+        return new ReceivingProgressView(orderId, order.WarehouseId, order.Status,
+            order.ActiveCycleNumber, order.ReceivingLocationId, order.Joined, order.OperationalRevision,
+            order.Sources, items.Select(x => new ReceivingProgressItem(x.StockKeepingUnitId,
+                x.CurrentPlanQuantity, x.FactQuantity, current.Contains(x.StockKeepingUnitId),
+                x.HasBarcode && current.Contains(x.StockKeepingUnitId), x.TracksExpirationDate)).ToArray(),
+            knownLpns.Keys.Except(revisions.Keys).ToArray(),
+            details.Select(x => MapLpn(x, order.WarehouseId)).ToArray());
     }
 
     public async Task<ReceivingOrderStatus?> GetOrderStatusAsync(

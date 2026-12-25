@@ -15,16 +15,20 @@ public sealed class JoinReceivingCycle(
 {
     private const string CommandType = "receiving.cycle.join";
 
-    public Task<OperationResult<Guid>> ExecuteAsync(
+    public async Task<OperationResult<Guid>> ExecuteAsync(
         JoinReceivingCycleRequest request, CancellationToken ct = default)
     {
         if (request is null || request.OrderId == Guid.Empty)
-            return Task.FromResult<OperationResult<Guid>>(
-                OperationError.Invalid("Идентификатор ордера обязателен."));
+            return OperationError.Invalid("Идентификатор ордера обязателен.");
+
+        // Keep the join gate through the command commit, without a transaction during 1C reads.
+        var acquired = await store.AcquireJoinAsync(request.OrderId, ct);
+        if (!acquired.IsSuccess) return acquired.Error!;
+        await using var lease = acquired.Value!;
 
         var hash = CommandExecutor.ComputeHash(
             $"{request.OrderId:N}:{request.ReceivingLocationId:N}");
-        return executor.ExecuteAsync(CommandType, request.RequestId, hash, request.UserId,
+        return await executor.ExecuteAsync(CommandType, request.RequestId, hash, request.UserId,
             async (session, operationCt) =>
             {
                 var access = await permission.RequireOperatorAsync(
@@ -32,29 +36,36 @@ public sealed class JoinReceivingCycle(
                 if (!access.IsSuccess)
                     return access.Error!;
 
-                var refKeys = await store.LoadSourceRefKeysAsync(request.OrderId, operationCt);
-                if (refKeys.Count == 0)
+                var inputs = await store.LoadCycleInputsAsync(request.OrderId, operationCt);
+                if (inputs is null)
+                    return OperationError.NotFound("Приходный ордер не найден.");
+                if (inputs.RefKeys.Count == 0)
                     return OperationError.Conflict("У ордера нет действующих источников 1С.");
-                foreach (var refKey in refKeys)
+                var starting = inputs.Status == ReceivingOrderStatus.ReadyForReceiving;
+                if (starting)
                 {
-                    var refreshed = await synchronize.ExecuteAsync(refKey, operationCt);
-                    if (!refreshed.IsSuccess)
-                        return OperationError.Conflict(
-                            $"Свежая сверка источника {refKey} не удалась: {refreshed.Error!.Message}");
+                    foreach (var refKey in inputs.RefKeys)
+                    {
+                        var refreshed = await synchronize.ExecuteAsync(refKey, operationCt);
+                        if (!refreshed.IsSuccess)
+                            return OperationError.Conflict(
+                                $"Свежая сверка источника {refKey} не удалась: {refreshed.Error!.Message}");
+                    }
                 }
 
-                var order = await store.LoadOrderAsync(session, request.OrderId, operationCt);
+                var order = await store.LoadCycleOrderAsync(session, request.OrderId, operationCt);
                 if (order is null)
                     return OperationError.NotFound("Приходный ордер не найден.");
                 var sources = await store.LoadSourcesAsync(session, order.Id, operationCt);
-                if (sources.Count != refKeys.Count)
-                    return OperationError.Conflict("Состав источников изменился. Повторите вступление.");
-                foreach (var source in sources)
+                if (!inputs.Matches(order, sources.Select(x => x.Source)))
+                    return OperationError.Conflict("Цикл или состав источников изменился. Повторите вступление.");
+                foreach (var state in sources)
                 {
-                    if (source.VersionId is null || source.SnapshotJson is null
-                        || source.LastAttemptError is not null)
+                    var source = state.Source;
+                    if (source.LastSuccessfulVersionId is null || state.SnapshotJson is null
+                        || (starting && source.LastAttemptError is not null))
                         return OperationError.Conflict("Источник 1С не подтверждён свежей сверкой.");
-                    var parsed = parser.Parse(source.RefKey, source.SnapshotJson);
+                    var parsed = parser.Parse(source.RefKey, state.SnapshotJson);
                     if (!parsed.IsSuccess || parsed.Value!.Posted != true
                         || parsed.Value.DeletionMark != false
                         || parsed.Value.WarehouseId != order.WarehouseId)
@@ -62,7 +73,8 @@ public sealed class JoinReceivingCycle(
                             $"Источник {source.RefKey} не допускает вступления в приёмку.");
                 }
 
-                if (order.Status == ReceivingOrderStatus.ReadyForReceiving)
+                store.GuardSources(session, order.Id, sources.Select(x => x.Source));
+                if (starting)
                 {
                     if (request.ReceivingLocationId is not Guid locationId)
                         return OperationError.Invalid("Первый участник должен выбрать место приёмки.");

@@ -423,7 +423,7 @@ public sealed class ReceivingOrderCreationTests(SqlDatabase database)
         var executor = new CommandExecutor(new CommandExecutionStore(database));
         var workStore = new ReceivingWorkStore(database);
         var permission = new WarehousePermission(new ManagerPermission(operatorRole: false));
-        var close = new CloseReceivingLpn(executor, workStore, synchronize, parser,
+        var close = new CloseReceivingLpn(executor, workStore,
             new Wms.Application.Inventory.PostInventoryMovement.Handler(new InventoryPostingStore()),
             permission, TimeProvider.System);
         long lpnRevision;

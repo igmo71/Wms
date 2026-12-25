@@ -38,7 +38,7 @@ public sealed class MobileCommandRecoveryTests
         else
         {
             var process = new ReceivingOrderReceivingProcess(new MobileReceivingOrderClient(api));
-            await Check(process, () => process.CloseLpnAsync(_id, Guid.NewGuid(), null));
+            await Check(process, () => process.CloseLpnAsync(Order(), Guid.NewGuid(), null));
             Assert.Equal(_id, process.LastCloseResult!.LpnId);
         }
 
@@ -54,7 +54,7 @@ public sealed class MobileCommandRecoveryTests
                 Assert.Equal(0, handler.Reads);
             }
 
-            // POST succeeded. A malformed GET, a rejected GET and a dropped GET must all leave only a read.
+            // Once confirmed, even a failed progress query must leave only a read.
             await Assert.ThrowsAsync<HttpRequestException>(lost ? process.RetryAsync : execute);
             Assert.False(process.HasPendingCommand);
             Assert.True(process.NeedsRefresh);
@@ -250,7 +250,7 @@ public sealed class MobileCommandRecoveryTests
         using var handler = new PausedHandler();
         using var http = new HttpClient(handler) { BaseAddress = new Uri("https://wms.invalid/") };
         var process = new ReceivingOrderReceivingProcess(new MobileReceivingOrderClient(new MobileApiTransport(http)));
-        var command = process.OpenLpnAsync(_id, "original");
+        var command = process.OpenLpnAsync(Order(), "original");
         await handler.Writing.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await Blocked();
         handler.Write.SetResult(new(HttpStatusCode.OK) { Content = JsonContent.Create(new MobileReceivingCommandIdResponse(_id)) });
@@ -266,7 +266,7 @@ public sealed class MobileCommandRecoveryTests
         async Task Blocked()
         {
             await Assert.ThrowsAsync<InvalidOperationException>(process.RetryAsync);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => process.OpenLpnAsync(_id, "replacement"));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => process.OpenLpnAsync(Order(), "replacement"));
         }
     }
 
@@ -281,7 +281,7 @@ public sealed class MobileCommandRecoveryTests
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
-            var reading = request.Method == HttpMethod.Get;
+            var reading = request.RequestUri!.AbsolutePath.EndsWith("/progress", StringComparison.Ordinal);
             (reading ? Reading : Writing).SetResult();
             return (reading ? Read : Write).Task.WaitAsync(ct);
         }
@@ -295,7 +295,7 @@ public sealed class MobileCommandRecoveryTests
         var process = new ReceivingOrderReceivingProcess(new MobileReceivingOrderClient(new MobileApiTransport(http)));
         foreach (var barcode in new[] { "bad", "corrected" })
         {
-            var error = await Assert.ThrowsAsync<MobileApiException>(() => process.OpenLpnAsync(_id, barcode));
+            var error = await Assert.ThrowsAsync<MobileApiException>(() => process.OpenLpnAsync(Order(), barcode));
             Assert.Equal(HttpStatusCode.Conflict, error.StatusCode);
             Assert.False(process.HasPendingAction);
         }
@@ -311,8 +311,9 @@ public sealed class MobileCommandRecoveryTests
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
-            if (request.Method == HttpMethod.Get)
+            if (request.Method == HttpMethod.Get || request.RequestUri!.AbsolutePath.EndsWith("/progress", StringComparison.Ordinal))
             {
+                if (action == "close") Assert.EndsWith("/progress", request.RequestUri!.AbsolutePath);
                 Assert.Contains(test._id.ToString(), request.RequestUri!.AbsolutePath);
                 return ++Reads switch
                 {
@@ -341,6 +342,10 @@ public sealed class MobileCommandRecoveryTests
         }
     }
 
+    private MobileReceivingWorkOrderResponse Order() =>
+        new(_id, "R", DateTimeOffset.UtcNow, _warehouse,
+            MobileReceivingOrderStatus.InReceiving, 1, null, true, 7, [], [], []);
+
     private HttpResponseMessage Detail(string action) => new(HttpStatusCode.OK)
     {
         Content = action switch
@@ -348,6 +353,8 @@ public sealed class MobileCommandRecoveryTests
             "pick" => JsonContent.Create(Assembly() with { Revision = 8, RouteRevision = 3 }),
             "transfer" => JsonContent.Create(new MobileReplenishmentTaskResponse(_id, "T", _warehouse, _sku, null,
                 4, 2, 2, MobileReplenishmentTaskStatus.InProgress, "u", DateTimeOffset.UtcNow, null, null, null, null, [], [])),
+            "close" or "order" => JsonContent.Create(new MobileReceivingProgressResponse(
+                _id, _warehouse, MobileReceivingOrderStatus.InReceiving, 1, null, true, true, 8, [], [], [], [])),
             _ => JsonContent.Create(new MobileReceivingWorkOrderResponse(_id, "R", DateTimeOffset.UtcNow, _warehouse,
                 MobileReceivingOrderStatus.InReceiving, 1, null, true, 8, [], [], []))
         }

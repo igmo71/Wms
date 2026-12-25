@@ -16,6 +16,39 @@ public sealed class MobileReceivingOrderClient
         Guid orderId, CancellationToken ct = default) =>
         GetAsync<MobileReceivingWorkOrderResponse>($"{Route}/{orderId:D}", ct);
 
+    public async Task<MobileReceivingWorkOrderResponse> RefreshProgressAsync(
+        MobileReceivingWorkOrderResponse current, CancellationToken ct = default)
+    {
+        var revisions = current.Lpns.ToDictionary(x => x.Id, x => x.Revision);
+        var update = await PostAsync<MobileReceivingProgressRequest, MobileReceivingProgressResponse>(
+            $"{Route}/{current.Id:D}/progress", new(revisions), ct);
+        if (update.OrderId != current.Id || update.WarehouseId != current.WarehouseId
+            || update.Revision < current.Revision || update.Items is null || update.SourceRefKeys is null
+            || update.RemovedLpnIds is null || update.ChangedLpns is null
+            || update.ChangedLpns.Any(x => x.OrderId != current.Id || x.WarehouseId != current.WarehouseId))
+            throw new HttpRequestException("Сервер вернул несогласованное обновление приёмки.");
+
+        var known = current.Items.ToDictionary(x => x.SkuId);
+        if (update.CycleNumber != current.ActiveCycleNumber || update.LocationId != current.ReceivingLocationId
+            || update.Items.Count != known.Count || update.Items.Any(x => !known.ContainsKey(x.SkuId)))
+            return await GetAsync(current.Id, ct);
+
+        var lpns = current.Lpns.ToDictionary(x => x.Id);
+        foreach (var id in update.RemovedLpnIds) lpns.Remove(id);
+        foreach (var lpn in update.ChangedLpns) lpns[lpn.Id] = lpn;
+        return current with
+        {
+            Status = update.Status, Revision = update.Revision, IsParticipant = update.IsParticipant,
+            MayCompleteOrder = update.MayCompleteOrder, SourceRefKeys = update.SourceRefKeys,
+            Items = update.Items.Select(x => known[x.SkuId] with
+            {
+                PlanQuantity = x.Plan, FactQuantity = x.Fact, IsCurrent = x.IsCurrent,
+                HasBarcode = x.HasBarcode, TracksExpirationDate = x.TracksExpirationDate
+            }).ToArray(),
+            Lpns = lpns.Values.OrderBy(x => x.Code, StringComparer.OrdinalIgnoreCase).ToArray()
+        };
+    }
+
     public Task<IReadOnlyList<MobileReceivingLinkedSourceResponse>> GetLinkedSourcesAsync(
         Guid orderId, CancellationToken ct = default) =>
         GetListAsync<MobileReceivingLinkedSourceResponse>($"{Route}/{orderId:D}/sources", ct);

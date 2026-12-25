@@ -15,6 +15,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private readonly IServiceProvider _services;
     private ReceivingOrderReceivingProcess _process = null!;
     private MobileReceivingWorkOrderResponse? _order;
+    private MobileReceivingWorkOrderResponse? _suppliedOrder;
     private Guid _orderId;
     private Guid _lpnId;
     private Guid? _pendingSkuId;
@@ -44,8 +45,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         _order?.Lpns.SingleOrDefault(x => x.Id == _lpnId);
 
     public void Show(Guid orderId, Guid lpnId, ReceivingOrderReceivingProcess process,
-        Guid? selectedSkuId = null)
+        Guid? selectedSkuId = null, MobileReceivingWorkOrderResponse? suppliedOrder = null)
     {
+        _suppliedOrder = suppliedOrder;
         InvalidateSkuSearch();
         _orderId = orderId;
         _lpnId = lpnId;
@@ -86,7 +88,13 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         base.OnAppearing();
         _visible = true;
         _scanner.ScanReceived += OnScanReceived;
-        await RefreshAsync();
+        if (_suppliedOrder is { } supplied)
+        {
+            _suppliedOrder = null;
+            Apply(supplied);
+        }
+        else
+            await RefreshAsync();
         if (_catalogSearch && ChoicePanel.IsVisible) await SearchAsync();
         await UpdateCameraAsync();
     }
@@ -262,7 +270,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         if (!await DisplayAlertAsync("Убрать SKU", confirmation,
                 "Убрать", "Назад")) return;
         await ExecuteAsync(async () => ApplyClearedSku(
-            await _process.ClearLpnItemAsync(_orderId, _lpnId, lpn.Revision)));
+            await _process.ClearLpnItemAsync(_order!, _lpnId, lpn.Revision)));
     }
 
     private void ResetSkuSelection()
@@ -495,7 +503,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
             return;
         }
         if (await ExecuteAsync(async () => Apply(await _process.EditLpnAsync(
-            _orderId, _lpnId, skuId, quantity, expiration))))
+            _order!, _lpnId, skuId, quantity, expiration))))
             await ReturnToLpnListAsync();
     }
 
@@ -513,7 +521,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         {
             _closeAfterSave = true;
             var saved = await ExecuteAsync(async () => Apply(await _process.EditLpnAsync(
-                _orderId, _lpnId, skuId, quantity, expiration)));
+                _order!, _lpnId, skuId, quantity, expiration)));
             if (!saved)
             {
                 if (!_process.HasPendingAction) _closeAfterSave = false;
@@ -527,7 +535,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private async Task CloseSavedLpnAsync()
     {
         if (!await ExecuteAsync(async () => Apply(await _process.CloseLpnAsync(
-                _orderId, _lpnId, null)), refreshOnConflict: true))
+                _order!, _lpnId, null)), refreshOnConflict: true))
             return;
         await FinishCloseAsync();
     }
@@ -537,7 +545,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         if (_process.LastCloseResult is null) return;
         var result = _process.LastCloseResult;
         if (!result.SourceCheckSucceeded)
-            await DisplayAlertAsync("Сверка 1С", result.SourceCheckError ?? "План не подтверждён.", "Понятно");
+            await DisplayAlertAsync("LPN закрыт по плану WMS", "Последняя сверка с 1С не удалась. Проверьте источники ордера.", "Понятно");
         await ReturnToSkuListAsync();
     }
 
@@ -546,9 +554,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         if (Lpn is not { Status: MobileLicensePlateNumberStatus.Open } lpn
             || _busy || _process.HasPendingAction) return;
         if (!await DisplayAlertAsync("Отменить LPN", $"Отменить {lpn.Code} без прихода?", "Отменить", "Назад")) return;
-        if (await ExecuteAsync(async () => Apply(await _process.CancelLpnAsync(_orderId, _lpnId)))
+        if (await ExecuteAsync(async () => Apply(await _process.CancelLpnAsync(_order!, _lpnId)))
             && Lpn?.Status == MobileLicensePlateNumberStatus.Cancelled)
-            await Navigation.PopAsync();
+            await ReturnAfterCancelAsync();
     }
 
     private async Task<bool> ExecuteAsync(Func<Task> action, bool refreshOnConflict = false)
@@ -614,14 +622,30 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
         else if (action == "Закрыть LPN")
             await FinishCloseAsync();
         else if (action == "Отменить LPN")
-            await Navigation.PopAsync();
+            await ReturnAfterCancelAsync();
+    }
+
+    private async Task ReturnAfterCancelAsync()
+    {
+        var stack = Navigation.NavigationStack;
+        if (_order is not null && stack.Count > 1)
+        {
+            switch (stack[^2])
+            {
+                case ReceivingOrderSkuPage skus: skus.Show(_order, _process); break;
+                case ReceivingOrderLpnListPage lpns: lpns.Show(_order, _process); break;
+                case ReceivingOrderSkuDistributionPage distribution: distribution.UseUpdatedOrder(_order); break;
+            }
+        }
+        await Navigation.PopAsync();
     }
 
     private async Task ReturnToLpnListAsync()
     {
         var stack = Navigation.NavigationStack.ToArray();
-        if (stack.Length > 1 && stack[^2] is ReceivingOrderLpnListPage)
+        if (stack.Length > 1 && stack[^2] is ReceivingOrderLpnListPage previous && _order is not null)
         {
+            previous.Show(_order, _process);
             await Navigation.PopAsync();
             return;
         }
@@ -641,8 +665,9 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     private async Task ReturnToSkuListAsync()
     {
         var stack = Navigation.NavigationStack.ToArray();
-        if (stack.Length > 1 && stack[^2] is ReceivingOrderSkuPage)
+        if (stack.Length > 1 && stack[^2] is ReceivingOrderSkuPage previous && _order is not null)
         {
+            previous.Show(_order, _process);
             await Navigation.PopAsync();
             return;
         }

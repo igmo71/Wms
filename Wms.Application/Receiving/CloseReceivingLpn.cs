@@ -21,7 +21,6 @@ public sealed record CloseReceivingLpnResult(
 
 public sealed class CloseReceivingLpn(
     CommandExecutor executor, IReceivingWorkStore store,
-    SynchronizeReceivingSource synchronize, IReceivingSourceParser parser,
     PostInventoryMovement.Handler posting, WarehousePermission permission,
     TimeProvider clock)
 {
@@ -60,20 +59,8 @@ public sealed class CloseReceivingLpn(
                 var canManage = (await permission.RequireManagerAsync(
                     command.UserId, operationCt)).IsSuccess;
 
-                var refKeys = await store.LoadSourceRefKeysAsync(command.OrderId, operationCt);
-                string? synchronizationError = null;
-                foreach (var refKey in refKeys)
-                {
-                    var refreshed = await synchronize.ExecuteAsync(refKey, operationCt);
-                    if (!refreshed.IsSuccess)
-                        synchronizationError ??= $"Источник {refKey}: {refreshed.Error!.Message}";
-                }
-
-                var order = await store.LoadOrderAsync(session, command.OrderId, operationCt);
-                if (order is null)
-                    return OperationError.NotFound("Приходный ордер не найден.");
                 var lpn = await store.LoadLpnAsync(session, command.LpnId, operationCt);
-                if (lpn is null || lpn.ReceivingOrderId != order.Id)
+                if (lpn is null || lpn.ReceivingOrderId != command.OrderId)
                     return OperationError.NotFound("LPN не найден в ордере.");
                 if (command.ExpectedLpnRevision is long expectedRevision
                     && lpn.OperationalRevision != expectedRevision)
@@ -81,6 +68,10 @@ public sealed class CloseReceivingLpn(
                 var item = lpn.Items.SingleOrDefault(x => !x.IsDeleted);
                 if (item is null)
                     return OperationError.Invalid("Закрыть можно только LPN с положительным количеством одного SKU.");
+                var order = await store.LoadCycleOrderAsync(session, command.OrderId, operationCt,
+                    item.StockKeepingUnitId, includeClosedLpns: true);
+                if (order is null)
+                    return OperationError.NotFound("Приходный ордер не найден.");
                 var orderItem = order.Items.SingleOrDefault(x =>
                     x.StockKeepingUnitId == item.StockKeepingUnitId);
                 if (orderItem is null)
@@ -90,21 +81,12 @@ public sealed class CloseReceivingLpn(
                     return OperationError.NotFound("SKU не найден.");
 
                 var sources = await store.LoadClosingSourcesAsync(session, order.Id, operationCt);
-                if (sources.Count != refKeys.Count
-                    || sources.Any(x => !refKeys.Contains(x.Source.RefKey)))
-                    return OperationError.Conflict("Состав источников изменился. Повторите закрытие.");
-                var sourceCheckSucceeded = synchronizationError is null
-                    && sources.All(x => x.Version is not null
-                        && x.Source.LastAttemptError is null);
-                var usedPlan = sourceCheckSucceeded
-                    ? CalculatePlan(sources, order.WarehouseId, item.StockKeepingUnitId)
-                    : orderItem.CurrentPlanQuantity;
-                if (sourceCheckSucceeded)
-                {
-                    var changedPlan = orderItem.SetCurrentPlan(usedPlan);
-                    if (!changedPlan.IsSuccess)
-                        return changedPlan.Error!;
-                }
+                var failed = sources.FirstOrDefault(x =>
+                    x.LastSuccessfulVersionId is null || x.LastAttemptError is not null);
+                var sourceCheckSucceeded = failed is null;
+                var synchronizationError = failed is null ? null
+                    : $"Источник {failed.RefKey}: {failed.LastAttemptError ?? "Нет успешной сверки."}";
+                var usedPlan = orderItem.CurrentPlanQuantity;
 
                 var now = clock.GetUtcNow();
                 if (sku.TracksExpirationDate && item.ExpirationDate is null)
@@ -129,7 +111,7 @@ public sealed class CloseReceivingLpn(
                 }
 
                 store.GuardClosingInputs(session, orderItem, sku);
-                store.GuardClosingSources(session, sources);
+                store.GuardSources(session, order.Id, sources);
                 var movement = InventoryMovement.Create(Guid.NewGuid(), order.WarehouseId,
                     null, lpn.OriginalReceivingLocationId, item.StockKeepingUnitId,
                     item.Quantity, now, RecorderType.ReceivingOrder, order.Id,
@@ -142,7 +124,7 @@ public sealed class CloseReceivingLpn(
                 if (!posted.IsSuccess)
                     return posted.Error!;
 
-                var versionIds = sources.Select(x => x.Version?.Id)
+                var versionIds = sources.Select(x => x.LastSuccessfulVersionId)
                     .OfType<Guid>().Distinct().ToArray();
                 var audit = WarehouseAuditEvent.Create("receiving.lpn.closed", now,
                     command.UserId, null, order.Id, lpn.Id, item.StockKeepingUnitId, null,
@@ -156,7 +138,7 @@ public sealed class CloseReceivingLpn(
                         SourceCheckError = synchronizationError is null ? null
                             : synchronizationError[..Math.Min(500, synchronizationError.Length)],
                         LastSuccessfulCheckAtUtc = sources.Select(x =>
-                            x.Source.LastSuccessfulCheckAtUtc).Min(),
+                            x.LastSuccessfulCheckAtUtc).Min(),
                         ManagerException = managerException,
                         command.ManagerReason,
                         ClosedBy = command.UserId
@@ -172,24 +154,5 @@ public sealed class CloseReceivingLpn(
         var result = await store.LoadClosingResultAsync(command.UserId, command.RequestId, ct);
         return result ?? throw new InvalidOperationException(
             "Успешное закрытие LPN не содержит сохранённого результата аудита.");
-    }
-
-    private decimal? CalculatePlan(
-        IReadOnlyList<ReceivingSourceState> sources, Guid warehouseId, Guid skuId)
-    {
-        var contributions = new List<(ParsedReceivingSource Source, ReceivingSourcePlan Plan)>(
-            sources.Count);
-        foreach (var state in sources)
-        {
-            var version = state.Version;
-            if (version is null)
-                return null;
-            var parsed = parser.Parse(state.Source.RefKey, version.SnapshotJson);
-            if (!parsed.IsSuccess)
-                return null;
-            contributions.Add((parsed.Value!, version.CalculatePlan()));
-        }
-        return ReceivingOrderPlanProjection.Sum(warehouseId, contributions)
-            .GetValueOrDefault(skuId, 0m);
     }
 }

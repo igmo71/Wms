@@ -30,7 +30,7 @@ public sealed class OpenReceivingLpn(
                     request.UserId, operationCt);
                 if (!access.IsSuccess)
                     return access.Error!;
-                var order = await store.LoadOrderAsync(session, request.OrderId, operationCt);
+                var order = await store.LoadCycleOrderAsync(session, request.OrderId, operationCt);
                 if (order is null)
                     return OperationError.NotFound("Приходный ордер не найден.");
                 var lpn = await store.LoadLpnAsync(session, code, operationCt);

@@ -166,9 +166,9 @@ public partial class ReceivingOrderLpnListPage : ContentPage
             ErrorLabel.Text = "Сначала присоединитесь к приёмке.";
             return;
         }
-        await ExecuteAsync(async () => Apply(await _process.OpenLpnAsync(_order.Id, scannedCode)));
+        await ExecuteAsync(async () => Apply(await _process.OpenLpnAsync(_order, scannedCode)));
         if (!_process.HasPendingAction && _process.LastResourceId is Guid id)
-            await OpenLpnPageAsync(id);
+            await OpenLpnPageAsync(id, justOpened: true);
     }
 
     private async Task OpenScannedSkuAsync(string barcode)
@@ -249,12 +249,12 @@ public partial class ReceivingOrderLpnListPage : ContentPage
             await OpenLpnPageAsync(id);
     }
 
-    private async Task OpenLpnPageAsync(Guid id)
+    private async Task OpenLpnPageAsync(Guid id, bool justOpened = false)
     {
         if (_order is null || _busy || _process.HasPendingAction
             || !LpnRows.Any(x => x.Id == id && x.CanOpen)) return;
         var page = _services.GetRequiredService<ReceivingOrderLicensePlateNumberPage>();
-        page.Show(_order.Id, id, _process);
+        page.Show(_order.Id, id, _process, suppliedOrder: justOpened ? _order : null);
         await Navigation.PushAsync(page);
     }
 
@@ -327,7 +327,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
         finally { SetBusy(false); await UpdateCameraAsync(); }
         if (succeeded && completing && _order?.Status == MobileReceivingOrderStatus.Received)
             await Navigation.PopAsync();
-        else if (succeeded && openedId is Guid id) await OpenLpnPageAsync(id);
+        else if (succeeded && openedId is Guid id) await OpenLpnPageAsync(id, justOpened: true);
         else if (succeeded && addingSku && _pendingSkuId is Guid skuId)
         {
             _pendingSkuId = null;

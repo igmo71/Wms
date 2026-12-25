@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -24,7 +25,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         var state = await SeedAsync(5m, 3m);
         var command = new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
-        var close = Handler(state.Reader);
+        var close = Handler();
         var first = Value(await close.ExecuteAsync(command));
         Assert.Equal(state.LpnId, first.LpnId);
         Assert.Equal(5m, first.UsedPlan);
@@ -68,7 +69,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
             state.LpnId, "manager-test", ExpectedLpnRevision: revision + 1,
             FromWeb: true);
 
-        Error(await Handler(state.Reader).ExecuteAsync(command), OperationErrorType.Conflict);
+        Error(await Handler().ExecuteAsync(command), OperationErrorType.Conflict);
 
         await using var verify = database.CreateDbContext();
         Assert.Equal(LicensePlateNumberStatus.Open,
@@ -83,7 +84,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
     public async Task Manager_only_cannot_post_mobile_close_but_can_close_prepared_lpn_in_web()
     {
         var state = await SeedAsync(5m, 3m);
-        var close = Handler(state.Reader);
+        var close = Handler();
         var mobileRequestId = Guid.NewGuid();
         Error(await close.ExecuteAsync(new CloseReceivingLpnCommand(
             mobileRequestId, state.OrderId, state.LpnId, "manager-only-test")),
@@ -118,7 +119,8 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
     {
         var state = await SeedAsync(2m, 3m);
         state.Reader.Fail = true;
-        var close = Handler(state.Reader);
+        Assert.False((await Synchronize(state.Reader).ExecuteAsync(state.SourceKey)).IsSuccess);
+        var close = Handler();
         var operatorCommand = new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
         Error(await close.ExecuteAsync(operatorCommand), OperationErrorType.Conflict);
@@ -148,10 +150,11 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
     {
         var state = await SeedAsync(5m, 3m);
         state.Reader.WarehouseId = Guid.NewGuid();
+        Assert.True((await Synchronize(state.Reader).ExecuteAsync(state.SourceKey)).IsSuccess);
         var command = new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "manager-test");
 
-        var result = Value(await Handler(state.Reader).ExecuteAsync(command));
+        var result = Value(await Handler().ExecuteAsync(command));
 
         Assert.True(result.SourceCheckSucceeded);
         Assert.Equal(0m, result.UsedPlan);
@@ -188,7 +191,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
             ReceivingSourceChangeKind.Detach, ReceivingSourceChangeChannel.Web,
             stateToken)));
 
-        var close = Handler(state.Reader);
+        var close = Handler();
         var operatorCommand = new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
         Error(await close.ExecuteAsync(operatorCommand), OperationErrorType.Conflict);
@@ -220,7 +223,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
             await update.SaveChangesAsync();
         }
 
-        var close = Handler(state.Reader, clock: clock);
+        var close = Handler(clock: clock);
         var missingDate = new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
         var missing = await close.ExecuteAsync(missingDate);
@@ -245,7 +248,7 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
 
         var expiredClose = new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
-        Error(await Handler(state.Reader, clock: new FixedTimeProvider(now.AddDays(1)))
+        Error(await Handler(clock: new FixedTimeProvider(now.AddDays(1)))
             .ExecuteAsync(expiredClose), OperationErrorType.Conflict);
         await using (var beforeClose = database.CreateDbContext())
             Assert.False(await beforeClose.InventoryMovements.AnyAsync(x =>
@@ -262,19 +265,22 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
             || x.RequestId == expiredEdit.RequestId || x.RequestId == expiredClose.RequestId));
     }
 
-    [Fact]
-    public async Task Source_version_change_before_commit_rejects_every_close_effect()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Source_version_change_before_commit_rejects_every_close_effect(bool changesPlan)
     {
         var state = await SeedAsync(5m, 3m);
         var barrier = new ReceiptBarrier();
-        var close = Handler(state.Reader, database.WithInterceptor(barrier));
+        var close = Handler(database.WithInterceptor(barrier));
         var command = new CloseReceivingLpnCommand(
             Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
         var pending = close.ExecuteAsync(command);
-        await barrier.Entered.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        await WaitForGateAsync(barrier.Entered.Task, pending);
         try
         {
-            state.Reader.Quantity = 2m;
+            if (changesPlan) state.Reader.Quantity = 2m;
+            else state.Reader.Number = "New number";
             var sync = new SynchronizeReceivingSource(state.Reader,
                 new ReceivingSourceParser(),
                 new ReceivingSourceStore(database, new ReceivingSourceParser()), TimeProvider.System);
@@ -287,6 +293,9 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         Error(await pending, OperationErrorType.Conflict);
 
         await using var verify = database.CreateDbContext();
+        var unchanged = await verify.ReceivingOrderItems.SingleAsync(x => x.ReceivingOrderId == state.OrderId);
+        Assert.Null(unchanged.FactQuantity);
+        Assert.Equal(changesPlan ? 2m : 5m, unchanged.CurrentPlanQuantity);
         Assert.Equal(LicensePlateNumberStatus.Open,
             (await verify.LicensePlateNumbers.SingleAsync(x => x.Id == state.LpnId)).Status);
         Assert.False(await verify.InventoryMovements.AnyAsync(x =>
@@ -300,17 +309,123 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         Assert.False(await verify.CommandReceipts.AnyAsync(x => x.RequestId == command.RequestId));
     }
 
+    [Fact]
+    public async Task Unknown_plan_is_not_zero_and_requires_a_manager()
+    {
+        var state = await SeedAsync(5m, 1m);
+        state.Reader.UnknownPlan = true;
+        Value(await Synchronize(state.Reader).ExecuteAsync(state.SourceKey));
+        var request = new CloseReceivingLpnCommand(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+        Error(await Handler().ExecuteAsync(request), OperationErrorType.Conflict);
+        var closed = Value(await Handler().ExecuteAsync(request with
+        {
+            RequestId = Guid.NewGuid(), UserId = "manager-test"
+        }));
+        Assert.True(closed.ManagerException);
+        Assert.Null(closed.UsedPlan);
+        Assert.Equal(1m, closed.TotalFact);
+        await using var verify = database.CreateDbContext();
+        Assert.False(await verify.CommandReceipts.AnyAsync(x => x.RequestId == request.RequestId));
+        Assert.Single(await verify.InventoryMovements.Where(x => x.LicensePlateNumberId == state.LpnId).ToListAsync());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Concurrent_closes_cannot_spend_the_same_remaining_plan_twice(bool sameLpn)
+    {
+        var state = await SeedAsync(5m, 3m);
+        var secondId = state.LpnId;
+        if (!sameLpn)
+        {
+            var batch = Value(LicensePlateNumberBatch.Issue(1, "operator-test", DateTimeOffset.UtcNow));
+            await using var seed = database.CreateDbContext();
+            seed.Add(batch);
+            await seed.SaveChangesAsync();
+            var executor = new CommandExecutor(new CommandExecutionStore(database));
+            var store = new ReceivingWorkStore(database);
+            var rights = new WarehousePermission(new ReceivingPermission());
+            secondId = Value(await new OpenReceivingLpn(executor, store, rights, TimeProvider.System)
+                .ExecuteAsync(new OpenReceivingLpnRequest(Guid.NewGuid(), state.OrderId,
+                    batch.Labels.Single().Code, "operator-test")));
+            Value(await new EditReceivingLpn(executor, store, rights, TimeProvider.System)
+                .ExecuteAsync(new EditReceivingLpnRequest(Guid.NewGuid(), state.OrderId,
+                    secondId, state.SkuId, 3m, null, "operator-test")));
+        }
+
+        var first = new CloseReceivingLpnCommand(Guid.NewGuid(), state.OrderId, state.LpnId, "operator-test");
+        var second = first with { RequestId = Guid.NewGuid(), LpnId = secondId };
+        var firstGate = new ReceiptBarrier();
+        var secondGate = new BeforeLocationLock();
+        var posting = Handler(database.WithInterceptor(firstGate)).ExecuteAsync(first);
+        await WaitForGateAsync(firstGate.Entered.Task, posting);
+        Task<OperationResult<CloseReceivingLpnResult>> competing;
+        try
+        {
+            competing = Handler(database.WithInterceptor(secondGate)).ExecuteAsync(second);
+            await WaitForGateAsync(secondGate.Entered.Task, competing);
+        }
+        finally { firstGate.Release.TrySetResult(); }
+        Assert.Equal(3m, Value(await posting).TotalFact);
+        Error(await competing, OperationErrorType.Conflict);
+        // The rejected request has no receipt. On retry it sees either a closed LPN
+        // or a different open LPN whose quantity now exceeds the remaining plan.
+        Error(await Handler().ExecuteAsync(second),
+            sameLpn ? OperationErrorType.Invalid : OperationErrorType.Conflict);
+
+        await using var db = database.CreateDbContext();
+        var movement = await db.InventoryMovements.SingleAsync(x =>
+            x.LicensePlateNumberId == state.LpnId || x.LicensePlateNumberId == secondId);
+        Assert.Equal(3m, movement.Quantity);
+        Assert.Equal(3m, (await db.InventoryBalances.SingleAsync(x => x.StorageLocationId == state.LocationId)).Quantity);
+        Assert.Single(await db.InventoryTurnovers.Where(x => x.WarehouseId == state.WarehouseId).ToListAsync());
+        Assert.Equal(3m, (await db.ReceivingOrderItems.SingleAsync(x => x.ReceivingOrderId == state.OrderId)).FactQuantity);
+        Assert.Equal(1, await db.WarehouseAuditEvents.CountAsync(x => x.RequestId == first.RequestId));
+        Assert.False(await db.WarehouseAuditEvents.AnyAsync(x => x.RequestId == second.RequestId));
+        Assert.False(await db.CommandReceipts.AnyAsync(x => x.RequestId == second.RequestId));
+        Assert.True(await db.CommandReceipts.AnyAsync(x => x.RequestId == first.RequestId));
+        Assert.Equal(LicensePlateNumberStatus.Closed,
+            (await db.LicensePlateNumbers.SingleAsync(x => x.Id == state.LpnId)).Status);
+        if (!sameLpn)
+            Assert.Equal(LicensePlateNumberStatus.Open, (await db.LicensePlateNumbers.SingleAsync(x => x.Id == secondId)).Status);
+    }
+
+    private static async Task WaitForGateAsync(Task entered, Task<OperationResult<CloseReceivingLpnResult>> closing)
+    {
+        if (await Task.WhenAny(entered, closing).WaitAsync(TimeSpan.FromSeconds(20)) == entered)
+            return;
+
+        // Propagate an early exception rather than hiding it behind a barrier timeout.
+        var result = await closing;
+        Assert.Fail($"Закрытие завершилось до точки синхронизации. {result.Error?.Message}");
+    }
+
+    private sealed class BeforeLocationLock : DbCommandInterceptor
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            if (command.CommandText.Contains("UPDLOCK", StringComparison.OrdinalIgnoreCase))
+                Entered.TrySetResult();
+            return ValueTask.FromResult(result);
+        }
+    }
+
+    private SynchronizeReceivingSource Synchronize(MutableReader reader) =>
+        new(reader, new ReceivingSourceParser(),
+            new ReceivingSourceStore(database, new ReceivingSourceParser()), TimeProvider.System);
+
     private CloseReceivingLpn Handler(
-        MutableReader reader, IDbContextFactory<ApplicationDbContext>? factory = null,
+        IDbContextFactory<ApplicationDbContext>? factory = null,
         TimeProvider? clock = null)
     {
         factory ??= database;
         return new CloseReceivingLpn(
             new CommandExecutor(new CommandExecutionStore(factory)),
             new ReceivingWorkStore(factory),
-            new SynchronizeReceivingSource(reader, new ReceivingSourceParser(),
-                new ReceivingSourceStore(database, new ReceivingSourceParser()), TimeProvider.System),
-            new ReceivingSourceParser(),
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             new WarehousePermission(new ReceivingPermission()), clock ?? TimeProvider.System);
     }
@@ -371,6 +486,9 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
         : IReceivingSourceReader
     {
         public bool Fail { get; set; }
+        public bool UnknownPlan { get; set; }
+        public string Number { get; set; } = "Close";
+        private string QuantityJson => UnknownPlan ? "\"unsupported\"" : Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture);
         public decimal Quantity { get; set; } = quantity;
         public Guid WarehouseId { get; set; } = warehouseId;
 
@@ -381,9 +499,9 @@ public sealed class CloseReceivingLpnTests(SqlDatabase database)
                     : new ReceivingSourceRead(refKey, $$"""
                         {"value":[{"Ref_Key":"{{key}}","Склад_Key":"{{WarehouseId}}",
                         "Отправитель":"11111111-1111-1111-1111-111111111111",
-                        "Posted":true,"DeletionMark":false,"Number":"Close",
+                        "Posted":true,"DeletionMark":false,"Number":"{{Number}}",
                         "Товары":[{"LineNumber":"1","Номенклатура_Key":"{{skuId}}",
-                        "Количество":{{Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}]}]}
+                        "Количество":{{QuantityJson}}}]}]}
                         """));
     }
 

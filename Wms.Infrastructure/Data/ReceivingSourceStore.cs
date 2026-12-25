@@ -80,7 +80,8 @@ public sealed class ReceivingSourceStore(
         }
 
         // The source snapshot is immutable; its catalog-dependent projection may be rebuilt.
-        if (contentChanged || !SameProjection(version.Lines, projections))
+        var projectionChanged = contentChanged || !SameProjection(version.Lines, projections);
+        if (projectionChanged)
         {
             if (!contentChanged)
                 context.ReceivingSourceLineProjections.RemoveRange(version.Lines);
@@ -92,7 +93,7 @@ public sealed class ReceivingSourceStore(
             return recorded.Error!;
 
         var planUpdate = await UpdateLinkedOrderPlanAsync(
-            context, document, parsed, projections, ct);
+            context, document, parsed, projections, projectionChanged, ct);
         if (!planUpdate.IsSuccess)
             return planUpdate.Error!;
 
@@ -108,24 +109,29 @@ public sealed class ReceivingSourceStore(
     private async Task<OperationResult> UpdateLinkedOrderPlanAsync(
         ApplicationDbContext context, ReceivingSourceDocument currentDocument,
         ParsedReceivingSource currentSource,
-        IReadOnlyList<ReceivingSourceLineProjection> currentLines, CancellationToken ct)
+        IReadOnlyList<ReceivingSourceLineProjection> currentLines, bool projectionChanged, CancellationToken ct)
     {
-        var orderId = await context.ReceivingOrderSourceLinks.AsNoTracking()
+        var order = await context.ReceivingOrderSourceLinks.AsNoTracking()
             .Where(x => x.ReceivingSourceDocumentId == currentDocument.Id
                 && x.DetachedAtUtc == null)
-            .Select(x => (Guid?)x.ReceivingOrderId).SingleOrDefaultAsync(ct);
-        if (orderId is not Guid id)
+            .Select(x => new { x.ReceivingOrderId, x.ReceivingOrder!.SenderId })
+            .SingleOrDefaultAsync(ct);
+        if (order is null)
             return OperationResult.Success();
 
-        var order = await context.ReceivingOrders.Include(x => x.Items)
-            .SingleOrDefaultAsync(x => x.Id == id, ct);
-        if (order is null)
-            return OperationError.Conflict("Связанный приходный ордер не найден.");
         if (order.SenderId is not Guid senderId)
             return OperationError.Conflict("Отправитель связанного ордера не установлен. Требуется проверка данных ордера.");
         var senderCheck = ReceivingSourceSenderPolicy.RequireSame(senderId, currentSource);
         if (!senderCheck.IsSuccess)
             return OperationError.Conflict(ReceivingSourceSenderPolicy.ChangedMessage);
+        // The raw snapshot covers eligibility (warehouse, posting, deletion). A catalog
+        // change can still change a line projection without changing the snapshot.
+        if (!projectionChanged)
+            return OperationResult.Success();
+
+        var id = order.ReceivingOrderId;
+        var linked = await context.ReceivingOrders.Include(x => x.Items)
+            .SingleAsync(x => x.Id == id, ct);
         var otherIds = await context.ReceivingOrderSourceLinks.AsNoTracking()
             .Where(x => x.ReceivingOrderId == id && x.DetachedAtUtc == null
                 && x.ReceivingSourceDocumentId != currentDocument.Id)
@@ -158,8 +164,8 @@ public sealed class ReceivingSourceStore(
             sources.Add((parsed.Value!, version.CalculatePlan()));
         }
 
-        var plan = ReceivingOrderPlanProjection.Sum(order.WarehouseId, sources);
-        var applied = order.ApplyCurrentSourcePlan(plan);
+        var plan = ReceivingOrderPlanProjection.Sum(linked.WarehouseId, sources);
+        var applied = linked.ApplyCurrentSourcePlan(plan);
         if (!applied.IsSuccess)
             return applied.Error!;
         context.ReceivingOrderItems.AddRange(applied.Value!);

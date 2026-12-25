@@ -11,7 +11,8 @@ internal static class OneSDocumentExchangeLock
         AcquireSessionAsync(contextFactory, $"wms:shipping:{refKey:N}", busyMessage, ct);
 
     internal static async Task<OperationResult<IAsyncDisposable>> AcquireSessionAsync(
-        IDbContextFactory<ApplicationDbContext> contextFactory, string resource, string busyMessage, CancellationToken ct)
+        IDbContextFactory<ApplicationDbContext> contextFactory, string resource, string busyMessage, CancellationToken ct,
+        int timeoutMs = 0)
     {
         var db = await contextFactory.CreateDbContextAsync(ct);
         try
@@ -21,10 +22,11 @@ internal static class OneSDocumentExchangeLock
             command.CommandText = """
                 DECLARE @result int;
                 EXEC @result = sp_getapplock @Resource = @resource,
-                    @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = 0;
+                    @LockMode = 'Exclusive', @LockOwner = 'Session', @LockTimeout = @timeout;
                 SELECT @result;
                 """;
             command.Parameters.Add(new SqlParameter("@resource", resource));
+            command.Parameters.Add(new SqlParameter("@timeout", timeoutMs));
             var result = (int)(await command.ExecuteScalarAsync(ct)
                 ?? throw new InvalidOperationException("Блокировка обмена с 1С не вернула результат."));
             if (result < 0)

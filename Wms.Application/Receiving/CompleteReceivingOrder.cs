@@ -35,9 +35,11 @@ public sealed class CompleteReceivingOrder(
                 var canManage = (await permission.RequireManagerAsync(
                     request.UserId, operationCt)).IsSuccess;
 
-                var refKeys = await store.LoadSourceRefKeysAsync(request.OrderId, operationCt);
+                var inputs = await store.LoadCycleInputsAsync(request.OrderId, operationCt);
+                if (inputs is null)
+                    return OperationError.NotFound("Приходный ордер не найден.");
                 var failedChecks = new List<string>();
-                foreach (var refKey in refKeys)
+                foreach (var refKey in inputs.RefKeys)
                 {
                     var refreshed = await synchronize.ExecuteAsync(refKey, operationCt);
                     if (!refreshed.IsSuccess)
@@ -48,10 +50,9 @@ public sealed class CompleteReceivingOrder(
                 if (order is null)
                     return OperationError.NotFound("Приходный ордер не найден.");
                 var sources = await store.LoadClosingSourcesAsync(session, order.Id, operationCt);
-                if (sources.Count != refKeys.Count
-                    || sources.Any(x => !refKeys.Contains(x.Source.RefKey)))
-                    return OperationError.Conflict("Состав источников изменился. Повторите завершение.");
-                if (sources.Any(x => x.Version is null))
+                if (!inputs.Matches(order, sources))
+                    return OperationError.Conflict("Цикл или состав источников изменился. Повторите завершение.");
+                if (sources.Any(x => x.LastSuccessfulVersionId is null))
                     return OperationError.Conflict("Версия связанного источника не найдена.");
 
                 var planJson = JsonSerializer.Serialize(order.Items
@@ -63,9 +64,9 @@ public sealed class CompleteReceivingOrder(
                     .Select(x => new { SkuId = x.StockKeepingUnitId,
                         Quantity = x.FactQuantity }));
                 var sourceCheckFailed = failedChecks.Count > 0
-                    || sources.Any(x => x.Source.LastAttemptError is not null);
+                    || sources.Any(x => x.LastAttemptError is not null);
                 var versions = sources.Select(x =>
-                    (x.Source.Id, x.Version!.Id)).ToArray();
+                    (x.Id, x.LastSuccessfulVersionId!.Value)).ToArray();
                 var now = clock.GetUtcNow();
                 var completed = order.CompleteCurrentCycle(
                     request.UserId, now, canManage, planJson, factJson,
@@ -75,7 +76,7 @@ public sealed class CompleteReceivingOrder(
 
                 foreach (var version in completed.Value!.SourceVersions)
                     session.Stage(version);
-                store.GuardClosingSources(session, sources);
+                store.GuardSources(session, order.Id, sources);
                 var checkError = string.Join("; ", failedChecks);
                 if (checkError.Length > 500)
                     checkError = checkError[..500];

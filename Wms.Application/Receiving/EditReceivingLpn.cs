@@ -33,7 +33,7 @@ public sealed class EditReceivingLpn(
                     return access.Error!;
                 var canManage = (await permission.RequireManagerAsync(
                     request.UserId, operationCt)).IsSuccess;
-                var order = await store.LoadOrderAsync(session, request.OrderId, operationCt);
+                var order = await store.LoadCycleOrderAsync(session, request.OrderId, operationCt, request.SkuId);
                 if (order is null)
                     return OperationError.NotFound("Приходный ордер не найден.");
                 var lpn = await store.LoadLpnAsync(session, request.LpnId, operationCt);

@@ -22,9 +22,9 @@ public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient cl
         StartAsync(CompleteOrderLabel, orderId, async id =>
             (await client.CompleteOrderAsync(orderId, id)).ResourceId);
 
-    public Task<MobileReceivingWorkOrderResponse> OpenLpnAsync(Guid orderId, string code) =>
-        StartAsync("Открыть LPN", orderId, async id =>
-            (await client.OpenLpnAsync(orderId, code, id)).ResourceId);
+    public Task<MobileReceivingWorkOrderResponse> OpenLpnAsync(MobileReceivingWorkOrderResponse order, string code) =>
+        StartAsync("Открыть LPN", order.Id, async id =>
+            (await client.OpenLpnAsync(order.Id, code, id)).ResourceId, order);
 
     public Task<MobileReceivingWorkOrderResponse> AddSkuAsync(Guid orderId, Guid skuId) =>
         StartAsync("Добавить SKU", orderId, async id =>
@@ -50,30 +50,31 @@ public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient cl
             (await client.DetachSourceAsync(orderId, sourceRefKey, id)).ResourceId);
 
     public Task<MobileReceivingWorkOrderResponse> EditLpnAsync(
-        Guid orderId, Guid lpnId, Guid skuId, decimal quantity, DateOnly? expirationDate) =>
-        StartAsync("Сохранить LPN", orderId, async id =>
-            (await client.EditLpnAsync(orderId, lpnId, skuId, quantity, expirationDate, id)).ResourceId);
+        MobileReceivingWorkOrderResponse order, Guid lpnId, Guid skuId, decimal quantity, DateOnly? expirationDate) =>
+        StartAsync("Сохранить LPN", order.Id, async id =>
+            (await client.EditLpnAsync(order.Id, lpnId, skuId, quantity, expirationDate, id)).ResourceId, order);
 
-    public Task<MobileReceivingWorkOrderResponse> CancelLpnAsync(Guid orderId, Guid lpnId) =>
-        StartAsync("Отменить LPN", orderId, async id =>
-            (await client.CancelLpnAsync(orderId, lpnId, id)).ResourceId);
+    public Task<MobileReceivingWorkOrderResponse> CancelLpnAsync(MobileReceivingWorkOrderResponse order, Guid lpnId) =>
+        StartAsync("Отменить LPN", order.Id, async id =>
+            (await client.CancelLpnAsync(order.Id, lpnId, id)).ResourceId, order);
 
     public Task<MobileReceivingWorkOrderResponse> ClearLpnItemAsync(
-        Guid orderId, Guid lpnId, long expectedRevision) =>
-        StartAsync("Убрать SKU", orderId, async id =>
-            (await client.ClearLpnItemAsync(orderId, lpnId, expectedRevision, id)).ResourceId);
+        MobileReceivingWorkOrderResponse order, Guid lpnId, long expectedRevision) =>
+        StartAsync("Убрать SKU", order.Id, async id =>
+            (await client.ClearLpnItemAsync(order.Id, lpnId, expectedRevision, id)).ResourceId, order);
 
     public Task<MobileReceivingWorkOrderResponse> CloseLpnAsync(
-        Guid orderId, Guid lpnId, string? managerReason) =>
-        StartAsync("Закрыть LPN", orderId, async id =>
+        MobileReceivingWorkOrderResponse order, Guid lpnId, string? managerReason) =>
+        StartAsync("Закрыть LPN", order.Id, async id =>
         {
             LastCloseResult = await client.CloseLpnAsync(
-                orderId, lpnId, managerReason, id);
+                order.Id, lpnId, managerReason, id);
             return LastCloseResult.LpnId;
-        });
+        }, order);
 
     private Task<MobileReceivingWorkOrderResponse> StartAsync(
-        string label, Guid? orderId, Func<Guid, Task<Guid>> execute)
+        string label, Guid? orderId, Func<Guid, Task<Guid>> execute,
+        MobileReceivingWorkOrderResponse? current = null)
     {
         EnsureReady();
         LastResourceId = null;
@@ -83,6 +84,6 @@ public sealed class ReceivingOrderReceivingProcess(MobileReceivingOrderClient cl
             var resourceId = await execute(id);
             LastResourceId = resourceId;
             return orderId ?? resourceId;
-        }, id => client.GetAsync(id));
+        }, id => current is null ? client.GetAsync(id) : client.RefreshProgressAsync(current));
     }
 }

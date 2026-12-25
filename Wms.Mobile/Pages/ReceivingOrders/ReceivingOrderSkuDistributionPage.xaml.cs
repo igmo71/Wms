@@ -37,12 +37,26 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
         _process = process;
     }
 
+    private MobileReceivingWorkOrderResponse? _updatedOrder;
+
+    internal void UseUpdatedOrder(MobileReceivingWorkOrderResponse order)
+    {
+        if (order.Id == _orderId && order.Items.Any(x => x.SkuId == _skuId))
+            _updatedOrder = order;
+    }
+
     protected override async void OnAppearing()
     {
         base.OnAppearing();
         _visible = true;
         _scanner.ScanReceived += OnScanReceived;
-        await RefreshAsync();
+        if (_updatedOrder is { } updated)
+        {
+            _updatedOrder = null;
+            Apply(updated);
+        }
+        else
+            await RefreshAsync();
         await UpdateCameraAsync();
     }
 
@@ -178,7 +192,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
         ErrorLabel.Text = string.Empty;
         try
         {
-            Apply(await _process.OpenLpnAsync(_orderId, code));
+            Apply(await _process.OpenLpnAsync(_order, code));
             if (_process.LastResourceId is Guid lpnId)
                 await OpenScannedLpnAsync(lpnId);
         }
@@ -201,7 +215,7 @@ public partial class ReceivingOrderSkuDistributionPage : ContentPage
             return;
         }
         var page = _services.GetRequiredService<ReceivingOrderLicensePlateNumberPage>();
-        page.Show(_orderId, lpnId, _process, _skuId);
+        page.Show(_orderId, lpnId, _process, _skuId, _order);
         await Navigation.PushAsync(page);
     }
 

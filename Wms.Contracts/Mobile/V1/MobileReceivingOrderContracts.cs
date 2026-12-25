@@ -70,6 +70,17 @@ public sealed record MobileReceivingOrderQueueResponse(
     public IReadOnlyList<string?> SourceNumbers { get; init; } = [];
 }
 
+public sealed record MobileReceivingProgressRequest(IReadOnlyDictionary<Guid, long> KnownLpns);
+
+public sealed record MobileReceivingProgressItem(Guid SkuId, decimal? Plan, decimal? Fact,
+    bool IsCurrent, bool HasBarcode, bool TracksExpirationDate);
+
+public sealed record MobileReceivingProgressResponse(
+    Guid OrderId, Guid WarehouseId, MobileReceivingOrderStatus Status, int CycleNumber,
+    Guid? LocationId, bool IsParticipant, bool MayCompleteOrder, long Revision,
+    IReadOnlyList<Guid> SourceRefKeys, IReadOnlyList<MobileReceivingProgressItem> Items,
+    IReadOnlyList<Guid> RemovedLpnIds, IReadOnlyList<MobileReceivingWorkLpnResponse> ChangedLpns);
+
 public sealed record MobileReceivingWorkOrderResponse(
     Guid Id, string Number, DateTimeOffset CreatedAtUtc,
     Guid WarehouseId, MobileReceivingOrderStatus Status,

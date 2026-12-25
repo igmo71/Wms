@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Wms.Application.CommandExecution;
 using Wms.Application.Receiving;
+using Wms.Common;
 using Wms.Domain;
 using Wms.Domain.Enums;
 
@@ -10,14 +11,38 @@ namespace Wms.Data;
 public sealed class ReceivingWorkStore(IDbContextFactory<ApplicationDbContext> contextFactory)
     : IReceivingWorkStore
 {
-    public async Task<IReadOnlyList<Guid>> LoadSourceRefKeysAsync(Guid orderId, CancellationToken ct)
+    public Task<OperationResult<IAsyncDisposable>> AcquireJoinAsync(Guid orderId, CancellationToken ct) =>
+        OneSDocumentExchangeLock.AcquireSessionAsync(contextFactory, $"wms:receiving:join:{orderId:N}",
+            "Другой сотрудник вступает в приёмку. Повторите вступление.", ct, timeoutMs: 15000);
+
+    public async Task<ReceivingCycleInputs?> LoadCycleInputsAsync(Guid orderId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await (from link in db.ReceivingOrderSourceLinks
-                join source in db.ReceivingSourceDocuments
-                    on link.ReceivingSourceDocumentId equals source.Id
-                where link.ReceivingOrderId == orderId && link.DetachedAtUtc == null
-                select source.RefKey).Distinct().ToListAsync(ct);
+        return await db.ReceivingOrders.AsNoTracking()
+            .Where(x => x.Id == orderId && x.Status != ReceivingOrderStatus.Deleted)
+            .Select(x => new ReceivingCycleInputs(x.ActiveCycleNumber, x.Status,
+                x.SourceLinks.Where(link => link.DetachedAtUtc == null)
+                    .Select(link => link.ReceivingSourceDocument!.RefKey).ToArray()))
+            .SingleOrDefaultAsync(ct);
+    }
+
+    public Task<ReceivingOrder?> LoadCycleOrderAsync(ICommandExecutionContext session, Guid orderId,
+        CancellationToken ct, Guid? skuId = null, bool includeClosedLpns = false)
+    {
+        var query = Db(session).ReceivingOrders
+            .Include(x => x.Cycles.Where(c => c.CompletedAtUtc == null))
+            .Include(x => x.Participants)
+            .AsSplitQuery();
+        if (skuId is Guid sku)
+        {
+            query = query.Include(x => x.Items.Where(i => i.StockKeepingUnitId == sku));
+            if (includeClosedLpns)
+                query = query.Include(x => x.LicensePlateNumbers.Where(lpn =>
+                        lpn.Status == LicensePlateNumberStatus.Closed
+                        && lpn.Items.Any(i => i.DeletedAtUtc == null && i.StockKeepingUnitId == sku)))
+                    .ThenInclude(x => x.Items.Where(i => i.DeletedAtUtc == null && i.StockKeepingUnitId == sku));
+        }
+        return query.SingleOrDefaultAsync(x => x.Id == orderId && x.Status != ReceivingOrderStatus.Deleted, ct);
     }
 
     public Task<ReceivingOrder?> LoadOrderAsync(
@@ -35,35 +60,26 @@ public sealed class ReceivingWorkStore(IDbContextFactory<ApplicationDbContext> c
         ICommandExecutionContext session, Guid orderId, CancellationToken ct)
     {
         var db = Db(session);
-        return await (from link in db.ReceivingOrderSourceLinks
-                join source in db.ReceivingSourceDocuments
+        return await (from link in db.ReceivingOrderSourceLinks.AsNoTracking()
+                join source in db.ReceivingSourceDocuments.AsNoTracking()
                     on link.ReceivingSourceDocumentId equals source.Id
                 join version in db.ReceivingSourceVersions
                     on source.LastSuccessfulVersionId equals (Guid?)version.Id into versions
                 from version in versions.DefaultIfEmpty()
                 where link.ReceivingOrderId == orderId && link.DetachedAtUtc == null
-                select new ReceivingWorkSource(source.RefKey, source.LastSuccessfulVersionId,
-                    version == null ? null : version.SnapshotJson, source.LastAttemptError))
+                select new ReceivingWorkSource(source, version == null ? null : version.SnapshotJson))
             .ToListAsync(ct);
     }
 
-    public async Task<IReadOnlyList<ReceivingSourceState>> LoadClosingSourcesAsync(
+    public async Task<IReadOnlyList<ReceivingSourceDocument>> LoadClosingSourcesAsync(
         ICommandExecutionContext session, Guid orderId, CancellationToken ct)
     {
         var db = Db(session);
-        var sourceIds = await db.ReceivingOrderSourceLinks
-            .Where(x => x.ReceivingOrderId == orderId && x.DetachedAtUtc == null)
-            .Select(x => x.ReceivingSourceDocumentId).ToArrayAsync(ct);
-        var documents = await db.ReceivingSourceDocuments
-            .Where(x => sourceIds.Contains(x.Id)).ToArrayAsync(ct);
-        var versionIds = documents.Select(x => x.LastSuccessfulVersionId)
-            .OfType<Guid>().ToArray();
-        var versions = await db.ReceivingSourceVersions.AsNoTracking()
-            .Include(x => x.Lines).Where(x => versionIds.Contains(x.Id))
-            .ToDictionaryAsync(x => x.Id, ct);
-        return documents.Select(source => new ReceivingSourceState(source,
-            source.LastSuccessfulVersionId is Guid versionId
-                ? versions.GetValueOrDefault(versionId) : null)).ToArray();
+        return await (from link in db.ReceivingOrderSourceLinks.AsNoTracking()
+                join source in db.ReceivingSourceDocuments.AsNoTracking()
+                    on link.ReceivingSourceDocumentId equals source.Id
+                where link.ReceivingOrderId == orderId && link.DetachedAtUtc == null
+                select source).ToArrayAsync(ct);
     }
 
     public Task<StorageLocation?> LoadLocationAsync(
@@ -102,17 +118,36 @@ public sealed class ReceivingWorkStore(IDbContextFactory<ApplicationDbContext> c
         db.Entry(sku).Property(x => x.TracksExpirationDate).IsModified = true;
     }
 
-    public void GuardClosingSources(
-        ICommandExecutionContext session, IReadOnlyList<ReceivingSourceState> sources)
+    public void GuardSources(ICommandExecutionContext session, Guid orderId,
+        IEnumerable<ReceivingSourceDocument> sources)
     {
-        var db = Db(session);
-        foreach (var state in sources)
+        if (session is not CommandExecutionStore.Session command)
+            throw new InvalidOperationException("Проверка источников требует сессии команды.");
+        command.ReceivingSources = new SourceGuard(orderId, sources);
+    }
+
+    // One locked read before commit replaces a no-op UPDATE per document.
+    internal sealed class SourceGuard(Guid orderId, IEnumerable<ReceivingSourceDocument> sources)
+    {
+        private readonly Dictionary<Guid, (Guid? Version, DateTimeOffset? Checked, DateTimeOffset? Attempt, string? Error)>
+            _expected = sources.ToDictionary(x => x.Id, x => (x.LastSuccessfulVersionId,
+                x.LastSuccessfulCheckAtUtc, x.LastAttemptAtUtc, x.LastAttemptError));
+
+        internal async Task ValidateAsync(ApplicationDbContext db, CancellationToken ct)
         {
-            var entry = db.Entry(state.Source);
-            if (entry.State == EntityState.Detached)
-                throw new InvalidOperationException("Источник должен быть загружен в сессии команды.");
-            entry.Property(x => x.LastSuccessfulVersionId).IsModified = true;
-            entry.Property(x => x.LastSuccessfulCheckAtUtc).IsModified = true;
+            var links = db.ReceivingOrderSourceLinks
+                .FromSqlRaw("SELECT * FROM [ReceivingOrderSourceLinks] WITH (HOLDLOCK)");
+            var documents = db.ReceivingSourceDocuments
+                .FromSqlRaw("SELECT * FROM [ReceivingSourceDocuments] WITH (HOLDLOCK)");
+            var actual = await (from link in links
+                join source in documents on link.ReceivingSourceDocumentId equals source.Id
+                where link.ReceivingOrderId == orderId && link.DetachedAtUtc == null
+                select new { source.Id, source.LastSuccessfulVersionId, source.LastSuccessfulCheckAtUtc,
+                    source.LastAttemptAtUtc, source.LastAttemptError }).ToArrayAsync(ct);
+            if (actual.Length != _expected.Count || actual.Any(x =>
+                    !_expected.TryGetValue(x.Id, out var saved) || saved != (x.LastSuccessfulVersionId,
+                        x.LastSuccessfulCheckAtUtc, x.LastAttemptAtUtc, x.LastAttemptError)))
+                throw new DbUpdateConcurrencyException("Состав или состояние источников приёмки изменилось.");
         }
     }
 

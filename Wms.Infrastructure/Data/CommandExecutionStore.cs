@@ -35,6 +35,7 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
         private readonly HashSet<(Guid LocationId, Guid? ExcludingSkuId)> _warehouseLocationChanges = [];
 
         internal ApplicationDbContext Db => db;
+        internal ReceivingWorkStore.SourceGuard? ReceivingSources { get; set; }
         internal HashSet<(Guid WarehouseId, Guid SkuId)> LockedStockPairs { get; } = [];
         internal Dictionary<Guid, StorageLocation> LockedStockLocations { get; } = [];
         internal HashSet<Guid> LockedPickingAssemblies { get; } = [];
@@ -119,7 +120,11 @@ public sealed class CommandExecutionStore(IDbContextFactory<ApplicationDbContext
             // SaveChanges uses one database transaction for the staged effect, audit and receipt.
             try
             {
+                if (ReceivingSources is not null && db.Database.CurrentTransaction is null)
+                    await db.Database.BeginTransactionAsync(ct);
                 await db.SaveChangesAsync(ct);
+                if (ReceivingSources is not null)
+                    await ReceivingSources.ValidateAsync(db, ct);
                 if (db.Database.CurrentTransaction is { } transaction)
                     await transaction.CommitAsync(ct);
             }

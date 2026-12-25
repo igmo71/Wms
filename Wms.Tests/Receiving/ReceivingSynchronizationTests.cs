@@ -92,7 +92,7 @@ public sealed class ReceivingSynchronizationTests(SqlDatabase database)
         var executor = new CommandExecutor(new CommandExecutionStore(database));
         var workStore = new ReceivingWorkStore(database);
         var permission = new WarehousePermission(new ManagerPermission());
-        var close = new CloseReceivingLpn(executor, workStore, synchronize, parser,
+        var close = new CloseReceivingLpn(executor, workStore,
             new PostInventoryMovement.Handler(new InventoryPostingStore()),
             permission, TimeProvider.System);
         var closeRequest = new CloseReceivingLpnCommand(Guid.NewGuid(), orderId, lpnId, "manager");

@@ -149,10 +149,14 @@ internal static class DocumentStatusSymbols
     {
         if (fact is null) return "?";
         var symbol = ForSku(plan, fact).Glyph;
+        if (plan is decimal expected && fact.Value > expected)
+            return $"{symbol} {fact:0.###} (+{fact.Value - expected:0.###})";
         return string.IsNullOrEmpty(symbol) ? $"{fact:0.###}" : $"{symbol} {fact:0.###}";
     }
 
     public static string FactDescription(decimal? plan, decimal? fact) => fact is null
         ? "Факт не проверен"
-        : $"Факт {fact:0.###}, {ForSku(plan, fact).Description}";
+        : plan is decimal expected && fact.Value > expected
+            ? $"Факт {fact:0.###}, превышение {fact.Value - expected:0.###}"
+            : $"Факт {fact:0.###}, {ForSku(plan, fact).Description}";
 }

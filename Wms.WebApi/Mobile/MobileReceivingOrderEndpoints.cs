@@ -26,6 +26,8 @@ internal static class MobileReceivingOrderEndpoints
             .WithMobileResponses<IReadOnlyList<MobileReceivingOrderQueueResponse>>();
         group.MapGet("/{orderId:guid}", GetOrderAsync)
             .WithMobileResponses<MobileReceivingWorkOrderResponse>();
+        group.MapPost("/{orderId:guid}/progress", GetProgressAsync)
+            .WithMobileResponses<MobileReceivingProgressResponse>();
         group.MapGet("/{orderId:guid}/sources", GetLinkedSourcesAsync)
             .WithMobileResponses<IReadOnlyList<MobileReceivingLinkedSourceResponse>>();
         group.MapPost("/{orderId:guid}/sources", AttachSourceAsync)
@@ -149,6 +151,29 @@ internal static class MobileReceivingOrderEndpoints
         var names = await userNames.GetDisplayNamesAsync(
             order.Lpns.Select(x => x.ResponsibleUserId), ct);
         return TypedResults.Ok(MapOrder(order, principal, names));
+    }
+
+    private static async Task<IResult> GetProgressAsync(Guid orderId, MobileReceivingProgressRequest request,
+        ClaimsPrincipal principal, IReceivingWorkQueryStore orders, ApplicationUserQueryService userNames,
+        CancellationToken ct)
+    {
+        var userId = principal.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userId is null) return TypedResults.Unauthorized();
+        if (request.KnownLpns is null)
+            return MobileEndpointResults.CommandProblem(OperationError.Invalid("Укажите известные ревизии LPN."));
+        var order = await orders.GetMobileProgressAsync(orderId, userId, request.KnownLpns, ct);
+        if (order is null)
+            return MobileEndpointResults.CommandProblem(OperationError.NotFound("Приходный ордер не найден."));
+        var names = await userNames.GetDisplayNamesAsync(order.ChangedLpns.Select(x => x.ResponsibleUserId), ct);
+        return TypedResults.Ok(new MobileReceivingProgressResponse(
+            order.OrderId, order.WarehouseId, (MobileReceivingOrderStatus)order.Status,
+            order.CycleNumber, order.LocationId, order.IsParticipant,
+            order.Status == ReceivingOrderStatus.InReceiving
+                && (order.IsParticipant || principal.IsInRole(ApplicationRoles.Manager)),
+            order.Revision, order.SourceRefKeys,
+            order.Items.Select(x => new MobileReceivingProgressItem(x.SkuId, x.Plan, x.Fact,
+                x.IsCurrent, x.HasBarcode, x.TracksExpirationDate)).ToArray(),
+            order.RemovedLpnIds, order.ChangedLpns.Select(x => MapOrderLpn(x, names)).ToArray()));
     }
 
     private static async Task<IResult> GetLinkedSourcesAsync(
@@ -337,18 +362,19 @@ internal static class MobileReceivingOrderEndpoints
             x.SkuId, x.SkuCode, x.SkuName, x.TracksExpirationDate,
             x.UnitOfMeasure, x.PlanQuantity, x.FactQuantity)
         { IsCurrent = x.IsCurrent, HasBarcode = x.HasBarcode }).ToArray(),
-        order.Lpns.Select(lpn => MapLpn(lpn) with
-        {
-            ResponsibleUserName = lpn.ResponsibleUserId is { } id
-                && responsibleUserNames.TryGetValue(id, out var name)
-                ? name : lpn.ResponsibleUserId is null
-                    ? "Ответственный не указан" : "Имя не указано"
-        }).ToArray())
+        order.Lpns.Select(lpn => MapOrderLpn(lpn, responsibleUserNames)).ToArray())
     {
         WarehouseName = order.WarehouseName,
         ReceivingLocationAddress = order.ReceivingLocationAddress,
         MayCompleteOrder = order.Status == ReceivingOrderStatus.InReceiving
             && (order.IsParticipant || principal.IsInRole(ApplicationRoles.Manager))
+    };
+
+    private static MobileReceivingWorkLpnResponse MapOrderLpn(ReceivingWorkLpnView lpn,
+        IReadOnlyDictionary<string, string> names) => MapLpn(lpn) with
+    {
+        ResponsibleUserName = lpn.ResponsibleUserId is { } id && names.TryGetValue(id, out var name)
+            ? name : lpn.ResponsibleUserId is null ? "Ответственный не указан" : "Имя не указано"
     };
 
     internal static MobileReceivingWorkLpnResponse MapLpn(ReceivingWorkLpnView lpn) => new(

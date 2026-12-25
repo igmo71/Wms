@@ -2,6 +2,15 @@ using Wms.Domain.Enums;
 
 namespace Wms.Application.Receiving;
 
+public sealed record ReceivingProgressView(
+    Guid OrderId, Guid WarehouseId, ReceivingOrderStatus Status, int CycleNumber,
+    Guid? LocationId, bool IsParticipant, long Revision, IReadOnlyList<Guid> SourceRefKeys,
+    IReadOnlyList<ReceivingProgressItem> Items, IReadOnlyList<Guid> RemovedLpnIds,
+    IReadOnlyList<ReceivingWorkLpnView> ChangedLpns);
+
+public sealed record ReceivingProgressItem(Guid SkuId, decimal? Plan, decimal? Fact,
+    bool IsCurrent, bool HasBarcode, bool TracksExpirationDate);
+
 public sealed record ReceivingWorkItemView(
     Guid SkuId, string? SkuCode, string? SkuName, bool TracksExpirationDate,
     string? UnitOfMeasure, decimal? PlanQuantity, decimal? FactQuantity)
@@ -147,6 +156,8 @@ public interface IReceivingWorkQueryStore
         Guid orderId, string userId, CancellationToken ct);
     Task<ReceivingWorkOrderView?> GetMobileOrderAsync(
         Guid orderId, string userId, CancellationToken ct);
+    Task<ReceivingProgressView?> GetMobileProgressAsync(Guid orderId, string userId,
+        IReadOnlyDictionary<Guid, long> knownLpns, CancellationToken ct);
     Task<ReceivingOrderStatus?> GetOrderStatusAsync(
         Guid orderId, CancellationToken ct);
     Task<IReadOnlyList<Guid>?> GetOrderSourceRefKeysAsync(

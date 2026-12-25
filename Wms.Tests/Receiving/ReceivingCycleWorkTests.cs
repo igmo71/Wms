@@ -11,7 +11,7 @@ using static Wms.Tests.Infrastructure.TestSupport;
 namespace Wms.Tests.Receiving;
 
 [Collection(SqlDatabaseCollection.Name)]
-public sealed class ReceivingCycleWorkTests(SqlDatabase database)
+public sealed partial class ReceivingCycleWorkTests(SqlDatabase database)
 {
     [Fact]
     public async Task Clearing_open_lpn_removes_saved_item_once_and_rejects_stale_revision()
@@ -68,6 +68,11 @@ public sealed class ReceivingCycleWorkTests(SqlDatabase database)
         Assert.Equal(LicensePlateNumberStatus.Open, saved.Status);
         Assert.Equal(2m, Assert.Single(saved.Items.Where(x => x.IsDeleted)).Quantity);
         Assert.Equal(3m, Assert.Single(saved.Items.Where(x => !x.IsDeleted)).Quantity);
+        var progress = await new ReceivingWorkQueryStore(database).GetMobileProgressAsync(
+            order.Id, "operator-test", new Dictionary<Guid, long> { [lpnId] = revision }, default);
+        var updated = Assert.Single(progress!.ChangedLpns);
+        Assert.Equal(lpnId, updated.Id);
+        Assert.Equal(3m, Assert.Single(updated.Items).Quantity);
         Assert.Empty(await verify.InventoryMovements.Where(x => x.LicensePlateNumberId == lpnId)
             .ToListAsync());
         Assert.Equal(1, await verify.CommandReceipts.CountAsync(x => x.RequestId == request.RequestId));

@@ -317,7 +317,7 @@ public partial class Details
             if (_error is null)
                 _lifecycleMessage = result.Value!.SourceCheckSucceeded
                     ? $"LPN {lpn.Code} закрыт, приход проведён."
-                    : $"LPN {lpn.Code} закрыт по последнему плану; свежая сверка 1С не удалась.";
+                    : $"LPN {lpn.Code} закрыт по плану WMS. Последняя сверка с 1С не удалась.";
         }
         catch (Exception exception)
         {
