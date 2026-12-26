@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Обновление WMS</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #162927; background: #edf4f1; font: 16px/1.5 system-ui, sans-serif; }
+    main { max-width: 32rem; margin: 8vh auto; padding: 1.5rem; }
+    section { padding: clamp(1.25rem, 5vw, 2rem); background: white; border: 1px solid #d6e1dd; border-radius: 1rem; }
+    h1 { margin: 0 0 .5rem; font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.2; }
+    p { margin: 0 0 1.25rem; }
+    a { display: block; min-height: 48px; padding: .8rem 1rem; color: white; background: #17604e;
+        border-radius: .55rem; text-align: center; text-decoration: none; font-weight: 650; }
+    a[hidden] { display: none; }
+    a:focus-visible { outline: 3px solid #1e6e98; outline-offset: 3px; }
+    small { display: block; margin-top: 1rem; color: #39514b; }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <h1>Обновление WMS</h1>
+      <p id="status" role="status">Проверяем доступную версию…</p>
+      <a id="download" href="#" download hidden>Скачать APK</a>
+      <small>Откройте скачанный файл и подтвердите установку в Android.</small>
+      <noscript>Для проверки версии и скачивания нужен JavaScript.</noscript>
+    </section>
+  </main>
+  <script>
+    async function showRelease() {
+      const status = document.getElementById('status');
+      const download = document.getElementById('download');
+      try {
+        const response = await fetch('release.json', { cache: 'no-store' });
+        if (!response.ok) throw new Error();
+        const release = await response.json();
+        if (!Number.isInteger(release.versionCode) || release.versionCode < 1 ||
+            typeof release.versionName !== 'string' || !release.versionName.trim())
+          throw new Error();
+        status.textContent = 'Версия ' + release.versionName + ', сборка ' + release.versionCode;
+        download.href = 'wms-prod-' + release.versionCode + '.apk';
+        download.hidden = false;
+      } catch {
+        status.textContent = 'APK пока недоступен. Попробуйте позже.';
+      }
+    }
+    showRelease();
+  </script>
+</body>
+</html>

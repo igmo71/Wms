@@ -104,6 +104,13 @@
 
         </VerticalStackLayout>
 
+        <Button
+            x:Name="UpdateWmsButton"
+            Clicked="OnUpdateWmsClicked"
+            IsVisible="False"
+            Style="{StaticResource MenuButtonStyle}"
+            Text="Обновление WMS" />
+
         <VerticalStackLayout
             x:Name="SessionPanel"
             IsVisible="False"

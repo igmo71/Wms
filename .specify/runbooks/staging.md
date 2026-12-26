@@ -10,7 +10,7 @@
 | <a name="test-1c-over-https"></a> Настроить пароль и проверить уведомления 1С | [Настройка обмена](operations.md#onec-credentials) · [Проверка пароля](operations.md#onec-probe) |
 | <a name="one-c-queue"></a> Проверить очередь или восстановить обмен после простоя | [Состояние очереди](operations.md#one-c-queue) · [Сохранение и повтор уведомлений](releases.md#onec-queue-recovery) |
 | Сделать или проверить резервную копию | [Копирование и восстановление SQL Server](operations.md#backups) |
-| <a name="5-mobile"></a><a name="6-установите-mobile-на-тсд"></a><a name="production-apk"></a> Собрать APK, установить CA или подключить ТСД | [APK и ТСД](mobile.md) |
+| <a name="5-mobile"></a><a name="6-установите-mobile-на-тсд"></a><a name="production-apk"></a> Собрать APK, установить CA или подключить ТСД | [APK и ТСД](mobile.md) · [Обновление по Wi‑Fi](mobile.md#wifi-update) |
 | <a name="production-cutover"></a><a name="cutover-rehearsal-database"></a> Перенести ячейки и начальные остатки | [Переход склада](warehouse-cutover.md) · [Репетиция импорта](warehouse-cutover.md#cutover-rehearsal-database) |
 | <a name="release-package"></a><a name="репетиция-выпуска-для-склада"></a> Подготовить или принять релиз | [Комплект релиза](releases.md#release-package) · [Репетиция](releases.md#warehouse-release-rehearsal) |
 | <a name="routine-update"></a><a name="production-rollback"></a> Обновить Prod или вернуть предыдущий выпуск | [Обновление](releases.md#routine-update) · [Откат](releases.md#production-rollback) |

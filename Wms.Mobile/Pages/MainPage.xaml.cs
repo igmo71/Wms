@@ -17,6 +17,8 @@ public partial class MainPage : ContentPage
     private bool _checkingSession;
     private bool _currentUserLoaded;
     private bool _homeVisible;
+    private bool _checkingUpdate;
+    private bool _downloadingUpdate;
 
     public MainPage(
         MobileIdentityClient identityClient,
@@ -42,6 +44,7 @@ public partial class MainPage : ContentPage
     {
         base.OnAppearing();
         _homeVisible = true;
+        _ = RefreshUpdateAsync();
         if (_checkingSession || ProgressIndicator.IsRunning)
         {
             return;
@@ -80,6 +83,65 @@ public partial class MainPage : ContentPage
         _homeVisible = false;
         _menuCountsRefresh?.Cancel();
         base.OnDisappearing();
+    }
+
+    internal async Task RefreshUpdateAsync()
+    {
+        if (_checkingUpdate || _downloadingUpdate || !MobileUpdate.IsProduction)
+            return;
+
+        _checkingUpdate = true;
+        UpdateWmsButton.IsEnabled = false;
+        try
+        {
+            UpdateWmsButton.IsVisible = await MobileUpdate.FindAsync() is not null;
+        }
+        catch (Exception exception) when (MobileUpdate.IsDownloadError(exception))
+        {
+            UpdateWmsButton.IsVisible = false;
+        }
+        finally
+        {
+            UpdateWmsButton.IsEnabled = true;
+            _checkingUpdate = false;
+        }
+    }
+
+    private async void OnUpdateWmsClicked(object? sender, EventArgs e)
+    {
+        if (_checkingUpdate || _downloadingUpdate)
+            return;
+
+        _downloadingUpdate = true;
+        UpdateWmsButton.IsEnabled = false;
+        UpdateWmsButton.Text = "Загрузка APK…";
+        try
+        {
+            var update = await MobileUpdate.FindAsync();
+            if (update is null)
+            {
+                UpdateWmsButton.IsVisible = false;
+                return;
+            }
+
+            var path = await MobileUpdate.DownloadAsync(update);
+            if (_homeVisible && !await Launcher.Default.OpenAsync(new OpenFileRequest("Обновление WMS",
+                new ReadOnlyFile(path, "application/vnd.android.package-archive"))))
+                throw new IOException("Android did not open the APK installer.");
+        }
+        catch (Exception exception) when (MobileUpdate.IsDownloadError(exception)
+            || exception is Android.Content.ActivityNotFoundException)
+        {
+            if (_homeVisible)
+                await DisplayAlertAsync("Обновление WMS",
+                    "Не удалось скачать или открыть APK. Проверьте Wi-Fi и попробуйте ещё раз.", "ОК");
+        }
+        finally
+        {
+            UpdateWmsButton.Text = "Обновление WMS";
+            UpdateWmsButton.IsEnabled = true;
+            _downloadingUpdate = false;
+        }
     }
 
     private async void OnReloadAccountsClicked(object? sender, EventArgs e) =>

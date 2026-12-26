@@ -9,6 +9,7 @@
         <domain includeSubdomains="false">api.dev.wms.dobroga.ru</domain>
         <domain includeSubdomains="false">api.test.wms.dobroga.ru</domain>
         <domain includeSubdomains="false">api.wms.dobroga.ru</domain>
+        <domain includeSubdomains="false">wms.dobroga.ru</domain>
         <trust-anchors>
             <certificates src="system" />
             <certificates src="user" />
