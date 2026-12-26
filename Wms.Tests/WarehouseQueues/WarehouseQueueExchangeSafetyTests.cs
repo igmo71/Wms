@@ -65,6 +65,50 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
         await AssertConfirmedWithoutStockAsync(scenario.Request, started.TransitionId);
     }
 
+    [Fact]
+    public async Task Receiving_monitor_shows_only_unlinked_initial_orders()
+    {
+        const WarehouseQueueOrderKind kind = WarehouseQueueOrderKind.Receiving;
+        using var scenario = await CreateAsync(kind, warehouseType: WarehouseType.Addressed);
+        var request = scenario.Request;
+        var now = DateTimeOffset.UtcNow;
+        await SaveQueueProjectionAsync(request, "УТ-00000001", now);
+        await using var provider = CreateQueueServices();
+        await using var scope = provider.CreateAsyncScope();
+        var queries = scope.ServiceProvider.GetRequiredService<IWarehouseQueueQueryStore>();
+        var warehouse = new WarehouseQueueWarehouse(request.WarehouseId, "Склад", WarehouseQueueMode.Monitor);
+        var workspace = new WarehouseQueueWorkspaceInfo(warehouse, [warehouse]);
+
+        Assert.Equal(request.RefKey, Assert.Single(await ListAsync()).RefKey);
+
+        await using var db = database.CreateDbContext();
+        var source = await db.ReceivingSourceDocuments.SingleAsync(item => item.RefKey == request.RefKey);
+        var addressOrder = Value(ReceivingOrder.CreateNew(warehouse.Id, now));
+        AssignTestReceivingOrderNumber(addressOrder);
+        var link = Value(ReceivingOrderSourceLink.Create(addressOrder.Id, source.Id, now));
+        db.AddRange(addressOrder, link);
+        await db.SaveChangesAsync();
+
+        Assert.Empty(await ListAsync());
+        var card = Assert.IsType<WarehouseQueueOrderDetails>(await queries.FindAsync(workspace, kind, request.RefKey, default));
+        Assert.Equal(request.RefKey, card.Order.RefKey);
+
+        Success(link.Detach(now.AddSeconds(1)));
+        await db.SaveChangesAsync();
+
+        Assert.Equal(request.RefKey, Assert.Single(await ListAsync()).RefKey);
+
+        var working = JsonNode.Parse(request.ReviewedSourceJson)!.AsObject();
+        working["Статус"] = WarehouseQueueStatus.ForTab(kind, WarehouseQueueTab.Working);
+        await SaveQueueProjectionAsync(request with { ReviewedSourceJson = working.ToJsonString() },
+            "УТ-00000001", now.AddSeconds(2));
+
+        Assert.Empty(await ListAsync());
+
+        Task<IReadOnlyList<WarehouseQueueOrderSummary>> ListAsync() =>
+            queries.ListAsync([warehouse], kind, WarehouseQueueTab.Initial, null, default);
+    }
+
     private async Task SaveQueueProjectionAsync(WarehouseQueueExchangeRequest request,
         string number, DateTimeOffset checkedAt)
     {
@@ -672,10 +716,10 @@ public sealed class WarehouseQueueExchangeSafetyTests(SqlDatabase database)
     }
 
     private async Task<Scenario> CreateAsync(WarehouseQueueOrderKind kind, Interruption? interruption = null,
-        WarehouseQueueTab tab = WarehouseQueueTab.Initial)
+        WarehouseQueueTab tab = WarehouseQueueTab.Initial, WarehouseType warehouseType = WarehouseType.Store)
     {
-        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Магазин" };
-        Success(warehouse.ConfigureOperations(true, WarehouseType.Store));
+        var warehouse = new Warehouse { Id = Guid.NewGuid(), Name = "Склад" };
+        Success(warehouse.ConfigureOperations(true, warehouseType));
         await using (var db = database.CreateDbContext())
         {
             db.Warehouses.Add(warehouse);

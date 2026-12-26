@@ -37,7 +37,10 @@ internal sealed class WarehouseQueueQueryStore(
                 .ToDictionaryAsync(item => (item.RefKey, item.WarehouseId), item => item.ConfirmedAtUtc, ct);
         }
 
-        var orders = await ReadOrdersAsync(db, warehouses.ToDictionary(warehouse => warehouse.Id), kind, null, ct, IsVisible);
+        var hideLinkedReceivingOrdersOnMonitor = tab == WarehouseQueueTab.Initial
+            && warehouses.Any(warehouse => warehouse.Mode == WarehouseQueueMode.Monitor);
+        var orders = await ReadOrdersAsync(db, warehouses.ToDictionary(warehouse => warehouse.Id), kind, null, ct,
+            IsVisible, hideLinkedReceivingOrdersOnMonitor);
         var visible = orders.Select(order =>
         {
             var summary = order.Summary;
@@ -269,7 +272,8 @@ internal sealed class WarehouseQueueQueryStore(
 
     private async Task<List<StoredOrder>> ReadOrdersAsync(
         ApplicationDbContext db, IReadOnlyDictionary<Guid, WarehouseQueueWarehouse> warehouses,
-        WarehouseQueueOrderKind kind, Guid? refKey, CancellationToken ct, Func<WarehouseQueueOrderSummary, bool>? include = null)
+        WarehouseQueueOrderKind kind, Guid? refKey, CancellationToken ct, Func<WarehouseQueueOrderSummary, bool>? include = null,
+        bool hideLinkedReceivingOrdersOnMonitor = false)
     {
         var orders = new List<StoredOrder>();
         var confirmed = db.WarehouseQueueTransitions.AsNoTracking()
@@ -285,6 +289,9 @@ internal sealed class WarehouseQueueQueryStore(
                             {
                                 document.RefKey,
                                 version.SnapshotJson,
+                                HasActiveAddressLink = hideLinkedReceivingOrdersOnMonitor
+                                    && db.ReceivingOrderSourceLinks.Any(link => link.ReceivingSourceDocumentId == document.Id
+                                        && link.DetachedAtUtc == null),
                                 ConfirmedJson = confirmed.Where(item => item.RefKey == document.RefKey
                                         && item.ConfirmedAtUtc > document.LastSuccessfulCheckAtUtc)
                                     .OrderByDescending(item => item.ConfirmedAtUtc).ThenByDescending(item => item.Action)
@@ -297,7 +304,8 @@ internal sealed class WarehouseQueueQueryStore(
                     : snapshot.SnapshotJson;
                 var source = receivingParser.Parse(snapshot.RefKey, jsonResponse).Value;
                 if (source is null || source.Posted != true || source.DeletionMark != false
-                    || source.WarehouseId is not Guid warehouseId || !warehouses.TryGetValue(warehouseId, out var warehouse))
+                    || source.WarehouseId is not Guid warehouseId || !warehouses.TryGetValue(warehouseId, out var warehouse)
+                    || warehouse.Mode == WarehouseQueueMode.Monitor && snapshot.HasActiveAddressLink)
                     continue;
 
                 var date = DateTime.TryParse(source.Date, CultureInfo.InvariantCulture, DateTimeStyles.None,
