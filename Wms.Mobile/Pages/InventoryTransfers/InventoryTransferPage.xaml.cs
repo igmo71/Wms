@@ -218,7 +218,7 @@ public partial class InventoryTransferPage : ContentPage
             {
                 ForgetPending();
                 _pending = null;
-                _refreshRequired = true;
+                _refreshRequired = e.Code != MobileProblemCodes.TransferDestinationRejected;
                 ErrorLabel.Text = e.Message;
             }
         });

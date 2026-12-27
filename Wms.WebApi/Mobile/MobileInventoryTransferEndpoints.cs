@@ -62,7 +62,8 @@ internal static class MobileInventoryTransferEndpoints
             request.DestinationId, request.Lines.Select(x => new DirectTransferLine(x.SkuId, x.ExpirationDate, x.Quantity)).ToArray()),
             new(request.ClientRequestId, userId), ct);
         if (!posted.IsSuccess)
-            return MobileEndpointResults.CommandProblem(posted.Error!);
+            return MobileEndpointResults.CommandProblem(posted.Error!,
+                posted.Error is TransferDestinationRejected ? MobileProblemCodes.TransferDestinationRejected : null);
 
         var result = await queries.GetConfirmedAsync(posted.Value, userId, ct);
         return result.IsSuccess

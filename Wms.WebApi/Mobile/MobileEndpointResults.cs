@@ -5,7 +5,7 @@ namespace Wms.WebApi.Mobile;
 
 internal static class MobileEndpointResults
 {
-    public static IResult CommandProblem(OperationError error)
+    public static IResult CommandProblem(OperationError error, string? problemCode = null)
     {
         var (statusCode, code) = error.Type switch
         {
@@ -21,7 +21,7 @@ internal static class MobileEndpointResults
             _ => (StatusCodes.Status400BadRequest, MobileProblemCodes.CommandFailed)
         };
 
-        return Results.Json(new MobileProblemResponse(code, error.Message), statusCode: statusCode);
+        return Results.Json(new MobileProblemResponse(problemCode ?? code, error.Message), statusCode: statusCode);
     }
 
     public static RouteHandlerBuilder WithMobileResponses<TResponse>(

@@ -128,17 +128,35 @@ public sealed class InventoryTransferSafetyTests(SqlDatabase database)
     }
 
     [Fact]
-    public async Task Multiple_skus_cannot_be_posted_together_to_a_restricted_destination()
+    public async Task Restricted_destination_rejection_allows_posting_the_same_lines_to_another_cell()
     {
         var setup = await SeedAsync(mixing: false);
         var source = await SourceAsync(setup);
-
-        Error(await Service(database).ConfirmAsync(new(setup.Warehouse, setup.Source, source.Version, setup.Destination,
-            [new(setup.Sku, null, 1m), new(setup.OtherSku, null, 1m)]), Command("transfer-worker")), OperationErrorType.Conflict);
-
+        var alternate = Location(setup.Warehouse, source.Location.Zone!, 3, allowsMultipleSkus: true);
         await using var verify = database.CreateDbContext();
+        verify.StorageLocations.Add(alternate);
+        await verify.SaveChangesAsync();
+
+        var service = Service(database);
+        var command = new ConfirmDirectTransfer(setup.Warehouse, setup.Source, source.Version, setup.Destination,
+            [new(setup.Sku, null, 1m), new(setup.OtherSku, null, 2m)]);
+        var rejected = await service.ConfirmAsync(command, Command("transfer-worker"));
+
+        Assert.Equal(OperationErrorType.Conflict, Assert.IsType<TransferDestinationRejected>(rejected.Error).Type);
         Assert.False(await verify.InventoryTransfers.AnyAsync(x => x.WarehouseId == setup.Warehouse));
         Assert.False(await verify.InventoryBalances.AnyAsync(x => x.StorageLocationId == setup.Destination));
+
+        var id = Value(await service.ConfirmAsync(command with { DestinationId = alternate.Id },
+            Command("transfer-worker")));
+        var movements = await verify.InventoryMovements.Where(x => x.WarehouseId == setup.Warehouse).ToArrayAsync();
+        Assert.Equal(2, movements.Length);
+        Assert.All(movements, movement =>
+        {
+            Assert.Equal(id, movement.RecorderId);
+            Assert.Equal(alternate.Id, movement.DestinationStorageLocationId);
+        });
+        Assert.Equal(1m, Assert.Single(movements, x => x.StockKeepingUnitId == setup.Sku).Quantity);
+        Assert.Equal(2m, Assert.Single(movements, x => x.StockKeepingUnitId == setup.OtherSku).Quantity);
     }
 
     [Fact]

@@ -41,6 +41,7 @@ public static class MobileProblemCodes
     public const string ResourceNotFound = "resource_not_found";
     public const string RequestConflict = "request_conflict";
     public const string CommandFailed = "command_failed";
+    public const string TransferDestinationRejected = "transfer_destination_rejected";
 }
 public enum MobileOrderSynchronizationLevel
 {
