@@ -708,8 +708,9 @@ Mobile и полного ордера. Карточка Mobile сохраняе�
 только в живом процессе, на открытой странице или в существующем компоненте
 Interactive Server. При перезагрузке или пересоздании читается текущее
 состояние сервера без автоматического восстановления и повтора старого действия.
-Коды ошибок Mobile остаются `invalid_command`, `resource_not_found`,
-`request_conflict` и `command_failed`.
+Общие коды ошибок команд Mobile — `invalid_command`, `resource_not_found`,
+`request_conflict` и `command_failed`. Код `transfer_destination_rejected`
+обозначает отказ подтверждения перемещения по ячейке назначения.
 
 Все клиенты Mobile читают обязательные успешные ответы через
 `MobileApiTransport.ReadResponseAsync`. Пустое тело, JSON `null`, отсутствие

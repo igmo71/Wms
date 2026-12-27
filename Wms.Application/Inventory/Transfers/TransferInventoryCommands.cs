@@ -13,6 +13,9 @@ public sealed record DirectTransferLine(Guid SkuId, DateOnly? ExpirationDate, de
 public sealed record ConfirmDirectTransfer(Guid WarehouseId, Guid SourceId, string SourceVersion,
     Guid DestinationId, IReadOnlyList<DirectTransferLine> Lines);
 
+public sealed record TransferDestinationRejected(OperationErrorType Type, string Message)
+    : OperationError(Type, Message);
+
 public sealed class TransferInventoryCommands(CommandExecutor executor, IInventoryTransferStore store,
     PostInventoryMovement.Handler posting, WarehousePermission permission, TimeProvider clock)
 {
@@ -43,12 +46,10 @@ public sealed class TransferInventoryCommands(CommandExecutor executor, IInvento
     {
         var locations = await store.LockLocationsAsync(session, request.SourceId, request.DestinationId, ct);
         var source = locations.GetValueOrDefault(request.SourceId);
-        var destination = locations.GetValueOrDefault(request.DestinationId);
-        if (source is null || destination is null || !TransferSource.IsPhysical(source, request.WarehouseId)
-            || !TransferSource.IsPhysical(destination, request.WarehouseId))
-            return OperationError.Invalid("Перемещение проводится между действующими ячейками Комплектации или Хранения выбранного склада.");
-        if (source.ActiveLock is not null || destination.ActiveLock is not null)
-            return OperationError.Conflict("Исходная ячейка или ячейка назначения удерживается другой операцией.");
+        if (source is null || !TransferSource.IsPhysical(source, request.WarehouseId))
+            return OperationError.Invalid("Выберите действующую исходную ячейку Комплектации или Хранения на выбранном складе.");
+        if (source.ActiveLock is not null)
+            return OperationError.Conflict($"Исходная ячейка {source.DisplayAddress} удерживается другой операцией.");
 
         var stock = await store.ReadSourceAsync(session, request.WarehouseId, source.Id, ct);
         if (request.SourceVersion != TransferSource.ComputeVersion(request.WarehouseId, source.Id, stock))
@@ -56,6 +57,14 @@ public sealed class TransferInventoryCommands(CommandExecutor executor, IInvento
         var quantities = stock.ToDictionary(x => (x.Sku.Id, x.ExpirationDate), x => x.AvailableQuantity);
         if (request.Lines.Any(x => x.Quantity > quantities.GetValueOrDefault((x.SkuId, x.ExpirationDate))))
             return OperationError.Conflict("Количество превышает доступный остаток выбранной группы.");
+
+        var destination = locations.GetValueOrDefault(request.DestinationId);
+        if (destination is null || !TransferSource.IsPhysical(destination, request.WarehouseId))
+            return new TransferDestinationRejected(OperationErrorType.Invalid,
+                "Выберите действующую ячейку назначения Комплектации или Хранения на выбранном складе.");
+        if (destination.ActiveLock is not null)
+            return new TransferDestinationRejected(OperationErrorType.Conflict,
+                $"Ячейка назначения {destination.DisplayAddress} удерживается другой операцией.");
 
         if (!destination.AllowsMultipleSkus)
         {
@@ -68,7 +77,8 @@ public sealed class TransferInventoryCommands(CommandExecutor executor, IInvento
             }
 
             if (result.Where(x => x.Value != 0).Select(x => x.Key.SkuId).Distinct().Skip(1).Any())
-                return OperationError.Conflict($"В ячейке {destination.DisplayAddress} запрещено хранить несколько SKU.");
+                return new TransferDestinationRejected(OperationErrorType.Conflict,
+                    $"В ячейке {destination.DisplayAddress} запрещено хранить несколько SKU.");
         }
 
         var now = clock.GetUtcNow();
