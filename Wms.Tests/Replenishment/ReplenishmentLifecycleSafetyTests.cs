@@ -352,6 +352,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
 
         Value(await commands.Transfer.ExecuteAsync(new(Guid.NewGuid(), task.Id, cycle,
             seed.Destination.Code, seed.Sku.Id, seed.Date, 8, Worker)));
+        await AddBalancesAsync(Balance(seed, seed.Later, 5, seed.Date));
         Value(await commands.Complete.ExecuteAsync(new(Guid.NewGuid(), task.Id, cycle, seed.Source.Code, Worker)));
         var immediatelyReturned = Assert.Single(await ReadTasksAsync(seed));
         Assert.Equal(seed.Source.Id, immediatelyReturned.RecommendedSourceStorageLocationId);
@@ -361,7 +362,7 @@ public sealed class ReplenishmentLifecycleSafetyTests(SqlDatabase database)
         Assert.Equal(2m, betweenSources.RemainingQuantity);
         Assert.NotNull(Assert.Single(betweenSources.SourceCycles).CompletedAtUtc);
 
-        await AddBalancesAsync(Balance(seed, seed.Later, 10, seed.Date.AddDays(1)));
+        await AddBalancesAsync(Balance(seed, seed.Later, 10, seed.Date.AddDays(-1)));
         await RecheckAsync(await EnqueueAsync(seed));
         var alternative = Assert.Single(await ReadTasksAsync(seed));
         Assert.Equal(seed.Later.Id, alternative.RecommendedSourceStorageLocationId);

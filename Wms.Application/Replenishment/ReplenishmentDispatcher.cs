@@ -196,7 +196,10 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
     private static Guid? RecommendSource(IEnumerable<Supply> supply, ReplenishmentTask? task)
     {
         var completedSources = task?.SourceCycles.Where(x => x.CompletedAtUtc is not null)
-            .Select(x => x.SourceStorageLocationId).ToHashSet() ?? [];
+            .ToArray() ?? [];
+        var lastReturnedSourceId = completedSources.MaxBy(x => (x.CompletedAtUtc, x.StartedAtUtc, x.Id))
+            ?.SourceStorageLocationId;
+        var completedSourceIds = completedSources.Select(x => x.SourceStorageLocationId).ToHashSet();
         return supply.Where(x => x.Location.ZoneType == ZoneType.Reserve && x.Quantity > 0)
             .GroupBy(x => x.Location.Id)
             .Select(cell => new
@@ -206,8 +209,9 @@ public sealed class ReplenishmentDispatcher(IReplenishmentDispatchStore dispatch
                     .OrderBy(x => x is null).ThenBy(x => x).First(),
                 Quantity = cell.Sum(x => x.Quantity)
             })
-            .OrderBy(cell => completedSources.Contains(cell.Location.Id))
-            .ThenBy(cell => cell.EarliestExpiration is null).ThenBy(cell => cell.EarliestExpiration)
+            .OrderBy(cell => cell.EarliestExpiration is null).ThenBy(cell => cell.EarliestExpiration)
+            .ThenBy(cell => cell.Location.Id != lastReturnedSourceId)
+            .ThenBy(cell => completedSourceIds.Contains(cell.Location.Id))
             .ThenBy(cell => cell.Quantity).ThenBy(cell => cell.Location.Code, StringComparer.Ordinal)
             .ThenBy(cell => cell.Location.Id)
             .Select(cell => (Guid?)cell.Location.Id).FirstOrDefault();
