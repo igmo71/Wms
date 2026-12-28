@@ -187,8 +187,13 @@ public partial class PickingEntryPage : ContentPage
             : string.IsNullOrWhiteSpace(_source.LocationName) ? _source.LocationCode : _source.LocationName;
         var takeQuantity = _origin == PickingEntryOrigin.Route
             ? _source?.SuggestedQuantity ?? _recommendedQuantity : null;
-        var scannedOtherAddress = _source is not null && _recommendedCode is not null
-            && !string.Equals(_source.LocationCode, _recommendedCode, StringComparison.OrdinalIgnoreCase);
+        var scannedCode = _source?.LocationCode;
+        var canCompareAddresses = scannedCode is not null && _recommendedCode is not null;
+        var scannedOtherAddress = canCompareAddresses
+            && !string.Equals(scannedCode, _recommendedCode, StringComparison.OrdinalIgnoreCase);
+        RecommendationCard.BackgroundColor = _origin == PickingEntryOrigin.Route && canCompareAddresses
+            ? Color.FromArgb(scannedOtherAddress ? "#FFD9B5" : "#E4F5E7")
+            : Colors.Transparent;
         var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
         RecommendedTakeLabel.FormattedText = takeQuantity.HasValue ? PickingQuantityText.Format(takeText, sku?.Unit) : null;
         RecommendedTakeLabel.IsVisible = takeQuantity.HasValue && !scannedOtherAddress;
