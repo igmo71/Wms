@@ -19,7 +19,7 @@ internal static class OneCEndpoints
         var root = endpoints.MapGroup("/api/1c").ProducesValidationProblem();
 
         MapCatalog<ImportCatalog<DeliveryDirection>>(root, "Catalog_ЗоныДоставки",
-            (import, ct) => import.ImportListAsync(ct), "Catalog_ЗоныДоставки_Endpoints");
+            (import, ct) => import.ImportListAsync(ct));
         MapCatalog<ImportStockKeepingUnits>(root, "Catalog_Номенклатура",
             async (import, ct) => await import.ImportListAsync(ct));
         MapCatalog<ImportPartners>(root, "Catalog_Партнеры", (import, ct) => import.ImportListAsync(ct));
@@ -46,11 +46,9 @@ internal static class OneCEndpoints
     private static void MapCatalog<TImport>(
         RouteGroupBuilder root,
         string type,
-        Func<TImport, CancellationToken, Task<OperationResult>> import,
-        string? routeSegment = null) where TImport : class
+        Func<TImport, CancellationToken, Task<OperationResult>> import) where TImport : class
     {
-        var segment = routeSegment ?? type;
-        var group = root.MapGroup($"/{segment}").WithTags(segment);
+        var group = root.MapGroup($"/{type}").WithTags(type);
         MapImport(group, import).WithName($"{type}.Import");
         MapNotification(group, type);
     }
