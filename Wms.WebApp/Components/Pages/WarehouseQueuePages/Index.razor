@@ -101,12 +101,14 @@
                 var headingId = $"queue-heading-{column.Type}";
                 <section @key="column" class="queue-board-group" aria-labelledby="@headingId">
                     <header class="queue-board-group-header">
-                        <h2 id="@headingId" class="queue-board-group-title">
+                        <h2 id="@headingId" class="queue-board-group-title" title="@column.Label">
                             <MudIcon Icon="@column.Icon" Size="Size.Small" />
                             <span>@column.Label</span>
                         </h2>
                         <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
-                                 Class="ma-0" aria-label="@($"Карточек {count}")">@count</MudChip>
+                                 Class="ma-0" aria-label="@($"Карточек {count}")">
+                            <span class="queue-board-group-count">@count</span>
+                        </MudChip>
                         <div class="queue-board-group-weight" title="Суммарный вес карточек в колонке">
                             <MudIcon Icon="@Icons.Material.Filled.Scale" Size="Size.Small" aria-hidden="true" />
                             <span>@weight</span>
