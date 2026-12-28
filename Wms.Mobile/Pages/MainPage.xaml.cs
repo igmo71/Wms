@@ -33,6 +33,9 @@ public partial class MainPage : ContentPage
         _connectionDiagnostics = services.GetRequiredService<MobileConnectionDiagnostics>();
         _services = services;
 
+        var appInfo = AppInfo.Current;
+        ApplicationVersionLabel.Text = $"Версия {appInfo.VersionString} (сборка {appInfo.BuildString})";
+
         var settings = services.GetRequiredService<MobileApiSettings>();
         EnvironmentLabel.Text = settings.VisibleEnvironmentLabel ?? string.Empty;
         EnvironmentLabel.IsVisible = settings.VisibleEnvironmentLabel is not null;
