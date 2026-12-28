@@ -54,6 +54,26 @@ public partial class Index : IAsyncDisposable
 
     private Guid? WarehouseFilter => !_loading && _board is { } board ? board.WarehouseFilter : WarehouseId;
 
+    private static (int Count, string Weight) QueueTotals(IEnumerable<WarehouseQueueOrderSummary> orders)
+    {
+        var count = 0;
+        double? knownWeightKg = null;
+        var complete = true;
+        foreach (var order in orders)
+        {
+            count++;
+            if (order.KnownWeightKg is double kg)
+                knownWeightKg = (knownWeightKg ?? 0) + kg;
+
+            complete &= order.KnownWeightKg.HasValue && order.IsWeightComplete;
+        }
+
+        if (count == 0)
+            return (0, WeightDisplay.Format(0));
+
+        return (count, knownWeightKg is double total ? WeightDisplay.FormatTotal(total, complete) : "—");
+    }
+
     private string KindUrl(WarehouseQueueOrderKind kind) =>
         WarehouseQueueView.BoardUrl(kind, ActiveTab, Number, WarehouseFilter);
 

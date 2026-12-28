@@ -97,7 +97,7 @@
             @foreach (var column in columns)
             {
                 var orders = ordersByQueue[column.Type];
-                var count = orders.Count();
+                var (count, weight) = QueueTotals(orders);
                 var headingId = $"queue-heading-{column.Type}";
                 <section @key="column" class="queue-board-group" aria-labelledby="@headingId">
                     <header class="queue-board-group-header">
@@ -107,6 +107,10 @@
                         </h2>
                         <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined"
                                  Class="ma-0" aria-label="@($"Карточек {count}")">@count</MudChip>
+                        <div class="queue-board-group-weight" title="Суммарный вес карточек в колонке">
+                            <MudIcon Icon="@Icons.Material.Filled.Scale" Size="Size.Small" aria-hidden="true" />
+                            <span>@weight</span>
+                        </div>
                     </header>
                     <div class="queue-board-group-orders">
                         @foreach (var order in orders)
