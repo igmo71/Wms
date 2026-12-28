@@ -21,13 +21,13 @@ public sealed class OperatorQueueStore(IDbContextFactory<ApplicationDbContext> f
         var addressed = db.Warehouses.Addressed();
         return db.PickingAssemblies.Where(x => x.WarehouseId == warehouseId
             && addressed.Any(w => w.Id == x.WarehouseId)
+            && x.ResponsibleUserId == userId
             && x.Status != PickingAssemblyStatus.Cancelled
-            && (x.Status == PickingAssemblyStatus.Closed
-                ? x.SourceLinks.Any(link => link.DetachedAtUtc == null
+            && (x.Status != PickingAssemblyStatus.Closed
+                || x.SourceLinks.Any(link => link.DetachedAtUtc == null
                     && !db.ShippingExchangeTargets.Any(target => target.PickingAssemblyId == link.PickingAssemblyId
                         && target.ShippingOrderId == link.ShippingOrderId
-                        && target.Stage == ShippingExchangeStage.PostConfirmed))
-                : x.CreatedBy == userId || x.ResponsibleUserId == userId));
+                        && target.Stage == ShippingExchangeStage.PostConfirmed))));
     }
 
     internal static IQueryable<ReplenishmentTask> Replenishment(ApplicationDbContext db, Guid warehouseId)

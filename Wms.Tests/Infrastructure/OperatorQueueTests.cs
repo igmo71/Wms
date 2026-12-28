@@ -87,7 +87,7 @@ public sealed class OperatorQueueTests(SqlDatabase database)
         await CheckCounts(south.Id, Other, new(0, 0, 0));
         Success(active.TakeOver(Other, active.OperationalRevision, DateTimeOffset.UtcNow));
         await seed.SaveChangesAsync();
-        await CheckCounts(north.Id, Worker, new(0, 1, 2));
+        await CheckCounts(north.Id, Worker, new(0, 0, 2));
         await CheckCounts(north.Id, Other, new(1, 2, 2));
 
         var manager = await new PickingAssemblyQueryStore(database).ListForManagerAsync(default);
@@ -96,7 +96,7 @@ public sealed class OperatorQueueTests(SqlDatabase database)
     }
 
     [Fact]
-    public async Task Completed_history_is_excluded_before_loading_links_but_manager_keeps_it()
+    public async Task Only_responsible_operator_sees_pending_exchange_and_manager_keeps_full_history()
     {
         var warehouse = AddressedWarehouse(Guid.NewGuid(), "History");
         var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Picking history" };
@@ -132,7 +132,7 @@ public sealed class OperatorQueueTests(SqlDatabase database)
             Assert.DoesNotContain("TargetDocumentJson", sql);
             Assert.DoesNotContain("CurrentSourceJson", sql);
             await CheckCounts(warehouse.Id, Other, new(0, 2, 0));
-            await CheckCounts(warehouse.Id, Worker, new(0, 2, 0));
+            await CheckCounts(warehouse.Id, Worker, new(0, 0, 0));
             return reads.Commands.Select(command => command.Reads).ToArray();
         }
 
@@ -152,7 +152,8 @@ public sealed class OperatorQueueTests(SqlDatabase database)
             foreach (var link in assembly.ActiveSources)
                 Success(assembly.RecordSourceStartResult(lease, link.ShippingOrderId, now, null));
             Success(assembly.CompleteStart(now));
-            Success(assembly.Close(Worker, assembly.OperationalRevision, now));
+            Success(assembly.TakeOver(Other, assembly.OperationalRevision, now));
+            Success(assembly.Close(Manager, assembly.OperationalRevision, now));
             db.AddRange(assembly, first, second, detached);
             AddTarget(first.Id, ShippingExchangeStage.PostConfirmed);
             if (secondTarget is { } stage) AddTarget(second.Id, stage);
