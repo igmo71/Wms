@@ -86,10 +86,10 @@ public sealed class ReceivingWorkQueryStore(
             TimeZoneInfo.Local), TimeSpan.Zero);
 
     public async Task<IReadOnlyList<ReceivingWorkOrderQueueView>> ListQueueAsync(
-        Guid warehouseId, CancellationToken ct)
+        Guid warehouseId, string userId, CancellationToken ct)
     {
         await using var db = await contextFactory.CreateDbContextAsync(ct);
-        return await OperatorQueueStore.Receiving(db, warehouseId).AsNoTracking()
+        return await OperatorQueueStore.Receiving(db, warehouseId, userId).AsNoTracking()
             .OrderByDescending(x => x.CreatedAtUtc)
             .Select(x => new ReceivingWorkOrderQueueView(
                 x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId, x.Status,

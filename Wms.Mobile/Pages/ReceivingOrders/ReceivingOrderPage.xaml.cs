@@ -86,12 +86,16 @@ public partial class ReceivingOrderPage : ContentPage
     {
         if (_busy || Warehouse is not { } warehouse) return;
         SetBusy(true);
+        QueueHint.Text = string.Empty;
         try
         {
             var orders = await _orders.GetOrdersAsync(warehouse.Id);
             OrderRows = orders.Select(x => new ReceivingWorkOrderRow(x.Id, x.Number, x.Status, x.SourceNumbers))
                 .ToArray();
             OnPropertyChanged(nameof(OrderRows));
+            QueueHint.Text = OrderRows.Count == 0
+                ? "У вас нет активных приёмок. Отсканируйте документ 1С."
+                : "Сканируйте документ 1С или создайте ордер.";
             ErrorLabel.Text = string.Empty;
         }
         catch (MobileApiException ex) { ErrorLabel.Text = ex.Message; }

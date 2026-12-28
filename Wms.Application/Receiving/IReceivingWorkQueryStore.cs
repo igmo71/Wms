@@ -149,7 +149,7 @@ public sealed record ReceivingPutawayHistoryQuery(
 public interface IReceivingWorkQueryStore
 {
     Task<IReadOnlyList<ReceivingWorkOrderQueueView>> ListQueueAsync(
-        Guid warehouseId, CancellationToken ct);
+        Guid warehouseId, string userId, CancellationToken ct);
     Task<IReadOnlyList<ReceivingWorkOrderListView>> ListOrdersAsync(
         Guid? warehouseId, CancellationToken ct);
     Task<ReceivingWorkOrderView?> GetOrderAsync(

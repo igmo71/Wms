@@ -7,12 +7,13 @@ namespace Wms.Data;
 
 public sealed class OperatorQueueStore(IDbContextFactory<ApplicationDbContext> factory) : IOperatorQueueStore
 {
-    internal static IQueryable<ReceivingOrder> Receiving(ApplicationDbContext db, Guid warehouseId)
+    internal static IQueryable<ReceivingOrder> Receiving(ApplicationDbContext db, Guid warehouseId, string userId)
     {
         var addressed = db.Warehouses.Addressed();
         return db.ReceivingOrders.Where(x => x.WarehouseId == warehouseId
             && addressed.Any(w => w.Id == x.WarehouseId)
-            && x.Status != ReceivingOrderStatus.Received && x.Status != ReceivingOrderStatus.Deleted);
+            && x.Status == ReceivingOrderStatus.InReceiving
+            && x.Participants.Any(p => p.UserId == userId && p.ReceivingCycle!.Number == x.ActiveCycleNumber));
     }
 
     internal static IQueryable<PickingAssembly> Picking(ApplicationDbContext db, Guid warehouseId, string userId)
@@ -40,7 +41,7 @@ public sealed class OperatorQueueStore(IDbContextFactory<ApplicationDbContext> f
     public async Task<OperatorQueueCounts> CountAsync(Guid warehouseId, string userId, CancellationToken ct)
     {
         await using var db = await factory.CreateDbContextAsync(ct);
-        var receiving = Receiving(db, warehouseId);
+        var receiving = Receiving(db, warehouseId, userId);
         var picking = Picking(db, warehouseId, userId);
         var replenishment = Replenishment(db, warehouseId);
         return await db.Warehouses.Addressed().Where(x => x.Id == warehouseId)

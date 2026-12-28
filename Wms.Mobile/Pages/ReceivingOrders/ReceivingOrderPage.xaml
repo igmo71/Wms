@@ -10,7 +10,7 @@
                 <VerticalStackLayout Style="{StaticResource WorkflowContent}">
                     <Picker x:Name="WarehousePicker" Title="Выберите склад"
                             ItemDisplayBinding="{Binding Name}" SelectedIndexChanged="OnWarehouseChanged" />
-                    <Label Text="Сканируйте документ 1С или создайте ордер." FontSize="13" />
+                    <Label x:Name="QueueHint" FontSize="13" />
                     <Button Style="{StaticResource WorkflowScanButton}" x:Name="CameraButton" Text="Сканировать документ 1С"
                             IsVisible="False" IsEnabled="False" Clicked="OnCameraClicked"
                             HeightRequest="42" />

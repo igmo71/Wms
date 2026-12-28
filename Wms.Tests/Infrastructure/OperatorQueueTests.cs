@@ -44,9 +44,16 @@ public sealed class OperatorQueueTests(SqlDatabase database)
             var receipt = Value(ReceivingOrder.CreateNew(north.Id, now));
             AssignTestReceivingOrderNumber(receipt);
             if (status is ReceivingOrderStatus.InReceiving or ReceivingOrderStatus.Received)
-                Value(receipt.JoinCurrentCycle(dock.Id, Other, now));
-            if (status == ReceivingOrderStatus.Received)
-                Value(receipt.CompleteCurrentCycle(Other, now, false, "{}", "{}", false, []));
+            {
+                Value(receipt.JoinCurrentCycle(dock.Id, Worker, now));
+                Value(receipt.CompleteCurrentCycle(Worker, now, false, "{}", "{}", false, []));
+            }
+            if (status == ReceivingOrderStatus.InReceiving)
+            {
+                Value(receipt.ReopenForNextCycle(now));
+                Value(receipt.JoinCurrentCycle(dock.Id, "first-operator", now));
+                Value(receipt.JoinCurrentCycle(null, Other, now));
+            }
             if (status == ReceivingOrderStatus.Deleted)
                 Success(receipt.Delete(Worker, now));
             Assert.Equal(status, receipt.Status);
@@ -74,14 +81,14 @@ public sealed class OperatorQueueTests(SqlDatabase database)
         }
         await seed.SaveChangesAsync();
 
-        await CheckCounts(north.Id, Worker, new(2, 1, 2));
-        await CheckCounts(north.Id, Other, new(2, 1, 2));
+        await CheckCounts(north.Id, Worker, new(0, 1, 2));
+        await CheckCounts(north.Id, Other, new(1, 1, 2));
         await CheckCounts(south.Id, Worker, new(0, 1, 0));
         await CheckCounts(south.Id, Other, new(0, 0, 0));
         Success(active.TakeOver(Other, active.OperationalRevision, DateTimeOffset.UtcNow));
         await seed.SaveChangesAsync();
-        await CheckCounts(north.Id, Worker, new(2, 1, 2));
-        await CheckCounts(north.Id, Other, new(2, 2, 2));
+        await CheckCounts(north.Id, Worker, new(0, 1, 2));
+        await CheckCounts(north.Id, Other, new(1, 2, 2));
 
         var manager = await new PickingAssemblyQueryStore(database).ListForManagerAsync(default);
         Assert.Contains(manager, item => item.Id == cancelled.Id);
@@ -194,7 +201,7 @@ public sealed class OperatorQueueTests(SqlDatabase database)
         Assert.DoesNotContain("ReceivingOrderSourceLinks", sql);
         Assert.DoesNotContain("ReplenishmentContributions", sql);
 
-        var receipts = await new ReceivingWorkQueryStore(database).ListQueueAsync(warehouseId, default);
+        var receipts = await new ReceivingWorkQueryStore(database).ListQueueAsync(warehouseId, user, default);
         var picks = Value(await new GetPickingAssemblies(new PickingAssemblyQueryStore(database), Permission())
             .ExecuteAsync(warehouseId, user));
         var tasks = Value(await new GetReplenishmentTasks(new ReplenishmentStore(database), Permission())
