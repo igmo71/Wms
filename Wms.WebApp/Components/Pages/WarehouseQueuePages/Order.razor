@@ -107,8 +107,11 @@
                             @if (!string.IsNullOrWhiteSpace(details.Comment))
                             {
                                 <MudItem xs="12" md="6">
-                                    <MudText Typo="Typo.caption">Комментарий</MudText>
-                                    <MudText>@details.Comment</MudText>
+                                    <MudText Typo="Typo.caption">Задание кладовщику</MudText>
+                                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                                        <MudIcon Icon="@Icons.Material.Filled.Comment" Size="Size.Small" aria-hidden="true" />
+                                        <MudText>@details.Comment</MudText>
+                                    </MudStack>
                                 </MudItem>
                             }
                         </MudGrid>
