@@ -125,7 +125,7 @@ internal static class MobileReceivingOrderEndpoints
             return TypedResults.Unauthorized();
         if (warehouseId == Guid.Empty)
             return MobileEndpointResults.CommandProblem(OperationError.Invalid("Выберите склад."));
-        var results = await orders.ListQueueAsync(warehouseId, ct);
+        var results = await orders.ListQueueAsync(warehouseId, userId, ct);
         var sourceNumbers = await sources.GetNumbersAsync(results.SelectMany(x => x.SourceRefKeys), ct);
         return TypedResults.Ok<IReadOnlyList<MobileReceivingOrderQueueResponse>>(
             results.Select(x => new MobileReceivingOrderQueueResponse(
