@@ -1,6 +1,6 @@
 # Повседневное сопровождение WMS
 
-[Развёртывание WMS](staging.md) · [Первое развёртывание](first-deployment.md) · [Обновление и откат](releases.md)
+[Карта развёртывания](staging.md) · [Обновление и откат](releases.md) · [Памятка по базе](database.md)
 
 <a name="health"></a>
 ## Проверить состояние и журналы
@@ -132,45 +132,7 @@ docker logs --since 5m wms-caddy 2>&1 | Select-String '/api/1c/'
 | Справочник обновился, очередь пуста | Успешные записи удалены после обработки. |
 
 <a name="backups"></a>
-## Проверить резервные копии SQL Server
+## Резервные копии и проверка базы
 
-Для `Wms_prod` используйте отдельные задания SQL Server Agent. В режиме `FULL`
-нужны полные копии и регулярные копии журнала. Рабочий график задаётся с учётом
-допустимой потери данных и времени восстановления. Для конфигурации стенда
-полная копия запускается в `03:10` по времени SQL Server, журнал — каждые
-`15` минут. Локальная папка WMS — `B:\Backup\Wms_prod`.
-
-При первичной настройке создайте эту папку на SQL-сервере. В SQL Server Agent
-создайте два задания с шагом Transact-SQL по образцу разовой копии ниже.
-Задайте каждому заданию своё расписание и запустите оба вручную для проверки.
-
-1. В журнале заданий проверьте успешное выполнение `Wms_prod.FullBackup` и `Wms_prod.LogBackup`.
-2. Убедитесь, что завершённые `.bak` и `.trn` копируются в выделенное защищённое хранилище вне SQL-сервера. Согласуйте срок хранения и сохраняйте каждую полную копию вместе с необходимой для неё цепочкой журнала.
-3. До первого допуска склада к работе проверьте пробное восстановление полной копии и журнала в отдельную базу. Сверьте её статус `ONLINE` и чтение справочников. Для восстановления на том же сервере задайте новое имя базы и отдельные пути файлов через `MOVE`.
-
-Следующий запрос показывает историю завершённых копий в SSMS.
-
-```sql
-SELECT TOP (10) type, backup_finish_date, has_backup_checksums
-FROM msdb.dbo.backupset
-WHERE database_name = N'Wms_prod' AND type IN ('D', 'L')
-ORDER BY backup_finish_date DESC;
-```
-
-Этот блок создаёт и проверяет разовую полную копию перед переключением или обновлением.
-
-```sql
-DECLARE @BackupFile nvarchar(260) =
-    N'B:\Backup\Wms_prod\Wms_prod_full_' + CONVERT(nvarchar(8), GETDATE(), 112)
-    + N'_' + CONVERT(nvarchar(36), NEWID()) + N'.bak';
-
-BACKUP DATABASE [Wms_prod] TO DISK = @BackupFile WITH CHECKSUM, STATS = 10;
-RESTORE VERIFYONLY FROM DISK = @BackupFile WITH CHECKSUM;
-SELECT @BackupFile AS BackupFile;
-```
-
-Путь относится к серверу SQL. Учётной записи службы SQL нужен доступ на запись
-в папку. Для разовой копии журнала используйте `BACKUP LOG` и расширение `.trn`.
-`RESTORE VERIFYONLY` проверяет читаемость файла. Пробное восстановление проверяет
-цепочку и доступность базы после восстановления.
-[Восстановление SQL Server в отдельную базу](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/restore-a-database-to-a-new-location-sql-server)
+Расписание, команды и пробное восстановление собраны в
+[памятке по базе WMS](database.md).

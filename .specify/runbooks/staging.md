@@ -1,47 +1,36 @@
 <a name="deploy-wms"></a>
 # Развёртывание WMS
 
-## Найдите нужную процедуру
-
-| Задача | Инструкция |
+| Что нужно сделать | Порядок работы |
 | --- | --- |
-| <a name="production"></a><a name="prepare-a-production-deployment"></a><a name="2-подготовьте-окружение-и-базу"></a> Развернуть Dev, Test или Prod с нуля | [Первое развёртывание](first-deployment.md) |
-| Проверить контейнеры, HTTPS и журналы | [Диагностика](operations.md#health) |
-| <a name="test-1c-over-https"></a> Настроить пароль и проверить уведомления 1С | [Настройка обмена](operations.md#onec-credentials) · [Проверка пароля](operations.md#onec-probe) |
-| <a name="one-c-queue"></a> Проверить очередь или восстановить обмен после простоя | [Состояние очереди](operations.md#one-c-queue) · [Сохранение и повтор уведомлений](releases.md#onec-queue-recovery) |
-| Сделать или проверить резервную копию | [Копирование и восстановление SQL Server](operations.md#backups) |
-| <a name="5-mobile"></a><a name="6-установите-mobile-на-тсд"></a><a name="production-apk"></a> Собрать APK, установить CA или подключить ТСД | [APK и ТСД](mobile.md) · [Обновление по Wi‑Fi](mobile.md#wifi-update) |
-| <a name="production-cutover"></a><a name="cutover-rehearsal-database"></a> Перенести ячейки и начальные остатки | [Переход склада](warehouse-cutover.md) · [Репетиция импорта](warehouse-cutover.md#cutover-rehearsal-database) |
-| <a name="release-package"></a><a name="репетиция-выпуска-для-склада"></a> Подготовить или принять релиз | [Комплект релиза](releases.md#release-package) · [Репетиция](releases.md#warehouse-release-rehearsal) |
-| <a name="routine-update"></a><a name="production-rollback"></a> Обновить Prod или вернуть предыдущий выпуск | [Обновление](releases.md#routine-update) · [Откат](releases.md#production-rollback) |
+| <a name="production"></a><a name="prepare-a-production-deployment"></a><a name="2-подготовьте-окружение-и-базу"></a> Развернуть WMS впервые | [Подготовить инфраструктуру → получить образы → развернуть и проверить среду](first-deployment.md) |
+| <a name="release-package"></a><a name="репетиция-выпуска-для-склада"></a><a name="routine-update"></a><a name="production-rollback"></a> Выпустить новую версию WMS | [Опубликовать образы → принять их в Test → обновить Prod](releases.md) · [Откат](releases.md#production-rollback) |
+| <a name="5-mobile"></a><a name="6-установите-mobile-на-тсд"></a><a name="production-apk"></a> Раздать WMS на ТСД впервые | [Собрать и проверить APK → опубликовать → установить по QR](mobile.md#first-mobile-deployment) |
+| Обновить WMS на ТСД | [Опубликовать новый APK → обновить один ТСД → обновить остальные](mobile.md#wifi-update) |
+| <a name="production-cutover"></a><a name="cutover-rehearsal-database"></a> Перевести склад со старой WMS | [Репетиция и переход склада](warehouse-cutover.md) |
+| Сделать копию БД, восстановить её или проверить состояние SQL Server | [Памятка по базе WMS](database.md) |
+| <a name="test-1c-over-https"></a><a name="one-c-queue"></a> Проверить контейнеры, HTTPS и обмен с 1С | [Сопровождение](operations.md) · [Повтор уведомлений после простоя](releases.md#onec-queue-recovery) |
 
 <a name="addresses"></a>
+## Где что работает
+
+| Где | Что находится |
+| --- | --- |
+| Рабочая станция разработчика | Репозиторий WMS. Здесь собираются образы и APK, образы публикуются в реестр, миграции EF применяются к целевой базе. |
+| Реестр `192.168.1.55:5000` | Образы `wms-webapp` и `wms-webapi`. У каждого выпуска общий тег для пары образов. |
+| Docker-хост `vm-xms-dev` (`192.168.1.55`) | `C:\Deploy\WMS`. Здесь работают WebApp и WebApi каждой среды и общий HTTPS-прокси `wms-caddy` на порту `443`. Рабочий APK публикуется из `C:\Deploy\WMS\mobile-release`. |
+| SQL Server | Отдельная база на среду. Оба приложения среды используют одну базу, в Prod это `Wms_prod`. |
+| 1С | WMS обращается к OData базы своей среды. Расширение 1С отправляет уведомления в WebApi через Caddy. |
+| ТСД | Профиль APK определяет адрес WebApi. Рабочий APK скачивается с [wms.dobroga.ru/mobile/](https://wms.dobroga.ru/mobile/). |
+
 ## Адреса и файлы сред
 
-| Среда | Файл окружения | WebApp | WebApi | Прямые порты API / Web |
+| Среда | Файл на Docker-хосте | WebApp для браузера | WebApi для ТСД и 1С | Прямые порты API / Web |
 | --- | --- | --- | --- | --- |
 | Dev | `dev.env` | `https://dev.wms.dobroga.ru` | `https://api.dev.wms.dobroga.ru` | `8206` / `8207` |
 | Test | `test.env` | `https://test.wms.dobroga.ru` | `https://api.test.wms.dobroga.ru` | `8306` / `8307` |
 | Prod | `prod.env` | `https://wms.dobroga.ru` | `https://api.wms.dobroga.ru` | `8406` / `8407`, только на Docker-хосте |
 
-Docker-хост — `vm-xms-dev` (`192.168.1.55`), каталог — `C:\Deploy\WMS`,
-реестр образов — `192.168.1.55:5000`. Браузер работает с WebApp, ТСД и
-уведомления 1С идут в WebApi. Caddy обслуживает доменные имена на `443`.
-Прямые HTTP-порты Dev и Test и прежние HTTPS-адреса `vm-xms-dev:8216/8217`
-и `vm-xms-dev:8316/8317` нужны существующим клиентам и для отката обмена.
-Для нового подключения используйте доменные адреса.
-
-## Первый запуск Prod вкратце
-
-1. Примите [комплект релиза](releases.md#release-package) и проведите [репетицию в Test](releases.md#warehouse-release-rehearsal).
-2. Подготовьте [базу и `prod.env`](first-deployment.md#environment), примените [миграции и запустите оба контейнера](first-deployment.md#database-migrations).
-3. Создайте [учётную запись 1С](operations.md#onec-credentials), примените [маршруты Caddy](first-deployment.md#caddy) и проверьте HTTPS и [пароль уведомлений](operations.md#onec-probe).
-4. Настройте [пользователей, склад и справочники](first-deployment.md#warehouse-setup). Соберите и проверьте [рабочий APK](mobile.md#production-apk) на одном ТСД.
-5. Проверьте [расписание копий, внешнее хранение и пробное восстановление](operations.md#backups).
-6. В окно [перехода склада](warehouse-cutover.md#production-cutover) остановите старую WMS, сделайте финальную выгрузку, загрузите топологию и остатки, сверьте результат и включите рабочий обмен и операции.
-
-## Обновление Prod вкратце
-
-Примите выпуск в Test → получите оба образа → остановите операции и обмен →
-сделайте копию БД → примените нужные миграции → запустите и проверьте выпуск →
-возобновите работу. [Пошаговое обновление](releases.md#routine-update) · [Откат](releases.md#production-rollback)
+Для новых подключений используйте доменные адреса по HTTPS. Прямые HTTP-порты
+Dev и Test и прежние HTTPS-адреса `vm-xms-dev:8216/8217` и `vm-xms-dev:8316/8317`
+используются существующими клиентами и для возврата к прежним настройкам обмена.

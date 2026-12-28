@@ -1,16 +1,20 @@
 # Первое развёртывание WMS
 
-[Развёртывание WMS](staging.md) · [Сопровождение](operations.md) · [Обновление и откат](releases.md)
+[Карта развёртывания](staging.md) · [Обновление действующей среды](releases.md#routine-update)
+
+Этот порядок подходит для новой среды Dev, Test или Prod. В командах выбрана
+Prod. Для Dev или Test подставьте имя среды, её файл окружения, базу и адреса
+из [карты развёртывания](staging.md#addresses).
 
 ## 1. Подготовьте инфраструктуру
 
-| Где | Что нужно |
+| Где | Что проверить |
 | --- | --- |
-| Рабочая станция | Репозиторий нужной версии, PowerShell, .NET SDK для `net10.0`, [EF CLI 10](https://learn.microsoft.com/ef/core/cli/dotnet), Docker для публикации образов. Для Mobile см. [сборку и установку](mobile.md). |
-| Docker-хост | Docker Desktop в режиме Linux-контейнеров, Compose и доступ к реестру. Caddy принимает HTTPS на `443` и проксирует запросы к контейнерам по HTTP на `8080`. |
-| SQL Server | Отдельная база WMS на каждую среду. Оба приложения одной среды используют её. Доступ нужен из Docker для работы и с рабочей станции для миграций. Для Prod используйте `Wms_prod` и настройте [резервное копирование](operations.md#backups). |
-| 1С | OData нужной базы, учётная запись для чтения и предусмотренных записей, расширение для уведомлений. |
-| DNS и сеть | [Имена среды](staging.md#addresses) указывают на Docker-хост. Рабочие станции, складской Wi‑Fi и сервер 1С имеют доступ к `443`. |
+| Рабочая станция | Репозиторий, PowerShell, .NET SDK 10 и [EF CLI 10](https://learn.microsoft.com/ef/core/cli/dotnet). Для публикации образов нужны Docker и доступ на запись в реестр. |
+| Docker-хост | Docker Desktop в режиме Linux-контейнеров, Compose, доступ на чтение из реестра `192.168.1.55:5000`. Caddy доступен на `443`, приложения слушают `8080` внутри Docker. |
+| SQL Server | Подготовьте отдельную базу среды и учётные данные. Для Prod используйте `Wms_prod`. Проверьте, что база доступна контейнерам приложений и рабочей станции с EF CLI. Настройте [резервное копирование Prod](database.md#schedule). |
+| 1С | Доступ к OData базы среды, учётная запись для чтения и предусмотренных записей, расширение для уведомлений. |
+| DNS и сеть | [Имена среды](staging.md#addresses) указывают на `192.168.1.55`. Рабочие станции, складской Wi‑Fi и сервер 1С достигают Docker-хоста по порту `443`. |
 
 Если стенд отличается от описанного, согласуйте реестр в `scripts/publish.ps1`
 и `scripts/docker-compose.yml`, адрес привязки `443` в `scripts/docker-compose-caddy.yml`,
@@ -18,15 +22,16 @@ DNS и маршруты в `scripts/Caddyfile`. При изменении имё
 и правила доверия в `Wms.Mobile`, а также сервер в узле интеграции 1С.
 
 <a name="environment"></a>
-## 2. Создайте файл окружения
+## 2. Подготовьте файлы на Docker-хосте
 
-На Docker-хост скопируйте из `scripts` файл `docker-compose.yml`,
-`openssl-legacy.cnf` и шаблон выбранной среды. Для нового прокси также
-скопируйте `docker-compose-caddy.yml` и `Caddyfile`. Для действующего прокси
-перенесите маршруты на [шаге подключения HTTPS](#caddy).
+Создайте `C:\Deploy\WMS`. Из каталога `scripts` репозитория перенесите в него
+`docker-compose.yml`, `openssl-legacy.cnf` и шаблон `prod.env.example`
+или шаблон своей среды. При первом запуске Caddy перенесите также
+`docker-compose-caddy.yml` и `Caddyfile`. Для действующего Caddy примените
+маршруты на [шаге подключения HTTPS](#caddy).
 
-На Docker-хосте выберите среду один раз для текущего окна PowerShell.
-В примере выбрана `prod`. Для Dev или Test укажите `dev` или `test`.
+На Docker-хосте откройте PowerShell. Дальнейшие команды Compose используют
+`$wmsEnvFile` из этого окна.
 
 ```powershell
 Set-Location C:\Deploy\WMS
@@ -43,37 +48,59 @@ if ($LASTEXITCODE -ne 0) {
 }
 ```
 
-Заполните файл и сохраните его вне Git. Значения портов и имена среды уже заданы в шаблоне.
+Заполните файл на Docker-хосте и храните его вне Git. Порты и имена среды
+уже заданы в шаблоне.
 
 | Параметр | Что указать |
 | --- | --- |
-| `WMS_TAG` | Общий тег двух образов. Для Prod возьмите тег [принятого комплекта](releases.md#release-package). Для Dev или Test можно опубликовать оба образа из нужного коммита командой `.\scripts\publish.ps1` на рабочей станции. Скрипт выводит тег после публикации. |
+| `WMS_TAG` | Общий тег двух образов. Опубликуйте их по [инструкции выпуска](releases.md#release-package), если нужного тега ещё нет в реестре. Для Prod возьмите тег образов, принятых в Test. |
 | `DEFAULT_CONNECTION` | Строка подключения к отдельной базе WMS. |
 | `ADMINISTRATOR_EMAIL`, `ADMINISTRATOR_PASSWORD`, `ADMINISTRATOR_DISPLAYNAME` | Учётная запись, которую WebApp создаёт при первом запуске. |
 | `ONEC_USERNAME`, `ONEC_PASSWORD` | Учётные данные, с которыми WMS обращается к OData. |
 | `WMS_ENVIRONMENT`, `ASPNETCORE_ENVIRONMENT` | Пары `dev` / `Dev`, `test` / `Test`, `prod` / `Production`. |
 | `WEBAPI_PORT`, `WEBAPP_PORT` | Прямые порты API и Web из [таблицы сред](staging.md#addresses). Для Prod шаблон задаёт `127.0.0.1:8406` и `127.0.0.1:8407`. |
 
-Оба приложения читают `OneCClient:BaseAddress` из файла `appsettings`
-выбранной среды. Перед публикацией сверяйте адрес в WebApp и WebApi.
-Для локального запуска используется `appsettings.Development.json`.
-`openssl-legacy.cnf` обеспечивает совместимость со старой конфигурацией TLS SQL Server.
+Перед публикацией сверьте `OneCClient:BaseAddress` в проектах WebApp и WebApi.
+Файл выбирается по `ASPNETCORE_ENVIRONMENT`.
 
-<a name="database-migrations"></a>
-## 3. Примените миграции и запустите приложения
+| Среда | Файл в обоих проектах | База 1С в адресе OData |
+| --- | --- | --- |
+| Dev | `appsettings.Dev.json` | `dobroga2025_dev2` |
+| Test | `appsettings.Test.json` | `dobroga2025_w` |
+| Prod | `appsettings.Production.json` | `dobroga2025` |
 
-На рабочей станции выполните команду из корня репозитория на коммите выпуска.
-Укажите строку подключения к той же базе, которая задана на Docker-хосте.
+`openssl-legacy.cnf` подключается к обоим контейнерам для совместимости
+со старой конфигурацией TLS SQL Server.
 
-```powershell
-dotnet ef database update --project Wms.Infrastructure/Wms.Infrastructure.csproj --startup-project Wms.WebApp/Wms.WebApp.csproj --connection '<connection string>'
-```
+<a name="deploy-images"></a>
+## 3. Получите образы и разверните приложения
 
-На Docker-хосте, в том же окне PowerShell, где выбран `$wmsEnvFile`, запустите оба приложения.
+На Docker-хосте проверьте Compose и скачайте оба образа с тегом из файла среды.
 
 ```powershell
 docker compose --env-file $wmsEnvFile -f docker-compose.yml config --quiet
 if ($LASTEXITCODE -ne 0) { throw 'WMS Compose validation failed' }
+docker compose --env-file $wmsEnvFile -f docker-compose.yml pull
+if ($LASTEXITCODE -ne 0) { throw 'WMS image pull failed' }
+```
+
+<a name="database-migrations"></a>
+### Примените миграции
+
+На рабочей станции откройте корень репозитория на коммите выпуска.
+Подставьте строку подключения к той же базе, что указана в файле среды
+на Docker-хосте.
+
+```powershell
+dotnet ef database update --project Wms.Infrastructure/Wms.Infrastructure.csproj --startup-project Wms.WebApp/Wms.WebApp.csproj --connection '<connection string>'
+if ($LASTEXITCODE -ne 0) { throw 'WMS database migration failed' }
+```
+
+### Запустите приложения
+
+После успешной миграции вернитесь к PowerShell на Docker-хосте и запустите оба приложения.
+
+```powershell
 docker compose --env-file $wmsEnvFile -f docker-compose.yml up -d
 if ($LASTEXITCODE -ne 0) { throw 'WMS start failed' }
 docker compose --env-file $wmsEnvFile -f docker-compose.yml ps -a
@@ -85,10 +112,10 @@ docker compose --env-file $wmsEnvFile -f docker-compose.yml ps -a
 <a name="caddy"></a>
 ## 4. Подключите HTTPS
 
-Если на Docker-хосте Caddy уже работает, используйте его для всех сред.
-Создайте [учётную запись для уведомлений 1С](operations.md#onec-credentials) целевой среды
-и примените маршруты выпуска по процедуре ниже. Новые имена получают
-сертификаты от существующего внутреннего CA Caddy.
+Если Caddy уже работает, используйте действующий контейнер. Создайте
+[учётную запись для уведомлений 1С](operations.md#onec-credentials) целевой
+среды и [примените маршруты выпуска](#reload-caddy). Новые имена получат
+сертификаты от действующего внутреннего CA.
 
 При первом запуске Caddy выполните следующий блок из `C:\Deploy\WMS`.
 
@@ -102,10 +129,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Caddy start failed' }
 docker compose -f docker-compose-caddy.yml ps
 ```
 
-До настройки обмена Caddy может сообщать об отсутствии файлов учётных записей 1С.
-Сохраняйте `wms-caddy-data` с CA и `wms-caddy-config` с учётными записями.
-`docker compose down -v` удаляет тома. Пересоздание общего контейнера Caddy
-даёт короткий перерыв HTTPS во всех средах.
+Ожидается статус `Up` у `wms-caddy`. Затем создайте
+[учётную запись для уведомлений 1С](operations.md#onec-credentials) и
+перезагрузите конфигурацию. При обслуживании Caddy сохраняйте том
+`wms-caddy-data` с CA и том `wms-caddy-config` с учётными записями и
+опубликованными APK. Пересоздание контейнера прерывает HTTPS во всех средах.
 
 <a name="reload-caddy"></a>
 ### Обновление маршрутов Caddy
@@ -123,8 +151,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Caddy reload failed' }
 <a name="caddy-ca"></a>
 ### Доверие на клиентах
 
-Если клиент уже доверяет CA этого хоста, используйте существующую установку.
-Следующая команда экспортирует открытый корневой сертификат на Docker-хосте.
+На новых клиентских устройствах установите корневой сертификат действующего
+Caddy. На Docker-хосте экспортируйте его из контейнера.
 
 ```powershell
 docker cp wms-caddy:/data/caddy/pki/authorities/local/root.crt ./wms-caddy-root.crt
@@ -142,7 +170,7 @@ certutil -addstore -f Root $wmsCaFile
 С рабочей станции проверьте вход в WebApp и [ответ API по HTTPS](operations.md#health).
 
 <a name="warehouse-setup"></a>
-## 5. Проверьте 1С, справочники и ТСД
+## 5. Проверьте среду и подготовьте её к работе
 
 1. В WebApp создайте нужные учётные записи. Для ТСД нужен `Operator`,
    для справочников и топологии — `Manager`, для управления пользователями
@@ -150,10 +178,14 @@ certutil -addstore -f Root $wmsCaFile
 2. Откройте **Справочники → Склады** и нажмите **«Обновить из 1С»**.
    Назначьте тип и включите выбранный склад. Затем загрузите SKU и штрихкоды.
    Импорт SKU включает единицы измерения. [Назначение складов](../memory/current/inventory.md#warehouse-modes)
-3. Проверьте [учётную запись входящих уведомлений](operations.md#onec-probe).
-   Подготовьте узел 1С для нужной среды. Для Prod включите отправку в согласованный
-   момент [перехода склада](warehouse-cutover.md#production-cutover).
-4. Установите [APK нужной среды](mobile.md) и проверьте вход, доступ к выбранному
-   складу и сканирование товара по складскому Wi‑Fi. В Test выполните один
-   складской сценарий от начала до конца. Для первого запуска Prod используйте
-   [полную репетицию](releases.md#warehouse-release-rehearsal).
+3. Проверьте [пароль уведомлений](operations.md#onec-probe) и подготовьте узел
+   1С для нужной среды. В Dev и Test отправьте пробное уведомление и проверьте
+   импорт. Для Prod согласуйте момент включения отправки.
+4. Установите [APK нужной среды](mobile.md) на один ТСД. Проверьте по
+   складскому Wi‑Fi вход, доступ к складу и сканирование. Для первого
+   запуска Prod предварительно пройдите [репетицию в Test](releases.md#warehouse-release-rehearsal)
+   и [пробное восстановление копии Prod](database.md#restore-drill).
+
+Если склад работает в старой WMS, назначьте отдельное окно для
+[переключения склада](warehouse-cutover.md). Там описаны загрузка ячеек и
+остатков, включение рабочего обмена и допуск операций.
