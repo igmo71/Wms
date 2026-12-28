@@ -30,6 +30,7 @@ public sealed record WarehouseQueueOrderSummary(
     public DateTimeOffset? CompletedAtUtc { get; init; }
     public bool CompletionPending { get; init; }
     public string? Comment { get; init; }
+    public string? DeliveryDirection { get; init; }
     public double? KnownWeightKg { get; init; }
     public bool IsWeightComplete { get; init; }
 }

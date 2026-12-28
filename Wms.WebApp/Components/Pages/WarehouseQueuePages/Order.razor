@@ -98,7 +98,10 @@
                             {
                                 <MudItem xs="6" md="3">
                                     <MudText Typo="Typo.caption">Направление доставки</MudText>
-                                    <MudText>@details.DeliveryDirection</MudText>
+                                    <MudStack Row="true" Spacing="1" AlignItems="AlignItems.Center">
+                                        <MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Small" aria-hidden="true" />
+                                        <MudText>@details.DeliveryDirection</MudText>
+                                    </MudStack>
                                 </MudItem>
                             }
                             @if (!string.IsNullOrWhiteSpace(details.Comment))

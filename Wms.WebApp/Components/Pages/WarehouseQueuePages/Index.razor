@@ -134,6 +134,13 @@
                                         <span>@order.CounterpartyName</span>
                                     </span>
                                 }
+                                @if (!string.IsNullOrWhiteSpace(order.DeliveryDirection))
+                                {
+                                    <span class="queue-card-field" title="Направление доставки">
+                                        <MudIcon Icon="@Icons.Material.Filled.LocalShipping" Size="Size.Small" aria-hidden="true" />
+                                        <span>@order.DeliveryDirection</span>
+                                    </span>
+                                }
                                 @if (order.CompletionPending)
                                 {
                                     <span>Проведение не подтверждено</span>

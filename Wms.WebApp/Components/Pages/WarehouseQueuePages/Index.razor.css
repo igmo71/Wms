@@ -102,6 +102,10 @@
     gap: 0.25rem;
 }
 
+.queue-order-card-meta {
+    flex-wrap: wrap;
+}
+
 .queue-card-field ::deep svg {
     flex-shrink: 0;
 }
@@ -117,7 +121,7 @@
 
 .queue-board-muted {
     color: var(--mud-palette-text-secondary);
-    font-size: 0.85rem;
+    font-size: 0.85em;
 }
 
 .queue-order-card {
@@ -126,6 +130,7 @@
     gap: 0.35rem;
     padding: 0.75rem;
     overflow-wrap: anywhere;
+    font-size: 130%;
     color: var(--mud-palette-text-primary);
     background: var(--mud-palette-surface);
     border: 2px solid var(--mud-palette-lines-default);
