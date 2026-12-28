@@ -64,12 +64,13 @@ internal sealed class WarehouseQueueQueryStore(
         var skuIds = selected.SelectMany(order => order.Lines).Select(line => line.SkuRefKey).OfType<Guid>().Distinct().ToArray();
         var skus = await db.StockKeepingUnits.AsNoTracking().Where(sku => skuIds.Contains(sku.Id))
             .ToDictionaryAsync(sku => sku.Id, ct);
-        var names = await ReadPartyNamesAsync(db, selected, ct);
+        var partyNames = await ReadPartyNamesAsync(db, selected, ct);
+        var deliveryDirectionNames = await ReadDeliveryDirectionNamesAsync(db, selected, ct);
         return selected.Select(order =>
         {
             var weights = order.Lines.Select(line => LineWeight(line.Fact ?? line.Plan, line.PackageRefKey,
                 line.SkuRefKey is Guid id ? skus.GetValueOrDefault(id) : null)).ToArray();
-            return WithPartyName(order, names) with
+            return WithDisplayNames(order, partyNames, deliveryDirectionNames) with
             {
                 Comment = order.Comment,
                 KnownWeightKg = weights.Any(weight => weight.HasValue) ? weights.Sum() : null,
@@ -152,11 +153,8 @@ internal sealed class WarehouseQueueQueryStore(
             line.LineNumber, line.SkuRefKey, line.PackageRefKey, line.PlanQuantity, line.FactQuantity, null, true)
             { ReasonName = line.ReasonName }).ToArray();
 
-        var names = await ReadPartyNamesAsync(db, orders, ct);
-        var direction = order.DeliveryDirectionId is Guid directionId
-            ? await db.DeliveryDirections.AsNoTracking().Where(item => item.Id == directionId)
-                .Select(item => item.Description).SingleOrDefaultAsync(ct)
-            : null;
+        var partyNames = await ReadPartyNamesAsync(db, orders, ct);
+        var deliveryDirectionNames = await ReadDeliveryDirectionNamesAsync(db, orders, ct);
 
         var skuIds = sourceLines.Select(line => line.SkuRefKey)
             .Concat(changes.SelectMany(change => new[] { change.Before?.SkuRefKey, change.After?.SkuRefKey }))
@@ -196,12 +194,12 @@ internal sealed class WarehouseQueueQueryStore(
         var actors = completed ? await ReadAuditNamesAsync(db, transitions, ct) : null;
         WarehouseQueueSourceReturn[] sourceReturns = isStoreSession && transitions.Length > 0
             ? await ReadSourceReturnsAsync(db, kind, refKey, order.Summary.WarehouseId, ct) : [];
-        var summary = WithPartyName(order, names) with
+        var summary = WithDisplayNames(order, partyNames, deliveryDirectionNames) with
         {
             CompletedAtUtc = completed ? completion?.ConfirmedAtUtc : null,
             LineCount = lines.Length
         };
-        return new WarehouseQueueOrderDetails(summary, order.Comment, direction, lines)
+        return new WarehouseQueueOrderDetails(summary, order.Comment, summary.DeliveryDirection, lines)
         {
             SourceVersion = order.Document?.Version,
             CycleNumber = cycleNumber,
@@ -474,9 +472,26 @@ internal sealed class WarehouseQueueQueryStore(
         return result;
     }
 
-    private static WarehouseQueueOrderSummary WithPartyName(
-        StoredOrder order, IReadOnlyDictionary<PartyReference, string> names) => order.Party is { } party
-        ? order.Summary with { CounterpartyName = names.GetValueOrDefault(party) } : order.Summary;
+    private static async Task<Dictionary<Guid, string?>> ReadDeliveryDirectionNamesAsync(
+        ApplicationDbContext db, IEnumerable<StoredOrder> orders, CancellationToken ct)
+    {
+        var ids = orders.Select(order => order.DeliveryDirectionId).OfType<Guid>().Distinct().ToArray();
+        if (ids.Length == 0)
+            return [];
+
+        return await db.DeliveryDirections.AsNoTracking().Where(direction => ids.Contains(direction.Id))
+            .Select(direction => new { direction.Id, direction.Description })
+            .ToDictionaryAsync(direction => direction.Id, direction => direction.Description, ct);
+    }
+
+    private static WarehouseQueueOrderSummary WithDisplayNames(StoredOrder order,
+        IReadOnlyDictionary<PartyReference, string> partyNames, IReadOnlyDictionary<Guid, string?> deliveryDirectionNames) =>
+        order.Summary with
+        {
+            CounterpartyName = order.Party is { } party ? partyNames.GetValueOrDefault(party) : order.Summary.CounterpartyName,
+            DeliveryDirection = order.DeliveryDirectionId is Guid directionId
+                ? deliveryDirectionNames.GetValueOrDefault(directionId) : null
+        };
 
     private sealed record TransitionRead(Guid Id, int CycleNumber, WarehouseQueueTransitionAction Action, WarehouseQueueTransitionStage Stage,
         string? LastError, DateTimeOffset? ConfirmedAtUtc, string OperatorUserId, string SessionUserId,
