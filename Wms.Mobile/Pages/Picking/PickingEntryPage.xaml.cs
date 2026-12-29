@@ -18,12 +18,13 @@ public partial class PickingEntryPage : ContentPage
     private MobilePickingSourceSelectionResponse? Selection => _process.ActiveSelection;
     private MobilePickingWorkEntryResponse? _returnEntry;
     private Guid _skuId;
-    private string? _recommendedCode;
+    private string? _recommendedAddress;
     private decimal? _recommendedQuantity;
     private string? _scannedLocationCode;
     private string? _initialScanCode;
     private PickingEntryOrigin _origin;
     private bool _recommendedPalletPick;
+    private bool _scanRejected;
     private bool _returnLocationChecked;
     private bool _needsPalletReturn;
     private bool _visible;
@@ -45,22 +46,24 @@ public partial class PickingEntryPage : ContentPage
 
     public void ShowPick(MobilePickingAssemblyResponse assembly,
         PickingAssemblyProcess process, Guid skuId,
-        string? recommendedCode, bool directPalletPick, PickingEntryOrigin origin,
+        string? recommendedAddress, bool directPalletPick, PickingEntryOrigin origin,
         string? initialScanCode = null, decimal? recommendedQuantity = null)
     {
         _assembly = assembly;
         _process = process;
         _skuId = skuId;
-        _recommendedCode = recommendedCode;
+        _recommendedAddress = recommendedAddress;
         _recommendedQuantity = recommendedQuantity;
         _recommendedPalletPick = directPalletPick;
         _origin = origin;
+        QuantityCaptionLabel.IsVisible = origin != PickingEntryOrigin.Route;
         _initialScanCode = initialScanCode;
         _entry = null;
         _returnEntry = null;
         _source = null;
         _process.ClearSelection();
         _returnLocationChecked = false;
+        _scanRejected = false;
         _needsPalletReturn = false;
         _scannedLocationCode = null;
         QuantityEntry.Text = string.Empty;
@@ -145,6 +148,7 @@ public partial class PickingEntryPage : ContentPage
     private void Apply()
     {
         if (_assembly is null) return;
+        var routeStep = _origin == PickingEntryOrigin.Route;
         var sku = _entry?.Sku;
         SkuLabel.Text = sku?.Name ?? sku?.Code ?? _skuId.ToString();
         SkuCodeLabel.Code = sku?.Code;
@@ -153,63 +157,72 @@ public partial class PickingEntryPage : ContentPage
         FactLabel.Text = sku is null ? "—" : $"{sku.ConfirmedQuantity:0.###}";
         var receivingQuantity = sku?.ReceivingAccountingQuantity ?? 0;
         ReceivingStockLabel.Text = $"Ожидает размещения {receivingQuantity:0.###}";
-        ReceivingStockLabel.IsVisible = receivingQuantity > 0;
+        ReceivingStockLabel.IsVisible = !routeStep && receivingQuantity > 0;
         SkuCard.BackgroundColor = sku is null ? Colors.White
             : sku.ConfirmedQuantity == sku.PlannedQuantity ? Color.FromArgb("#E4F5E7")
             : sku.ConfirmedQuantity > 0 ? Color.FromArgb("#FFF1CF") : Colors.White;
         var canInteract = !_busy && !_process.HasPendingAction && _entry is not null;
-        var choosingLocation = _origin == PickingEntryOrigin.Sku && _returnEntry is null;
-        RecommendationCard.IsVisible = !choosingLocation;
+        var choosingLocation = !routeStep && _returnEntry is null;
+        RouteAddressCard.IsVisible = routeStep && _recommendedAddress is not null;
+        ReturnAddressCard.IsVisible = _returnEntry is not null;
+        if (routeStep && _entry is { TotalSkuCount: > 0 } progress)
+        {
+            var total = progress.TotalSkuCount;
+            var picked = progress.FullyPickedSkuCount;
+            AssemblyProgressBar.Progress = (double)picked / total;
+            AssemblyProgressLabel.Text = $"{picked}/{total}";
+            SemanticProperties.SetDescription(AssemblyProgressLabel, $"Полностью отобрано {picked} из {total} SKU");
+            AssemblyProgress.IsVisible = true;
+        }
+        else AssemblyProgress.IsVisible = false;
         LocationChoices.IsVisible = choosingLocation && _entry is not null && _source is null;
         LocationChoices.IsEnabled = canInteract;
-        QuantityCaptionLabel.IsVisible = !choosingLocation || _source is not null;
-        QuantityInputView.IsVisible = QuantityCaptionLabel.IsVisible;
-        ConfirmButton.IsVisible = QuantityCaptionLabel.IsVisible;
+        QuantityPanel.IsVisible = !choosingLocation || _source is not null;
+        ConfirmButton.IsVisible = QuantityPanel.IsVisible;
         InfoButton.IsEnabled = canInteract;
         QuantityEntry.IsEnabled = canInteract && !_needsPalletReturn
             && (_returnEntry is not null || _source is not null);
         QuantityInputView.Maximum = _returnEntry?.Quantity ?? _source?.MaximumQuantity ?? decimal.MaxValue;
         HoldPalletButton.IsEnabled = canInteract;
         ReturnPalletButton.IsEnabled = canInteract;
-        ShortageHintLabel.IsVisible = Selection is not null;
-        SelectedQuantityLabel.IsVisible = Selection is not null;
+        SelectionDetails.IsVisible = !routeStep && Selection is not null;
         SelectedQuantityLabel.FormattedText = Selection is { } selected
             ? PickingQuantityText.Format($"Закреплено для отбора {selected.SelectedQuantity:0.###}", unit) : null;
         SelectQuantityButton.IsVisible = Selection is { } accepted && _source is { FromReserve: false } shelf
             && shelf.MaximumQuantity > accepted.SelectedQuantity;
         SelectQuantityButton.IsEnabled = canInteract;
         QuantityCaptionLabel.Text = _returnEntry is null ? "Количество" : "Количество к возврату";
-        SourceAddressRow.IsVisible = _returnEntry is null && _source is not null;
-        SourceCaptionLabel.IsVisible = SourceAddressRow.IsVisible;
-        AvailableBlock.IsVisible = SourceAddressRow.IsVisible;
+        SourceAddressBlock.IsVisible = !routeStep && _source is not null;
+        AvailableBlock.IsVisible = _source is not null;
         AvailableLabel.Text = _source is null ? "—" : $"{_source.AvailableQuantity:0.###}";
-        SourceAddressLabel.Text = _source is null ? string.Empty
+        var scannedAddress = _source is null ? null
             : string.IsNullOrWhiteSpace(_source.LocationName) ? _source.LocationCode : _source.LocationName;
-        var takeQuantity = _origin == PickingEntryOrigin.Route
+        SourceAddressLabel.Text = scannedAddress;
+        if (routeStep)
+        {
+            var fromReserve = _source?.FromReserve ?? _recommendedPalletPick;
+            RouteZoneIcon.Source = fromReserve ? "picking_pallet.png" : "picking_shelf.png";
+            SemanticProperties.SetDescription(RouteZoneIcon,
+                fromReserve ? "Палетный отбор" : "Отбор из комплектации");
+            RouteAddressLabel.Text = scannedAddress ?? _recommendedAddress;
+            RouteAddressCard.BackgroundColor = scannedAddress is not null ? Color.FromArgb("#E4F5E7")
+                : _scanRejected ? Color.FromArgb("#FCE3E3") : Colors.White;
+            RoutePalletHint.IsVisible = scannedAddress is null && _recommendedPalletPick;
+        }
+        var takeQuantity = routeStep
             ? _source?.SuggestedQuantity ?? _recommendedQuantity : null;
-        var scannedCode = _source?.LocationCode;
-        var canCompareAddresses = scannedCode is not null && _recommendedCode is not null;
-        var scannedOtherAddress = canCompareAddresses
-            && !string.Equals(scannedCode, _recommendedCode, StringComparison.OrdinalIgnoreCase);
-        RecommendationCard.BackgroundColor = _origin == PickingEntryOrigin.Route && canCompareAddresses
-            ? Color.FromArgb(scannedOtherAddress ? "#FFD9B5" : "#E4F5E7")
-            : Colors.Transparent;
-        var takeText = takeQuantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
-        RecommendedTakeLabel.FormattedText = takeQuantity.HasValue ? PickingQuantityText.Format(takeText, sku?.Unit) : null;
-        RecommendedTakeLabel.IsVisible = takeQuantity.HasValue && !scannedOtherAddress;
-        ScannedTakeLabel.FormattedText = takeQuantity.HasValue ? PickingQuantityText.Format(takeText, sku?.Unit) : null;
-        ScannedTakeLabel.IsVisible = takeQuantity.HasValue && scannedOtherAddress;
+        TakeQuantityLabel.IsVisible = takeQuantity.HasValue;
+        TakeQuantityLabel.FormattedText = takeQuantity is { } quantity
+            ? PickingQuantityText.Format($"Взять {quantity:0.###}", sku?.Unit) : null;
         if (_returnEntry is { } entry)
         {
             SourceCaptionLabel.Text = "Считанный код ячейки";
-            SourceCaptionLabel.IsVisible = _scannedLocationCode is not null;
-            SourceAddressRow.IsVisible = SourceCaptionLabel.IsVisible;
+            SourceAddressBlock.IsVisible = _scannedLocationCode is not null;
             SourceAddressLabel.Text = _scannedLocationCode;
             DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор › Возврат", _assembly.Number);
             RemainingCaptionLabel.Text = "К возврату";
             RemainingLabel.Text = $"{entry.Quantity:0.###}";
-            RecommendationCaptionLabel.Text = "Исходная ячейка";
-            RecommendationLabel.Text = string.IsNullOrWhiteSpace(entry.LocationName) ? entry.LocationCode : entry.LocationName;
+            ReturnAddressLabel.Text = string.IsNullOrWhiteSpace(entry.LocationName) ? entry.LocationCode : entry.LocationName;
             ExpiryLabel.Text = entry.ExpirationDate is DateOnly date
                 ? $"Срок: {date:dd.MM.yyyy}" : "Срок не указан";
             StockLabel.Text = _returnLocationChecked
@@ -223,23 +236,11 @@ public partial class PickingEntryPage : ContentPage
         }
         else
         {
-            SourceCaptionLabel.Text = scannedOtherAddress ? "Выбрана другая ячейка" : "Считанная ячейка";
-            SourceAddressRow.BackgroundColor = scannedOtherAddress ? Color.FromArgb("#FFF1CF") : Colors.Transparent;
+            SourceCaptionLabel.Text = "Считанная ячейка";
             DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор › Факт", _assembly.Number);
             RemainingCaptionLabel.Text = "Осталось";
             RemainingLabel.Text = sku is null ? "—"
                 : $"{Math.Max(0, sku.PlannedQuantity - sku.ConfirmedQuantity):0.###}";
-            var allPicked = _entry?.AllPicked == true;
-            var recommendedName = _entry?.Locations.FirstOrDefault(x =>
-                x.LocationCode == _recommendedCode)?.LocationName;
-            RecommendationCaptionLabel.Text = _recommendedCode is null ? "Следующий шаг" : "Рекомендуемая ячейка";
-            RecommendationLabel.Text = _recommendedCode is null
-                ? allPicked ? "Все SKU набраны. Проверьте закрытие сборки."
-                    : "Доступной ячейки нет. Ожидается Подпитка или решение руководителя."
-                : (string.IsNullOrWhiteSpace(recommendedName) ? _recommendedCode : recommendedName);
-            RecommendationLabel.FontSize = _recommendedCode is null ? 13 : 22;
-            if (_recommendedPalletPick && _recommendedCode is not null)
-                RecommendationCaptionLabel.Text += " · снять весь поддон";
             StockLabel.Text = _source is null
                 ? "Сканируйте ячейку."
                 : $"Остаток {_source.AccountingQuantity:0.###}, резерв {_source.ReservedQuantity:0.###}, "
@@ -249,12 +250,18 @@ public partial class PickingEntryPage : ContentPage
                 : _source?.RequiresVisualExpiryCheck == true
                     ? "Срок не указан: проверьте его визуально до подтверждения."
                     : _source is null ? string.Empty : "Срок не указан";
-            ConfirmButton.Text = "Подтвердить Отбор";
+            ConfirmButton.Text = routeStep && _source?.RequiresVisualExpiryCheck == true
+                ? "Проверьте срок и подтвердите отбор"
+                : "Подтвердить Отбор";
             ConfirmButton.IsEnabled = canInteract && Selection is { State: MobilePickingSourceSelectionState.Active };
             HoldPalletButton.IsVisible = _source is { FromReserve: true, PalletHeld: false };
             ReturnPalletButton.IsVisible = _source is { FromReserve: true, PalletHeld: true } pallet
                 && _entry?.Entries.Any(x => x.StorageLocationId == pallet.StorageLocationId) != true;
         }
+        StockLabel.IsVisible = !string.IsNullOrEmpty(StockLabel.Text);
+        ExpiryLabel.IsVisible = !string.IsNullOrEmpty(ExpiryLabel.Text);
+        SourceDetails.IsVisible = !routeStep &&
+            (AvailableBlock.IsVisible || StockLabel.IsVisible || ExpiryLabel.IsVisible);
     }
 
     private void SetLocationChoices(MobilePickingEntryResponse entry)
@@ -294,8 +301,9 @@ public partial class PickingEntryPage : ContentPage
             return;
         }
         using var measurement = MobilePerformanceDiagnostics.Load("Проверка ячейки");
+        _scanRejected = false;
         ClearSelection();
-        await RunActionAsync(PendingAction.Select,
+        await RunActionAsync(PendingAction.Scan,
             () => _process.ChooseLocationAsync(_assembly, _entry, scanned));
     }
 
@@ -353,9 +361,13 @@ public partial class PickingEntryPage : ContentPage
                     ? source.LocationCode : source.LocationName;
                 var missing = source.ExpectedPhysicalQuantity - quantity;
                 var unit = _entry?.Sku?.Unit ?? "ед.";
+                var shortageHint = _origin == PickingEntryOrigin.Route
+                    ? "Найденное количество — весь остаток этого SKU и срока в ячейке. "
+                    : string.Empty;
                 if (!await DisplayAlertAsync("Недостача в ячейке",
                     $"В ячейке {address} закреплено для отбора {choice.SelectedQuantity:0.###} {unit}. "
                     + $"Ожидается в ячейке {source.ExpectedPhysicalQuantity:0.###} {unit}; найдено {quantity:0.###} {unit}. "
+                    + shortageHint
                     + $"Отобрать найденное и заблокировать недостачу {missing:0.###} {unit} до решения руководителя?",
                     "Подтвердить недостачу", "Отмена")) return;
                 await RunActionAsync(PendingAction.Shortage,
@@ -410,7 +422,7 @@ public partial class PickingEntryPage : ContentPage
             PendingAction.Pick => "Подтверждение отбора",
             PendingAction.Return => "Возврат товара",
             PendingAction.Hold => "Снятие поддона",
-            PendingAction.Select => "Выбор источника",
+            PendingAction.Scan or PendingAction.Select => "Выбор источника",
             PendingAction.PalletReturn => "Возврат поддона",
             PendingAction.Shortage => "Сообщение о нехватке",
             _ => "Команда отбора"
@@ -434,9 +446,12 @@ public partial class PickingEntryPage : ContentPage
         catch (MobileApiException exception)
         {
             _pendingAction = null;
-            if (action is PendingAction.Select or PendingAction.Pick or PendingAction.Shortage)
+            if (action is PendingAction.Scan or PendingAction.Select or PendingAction.Pick or PendingAction.Shortage)
                 ClearSelection();
-            if (action is PendingAction.Select or PendingAction.Pick or PendingAction.Shortage or PendingAction.Hold
+            if (action == PendingAction.Scan && exception.Code is
+                (MobileProblemCodes.InvalidCommand or MobileProblemCodes.ResourceNotFound or MobileProblemCodes.RequestConflict))
+                _scanRejected = true;
+            if (action is PendingAction.Scan or PendingAction.Select or PendingAction.Pick or PendingAction.Shortage or PendingAction.Hold
                 && exception.StatusCode == System.Net.HttpStatusCode.Conflict)
             {
                 if (action == PendingAction.Hold) ClearSelection();
@@ -448,7 +463,7 @@ public partial class PickingEntryPage : ContentPage
         {
             ErrorLabel.Text = _process.HasPendingAction
                 ? _process.RecoveryMessage
-                : action == PendingAction.Select ? "Не удалось проверить ячейку. Сканируйте её заново."
+                : action is PendingAction.Scan or PendingAction.Select ? "Не удалось проверить ячейку. Сканируйте её заново."
                 : "Действие выполнено, но экран не обновился. Вернитесь к списку и обновите его.";
         }
         finally
@@ -473,15 +488,16 @@ public partial class PickingEntryPage : ContentPage
         ClearSelection();
         _entry = null;
         _scannedLocationCode = null;
-        _recommendedCode = null;
+        _recommendedAddress = null;
         _recommendedQuantity = null;
         _recommendedPalletPick = false;
+        _scanRejected = false;
     }
 
     private async Task AfterActionAsync(PendingAction action)
     {
         if (_assembly is null) return;
-        if (action == PendingAction.Select)
+        if (action is PendingAction.Scan or PendingAction.Select)
         {
             _source = Selection?.Source ?? _process.PalletPreview;
             Apply();
@@ -514,7 +530,7 @@ public partial class PickingEntryPage : ContentPage
                 _entry = entry;
                 _recommendedQuantity = next.Quantity;
                 _skuId = next.SkuId;
-                _recommendedCode = next.LocationCode;
+                _recommendedAddress = string.IsNullOrWhiteSpace(next.LocationName) ? next.LocationCode : next.LocationName;
                 _recommendedPalletPick = next.DirectPalletPick;
                 Apply();
                 return;
@@ -605,7 +621,7 @@ public partial class PickingEntryPage : ContentPage
         QuantityEntry.Text = string.Empty;
     }
 
-    private enum PendingAction { Pick, Return, Hold, PalletReturn, Shortage, Select }
+    private enum PendingAction { Pick, Return, Hold, PalletReturn, Shortage, Scan, Select }
 }
 
 public enum PickingEntryOrigin { Sku, Route }

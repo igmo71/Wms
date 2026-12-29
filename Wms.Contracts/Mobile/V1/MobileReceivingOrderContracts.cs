@@ -68,7 +68,10 @@ public sealed record MobileReceivingOrderQueueResponse(
     Guid WarehouseId, MobileReceivingOrderStatus Status)
 {
     public IReadOnlyList<string?> SourceNumbers { get; init; } = [];
+    public IReadOnlyList<MobileReceivingOrderQueueSourceResponse> Sources { get; init; } = [];
 }
+
+public sealed record MobileReceivingOrderQueueSourceResponse(string? Number, string? SenderName);
 
 public sealed record MobileReceivingProgressRequest(IReadOnlyDictionary<Guid, long> KnownLpns);
 

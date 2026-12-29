@@ -135,7 +135,7 @@ public partial class PickingAssemblyPage : ContentPage
             var resolved = await _client.ResolveAsync(warehouse.Id, barcode);
             if (resolved.Assembly is { } existing)
             {
-                await OpenSkuAsync(existing);
+                await OpenAssemblyAsync(existing);
                 return;
             }
             if (resolved.FreeSource is null)
@@ -162,7 +162,7 @@ public partial class PickingAssemblyPage : ContentPage
             || e.Parameter is not Guid id) return;
         using var measurement = MobilePerformanceDiagnostics.Load("Открытие сборки");
         SetBusy(true);
-        try { await OpenSkuAsync(await _client.GetAsync(id, warehouse.Id)); }
+        try { await OpenAssemblyAsync(await _client.GetAsync(id, warehouse.Id)); }
         catch (MobileApiException exception) { ErrorLabel.Text = exception.Message; }
         catch (HttpRequestException) { ErrorLabel.Text = "Не удалось открыть сборку."; }
         finally { SetBusy(false); }
@@ -187,12 +187,9 @@ public partial class PickingAssemblyPage : ContentPage
         finally { SetBusy(false); await UpdateCameraAsync(); }
     }
 
-    private async Task OpenSkuAsync(MobilePickingAssemblyResponse assembly)
-    {
-        var page = _services.GetRequiredService<PickingSkuPage>();
-        page.Show(assembly, _process, useSuppliedAssembly: true);
-        await Navigation.PushAsync(page);
-    }
+    private Task OpenAssemblyAsync(MobilePickingAssemblyResponse assembly) =>
+        Navigation.PushAsync(PickingSectionNavigation.Create(_services, assembly, _process,
+            PickingSectionNavigation.DefaultFor(assembly, _selection.CurrentUserId), useSuppliedAssembly: true));
 
     private async Task OpenSourcesAsync(MobilePickingAssemblyResponse assembly)
     {

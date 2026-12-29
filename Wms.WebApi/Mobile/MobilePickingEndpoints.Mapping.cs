@@ -8,6 +8,7 @@ internal static partial class MobilePickingEndpoints
     internal static MobilePickingEntryResponse MapCard(PickingEntryView entry)
     {
         var work = entry.Work;
+        var plannedSkus = work.Skus.Where(x => x.PlannedQuantity > 0).ToArray();
         return new MobilePickingEntryResponse(work.Id, work.WarehouseId,
             work.ResponsibleUserId, work.Revision, work.RouteRevision,
             entry.Sku is { } sku ? MapSku(sku) : null,
@@ -29,7 +30,11 @@ internal static partial class MobilePickingEndpoints
             }).ToArray(),
             work.Entries.Where(x => x.SkuId == entry.Sku?.SkuId).Select(MapEntry).ToArray(),
             entry.Next is { } step ? MapStep(step) : null, entry.HasGaps,
-            work.Skus.All(x => x.ConfirmedQuantity >= x.PlannedQuantity));
+            work.Skus.All(x => x.ConfirmedQuantity >= x.PlannedQuantity))
+        {
+            TotalSkuCount = plannedSkus.Length,
+            FullyPickedSkuCount = plannedSkus.Count(x => x.ConfirmedQuantity >= x.PlannedQuantity)
+        };
     }
 
     private static MobilePickingWorkSkuResponse MapSku(PickingWorkSkuView x) =>

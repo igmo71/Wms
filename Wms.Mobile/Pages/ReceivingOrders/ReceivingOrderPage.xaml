@@ -25,8 +25,23 @@
                                     <VerticalStackLayout Spacing="2">
                                         <Label FormattedText="{Binding Heading}" FontAttributes="Bold"
                                                MaxLines="1" LineBreakMode="TailTruncation" />
-                                        <Label Text="{Binding DocumentsText}" IsVisible="{Binding HasDocuments}"
-                                               FontSize="12" LineBreakMode="WordWrap" />
+                                        <VerticalStackLayout Spacing="6" IsVisible="{Binding HasDocuments}"
+                                                             BindableLayout.ItemsSource="{Binding Sources}">
+                                            <BindableLayout.ItemTemplate>
+                                                <DataTemplate x:DataType="local:ReceivingWorkOrderSourceRow">
+                                                    <Grid ColumnDefinitions="16,*" RowDefinitions="Auto,Auto" ColumnSpacing="4">
+                                                        <Label Grid.Column="1" Text="{Binding DocumentLine}" FontSize="12"
+                                                               LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                                        <Image Grid.Row="1" Source="material_person.png" WidthRequest="16" HeightRequest="16"
+                                                               IsVisible="{Binding HasSender}" VerticalOptions="Start"
+                                                               SemanticProperties.Description="Отправитель" />
+                                                        <Label Grid.Row="1" Grid.Column="1" Text="{Binding SenderName}"
+                                                               IsVisible="{Binding HasSender}" FontSize="12"
+                                                               LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </BindableLayout.ItemTemplate>
+                                        </VerticalStackLayout>
                                     </VerticalStackLayout>
                                 </Border>
                             </DataTemplate>

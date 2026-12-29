@@ -126,15 +126,26 @@ internal static class MobileReceivingOrderEndpoints
         if (warehouseId == Guid.Empty)
             return MobileEndpointResults.CommandProblem(OperationError.Invalid("Выберите склад."));
         var results = await orders.ListQueueAsync(warehouseId, userId, ct);
-        var sourceNumbers = await sources.GetNumbersAsync(results.SelectMany(x => x.SourceRefKeys), ct);
+        var summaries = await sources.GetLinkedSummariesAsync(
+            results.SelectMany(x => x.SourceRefKeys).ToArray(), ct);
+        var summariesByKey = summaries.ToDictionary(x => x.RefKey);
         return TypedResults.Ok<IReadOnlyList<MobileReceivingOrderQueueResponse>>(
-            results.Select(x => new MobileReceivingOrderQueueResponse(
-                x.Id, x.Number, x.CreatedAtUtc, x.WarehouseId, (MobileReceivingOrderStatus)x.Status)
+            results.Select(order =>
             {
-                SourceNumbers = x.SourceRefKeys.Select(key => sourceNumbers.GetValueOrDefault(key))
-                    .OrderBy(number => string.IsNullOrWhiteSpace(number))
-                    .ThenBy(number => number, StringComparer.OrdinalIgnoreCase)
-                    .ToArray()
+                var documents = order.SourceRefKeys.Select(key =>
+                    {
+                        var summary = summariesByKey.GetValueOrDefault(key);
+                        return new MobileReceivingOrderQueueSourceResponse(summary?.Number, summary?.SenderName);
+                    })
+                    .OrderBy(x => string.IsNullOrWhiteSpace(x.Number))
+                    .ThenBy(x => x.Number, StringComparer.OrdinalIgnoreCase)
+                    .ToArray();
+                return new MobileReceivingOrderQueueResponse(order.Id, order.Number, order.CreatedAtUtc,
+                    order.WarehouseId, (MobileReceivingOrderStatus)order.Status)
+                {
+                    SourceNumbers = documents.Select(x => x.Number).ToArray(),
+                    Sources = documents
+                };
             }).ToArray());
     }
 

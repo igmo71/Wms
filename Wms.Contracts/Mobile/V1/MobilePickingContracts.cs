@@ -172,7 +172,11 @@ public sealed record MobilePickingEntryResponse(
     Guid AssemblyId, Guid WarehouseId, string ResponsibleUserId, long Revision, long RouteRevision,
     MobilePickingWorkSkuResponse? Sku, IReadOnlyList<MobilePickingAvailabilityResponse> Locations,
     IReadOnlyList<MobilePickingWorkEntryResponse> Entries, MobilePickingRouteStepResponse? Next,
-    bool HasGaps, bool AllPicked);
+    bool HasGaps, bool AllPicked)
+{
+    public int TotalSkuCount { get; init; }
+    public int FullyPickedSkuCount { get; init; }
+}
 
 public sealed record MobilePickingScanSourceRequest(
     Guid WarehouseId, Guid SkuId, string LocationCode,

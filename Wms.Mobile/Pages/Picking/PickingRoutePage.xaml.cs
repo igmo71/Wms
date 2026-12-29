@@ -18,6 +18,7 @@ public partial class PickingRoutePage : ContentPage
     private MobilePickingReplenishmentsResponse? _replenishmentList;
     private bool _busy;
     private bool _visible;
+    private bool _useSuppliedAssembly;
     private bool _returningFromSkuInfo;
     private long _scanGeneration;
 
@@ -42,9 +43,10 @@ public partial class PickingRoutePage : ContentPage
         && assembly.ResponsibleUserId == _selection.CurrentUserId;
     private bool CanViewShortages => CanWork || _assembly?.Status == MobilePickingAssemblyStatus.Closed;
 
-    public void Show(MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process)
+    public void Show(MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process, bool useSuppliedAssembly)
     {
         _process = process;
+        _useSuppliedAssembly = useSuppliedAssembly;
         ApplyAssembly(assembly);
         SectionBar.Update(PickingSection.Route, !_process.HasPendingAction, CanWork, CanViewShortages);
     }
@@ -57,7 +59,11 @@ public partial class PickingRoutePage : ContentPage
         if (_returningFromSkuInfo)
             _returningFromSkuInfo = false;
         else
-            await RefreshAsync();
+        {
+            var suppliedAssembly = _useSuppliedAssembly ? _assembly : null;
+            _useSuppliedAssembly = false;
+            await RefreshAsync(suppliedAssembly);
+        }
         await UpdateCameraAsync();
     }
 
@@ -263,7 +269,7 @@ public partial class PickingRoutePage : ContentPage
         {
             var page = _services.GetRequiredService<PickingEntryPage>();
             page.ShowPick(_assembly, _process, row.SkuId,
-                row.LocationCode, row.DirectPalletPick,
+                row.Address, row.DirectPalletPick,
                 row.HasStep ? PickingEntryOrigin.Route : PickingEntryOrigin.Sku, scannedCode, row.Quantity);
             await Navigation.PushAsync(page);
         }
