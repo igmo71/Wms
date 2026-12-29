@@ -178,7 +178,7 @@ public partial class PickingSourcesPage : ContentPage
                     $"Документ относится к сборке {linked.Number}. Открыть её?",
                     "Открыть", "Остаться"))
                     await PickingSectionNavigation.SwitchAsync(this, _services, linked,
-                        _process, PickingSection.Sku);
+                        _process, PickingSectionNavigation.DefaultFor(linked, _selection.CurrentUserId));
                 return;
             }
             if (resolved.FreeSource is null)
@@ -250,7 +250,7 @@ public partial class PickingSourcesPage : ContentPage
             Apply(result);
             if (openWorkAfterStart && result.Status == MobilePickingAssemblyStatus.InProgress)
                 await PickingSectionNavigation.SwitchAsync(this, _services, result, _process,
-                    PickingSection.Sku, openShortagesAfterStart: true);
+                    PickingSectionNavigation.DefaultFor(result, _selection.CurrentUserId), useSuppliedAssembly: true);
             else if (openWorkAfterStart && _process.LastStartResult is { } start)
                 ErrorLabel.Text = string.Join("\n", start.Sources
                     .Where(x => x.Error is not null)

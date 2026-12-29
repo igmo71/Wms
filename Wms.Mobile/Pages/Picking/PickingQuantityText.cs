@@ -6,8 +6,9 @@ internal static class PickingQuantityText
     {
         var result = new FormattedString();
         result.Spans.Add(new Span { Text = quantityText + " " });
-        var unitSpan = new Span { Text = string.IsNullOrWhiteSpace(unit) ? "—" : unit };
-        var background = (unit ?? string.Empty).Trim().TrimEnd('.').ToLowerInvariant() switch
+        var unitText = string.IsNullOrWhiteSpace(unit) ? "—" : unit.Trim();
+        var unitSpan = new Span { Text = unitText };
+        var background = unitText.TrimEnd('.').ToLowerInvariant() switch
         {
             "кг" or "килограмм" or "килограммы" or "килограммов"
                 or "шт" or "штука" or "штуки" or "штук" => Color.FromArgb("#FFDAD6"),
@@ -16,6 +17,8 @@ internal static class PickingQuantityText
         };
         if (background is not null)
         {
+            const string narrowNoBreakSpace = "\u202F";
+            unitSpan.Text = $"{narrowNoBreakSpace}{unitText}{narrowNoBreakSpace}";
             unitSpan.BackgroundColor = background;
             unitSpan.TextColor = Color.FromArgb("#202124");
             unitSpan.FontAttributes = FontAttributes.Bold;

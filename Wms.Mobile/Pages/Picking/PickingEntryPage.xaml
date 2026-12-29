@@ -12,6 +12,27 @@
         <local:PerformanceDiagnosticsView Margin="0,0,0,8" />
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Style="{StaticResource WorkflowContent}">
+                <Grid x:Name="AssemblyProgress" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+                    <ProgressBar x:Name="AssemblyProgressBar" HeightRequest="6" VerticalOptions="Center"
+                                 AutomationProperties.ExcludedWithChildren="True" />
+                    <Border Grid.Column="1" StrokeThickness="0" Padding="8,2"
+                            BackgroundColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}">
+                        <Label x:Name="AssemblyProgressLabel" FontSize="13" FontAttributes="Bold"
+                               TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Black}}" />
+                    </Border>
+                </Grid>
+                <Border x:Name="RouteAddressCard" IsVisible="False">
+                    <VerticalStackLayout Spacing="3">
+                        <Grid ColumnDefinitions="32,*,32" ColumnSpacing="5">
+                            <Image x:Name="RouteZoneIcon" WidthRequest="32" HeightRequest="32"
+                                   VerticalOptions="Center" />
+                            <Label Grid.Column="1" x:Name="RouteAddressLabel" Style="{StaticResource WorkflowHeading}"
+                                   FontSize="36" HorizontalTextAlignment="Center" TextColor="#202124" />
+                        </Grid>
+                        <Label x:Name="RoutePalletHint" Text="Снять весь поддон" FontSize="12"
+                               TextColor="#202124" IsVisible="False" />
+                    </VerticalStackLayout>
+                </Border>
                 <Border x:Name="SkuCard" BackgroundColor="White">
                     <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="6" RowSpacing="4">
                         <VerticalStackLayout Spacing="2">
@@ -49,14 +70,10 @@
                                HorizontalTextAlignment="End" VerticalOptions="Center" />
                     </Grid>
                 </Border>
-                <Border x:Name="RecommendationCard">
+                <Border x:Name="ReturnAddressCard" IsVisible="False">
                     <VerticalStackLayout Spacing="3">
-                        <Label x:Name="RecommendationCaptionLabel" FontSize="12" />
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                            <Label Style="{StaticResource WorkflowHeading}" x:Name="RecommendationLabel" />
-                            <Label x:Name="RecommendedTakeLabel" Grid.Column="1" IsVisible="False"
-                                   FontSize="14" FontAttributes="Bold" VerticalOptions="Center" />
-                        </Grid>
+                        <Label Text="Исходная ячейка" FontSize="12" />
+                        <Label x:Name="ReturnAddressLabel" Style="{StaticResource WorkflowHeading}" />
                     </VerticalStackLayout>
                 </Border>
                 <local:OperationalCameraScannerView x:Name="CameraScannerView" />
@@ -87,26 +104,32 @@
                         </DataTemplate>
                     </BindableLayout.ItemTemplate>
                 </VerticalStackLayout>
-                <Label x:Name="SourceCaptionLabel" Text="Считанная ячейка" FontSize="12" IsVisible="False" />
-                <Grid x:Name="SourceAddressRow" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
+                <VerticalStackLayout x:Name="SourceAddressBlock" Spacing="3" IsVisible="False">
+                    <Label x:Name="SourceCaptionLabel" Text="Считанная ячейка" FontSize="12" />
                     <Label Style="{StaticResource WorkflowHeading}" x:Name="SourceAddressLabel" />
-                    <Label x:Name="ScannedTakeLabel" Grid.Column="1" IsVisible="False"
-                           FontSize="14" FontAttributes="Bold" VerticalOptions="Center" />
-                </Grid>
-                <HorizontalStackLayout x:Name="AvailableBlock" Spacing="8" IsVisible="False">
-                    <Label Text="Доступно" FontSize="12" VerticalTextAlignment="Center" />
-                    <Label x:Name="AvailableLabel" FontSize="14" FontFamily="OpenSansSemibold" />
-                </HorizontalStackLayout>
-                <Label x:Name="StockLabel" Style="{StaticResource WorkflowCaption}" />
-                <Label x:Name="ExpiryLabel" FontSize="13" />
-                <Label x:Name="QuantityCaptionLabel" Text="Количество" FontSize="12" />
-                <local:QuantityInput x:Name="QuantityInputView">
-                    <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
-                           Placeholder="Количество" />
-                </local:QuantityInput>
-                <Label x:Name="SelectedQuantityLabel" Style="{StaticResource WorkflowCaption}" IsVisible="False" />
-                <Label x:Name="ShortageHintLabel" Text="Если найдено меньше закреплённого, укажите весь фактический остаток этого SKU и срока в ячейке, включая ноль."
-                       Style="{StaticResource WorkflowCaption}" />
+                </VerticalStackLayout>
+                <VerticalStackLayout x:Name="SourceDetails" Spacing="8">
+                    <HorizontalStackLayout x:Name="AvailableBlock" Spacing="8" IsVisible="False">
+                        <Label Text="Доступно" FontSize="12" VerticalTextAlignment="Center" />
+                        <Label x:Name="AvailableLabel" FontSize="14" FontFamily="OpenSansSemibold" />
+                    </HorizontalStackLayout>
+                    <Label x:Name="StockLabel" Style="{StaticResource WorkflowCaption}" />
+                    <Label x:Name="ExpiryLabel" FontSize="13" />
+                </VerticalStackLayout>
+                <VerticalStackLayout x:Name="QuantityPanel" Spacing="8">
+                    <Label x:Name="TakeQuantityLabel" FontSize="21" FontAttributes="Bold"
+                           HorizontalTextAlignment="Center" IsVisible="False" />
+                    <Label x:Name="QuantityCaptionLabel" Text="Количество" FontSize="12" />
+                    <local:QuantityInput x:Name="QuantityInputView">
+                        <Entry Style="{StaticResource WorkflowQuantity}" x:Name="QuantityEntry" Keyboard="Numeric"
+                               Placeholder="Количество" />
+                    </local:QuantityInput>
+                    <VerticalStackLayout x:Name="SelectionDetails" Spacing="8" IsVisible="False">
+                        <Label x:Name="SelectedQuantityLabel" Style="{StaticResource WorkflowCaption}" />
+                        <Label Text="Если найдено меньше закреплённого, укажите весь фактический остаток этого SKU и срока в ячейке, включая ноль."
+                               Style="{StaticResource WorkflowCaption}" />
+                    </VerticalStackLayout>
+                </VerticalStackLayout>
             </VerticalStackLayout>
         </ScrollView>
         <VerticalStackLayout Grid.Row="2" Margin="0,8,0,0" Style="{StaticResource WorkflowActions}">

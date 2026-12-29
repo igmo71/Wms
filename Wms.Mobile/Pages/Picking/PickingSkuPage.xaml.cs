@@ -17,7 +17,6 @@ public partial class PickingSkuPage : ContentPage
     private bool _busy;
     private bool _hasDisplayedRows;
     private bool _useSuppliedAssembly;
-    private bool _openShortagesAfterStart;
     private PickingSection _section = PickingSection.Sku;
     private MobilePickingReplenishmentsResponse? _replenishmentList;
 
@@ -43,13 +42,11 @@ public partial class PickingSkuPage : ContentPage
     private string SectionTitle => _section == PickingSection.Shortages ? "Недостачи" : "Отбор";
 
     internal void Show(MobilePickingAssemblyResponse assembly, PickingAssemblyProcess process,
-        PickingSection section = PickingSection.Sku, bool useSuppliedAssembly = false,
-        bool openShortagesAfterStart = false)
+        PickingSection section, bool useSuppliedAssembly)
     {
         _process = process;
         _section = section;
         _useSuppliedAssembly = useSuppliedAssembly;
-        _openShortagesAfterStart = openShortagesAfterStart;
         _work = null;
         _replenishmentList = null;
         _hasDisplayedRows = false;
@@ -73,10 +70,8 @@ public partial class PickingSkuPage : ContentPage
     {
         base.OnAppearing();
         var useSuppliedAssembly = _useSuppliedAssembly;
-        var openShortagesAfterStart = _openShortagesAfterStart;
         _useSuppliedAssembly = false;
-        _openShortagesAfterStart = false;
-        await RefreshAsync(useSuppliedAssembly, openShortagesAfterStart);
+        await RefreshAsync(useSuppliedAssembly);
     }
 
     private async void OnRefreshing(object? sender, EventArgs e)
@@ -85,7 +80,7 @@ public partial class PickingSkuPage : ContentPage
         SkuRefreshView.IsRefreshing = false;
     }
 
-    private async Task RefreshAsync(bool useSuppliedAssembly = false, bool openShortagesAfterStart = false)
+    private async Task RefreshAsync(bool useSuppliedAssembly = false)
     {
         if (_busy || _assembly is null) return;
         var assembly = _assembly;
@@ -139,7 +134,7 @@ public partial class PickingSkuPage : ContentPage
                     _work = work;
                 }
             }
-            Apply(assembly, openShortagesAfterStart);
+            Apply(assembly);
             if (!_process.HasPendingAction)
                 ErrorLabel.Text = replenishmentError ?? string.Empty;
         }
@@ -174,10 +169,9 @@ public partial class PickingSkuPage : ContentPage
         DocumentPageTitle.Set(this, HeaderTitleLabel, SectionTitle, assembly.Number);
     }
 
-    private void Apply(MobilePickingAssemblyResponse assembly, bool openShortagesAfterStart = false)
+    private void Apply(MobilePickingAssemblyResponse assembly)
     {
         var shortageCount = PickingStockSummary.CountShortages(_replenishmentList);
-        if (openShortagesAfterStart && shortageCount is > 0) _section = PickingSection.Shortages;
         ApplyHeader(assembly);
         var shortagesOnly = _section == PickingSection.Shortages;
         var entriesBySku = _work?.Entries.ToLookup(x => x.SkuId);
@@ -369,7 +363,6 @@ public partial class PickingSkuPage : ContentPage
         SetBusy(true);
         ErrorLabel.Text = string.Empty;
         var refreshWork = false;
-        var openShortagesAfterStart = false;
         try
         {
             var assembly = await action();
@@ -380,12 +373,18 @@ public partial class PickingSkuPage : ContentPage
                 await Navigation.PopAsync();
                 return;
             }
+            if (_process.LastStartResult?.PickingAssemblyId == assembly.Id
+                && PickingSectionNavigation.DefaultFor(assembly, _selection.CurrentUserId) == PickingSection.Route)
+            {
+                await PickingSectionNavigation.SwitchAsync(this, _services, assembly,
+                    _process, PickingSection.Route, useSuppliedAssembly: true);
+                return;
+            }
             var closedAssembly = assembly.Status == MobilePickingAssemblyStatus.Closed;
             var hasClosingSnapshot = closedAssembly && _replenishmentList?.SnapshotAtUtc is not null
                 && _replenishmentList.PickingAssemblyId == assembly.Id;
             refreshWork = !hasClosingSnapshot && (closedAssembly || assembly.Status == MobilePickingAssemblyStatus.InProgress
                 && assembly.ResponsibleUserId == _selection.CurrentUserId);
-            openShortagesAfterStart = !closedAssembly && refreshWork && _process.LastStartResult is not null;
             if (!hasClosingSnapshot)
             {
                 _work = null;
@@ -411,8 +410,7 @@ public partial class PickingSkuPage : ContentPage
                 : "Действие выполнено, но экран не обновился. Потяните вниз.";
         }
         finally { SetBusy(false); }
-        if (refreshWork) await RefreshAsync(useSuppliedAssembly: true,
-            openShortagesAfterStart: openShortagesAfterStart);
+        if (refreshWork) await RefreshAsync(useSuppliedAssembly: true);
     }
 
     private void UpdateActions()
