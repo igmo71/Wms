@@ -10,12 +10,16 @@ namespace Wms.WebApp.Printing;
 
 internal static class WarehouseQueueOrderPrintDocument
 {
-    internal static string Render(WarehouseQueueOrderDetails details)
+    internal static string Render(WarehouseQueueOrderDetails details, string? queueNumber)
     {
         var order = details.Order;
         var title = HtmlText(WarehouseQueueView.OrderTitle(order));
         var barcode = OneSDocumentBarcodeCodec.Encode(order.RefKey);
         var svg = OneSDocumentBarcode.RenderSvg(order.RefKey, width: 1000, height: 150);
+        var barcodeClass = queueNumber is null ? string.Empty : "barcode-with-queue";
+        var queueNumberHtml = queueNumber is null
+            ? string.Empty
+            : $"""<span class="queue-number">{HtmlText(queueNumber)}</span>""";
 
         var html = new StringBuilder($$"""
             <!doctype html>
@@ -35,6 +39,21 @@ internal static class WarehouseQueueOrderPrintDocument
                     figure { width: min(100%, 100mm); margin: 0; }
                     figure svg { display: block; width: 100%; height: auto; }
                     figcaption { font: 8pt monospace; text-align: center; overflow-wrap: anywhere; }
+                    .barcode-with-queue {
+                        display: grid;
+                        width: min(100%, 131mm);
+                        grid-template-columns: minmax(0, 1fr) auto;
+                        column-gap: 3mm;
+                    }
+                    .queue-number {
+                        display: grid;
+                        place-items: center;
+                        min-width: 28mm;
+                        padding-inline: 2mm;
+                        border: 0.4mm solid currentColor;
+                        font: bold 26pt/1 Arial, sans-serif;
+                        white-space: nowrap;
+                    }
                     .metadata { margin: 4mm 0; }
                     .metadata-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 2mm 6mm; }
                     dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 1mm 3mm; margin: 0; }
@@ -51,6 +70,7 @@ internal static class WarehouseQueueOrderPrintDocument
                     .row-note { display: block; font-size: 8pt; }
                     @media screen and (max-width: 560px) {
                         .metadata-columns { grid-template-columns: minmax(0, 1fr); }
+                        .queue-number { font-size: clamp(10pt, 4vw, 18pt); }
                     }
                     @page { size: A4 portrait; margin: 12mm; }
                     @media print {
@@ -65,7 +85,10 @@ internal static class WarehouseQueueOrderPrintDocument
                 <main class="sheet">
                     <header class="heading">
                         <h1>{{title}}</h1>
-                        <figure aria-label="Штрихкод ордера">{{svg}}<figcaption>{{barcode}}</figcaption></figure>
+                        <figure class="{{barcodeClass}}" aria-label="Штрихкод ордера">
+                            {{svg}}{{queueNumberHtml}}
+                            <figcaption>{{barcode}}</figcaption>
+                        </figure>
                     </header>
                     <div class="metadata"><div class="metadata-columns"><dl>
             """);
