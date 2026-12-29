@@ -10,6 +10,7 @@ using Wms.Application.OpeningImports;
 using Wms.Application.Reports;
 using Wms.Application.WarehouseQueues;
 using Wms.Data;
+using Wms.Domain;
 using Wms.Integration;
 using Wms.Integration.OneS;
 using Wms.WebApp.Components;
@@ -79,6 +80,7 @@ public class Program
         builder.Services.AddOneCCatalogImports(builder.Configuration);
         builder.Services.AddReceivingSourceReader(builder.Configuration);
         builder.Services.AddShippingSourceReader(builder.Configuration);
+        builder.Services.AddWarehouseQueuePrintNumberReader(builder.Configuration);
         builder.Services.AddOneCStockBalanceReader(builder.Configuration);
         builder.Services.AddScoped<IStockReconciliationStore, StockReconciliationStore>();
         builder.Services.AddScoped<GetStockReconciliation>();
@@ -185,7 +187,8 @@ public class Program
             return Results.File(file.Content, InventoryCountExcel.ContentType, file.FileName);
         }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator, ApplicationRoles.Manager));
         app.MapGet("/warehouse-queues/print/{kind}/{refKey:guid}", async Task<IResult> (string kind, Guid refKey,
-            GetWarehouseQueueOrders orders, HttpContext context, CancellationToken ct) =>
+            GetWarehouseQueueOrders orders, WarehouseQueuePrintNumberReader printNumbers,
+            HttpContext context, CancellationToken ct) =>
         {
             context.Response.Headers.CacheControl = "no-store";
             if (WarehouseQueueView.ParseKind(kind) is not { } orderKind)
@@ -197,7 +200,11 @@ public class Program
                     ? Results.NotFound(result.Error.Message)
                     : Results.BadRequest(result.Error.Message);
 
-            return Results.Content(Printing.WarehouseQueueOrderPrintDocument.Render(result.Value!),
+            var details = result.Value!;
+            var queueNumber = orderKind == WarehouseQueueOrderKind.Shipping
+                ? await printNumbers.ReadAsync(details.Order.RefKey, ct)
+                : null;
+            return Results.Content(Printing.WarehouseQueueOrderPrintDocument.Render(details, queueNumber),
                 "text/html; charset=utf-8");
         }).RequireAuthorization(policy => policy.RequireRole(ApplicationRoles.Operator));
         app.MapGet("/users/{userId:guid}/badge/print", async Task<IResult> (string userId, UserManager<ApplicationUser> users,

@@ -18,4 +18,16 @@ public static class ShippingIntegrationRegistration
         services.AddTransient<IShippingSourceWriter, ShippingSourceWriter>();
         return services;
     }
+
+    public static IServiceCollection AddWarehouseQueuePrintNumberReader(
+        this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddHttpClient(WarehouseQueuePrintNumberReader.HttpClientName, client =>
+        {
+            OneCClientConfiguration.Configure(client, configuration);
+            client.Timeout = TimeSpan.FromSeconds(5);
+        });
+        services.AddTransient<WarehouseQueuePrintNumberReader>();
+        return services;
+    }
 }
