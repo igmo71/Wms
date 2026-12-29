@@ -138,6 +138,7 @@ public partial class PickingRoutePage : ContentPage
 
         Rows = rows;
         RouteCards.ItemsSource = Rows;
+        RouteProgress.SetPickingProgress(route.FullyPickedSkuCount, route.TotalSkuCount);
         RouteHint.IsVisible = route.Steps.Count > 0;
         EmptyLabel.Text = work.Skus.All(x => x.ConfirmedQuantity >= x.PlannedQuantity)
             ? "Отбор по маршруту завершён." : "Шагов маршрута нет.";
@@ -199,6 +200,7 @@ public partial class PickingRoutePage : ContentPage
         _replenishmentList = null;
         SectionBar.SetShortageCount(null);
         RouteCards.ItemsSource = null;
+        RouteProgress.SetPickingProgress(0, 0);
         RouteHint.IsVisible = false;
         EmptyLabel.IsVisible = false;
     }
@@ -206,6 +208,7 @@ public partial class PickingRoutePage : ContentPage
     private void ApplyAssembly(MobilePickingAssemblyResponse assembly)
     {
         _assembly = assembly;
+        RouteProgress.SetPickingReceivers(CanWork ? assembly.Sources : []);
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Отбор", assembly.Number);
         StatusLabel.FormattedText = DocumentStatusSymbols.ForPicking(assembly.Status).Format();
         OwnerLabel.Text = assembly.ResponsibleDisplayName;

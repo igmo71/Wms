@@ -13,6 +13,7 @@
                 <Label x:Name="StatusLabel" Style="{StaticResource WorkflowDocumentStatus}" MaximumWidthRequest="160" />
                 <Label x:Name="OwnerLabel" Grid.Column="1" Style="{StaticResource WorkflowDocumentStatusDetail}" />
             </Grid>
+            <local:OrderProgressView x:Name="RouteProgress" />
             <Label x:Name="RouteHint" Text="Сканируйте ячейку из списка или выберите шаг."
                    Style="{StaticResource WorkflowCaption}" IsVisible="False" />
             <local:OperationalCameraScannerView x:Name="CameraScannerView" />

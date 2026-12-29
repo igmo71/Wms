@@ -379,6 +379,7 @@ internal static class MobileReceivingOrderEndpoints
         order.Lpns.Select(lpn => MapOrderLpn(lpn, responsibleUserNames)).ToArray())
     {
         WarehouseName = order.WarehouseName,
+        SenderName = order.SenderName,
         ReceivingLocationAddress = order.ReceivingLocationAddress,
         MayCompleteOrder = order.Status == ReceivingOrderStatus.InReceiving
             && order.IsParticipant

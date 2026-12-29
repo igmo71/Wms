@@ -306,6 +306,7 @@ internal static partial class MobilePickingEndpoints
         if (!result.IsSuccess)
             return MobileEndpointResults.CommandProblem(result.Error!);
         var route = result.Value!;
+        var (picked, total) = CountSkuProgress(route.Work);
         return TypedResults.Ok(new MobilePickingRouteResponse(route.Revision,
             route.Steps.Select(x => MapStep(x) with
             {
@@ -314,7 +315,11 @@ internal static partial class MobilePickingEndpoints
             route.Gaps.Select(x => new MobilePickingRouteGapResponse(
                 x.StockKeepingUnitId, x.ExpirationDate, x.Quantity)).ToArray(),
             MobileReplenishmentEndpoints.MapPickingReplenishments(route.Replenishments))
-        { RouteRevision = route.RouteRevision });
+        {
+            RouteRevision = route.RouteRevision,
+            TotalSkuCount = total,
+            FullyPickedSkuCount = picked
+        });
     }
 
     private static async Task<IResult> ScanSourceAsync(
@@ -533,6 +538,7 @@ internal static partial class MobilePickingEndpoints
             x.StartConfirmedAtUtc, x.LastStartAttemptAtUtc, x.LastStartError)
             {
                 Queue = (MobileShippingOrderQueue)x.Queue,
+                ReceiverName = x.ReceiverName,
                 ExchangeStage = x.ExchangeStage is { } stage
                     ? (MobileShippingExchangeStage)stage : null,
                 ExchangeError = x.ExchangeError

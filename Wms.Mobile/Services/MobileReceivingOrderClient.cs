@@ -30,7 +30,8 @@ public sealed class MobileReceivingOrderClient
 
         var known = current.Items.ToDictionary(x => x.SkuId);
         if (update.CycleNumber != current.ActiveCycleNumber || update.LocationId != current.ReceivingLocationId
-            || update.Items.Count != known.Count || update.Items.Any(x => !known.ContainsKey(x.SkuId)))
+            || update.Items.Count != known.Count || update.Items.Any(x => !known.ContainsKey(x.SkuId))
+            || !current.SourceRefKeys.ToHashSet().SetEquals(update.SourceRefKeys))
             return await GetAsync(current.Id, ct);
 
         var lpns = current.Lpns.ToDictionary(x => x.Id);

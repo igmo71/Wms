@@ -108,11 +108,8 @@ public partial class ReceivingOrderSkuPage : ContentPage
             && order.Status is (MobileReceivingOrderStatus.ReadyForReceiving
                 or MobileReceivingOrderStatus.InReceiving);
         CompleteButton.IsVisible = order.MayCompleteOrder;
+        OrderProgress.ShowReceivingOrder(order);
         var currentItems = order.Items.Where(item => item.IsCurrent).ToArray();
-        var recordedItems = currentItems.Count(item => item.FactQuantity.HasValue);
-        OrderProgress.IsVisible = currentItems.Length > 0;
-        OrderProgressLabel.Text = $"Принято: {recordedItems} из {currentItems.Length} строк";
-        OrderProgressBar.Progress = currentItems.Length > 0 ? (double)recordedItems / currentItems.Length : 0;
 
         _allItemRows = currentItems
             .OrderBy(DisplayName, StringComparer.Create(

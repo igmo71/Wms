@@ -55,6 +55,7 @@ public sealed record MobilePickingSourceResponse(
     DateTimeOffset? LastStartAttemptAtUtc, string? LastStartError)
 {
     public MobileShippingOrderQueue Queue { get; init; }
+    public string? ReceiverName { get; init; }
     public MobileShippingExchangeStage? ExchangeStage { get; init; }
     public string? ExchangeError { get; init; }
 }
@@ -154,6 +155,8 @@ public sealed record MobilePickingRouteResponse(
     MobilePickingReplenishmentsResponse Replenishments)
 {
     public long RouteRevision { get; init; }
+    public int TotalSkuCount { get; init; }
+    public int FullyPickedSkuCount { get; init; }
 }
 
 public sealed record MobilePickingAvailabilityResponse(

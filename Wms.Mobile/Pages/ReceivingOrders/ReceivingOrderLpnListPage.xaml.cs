@@ -81,6 +81,7 @@ public partial class ReceivingOrderLpnListPage : ContentPage
     private void Apply(MobileReceivingWorkOrderResponse order)
     {
         _order = order;
+        OrderProgress.ShowReceivingOrder(order);
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
         StatusLabel.FormattedText = DocumentStatusSymbols.ForOrder(order.Status).Format();
         LocationLabel.Text = order.ReceivingLocationAddress;

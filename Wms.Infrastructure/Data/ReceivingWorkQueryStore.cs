@@ -220,15 +220,28 @@ public sealed class ReceivingWorkQueryStore(
         var barcodeSkuIds = await db.SkuBarcodes.AsNoTracking()
             .Where(x => currentSkuIds.Contains(x.SkuId))
             .Select(x => x.SkuId).Distinct().ToArrayAsync(ct);
+        var senderName = await FindSenderNameAsync(db, order.SenderId, ct);
         await snapshot.CommitAsync(ct);
         var withBarcodes = barcodeSkuIds.ToHashSet();
         return view with
         {
+            SenderName = senderName,
             Items = view.Items.Select(x => x with
             {
                 HasBarcode = withBarcodes.Contains(x.SkuId)
             }).ToArray()
         };
+    }
+
+    private static async Task<string?> FindSenderNameAsync(ApplicationDbContext db, Guid? senderId, CancellationToken ct)
+    {
+        if (senderId is not Guid id) return null;
+
+        var names = await db.Partners.AsNoTracking().Where(x => x.Id == id).Select(x => x.Name)
+            .Union(db.Warehouses.AsNoTracking().Where(x => x.Id == id).Select(x => x.Name))
+            .Where(name => name != null && name != "")
+            .ToArrayAsync(ct);
+        return names.Length == 1 ? names[0] : null;
     }
 
     public async Task<ReceivingProgressView?> GetMobileProgressAsync(Guid orderId, string userId,
