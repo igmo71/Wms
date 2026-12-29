@@ -153,6 +153,12 @@ public partial class PickingSkuPage : ContentPage
     {
         _assembly = assembly;
         if (!CanViewShortages) _section = PickingSection.Sku;
+        var skuSection = _section == PickingSection.Sku;
+        AssemblyProgress.SetPickingReceivers(skuSection ? assembly.Sources : []);
+        var plannedSkus = skuSection && _work is { } work
+            ? work.Skus.Where(x => x.PlannedQuantity > 0).ToArray() : [];
+        AssemblyProgress.SetPickingProgress(
+            plannedSkus.Count(x => x.ConfirmedQuantity >= x.PlannedQuantity), plannedSkus.Length);
         StatusLabel.FormattedText = DocumentStatusSymbols.ForPicking(assembly.Status).Format();
         ExchangeLabel.IsVisible = assembly.Status == MobilePickingAssemblyStatus.Closed;
         if (ExchangeLabel.IsVisible)

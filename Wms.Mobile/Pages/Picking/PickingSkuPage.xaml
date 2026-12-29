@@ -26,6 +26,7 @@
             </Grid>
             <Label x:Name="ExchangeLabel" FontSize="13" IsVisible="False" />
             <Label x:Name="SnapshotLabel" FontSize="13" IsVisible="False" />
+            <local:OrderProgressView x:Name="AssemblyProgress" />
         </VerticalStackLayout>
         <RefreshView x:Name="SkuRefreshView" Grid.Row="1" Refreshing="OnRefreshing">
             <CollectionView x:Name="SkuCards" SelectionMode="None" ItemsUpdatingScrollMode="KeepScrollOffset">
