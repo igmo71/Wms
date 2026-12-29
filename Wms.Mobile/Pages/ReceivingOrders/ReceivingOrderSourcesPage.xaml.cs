@@ -152,8 +152,8 @@ public partial class ReceivingOrderSourcesPage : ContentPage
             {
                 var check = DocumentStatusSymbols.ForDocumentCheck(source.LastAttemptError is not null);
                 return new ReceivingSourceCompactRow(source.RefKey,
-                    $"{source.Number ?? source.RefKey.ToString()} · {SourceDate(source.Date)}",
-                    $"{source.SenderName ?? source.Sender ?? "—"} · {source.WarehouseOperation ?? "—"}",
+                    source.Number ?? source.RefKey.ToString(),
+                    source.SenderName ?? source.Sender, source.WarehouseOperation,
                     check.Glyph, check.Description, check.TextColor, canDetach,
                     source.RefKey == _newSourceRefKey ? Colors.LightGray : Colors.White);
             }).ToArray();
@@ -284,7 +284,7 @@ public partial class ReceivingOrderSourcesPage : ContentPage
         if (source is null) return;
         await DisplayAlertAsync("Документ 1С", string.Join("\n", new[]
         {
-            $"{source.Number ?? "—"} · {SourceDate(source.Date)}",
+            source.Number ?? "—",
             source.SenderName ?? source.Sender ?? "—",
             source.WarehouseOperation ?? "—",
             $"Хозяйственная операция: {source.BusinessOperation ?? "—"}",
@@ -397,16 +397,13 @@ public partial class ReceivingOrderSourcesPage : ContentPage
             await CameraScannerView.StartAsync();
         else CameraScannerView.Stop();
     }
-
-    private static string SourceDate(string? value) =>
-        DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None, out var date)
-            ? date.ToString("dd.MM.yyyy") : value ?? "—";
 }
 
-public sealed record ReceivingSourceCompactRow(Guid RefKey, string FirstLine,
-    string SecondLine, string WarningGlyph, string WarningDescription, Color WarningColor,
+public sealed record ReceivingSourceCompactRow(Guid RefKey, string NumberText,
+    string? SenderText, string? WarehouseOperation, string WarningGlyph, string WarningDescription, Color WarningColor,
     bool CanDetach, Color BackgroundColor)
 {
+    public bool HasSender => !string.IsNullOrWhiteSpace(SenderText);
+    public bool HasWarehouseOperation => !string.IsNullOrWhiteSpace(WarehouseOperation);
     public bool HasWarning => !string.IsNullOrEmpty(WarningGlyph);
 }

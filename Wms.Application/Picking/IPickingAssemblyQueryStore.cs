@@ -86,7 +86,10 @@ public sealed record PickingAssemblySourceOverview(
     bool Posted, bool DeletionMark, DateTimeOffset? LastCheckedAtUtc,
     string? LastCheckError, DateTimeOffset? StartConfirmedAtUtc,
     DateTimeOffset? LastStartAttemptAtUtc, string? LastStartError,
-    ShippingExchangeStage? ExchangeStage, string? ExchangeError);
+    ShippingExchangeStage? ExchangeStage, string? ExchangeError)
+{
+    public string? ReceiverName { get; init; }
+}
 
 public sealed record PickingAssemblyOverview(
     Guid Id, string Number, Guid WarehouseId, PickingAssemblyStatus Status,

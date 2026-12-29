@@ -37,10 +37,17 @@
                                                 <Label Text="{Binding WarningGlyph}" TextColor="{Binding WarningColor}" FontAttributes="Bold"
                                                        IsVisible="{Binding HasWarning}"
                                                        SemanticProperties.Description="{Binding WarningDescription}" />
-                                                <Label Grid.Column="1" Text="{Binding FirstLine}"
+                                                <Label Grid.Column="1" Text="{Binding NumberText}"
                                                        FontAttributes="Bold" LineBreakMode="WordWrap" />
                                             </Grid>
-                                            <Label Text="{Binding SecondLine}" FontSize="12" />
+                                            <Grid ColumnDefinitions="16,*" ColumnSpacing="4" IsVisible="{Binding HasSender}">
+                                                <Image Source="material_person.png" WidthRequest="16" HeightRequest="16"
+                                                       VerticalOptions="Start" SemanticProperties.Description="Отправитель" />
+                                                <Label Grid.Column="1" Text="{Binding SenderText}" FontSize="12"
+                                                       LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                            </Grid>
+                                            <Label Text="{Binding WarehouseOperation}" FontSize="12"
+                                                   IsVisible="{Binding HasWarehouseOperation}" LineBreakMode="WordWrap" />
                                         </VerticalStackLayout>
                                         <Button Grid.Column="1" Text="×" FontSize="22"
                                                 Padding="0" WidthRequest="40" HeightRequest="40"

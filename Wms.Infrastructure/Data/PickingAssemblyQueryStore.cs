@@ -130,6 +130,7 @@ public sealed class PickingAssemblyQueryStore(
                 link.StartConfirmedAtUtc, link.LastStartAttemptAtUtc, link.LastStartError,
                 target == null ? null : (ShippingExchangeStage?)target.Stage,
                 target == null ? null : target.LastError)).ToArrayAsync(ct);
+        var sourceLabels = await ReadSourceLabelsAsync(db, sources.Select(x => x.SourceRefKey).ToArray(), ct);
         var plan = await db.PickingAssemblyPlanLines.AsNoTracking()
             .Where(x => x.PickingAssemblyId == assemblyId)
             .Select(x => new PickingAssemblyPlanLineView(x.ShippingOrderId,
@@ -140,7 +141,10 @@ public sealed class PickingAssemblyQueryStore(
             header.ResponsibleUserId,
             DisplayName(header.DisplayName, header.UserName, header.ResponsibleUserId),
             header.CreatedAtUtc, header.FirstStartAttemptAtUtc, header.StartedAtUtc,
-            header.ClosedAtUtc, sources, plan) { RouteRevision = header.RouteRevision };
+            header.ClosedAtUtc, sources.Select(source => source with
+            {
+                ReceiverName = sourceLabels.GetValueOrDefault(source.SourceRefKey)?.ReceiverName
+            }).ToArray(), plan) { RouteRevision = header.RouteRevision };
     }
 
     public async Task<PickingAssemblyView?> GetAsync(Guid assemblyId, CancellationToken ct)

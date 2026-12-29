@@ -36,6 +36,12 @@
                                                 <Label Grid.Column="1" Text="{Binding QueueText}" FontSize="12"
                                                        VerticalTextAlignment="Center" />
                                             </Grid>
+                                            <Grid ColumnDefinitions="16,*" ColumnSpacing="4" IsVisible="{Binding HasReceiver}">
+                                                <Image Source="material_person.png" WidthRequest="16" HeightRequest="16"
+                                                       VerticalOptions="Start" SemanticProperties.Description="Получатель" />
+                                                <Label Grid.Column="1" Text="{Binding ReceiverName}" FontSize="12"
+                                                       LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                            </Grid>
                                             <Label FormattedText="{Binding Status}" FontSize="12" />
                                             <Label Text="{Binding ErrorText}" TextColor="DarkOrange"
                                                    FontSize="12" IsVisible="{Binding HasError}" />

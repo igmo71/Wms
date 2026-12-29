@@ -135,7 +135,7 @@ public partial class PickingSourcesPage : ContentPage
         OwnerLabel.Text = assembly?.ResponsibleDisplayName ?? string.Empty;
         var closed = assembly?.Status == MobilePickingAssemblyStatus.Closed;
         SourceRows = assembly?.Sources.Select(x => new PickingSourceRow(
-            x.SourceRefKey, x.Number ?? x.SourceRefKey.ToString(), x.Queue,
+            x.SourceRefKey, x.Number ?? x.SourceRefKey.ToString(), x.Queue, x.ReceiverName,
             DocumentStatusSymbols.ForShippingSource(x, closed).Format(),
             closed ? x.ExchangeError : x.LastStartError ?? x.LastCheckError,
             assembly.Status == MobilePickingAssemblyStatus.Draft && IsOwner)).ToArray() ?? [];
@@ -326,9 +326,10 @@ public partial class PickingSourcesPage : ContentPage
 }
 
 public sealed record PickingSourceRow(Guid SourceRefKey, string NumberText,
-    MobileShippingOrderQueue Queue, FormattedString Status, string? ErrorText, bool CanDetach)
+    MobileShippingOrderQueue Queue, string? ReceiverName, FormattedString Status, string? ErrorText, bool CanDetach)
 {
     public string QueueIcon => Queue.GetIcon();
     public string QueueText => Queue.GetDisplayText();
+    public bool HasReceiver => !string.IsNullOrWhiteSpace(ReceiverName);
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
 }
