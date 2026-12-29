@@ -38,8 +38,12 @@
                                                                SemanticProperties.Description="{Binding QueueText}" />
                                                         <Label Grid.Column="1" Text="{Binding DocumentLine}" FontSize="12"
                                                                LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
+                                                        <Image Grid.Row="1" Source="material_person.png" WidthRequest="16" HeightRequest="16"
+                                                               IsVisible="{Binding HasReceiver}" VerticalOptions="Start"
+                                                               SemanticProperties.Description="Получатель" />
                                                         <Label Grid.Row="1" Grid.Column="1" Text="{Binding ReceiverName}"
-                                                               IsVisible="{Binding HasReceiver}" FontSize="12" LineBreakMode="WordWrap" />
+                                                               IsVisible="{Binding HasReceiver}" FontSize="12"
+                                                               LineBreakMode="WordWrap" VerticalTextAlignment="Center" />
                                                         <Label Grid.Row="2" Grid.Column="1"
                                                                IsVisible="{Binding HasWarehouseTask}" FontSize="12" LineBreakMode="WordWrap">
                                                             <Label.FormattedText>

@@ -90,8 +90,13 @@ public partial class ReceivingOrderPage : ContentPage
         try
         {
             var orders = await _orders.GetOrdersAsync(warehouse.Id);
-            OrderRows = orders.Select(x => new ReceivingWorkOrderRow(x.Id, x.Number, x.Status, x.SourceNumbers))
-                .ToArray();
+            OrderRows = orders.Select(order =>
+            {
+                var sources = order.Sources.Count > 0
+                    ? order.Sources.Select(x => new ReceivingWorkOrderSourceRow(x.Number, x.SenderName))
+                    : order.SourceNumbers.Select(number => new ReceivingWorkOrderSourceRow(number, null));
+                return new ReceivingWorkOrderRow(order.Id, order.Number, order.Status, sources.ToArray());
+            }).ToArray();
             OnPropertyChanged(nameof(OrderRows));
             QueueHint.Text = OrderRows.Count == 0
                 ? "У вас нет активных приёмок. Отсканируйте документ 1С."
@@ -207,10 +212,14 @@ public partial class ReceivingOrderPage : ContentPage
 
 public sealed record ReceivingWorkOrderRow(
     Guid Id, string Number, MobileReceivingOrderStatus Status,
-    IReadOnlyList<string?> SourceNumbers)
+    IReadOnlyList<ReceivingWorkOrderSourceRow> Sources)
 {
     public FormattedString Heading => DocumentStatusSymbols.ForOrder(Status).FormatHeading(Number);
-    public bool HasDocuments => SourceNumbers.Count > 0;
-    public string DocumentsText => string.Join(", ",
-        SourceNumbers.Select(number => string.IsNullOrWhiteSpace(number) ? "без номера" : number));
+    public bool HasDocuments => Sources.Count > 0;
+}
+
+public sealed record ReceivingWorkOrderSourceRow(string? Number, string? SenderName)
+{
+    public string DocumentLine => string.IsNullOrWhiteSpace(Number) ? "без номера" : Number;
+    public bool HasSender => !string.IsNullOrWhiteSpace(SenderName);
 }
