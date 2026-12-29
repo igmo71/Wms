@@ -488,7 +488,8 @@ public sealed class PickingRouteReservationTests(SqlDatabase database)
         var stock = new StockAvailabilityStore(database);
         var routeStock = new AdjustPickingRouteStock(assemblies, stock, new BuildPickingRoute());
         var permission = Permission();
-        return (new GetPickingSource(assemblies, stock, permission, TimeProvider.System),
+        return (new GetPickingSource(assemblies, stock, permission, TimeProvider.System,
+                new PickingAssemblyQueryStore(database)),
             new ConfirmPick(executor, assemblies, stock, stock,
                 permission, routeStock, TimeProvider.System),
             new ReportPickingShortage(executor, assemblies, stock, stock, stock,

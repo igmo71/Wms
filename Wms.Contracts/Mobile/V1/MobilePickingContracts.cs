@@ -181,7 +181,7 @@ public sealed record MobilePickingEntryResponse(
 public sealed record MobilePickingScanSourceRequest(
     Guid WarehouseId, Guid SkuId, string LocationCode,
     Guid? ScannedSkuId = null, DateOnly? ExpirationDate = null,
-    bool DateGroupSelected = false);
+    bool DateGroupSelected = false, bool FromRouteTap = false);
 
 public sealed record MobilePickingScannedSourceResponse(
     Guid StorageLocationId, string LocationCode, Guid SkuId,
@@ -192,6 +192,7 @@ public sealed record MobilePickingScannedSourceResponse(
 {
     public string? LocationName { get; init; }
     public bool FromReserve { get; init; }
+    public bool FromRouteTap { get; init; }
     public bool PalletHeld { get; init; }
     public decimal ExpectedPhysicalQuantity { get; init; }
     public decimal MaximumQuantity { get; init; }
@@ -199,7 +200,7 @@ public sealed record MobilePickingScannedSourceResponse(
 
 public sealed record MobilePickingSelectSourceRequest(Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
     string LocationCode, Guid SkuId, DateOnly? ExpirationDate, decimal? DesiredQuantity = null, Guid? ScannedSkuId = null,
-    bool DateGroupSelected = true);
+    bool DateGroupSelected = true, bool FromRouteTap = false);
 
 public enum MobilePickingSourceSelectionState { Active, Consumed, Superseded }
 
@@ -208,7 +209,7 @@ public sealed record MobilePickingSourceSelectionResponse(Guid SelectionId, Mobi
 
 public sealed record MobilePickingHoldPalletRequest(
     Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,
-    string LocationCode, Guid SkuId);
+    string LocationCode, Guid SkuId, bool FromRouteTap = false, DateOnly? ExpirationDate = null);
 
 public sealed record MobilePickingReturnPalletRequest(
     Guid ClientRequestId, Guid WarehouseId, long ExpectedRevision,

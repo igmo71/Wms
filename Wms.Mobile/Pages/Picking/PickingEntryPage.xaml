@@ -22,6 +22,9 @@
                     </Border>
                 </Grid>
                 <Border x:Name="RouteAddressCard" IsVisible="False">
+                    <Border.GestureRecognizers>
+                        <TapGestureRecognizer Tapped="OnRouteAddressTapped" />
+                    </Border.GestureRecognizers>
                     <VerticalStackLayout Spacing="3">
                         <Grid ColumnDefinitions="32,*,32" ColumnSpacing="5">
                             <Image x:Name="RouteZoneIcon" WidthRequest="32" HeightRequest="32"
@@ -29,7 +32,7 @@
                             <Label Grid.Column="1" x:Name="RouteAddressLabel" Style="{StaticResource WorkflowHeading}"
                                    FontSize="36" HorizontalTextAlignment="Center" TextColor="#202124" />
                         </Grid>
-                        <Label x:Name="RoutePalletHint" Text="Снять весь поддон" FontSize="12"
+                        <Label x:Name="RoutePalletHint" FontSize="12" HorizontalTextAlignment="Center"
                                TextColor="#202124" IsVisible="False" />
                     </VerticalStackLayout>
                 </Border>

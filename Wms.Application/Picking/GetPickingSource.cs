@@ -13,6 +13,7 @@ public sealed record PickingSourceView(Guid PickingAssemblyId, Guid StorageLocat
 {
     public string? LocationName { get; init; }
     public bool FromReserve { get; init; }
+    public bool FromRouteTap { get; init; }
     public bool PalletHeld { get; init; }
     public decimal ExpectedPhysicalQuantity { get; init; }
     public decimal MaximumQuantity { get; init; } = SuggestedQuantity;
@@ -20,12 +21,12 @@ public sealed record PickingSourceView(Guid PickingAssemblyId, Guid StorageLocat
 
 public sealed class GetPickingSource(
     IPickingAssemblyStore assemblies, IStockAvailabilityStore stock,
-    WarehousePermission permission, TimeProvider clock)
+    WarehousePermission permission, TimeProvider clock, IPickingAssemblyQueryStore queries)
 {
     public async Task<OperationResult<PickingSourceView>> ExecuteAsync(
         Guid assemblyId, Guid skuId, string scannedLocationCode, string userId,
         Guid? scannedSkuId = null, DateOnly? selectedExpirationDate = null,
-        bool dateGroupSelected = false, CancellationToken ct = default)
+        bool dateGroupSelected = false, bool fromRouteTap = false, CancellationToken ct = default)
     {
         if (assemblyId == Guid.Empty || skuId == Guid.Empty
             || string.IsNullOrWhiteSpace(userId))
@@ -42,8 +43,18 @@ public sealed class GetPickingSource(
             return OperationError.Conflict("Для Отбора примите начатую сборку на себя.");
         var availability = await stock.ReadPickingSkuAsync(assembly.WarehouseId, skuId, ct);
         var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+        if (fromRouteTap)
+        {
+            var locations = await queries.GetRouteLocationsAsync(assembly.WarehouseId,
+                availability.Select(x => x.Group.StorageLocationId).Distinct().ToArray(), ct);
+            var routeError = BuildPickingRoute.CheckRecommendedPallet(state, skuId, selectedExpirationDate,
+                today, availability, locations);
+            if (routeError is not null) return routeError;
+        }
         var result = PickingSourceRules.Check(state, skuId, normalized.Value!, scannedSkuId,
-            selectedExpirationDate, dateGroupSelected, availability, today);
+            selectedExpirationDate, dateGroupSelected || fromRouteTap, availability, today);
+        if (result.IsSuccess && fromRouteTap)
+            result = result.Value! with { FromRouteTap = true };
         if (!result.IsSuccess || result.Value is not { FromReserve: true, PalletHeld: false } pallet)
             return result;
         var cell = availability.Where(x => x.Group.StorageLocationId == pallet.StorageLocationId

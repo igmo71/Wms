@@ -317,6 +317,75 @@ public sealed class PickingSourceSelectionSafetyTests(SqlDatabase database)
         Assert.Equal(PickingSourceSelectionState.Superseded, Value(await select.ExecuteAsync(request)).State);
     }
 
+    [Fact]
+    public async Task Tapped_pallet_must_still_be_on_the_route_when_held()
+    {
+        var warehouse = AddressedWarehouse(Guid.NewGuid(), "Tapped pallet");
+        var sku = new StockKeepingUnit { Id = Guid.NewGuid(), Name = "Pallet SKU" };
+        var reserve = Zone(warehouse.Id, "RS", ZoneType.Reserve);
+        var storage = Zone(warehouse.Id, "PK", ZoneType.Storage);
+        var original = Location(warehouse.Id, reserve, 1);
+        var replacement = Location(warehouse.Id, reserve, 2);
+        var shelf = Location(warehouse.Id, storage, 3);
+        var (owner, order) = ActiveAssembly(warehouse.Id, sku.Id, 7);
+        await using (var seed = database.CreateDbContext())
+        {
+            seed.AddRange(warehouse, sku, reserve, storage, original, replacement, shelf, owner, order,
+                Balance(warehouse.Id, original.Id, sku.Id, 3), Balance(warehouse.Id, replacement.Id, sku.Id, 3),
+                Balance(warehouse.Id, shelf.Id, sku.Id, 4),
+                Value(PickingRouteReservation.Create(owner.Id, warehouse.Id, original.Id, sku.Id, null, 3)),
+                Value(PickingRouteReservation.Create(owner.Id, warehouse.Id, shelf.Id, sku.Id, null, 4)));
+            await seed.SaveChangesAsync();
+        }
+
+        var assemblies = new PickingAssemblyStore(database);
+        var stock = new StockAvailabilityStore(database);
+        var permission = Permission();
+        var preview = new GetPickingSource(assemblies, stock, permission, TimeProvider.System,
+            new PickingAssemblyQueryStore(database));
+        Assert.True(Value(await preview.ExecuteAsync(owner.Id, sku.Id, original.Code, Worker,
+            fromRouteTap: true)).FromRouteTap);
+        Error(await preview.ExecuteAsync(owner.Id, sku.Id, shelf.Code, Worker, fromRouteTap: true),
+            OperationErrorType.Conflict);
+
+        await using (var change = database.CreateDbContext())
+        {
+            var reservation = await change.PickingRouteReservations.SingleAsync(x => x.PickingAssemblyId == owner.Id
+                && x.StorageLocationId == original.Id);
+            change.Remove(reservation);
+            change.Add(Value(PickingRouteReservation.Create(owner.Id, warehouse.Id, replacement.Id, sku.Id, null, 3)));
+            var assembly = await change.PickingAssemblies.SingleAsync(x => x.Id == owner.Id);
+            assembly.AdvanceRouteRevision();
+            await change.SaveChangesAsync();
+        }
+
+        Error(await preview.ExecuteAsync(owner.Id, sku.Id, original.Code, Worker, fromRouteTap: true),
+            OperationErrorType.Conflict);
+        Assert.True(Value(await preview.ExecuteAsync(owner.Id, sku.Id, original.Code, Worker)).FromReserve);
+        var hold = new HoldPickingPallet(new CommandExecutor(new CommandExecutionStore(database)), assemblies,
+            stock, stock, permission, new AdjustPickingRouteStock(assemblies, stock, new BuildPickingRoute()),
+            Supply(database), TimeProvider.System);
+        var stale = new HoldPickingPalletRequest(Guid.NewGuid(), owner.Id, owner.OperationalRevision,
+            original.Code, sku.Id, Worker, FromRouteTap: true);
+        Error(await hold.ExecuteAsync(stale), OperationErrorType.Conflict);
+        await using (var verify = database.CreateDbContext())
+        {
+            Assert.False(await verify.StorageLocationLocks.AnyAsync(x => x.StorageLocationId == original.Id));
+            Assert.False(await verify.CommandReceipts.AnyAsync(x => x.RequestId == stale.RequestId));
+        }
+
+        var current = stale with { RequestId = Guid.NewGuid(), LocationCode = replacement.Code };
+        Assert.True(Value(await preview.ExecuteAsync(owner.Id, sku.Id, replacement.Code, Worker,
+            fromRouteTap: true)).FromRouteTap);
+        Assert.Equal(replacement.Id, Value(await hold.ExecuteAsync(current)));
+        Assert.Equal(replacement.Id, Value(await hold.ExecuteAsync(current)));
+        var header = (await assemblies.ReadAssemblyAsync(owner.Id, default))!;
+        var selection = Value(await SelectionCommand(database).ExecuteAsync(new(Guid.NewGuid(), owner.Id,
+            header.OperationalRevision, replacement.Code, sku.Id, null, null, Worker, FromRouteTap: true)));
+        Assert.True(selection.Source.FromRouteTap);
+        Assert.Equal(3m, selection.SelectedQuantity);
+    }
+
     private async Task ReconcileAsync(Guid warehouseId, Guid skuId, Guid locationId)
     {
         var now = DateTimeOffset.UtcNow;
