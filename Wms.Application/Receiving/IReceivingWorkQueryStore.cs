@@ -80,6 +80,7 @@ public sealed record ReceivingWorkOrderView(
     IReadOnlyList<ReceivingWorkCycleView> Cycles)
 {
     public string? WarehouseName { get; init; }
+    public string? SenderName { get; init; }
     public string? ReceivingLocationAddress { get; init; }
     public DateTimeOffset? DeletedAtUtc { get; init; }
     public string? DeletedBy { get; init; }

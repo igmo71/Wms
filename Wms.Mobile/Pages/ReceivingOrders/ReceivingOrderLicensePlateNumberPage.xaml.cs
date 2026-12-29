@@ -137,6 +137,7 @@ public partial class ReceivingOrderLicensePlateNumberPage : ContentPage
     {
         _order = order;
         DocumentPageTitle.Set(this, HeaderTitleLabel, "Приёмка", order.Number);
+        OrderProgress.ShowReceivingOrder(order);
         var lpn = Lpn;
         if (lpn is null)
         {

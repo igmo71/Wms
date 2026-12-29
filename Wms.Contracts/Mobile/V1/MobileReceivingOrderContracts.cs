@@ -94,6 +94,7 @@ public sealed record MobileReceivingWorkOrderResponse(
     IReadOnlyList<MobileReceivingWorkLpnResponse> Lpns)
 {
     public string? WarehouseName { get; init; }
+    public string? SenderName { get; init; }
     public string? ReceivingLocationAddress { get; init; }
     public bool MayCompleteOrder { get; init; }
 }

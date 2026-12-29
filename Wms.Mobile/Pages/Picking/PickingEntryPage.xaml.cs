@@ -56,6 +56,8 @@ public partial class PickingEntryPage : ContentPage
         _recommendedQuantity = recommendedQuantity;
         _recommendedPalletPick = directPalletPick;
         _origin = origin;
+        RouteProgress.SetPickingProgress(0, 0);
+        RouteProgress.SetPickingReceivers(origin == PickingEntryOrigin.Route ? assembly.Sources : []);
         QuantityCaptionLabel.IsVisible = origin != PickingEntryOrigin.Route;
         _initialScanCode = initialScanCode;
         _entry = null;
@@ -165,16 +167,7 @@ public partial class PickingEntryPage : ContentPage
         var choosingLocation = !routeStep && _returnEntry is null;
         RouteAddressCard.IsVisible = routeStep && _recommendedAddress is not null;
         ReturnAddressCard.IsVisible = _returnEntry is not null;
-        if (routeStep && _entry is { TotalSkuCount: > 0 } progress)
-        {
-            var total = progress.TotalSkuCount;
-            var picked = progress.FullyPickedSkuCount;
-            AssemblyProgressBar.Progress = (double)picked / total;
-            AssemblyProgressLabel.Text = $"{picked}/{total}";
-            SemanticProperties.SetDescription(AssemblyProgressLabel, $"Полностью отобрано {picked} из {total} SKU");
-            AssemblyProgress.IsVisible = true;
-        }
-        else AssemblyProgress.IsVisible = false;
+        if (routeStep) RouteProgress.SetPickingProgress(_entry?.FullyPickedSkuCount ?? 0, _entry?.TotalSkuCount ?? 0);
         LocationChoices.IsVisible = choosingLocation && _entry is not null && _source is null;
         LocationChoices.IsEnabled = canInteract;
         QuantityPanel.IsVisible = !choosingLocation || _source is not null;

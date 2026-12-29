@@ -12,15 +12,7 @@
         <local:PerformanceDiagnosticsView Margin="0,0,0,8" />
         <ScrollView Grid.Row="1">
             <VerticalStackLayout Style="{StaticResource WorkflowContent}">
-                <Grid x:Name="AssemblyProgress" ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="False">
-                    <ProgressBar x:Name="AssemblyProgressBar" HeightRequest="6" VerticalOptions="Center"
-                                 AutomationProperties.ExcludedWithChildren="True" />
-                    <Border Grid.Column="1" StrokeThickness="0" Padding="8,2"
-                            BackgroundColor="{AppThemeBinding Light={StaticResource Primary}, Dark={StaticResource White}}">
-                        <Label x:Name="AssemblyProgressLabel" FontSize="13" FontAttributes="Bold"
-                               TextColor="{AppThemeBinding Light={StaticResource White}, Dark={StaticResource Black}}" />
-                    </Border>
-                </Grid>
+                <local:OrderProgressView x:Name="RouteProgress" />
                 <Border x:Name="RouteAddressCard" IsVisible="False">
                     <VerticalStackLayout Spacing="3">
                         <Grid ColumnDefinitions="32,*,32" ColumnSpacing="5">

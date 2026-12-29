@@ -15,6 +15,7 @@
                         <Label Style="{StaticResource WorkflowHeading}" x:Name="CodeLabel" />
                         <Label x:Name="StatusIcon" FontSize="21" VerticalTextAlignment="Center" />
                     </HorizontalStackLayout>
+                    <local:OrderProgressView x:Name="OrderProgress" />
                     <local:OperationalCameraScannerView x:Name="CameraScannerView" />
                     <Label x:Name="OwnerHintLabel" Style="{StaticResource WorkflowCaption}" IsVisible="False" />
                     <Label x:Name="ScanHintLabel" Text="Сканируйте SKU или выберите его из списка." Style="{StaticResource WorkflowCaption}" />
