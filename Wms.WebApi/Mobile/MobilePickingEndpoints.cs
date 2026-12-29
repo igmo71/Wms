@@ -330,7 +330,7 @@ internal static partial class MobilePickingEndpoints
             return MobileEndpointResults.CommandProblem(warehouse.Error!);
         var result = await get.ExecuteAsync(assemblyId, request.SkuId,
             request.LocationCode, userId, request.ScannedSkuId,
-            request.ExpirationDate, request.DateGroupSelected, ct);
+            request.ExpirationDate, request.DateGroupSelected, request.FromRouteTap, ct);
         if (!result.IsSuccess)
             return MobileEndpointResults.CommandProblem(result.Error!);
         return TypedResults.Ok(MapPickingSource(result.Value!));
@@ -346,7 +346,7 @@ internal static partial class MobilePickingEndpoints
         if (!warehouse.IsSuccess) return MobileEndpointResults.CommandProblem(warehouse.Error!);
         var result = await select.ExecuteAsync(new SelectPickingSourceRequest(request.ClientRequestId,
             assemblyId, request.ExpectedRevision, request.LocationCode, request.SkuId, request.ExpirationDate,
-            request.DesiredQuantity, userId, request.ScannedSkuId, request.DateGroupSelected), ct);
+            request.DesiredQuantity, userId, request.ScannedSkuId, request.DateGroupSelected, request.FromRouteTap), ct);
         if (!result.IsSuccess) return MobileEndpointResults.CommandProblem(result.Error!);
         return TypedResults.Ok(MapSelection(result.Value!));
     }
@@ -364,7 +364,7 @@ internal static partial class MobilePickingEndpoints
             return MobileEndpointResults.CommandProblem(warehouse.Error!);
         return ResourceId(await hold.ExecuteAsync(new HoldPickingPalletRequest(
             request.ClientRequestId, assemblyId, request.ExpectedRevision,
-            request.LocationCode, request.SkuId, userId), ct));
+            request.LocationCode, request.SkuId, userId, request.FromRouteTap, request.ExpirationDate), ct));
     }
 
     private static async Task<IResult> ReturnPalletAsync(

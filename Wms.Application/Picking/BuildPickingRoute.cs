@@ -41,6 +41,21 @@ public sealed class BuildPickingRoute
     public OperationResult<PickingRoute> ExecuteReserved(PickingRouteRequest request) =>
         Build(request, reservedOnly: true);
 
+    internal static OperationError? CheckRecommendedPallet(PickingWorkState work, Guid skuId,
+        DateOnly? expirationDate, DateOnly today, IReadOnlyList<StockAvailability> availability,
+        IReadOnlyList<PickingRouteLocation> locations)
+    {
+        var owner = work.Assembly!;
+        var route = Build(new PickingRouteRequest(owner.Id, owner.WarehouseId, today,
+            new Dictionary<Guid, decimal> { [skuId] = PickingDemand.RemainingQuantity(work, skuId) },
+            availability, locations), reservedOnly: true);
+        if (!route.IsSuccess) return route.Error;
+        return route.Value!.Steps.Any(step => step.DirectPalletPick
+            && step.StorageLocationId == work.Location?.Id && step.ExpirationDate == expirationDate)
+            ? null
+            : OperationError.Conflict("Адрес и группа срока больше не подходят для палетного шага. Откройте актуальный маршрут.");
+    }
+
     private static OperationResult<PickingRoute> Build(PickingRouteRequest request, bool reservedOnly)
     {
         if (request is null || request.PickingAssemblyId == Guid.Empty

@@ -238,7 +238,7 @@ public partial class PickingSkuPage : ContentPage
         var row = SkuRows.FirstOrDefault(x => x.SkuId == skuId);
         if (row is null || row.PlannedQuantity <= row.ConfirmedQuantity) return;
         var page = _services.GetRequiredService<PickingEntryPage>();
-        page.ShowPick(_assembly, _process, skuId, null, false, PickingEntryOrigin.Sku);
+        page.ShowPick(_assembly, _process, skuId, PickingEntryOrigin.Sku);
         await Navigation.PushAsync(page);
     }
 

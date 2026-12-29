@@ -12,7 +12,8 @@ namespace Wms.Application.Picking;
 
 public sealed record SelectPickingSourceRequest(Guid RequestId, Guid PickingAssemblyId,
     long ExpectedRevision, string LocationCode, Guid StockKeepingUnitId, DateOnly? ExpirationDate,
-    decimal? DesiredQuantity, string UserId, Guid? ScannedSkuId = null, bool DateGroupSelected = true);
+    decimal? DesiredQuantity, string UserId, Guid? ScannedSkuId = null, bool DateGroupSelected = true,
+    bool FromRouteTap = false);
 
 public enum PickingSourceSelectionState { Active, Consumed, Superseded }
 
@@ -41,8 +42,9 @@ public sealed class SelectPickingSource(CommandExecutor executor, IPickingAssemb
         var access = await permission.RequireOperatorAsync(user, ct);
         if (!access.IsSuccess) return access.Error!;
         var dateMode = request.DateGroupSelected ? string.Empty : ":auto";
+        var tap = request.FromRouteTap ? ":route-tap" : string.Empty;
         var hash = CommandExecutor.ComputeHash(FormattableString.Invariant(
-            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:{code}:{request.StockKeepingUnitId:N}:{request.ExpirationDate:yyyy-MM-dd}:{request.DesiredQuantity?.ToString("G29", CultureInfo.InvariantCulture)}:{request.ScannedSkuId:N}{dateMode}"));
+            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:{code}:{request.StockKeepingUnitId:N}:{request.ExpirationDate:yyyy-MM-dd}:{request.DesiredQuantity?.ToString("G29", CultureInfo.InvariantCulture)}:{request.ScannedSkuId:N}{dateMode}{tap}"));
         var recorded = await executor.ExecuteAsync(CommandType, request.RequestId, hash, user,
             async (session, token) =>
             {
@@ -62,8 +64,14 @@ public sealed class SelectPickingSource(CommandExecutor executor, IPickingAssemb
                 if (!prepared.IsSuccess) return prepared.Error!;
                 var availability = await stock.ReadPickingSkuAsync(session, owner.WarehouseId, sku, token);
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+                if (request.FromRouteTap)
+                {
+                    var routeError = BuildPickingRoute.CheckRecommendedPallet(work, sku, request.ExpirationDate,
+                        today, availability, state.Locations.Select(x => x.Route).ToArray());
+                    if (routeError is not null) return routeError;
+                }
                 var checkedSource = PickingSourceRules.Check(work, sku, code, request.ScannedSkuId,
-                    request.ExpirationDate, request.DateGroupSelected, availability, today);
+                    request.ExpirationDate, request.DateGroupSelected || request.FromRouteTap, availability, today);
                 if (!checkedSource.IsSuccess) return checkedSource.Error!;
                 var source = checkedSource.Value!;
                 if (source.FromReserve && !source.PalletHeld)
@@ -100,6 +108,7 @@ public sealed class SelectPickingSource(CommandExecutor executor, IPickingAssemb
                 var audit = WarehouseAuditEvent.Create(SelectedEventType, now, user, null, null, null, sku, null, null,
                     JsonSerializer.Serialize(source with
                     {
+                        FromRouteTap = request.FromRouteTap,
                         SuggestedQuantity = quantity,
                         AvailableQuantity = accepted.AvailableForRoute(owner.Id),
                         ReservedQuantity = accepted.ReservedQuantity

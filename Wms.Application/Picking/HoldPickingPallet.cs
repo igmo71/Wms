@@ -10,7 +10,8 @@ using Wms.Domain.Enums;
 namespace Wms.Application.Picking;
 
 public sealed record HoldPickingPalletRequest(Guid RequestId, Guid PickingAssemblyId,
-    long ExpectedRevision, string LocationCode, Guid StockKeepingUnitId, string UserId);
+    long ExpectedRevision, string LocationCode, Guid StockKeepingUnitId, string UserId,
+    bool FromRouteTap = false, DateOnly? ExpirationDate = null);
 
 public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssemblyStore assemblies,
     IStockAvailabilityStore stock, IStockReservationStore reservations,
@@ -30,8 +31,10 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
         if (!normalized.IsSuccess)
             return Task.FromResult<OperationResult<Guid>>(normalized.Error!);
         var code = normalized.Value!;
+        var tap = request.FromRouteTap
+            ? FormattableString.Invariant($":route-tap:{request.ExpirationDate:yyyy-MM-dd}") : string.Empty;
         var hash = CommandExecutor.ComputeHash(
-            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:{code}:{request.StockKeepingUnitId:N}");
+            $"{request.PickingAssemblyId:N}:{request.ExpectedRevision}:{code}:{request.StockKeepingUnitId:N}{tap}");
         return executor.ExecuteAsync(CommandType, request.RequestId, hash, request.UserId,
             async (session, token) =>
             {
@@ -64,6 +67,12 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
                 var cell = available.Where(x => x.Group.StorageLocationId == location.Id
                     && x.AccountingQuantity > 0).ToArray();
                 var today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
+                if (request.FromRouteTap)
+                {
+                    var routeError = BuildPickingRoute.CheckRecommendedPallet(state, request.StockKeepingUnitId,
+                        request.ExpirationDate, today, available, stockChange.Locations.Select(x => x.Route).ToArray());
+                    if (routeError is not null) return routeError;
+                }
                 var remaining = assembly.PlanLines.Where(x =>
                         x.StockKeepingUnitId == request.StockKeepingUnitId).Sum(x => x.Quantity)
                     - state.Entries.Where(x => x.StockKeepingUnitId == request.StockKeepingUnitId)
@@ -91,7 +100,7 @@ public sealed class HoldPickingPallet(CommandExecutor executor, IPickingAssembly
                     now, request.UserId, null, null, null,
                     request.StockKeepingUnitId, null, null,
                     JsonSerializer.Serialize(new { LocationId = location.Id,
-                        Quantity = cell.Sum(x => x.AccountingQuantity) }),
+                        Quantity = cell.Sum(x => x.AccountingQuantity), request.FromRouteTap }),
                     commandUserId: request.UserId, commandType: CommandType,
                     requestId: request.RequestId, pickingAssemblyId: assembly.Id);
                 if (!audit.IsSuccess) return audit.Error!;

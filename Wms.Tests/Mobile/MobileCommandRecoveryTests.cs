@@ -181,7 +181,7 @@ public sealed class MobileCommandRecoveryTests
         Assert.Equal(source, process.PalletPreview);
         await Assert.ThrowsAsync<InvalidOperationException>(() => process.ConfirmPickAsync(assembly, 2, true));
         Assert.Equal(2, handler.Calls);
-        await process.HoldPalletAsync(_id, _warehouse, assembly.Revision, pallet.LocationCode, _sku);
+        await process.HoldPalletAsync(_id, _warehouse, assembly.Revision, source);
         Assert.Null(process.PalletPreview);
         Assert.Equal(4, handler.Calls);
     }

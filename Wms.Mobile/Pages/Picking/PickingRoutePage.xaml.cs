@@ -155,10 +155,10 @@ public partial class PickingRoutePage : ContentPage
             var expiry = step?.ExpirationDate is DateOnly date ? $"до {date:dd.MM.yyyy}" : string.Empty;
             var pallet = step?.DirectPalletPick == true;
             var detail = pallet ? string.Join(" · ", new[] { expiry, "снять весь поддон" }.Where(x => x.Length > 0)) : expiry;
-            return new(skuId, step?.LocationCode, pallet, isCurrent, sku?.Name ?? sku?.Code ?? skuId.ToString(),
+            return new(skuId, step, isCurrent, sku?.Name ?? sku?.Code ?? skuId.ToString(),
                 PickingQuantityText.Format($"План {plan}", sku?.Unit), $"Резерв {reservedBySku.GetValueOrDefault(skuId):0.###}",
                 factMatches ? $"Факт ✓ {fact}" : $"Факт {fact}",
-                step?.Quantity, detail)
+                detail)
             {
                 FactMatches = factMatches,
                 SkuCode = sku?.Code,
@@ -269,8 +269,7 @@ public partial class PickingRoutePage : ContentPage
         {
             var page = _services.GetRequiredService<PickingEntryPage>();
             page.ShowPick(_assembly, _process, row.SkuId,
-                row.Address, row.DirectPalletPick,
-                row.HasStep ? PickingEntryOrigin.Route : PickingEntryOrigin.Sku, scannedCode, row.Quantity);
+                row.HasStep ? PickingEntryOrigin.Route : PickingEntryOrigin.Sku, row.Step, scannedCode);
             await Navigation.PushAsync(page);
         }
         finally { SetBusy(false); await UpdateCameraAsync(); }
@@ -392,13 +391,15 @@ public partial class PickingRoutePage : ContentPage
     }
 }
 
-public sealed record PickingRouteRow(Guid SkuId, string? LocationCode,
-    bool DirectPalletPick, bool IsCurrent, string Heading,
+public sealed record PickingRouteRow(Guid SkuId, MobilePickingRouteStepResponse? Step,
+    bool IsCurrent, string Heading,
     FormattedString PlanFormattedText, string ReservedText, string FactText,
-    decimal? Quantity, string Detail)
+    string Detail)
 {
-    public string StepQuantity => Quantity is { } quantity ? $"Взять {quantity:0.###}" : string.Empty;
-    public string? Address { get; init; } = LocationCode;
+    public string? LocationCode => Step?.LocationCode;
+    public bool DirectPalletPick => Step?.DirectPalletPick == true;
+    public string StepQuantity => Step is { } step ? $"Взять {step.Quantity:0.###}" : string.Empty;
+    public string? Address { get; init; } = Step?.LocationCode;
     public bool FactMatches { get; init; }
     public string? SkuCode { get; init; }
     public string? Unit { get; init; }

@@ -40,11 +40,12 @@ public sealed class PickingAssemblyProcess(
 
     public Task<MobilePickingAssemblyResponse> HoldPalletAsync(
         Guid assemblyId, Guid warehouseId, long revision,
-        string locationCode, Guid skuId) =>
+        MobilePickingScannedSourceResponse source) =>
         Begin("Снять поддон", warehouseId, async id =>
         {
             await client.HoldPalletAsync(assemblyId,
-                new(id, warehouseId, revision, locationCode, skuId));
+                new(id, warehouseId, revision, source.LocationCode, source.SkuId,
+                    source.FromRouteTap, source.FromRouteTap ? source.ExpirationDate : null));
             return assemblyId;
         });
 
@@ -97,25 +98,52 @@ public sealed class PickingAssemblyProcess(
         // A pallet or an address missing from the snapshot needs a fresh check before a possible hold.
         var source = await client.ScanSourceAsync(assembly.Id,
             new(assembly.WarehouseId, skuId, code));
+        if (source.SkuId != skuId)
+            throw new HttpRequestException("Сервер вернул источник для другого SKU.");
+        return await UseSourceAsync(assembly, source);
+    }
+
+    public async Task<MobilePickingAssemblyResponse> ChooseRoutePalletAsync(MobilePickingAssemblyResponse assembly,
+        MobilePickingRouteStepResponse step)
+    {
+        EnsureReady();
+        ClearSelection();
+        var source = await client.ScanSourceAsync(assembly.Id,
+            new(assembly.WarehouseId, step.SkuId, step.LocationCode, ExpirationDate: step.ExpirationDate,
+                DateGroupSelected: true, FromRouteTap: true));
+        if (!source.FromRouteTap || !source.FromReserve)
+            throw new MobileApiException(System.Net.HttpStatusCode.UnprocessableEntity, MobileProblemCodes.InvalidCommand,
+                "Сервер не подтвердил ручной выбор. Сканируйте ячейку.");
+        if (source.SkuId != step.SkuId || source.StorageLocationId != step.StorageLocationId
+            || source.ExpirationDate != step.ExpirationDate)
+            throw new HttpRequestException("Сервер вернул другую ячейку или группу срока.");
+        return await UseSourceAsync(assembly, source);
+    }
+
+    private Task<MobilePickingAssemblyResponse> UseSourceAsync(MobilePickingAssemblyResponse assembly,
+        MobilePickingScannedSourceResponse source)
+    {
         if (!source.FromReserve || source.PalletHeld)
-            return await SelectSourceAsync(assembly, source.LocationCode, skuId, source.ExpirationDate, true);
+            return SelectSourceAsync(assembly, source.LocationCode, source.SkuId, source.ExpirationDate,
+                dateGroupSelected: true, fromRouteTap: source.FromRouteTap);
         PalletPreview = source;
-        return assembly;
+        return Task.FromResult(assembly);
     }
 
     public Task<MobilePickingAssemblyResponse> SelectSourceAsync(MobilePickingAssemblyResponse assembly,
         string locationCode, Guid skuId, DateOnly? expirationDate = null, bool dateGroupSelected = false,
-        decimal? quantity = null) =>
+        decimal? quantity = null, bool fromRouteTap = false) =>
         Begin("Закрепить количество", assembly.WarehouseId, async id =>
         {
             var selected = await client.SelectSourceAsync(assembly.Id,
                 new(id, assembly.WarehouseId, assembly.Revision, locationCode, skuId, expirationDate,
-                    quantity, DateGroupSelected: dateGroupSelected));
+                    quantity, DateGroupSelected: dateGroupSelected, FromRouteTap: fromRouteTap));
             if (selected.State != MobilePickingSourceSelectionState.Active || selected.Revision != assembly.Revision)
                 throw new MobileApiException(System.Net.HttpStatusCode.Conflict, "picking-selection-changed",
                     "Рабочий выбор завершён или изменился. Сканируйте ячейку заново.");
             if (selected.SelectionId == Guid.Empty || selected.Source.SkuId != skuId
                 || !string.Equals(selected.Source.LocationCode, locationCode, StringComparison.OrdinalIgnoreCase)
+                || selected.Source.FromRouteTap != fromRouteTap
                 || selected.SelectedQuantity <= 0 || selected.RouteRevision < assembly.RouteRevision
                 || quantity is not null && selected.SelectedQuantity != quantity
                 || dateGroupSelected && selected.Source.ExpirationDate != expirationDate)

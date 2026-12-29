@@ -64,6 +64,7 @@ internal static partial class MobilePickingEndpoints
         {
             LocationName = source.LocationName,
             FromReserve = source.FromReserve,
+            FromRouteTap = source.FromRouteTap,
             PalletHeld = source.PalletHeld,
             ExpectedPhysicalQuantity = source.ExpectedPhysicalQuantity,
             MaximumQuantity = source.MaximumQuantity
